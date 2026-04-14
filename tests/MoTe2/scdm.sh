@@ -7,8 +7,8 @@
 #SBATCH --exclude=node8,node20,node22,node26,node16
 #SBATCH --time=168:00:00 
 
-julia --project=../../scdm \
-    ../../scdm/sparse_calc_scdm_frozen_band.jl \
+julia --project=../.. \
+    ../../sparse_calc_scdm_frozen_band.jl \
     --deeph_dir ./preprocessed \
     --scdm_dir ./scdm \
     --config ./scdm/scdm_config.json
