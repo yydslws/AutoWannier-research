@@ -1,0 +1,9 @@
+# python
+__pycache__/
+
+# ruff
+.ruff_cache/
+
+# tests
+tests/B13C2_quick/
+tests/MoTe2_221/
