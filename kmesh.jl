@@ -55,21 +55,17 @@ function precompute_S_k(
     return S_k_dict
 end
 
-function get_overlap(
-    egvec_vec::Vector{Matrix{ComplexF64}},
-    i::Int64,
-    j::Int64,
-    S_k_dict::Dict{Int64, SparseMatrixCSC{ComplexF64, Int64}},
-    orbital_positions::Matrix{Float64},
-    b_vector::Vector{Float64}
-)
-    C_i = egvec_vec[i]
-    C_j = egvec_vec[j]
-
-    P_b = phase_b_matrix(b_vector, orbital_positions)
-    S_j = S_k_dict[j]
-
-    return C_i' * P_b * S_j * C_j
+function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
+                     orbital_positions, b_vector)
+    dim=length(b_vector)
+    delta=rlat[1:dim,1:dim] \ b_vector
+    mid=copy(ks[:,i]);mid[1:dim].+=delta/2
+    n=size(first(values(S_R)),1);S_mid=zeros(ComplexF64,n,n)
+    for (R,SR) in S_R
+        S_mid .+= Matrix(SR).*exp(2pi*im*dot(mid,R))
+    end
+    P=phase_b_matrix(b_vector/2,orbital_positions)
+    return egvec_vec[i]' * P * S_mid * P * egvec_vec[j]
 end
 
 function get_kpoints(
@@ -130,14 +126,7 @@ function get_kpoints(
                 rlat
             )
 
-            overlap = get_overlap(
-                egvec_vec,
-                ik,
-                jk,
-                S_k_dict,
-                orbital_positions,
-                b_vectors[j]
-            )
+            overlap = get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j])
 
             neighbors[j] = Neighbor(jk, b_vectors[j], weights[j], overlap)
         end
