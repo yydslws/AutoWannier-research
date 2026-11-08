@@ -4,3 +4,5 @@ using .kmesh
 Random.seed!(20261108)
 include("phase.jl")
 include("midpoint.jl")
+include("../../spread_functional.jl")
+include("gradient.jl")

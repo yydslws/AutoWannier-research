@@ -86,6 +86,7 @@ function get_d_Omega_matrix(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
 
             N = U_vec[ik]' * M * U_vec[k_i]
             M_U = M * U_vec[k_i]
+            Mdag_U = M' * U_vec[ik]
 
             for n in 1:num_wann
                 phase = angle(N[n, n])
@@ -96,13 +97,15 @@ function get_d_Omega_matrix(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
 
                 for m in 1:num_band
                     d_Omega[ik][m, n] += coeff * M_U[m, n]
+                    d_Omega[k_i][m, n] += conj(coeff) * Mdag_U[m, n]
                 end
             end
         end
 
-        d_Omega[ik] .*= (4 / num_k)
+
     end
 
+    for G in d_Omega; G .*= (2 / num_k); end
     return d_Omega
 end
 
