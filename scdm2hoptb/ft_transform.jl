@@ -83,7 +83,10 @@ function fourier_transform_k_to_R(
     H_R = Dict{SVector{3, Int}, Matrix{ComplexF64}}()
     S_R = Dict{SVector{3, Int}, Matrix{ComplexF64}}()
     
+    nkmesh = [length(unique(kpts[d,:])) for d in 1:3]
     for R in R_list
+        # Both +/-N/2 represent the same Fourier mode on even meshes.
+        multiplicity = prod(iseven(nkmesh[d]) && abs(R[d])==nkmesh[d]÷2 ? 2 : 1 for d in 1:3)
         H_R[R] = zeros(ComplexF64, num_wann, num_wann)
         S_R[R] = zeros(ComplexF64, num_wann, num_wann)
         
@@ -91,8 +94,8 @@ function fourier_transform_k_to_R(
             k = kpts[:, ik]
             phase = exp(-im * 2π * (k[1] * R[1] + k[2] * R[2] + k[3] * R[3]))
             
-            H_R[R] += H_k[:, :, ik] * phase / num_k
-            S_R[R] += S_k[:, :, ik] * phase / num_k
+            H_R[R] += H_k[:, :, ik] * phase / (num_k * multiplicity)
+            S_R[R] += S_k[:, :, ik] * phase / (num_k * multiplicity)
         end
     end
     
