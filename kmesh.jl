@@ -31,7 +31,7 @@ function phase_b_matrix(b::Vector{Float64}, orbital_positions::Matrix{Float64})
 
     P = Matrix{ComplexF64}(I, norbits, norbits)
     for μ in 1:norbits
-        P[μ, μ] = exp(-im * 2π * dot(b, orbital_positions[1:ndim_b, μ]))
+        P[μ, μ] = exp(-im * dot(b, orbital_positions[1:ndim_b, μ]))
     end
     return P
 end
