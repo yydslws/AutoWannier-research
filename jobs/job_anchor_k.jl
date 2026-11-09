@@ -1,4 +1,5 @@
 module job_anchor_k
+using ..spread_functional: centered_window
 
 using LinearAlgebra
 using SparseArrays
@@ -32,9 +33,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
         smearing = config["smearing"]
         Emax = config["Emax"]
         Emin = config["Emin"]
-        fermi_level = fermi_level + (Emax + Emin) / 2
-        Emax = (Emax - Emin) / 2
-        Emin = -(Emax - Emin) / 2
+        fermi_level, Emin, Emax = centered_window(fermi_level, Emin, Emax)
     end
     @info "Using fermi_level: $fermi_level"
     

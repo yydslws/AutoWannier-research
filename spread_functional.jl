@@ -111,6 +111,14 @@ end
 
 
 
+"""Recenter relative erfc bounds without overwriting either input boundary."""
+function centered_window(ef, lower, upper)
+    isfinite(ef) && isfinite(lower) && isfinite(upper) && lower < upper ||
+        throw(ArgumentError("Emin and Emax must be finite increasing relative energies"))
+    halfwidth=(upper-lower)/2
+    return ef+(upper+lower)/2, -halfwidth, halfwidth
+end
+
 function gen_initial_guess_U(egval_vec::Vector{Vector{Float64}}, egvec_vec::Vector{Matrix{ComplexF64}}, config::Dict, rep_orbitals::Matrix{Int64})
     rep_orbitals = vec(rep_orbitals)
     fermi_level = config["fermi_level"]
@@ -125,9 +133,7 @@ function gen_initial_guess_U(egval_vec::Vector{Vector{Float64}}, egvec_vec::Vect
         smearing = config["smearing"]
         Emax = config["Emax"]
         Emin = config["Emin"]
-        fermi_level = fermi_level + (Emax + Emin) / 2
-        Emax = (Emax - Emin) / 2
-        Emin = -(Emax - Emin) / 2
+        fermi_level, Emin, Emax = centered_window(fermi_level, Emin, Emax)
     end
 
     U = Vector{Matrix{ComplexF64}}(undef, length(egval_vec))
