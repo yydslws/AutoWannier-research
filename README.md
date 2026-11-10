@@ -173,8 +173,9 @@ python ../../wannier_interp.py --deeph_dir ./preprocessed --scdm_dir ./scdm
 ### 4.3 对比 DFT 与 Wannier 能带
 
 ```bash
-python ../../plot_openmx_openmx_band.py
-# → 生成 openmx_wann.jpg，打印 RMS 误差
+python ../../plot_openmx_openmx_band.py -d -7 -u 0
+# → 生成 openmx_wann.jpg，打印目标窗口 [-7, 0] eV（相对费米能级）内的 RMS 误差
+# 不加 -d/-u 时会把 Wannier 带与 DFT 最低的几条带直接配对，RMS 没有意义
 ```
 
 ### 4.4 HopTB 物性计算（能带 / DOS / shift current）
