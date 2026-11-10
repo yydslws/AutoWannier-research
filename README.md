@@ -11,7 +11,7 @@ DeepH 数据 (preprocessed/)
       ▼
 sparse_calc_scdm_frozen_band.jl  ── 按 calc_job 分发
       ├── diag_all_k        对角化所有 k 点 → all_k_egval_egvec.jld
-      ├── find_valid_anchors 搜索有效锚点  → chosen_orbitals.dat
+      ├── find_valid_anchors 搜索有效锚点  → best_anchor.dat
       ├── anchor            单点锚点 SCDM
       ├── anchor-k          超胞局部化锚点
       └── mlwf              MLWF 优化      → H_k_wann.h5 / S_k_wann.h5
@@ -131,16 +131,19 @@ cd tests/MoTe2
 输入数据已在 `preprocessed/`：`hamiltonians_pred.h5`、`overlaps.h5`、
 `rlat.dat`、`site_positions.dat`、`orbital_types.dat`、`info.json`、`lat.dat`。
 
-### 4.1 SCDM/MLWF 万尼尔化（三步，改 calc_job 重跑）
+### 4.1 SCDM/MLWF 万尼尔化（四步，改 calc_job 重跑）
 
-编辑 `scdm/scdm_config.json`，依次将 `calc_job` 设为以下三值并分别执行：
+编辑 `scdm/scdm_config.json`，依次将 `calc_job` 设为以下四值并分别执行：
 
 ```bash
 # (1) 对角化所有 k 点
 #     calc_job = "diag_all_k"
 # (2) 搜索有效锚点
 #     calc_job = "find_valid_anchors"
-# (3) MLWF 优化
+# (3) 锚点投影：把 best_anchor.dat 的 kx/ky/kz 写入 anchor_point
+#     calc_job = "anchor"
+#     生成 chosen_orbitals.dat（mlwf 需要，不能省略）
+# (4) MLWF 优化
 #     calc_job = "mlwf"
 
 julia --project=../.. ../../sparse_calc_scdm_frozen_band.jl \
@@ -152,7 +155,8 @@ julia --project=../.. ../../sparse_calc_scdm_frozen_band.jl \
 产出（位于 `scdm/`）：
 
 - `all_k_egval_egvec.jld`（diag_all_k）
-- `chosen_orbitals.dat`、`best_anchor.dat`（find_valid_anchors）
+- `best_anchor.dat`（find_valid_anchors）
+- `chosen_orbitals.dat`（anchor，不能省略）
 - `U_optimized.h5`、`H_k_wann.h5`、`S_k_wann.h5`（mlwf）
 
 > 提示：`tests/MoTe2/scdm/` 已包含上述全部结果，可直接跳到 4.2 验证。
@@ -194,3 +198,19 @@ julia --project=../.. ../../scdm2hoptb/calc_property.jl \
 | `Emax` / `Emin` | double_erfc 能量窗口 |
 | `anchor_point` | 锚点 k 坐标 |
 | `use_MLWF` | 是否做最大局域化优化 |
+
+## 数值修正说明
+
+1. `kmesh.jl`：`phase_b_matrix` 中的 b 已是含 2π 的笛卡尔倒空间矢量，去掉多乘的一次 2π。
+2. `kmesh.jl`：相邻 k 点重叠改为未折回中点的对称近似 `C(k)† P(b/2) S(k+b/2) P(b/2) C(k+b)`，跨布里渊区边界同样处理，满足 M(k,b) 与 M(k+b,−b) 的厄米配对。
+3. `spread_functional.jl`：展宽梯度同时累加每个重叠矩阵两端的贡献（原实现只算一端，梯度约偏 8%），并用有限差分验证。
+4. `scdm2hoptb/ft_transform.jl`：偶数 k 网格的 ±N/2 Fourier 端点各分一半权重，避免 Nyquist 项重复计入。
+5. `spread_functional.jl` 与 `jobs/`：double_erfc 窗口不再用同一参数覆盖上下界，保留非对称的 Emin/Emax。
+6. README：补上 `anchor` 步骤。
+
+轻量回归测试：
+
+```bash
+julia --project=. tests/improvements/runtests.jl
+```
+
