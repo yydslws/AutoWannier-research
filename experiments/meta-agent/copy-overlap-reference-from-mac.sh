@@ -2,16 +2,16 @@
 # Run on the Mac with existing papp-gpu-bz and cmt SSH aliases.
 # Source is read-only. Copy archived CODE/JSON first, not unknown PAO/model data.
 set -euo pipefail
-if [ "$#" -ne 1 ]; then
-  echo 'Usage: bash copy-overlap-reference-from-mac.sh /absolute/old/git/root' >&2
+if [ "$#" -gt 1 ]; then
+  echo 'Usage: bash copy-overlap-reference-from-mac.sh [/absolute/old/git/root]' >&2
   exit 2
 fi
-source_root=$1
+source_root=${1:-AUTO}
 case "$source_root" in
-  /*) ;;
+  /*|AUTO) ;;
   *) echo 'Source must be an absolute Git root' >&2; exit 2;;
 esac
-if [[ ! "$source_root" =~ ^/[a-zA-Z0-9_./-]+$ ]]; then
+if [[ "$source_root" != AUTO && ! "$source_root" =~ ^/[a-zA-Z0-9_./-]+$ ]]; then
   echo 'This helper requires a path with letters/numbers/_/./-/ and no spaces' >&2
   exit 2
 fi
@@ -23,6 +23,19 @@ ssh papp-gpu-bz "bash -s -- '$source_root'" > "$scratch_dir/reference.tar" <<'RE
 set -euo pipefail
 root=$1
 commit=847755274ce45746656e9ce188a18ebbc4c8f02f
+if [ "$root" = AUTO ]; then
+  root=
+  listing=$(timeout 55 find /share/lws -maxdepth 6 -name .git -print -prune 2>/dev/null || true)
+  while IFS= read -r dotgit; do
+    candidate=${dotgit%/.git}
+    if [ -n "$candidate" ] && git -C "$candidate" cat-file -e "$commit^{commit}" 2>/dev/null; then
+      root=$candidate
+      break
+    fi
+  done <<< "$listing"
+  if [ -z "$root" ]; then echo 'No checkout with the pinned archive commit found; supply its Git root explicitly' >&2; exit 1; fi
+fi
+echo "Reading pinned archive from $root" >&2
 test "$(git -C "$root" rev-parse "$commit^{commit}")" = "$commit"
 paths=()
 for p in archive results experiments/ablation docs/final-results.md docs/regression-investigation.md; do
