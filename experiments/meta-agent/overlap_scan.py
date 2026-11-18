@@ -67,9 +67,13 @@ def scan(inputs,out,n,query_mesh=None):
             si,ai,sv,su,ei,ci=point(k);sj,aj,svj,suj,ej,cj=point(k+delta)
             min_metric=min(min_metric,float(sv[0]));max_condition=max(max_condition,float(sv[-1]/sv[0]))
             sm=np.einsum('r,rij->ij',np.exp(2j*np.pi*(ao.r@(k+delta/2))),ao.s)
+            # Recompute the actual reverse link at its independently unwrapped midpoint.
+            # Do not manufacture reciprocity by assigning sm_reverse = sm.conj().T.
+            reverse_mid=np.mod(k+delta,1)-delta/2
+            sm_reverse=np.einsum('r,rij->ij',np.exp(2j*np.pi*(ao.r@reverse_mid)),ao.s)
             for mode in MODES:
                 m=matrix(mode,si,sj,sm,phase);t=ai@m@aj
-                rev=matrix(mode,sj,si,sm.conj().T,[p.conj() for p in phase])
+                rev=matrix(mode,sj,si,sm_reverse,[p.conj() for p in phase])
                 reverse[mode]=max(reverse[mode],float(la.norm(t-(aj@rev@ai).conj().T)/max(1.,la.norm(t))))
                 for space,normalized in [('full_AO',t),('common_eigenbands',ci.conj().T@m@cj)]:
                     singular=la.svdvals(normalized);value=float(singular[0]);key=(mode,space)
