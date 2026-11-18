@@ -120,7 +120,7 @@ def evaluate(args):
     reports = sorted(p for p in scdm.glob('*report.json'))
     c = dict(pre=str(Path(args.deeph_dir)), model=str(scdm), mesh=mesh[0], config=config,
              offset=args.offset, occupied=args.occupied,
-             ks=offgrid_kpoints(args.points, mesh, args.seed), seed=args.seed)
+             ks=json.loads(Path(args.kpoints).read_text()) if args.kpoints else offgrid_kpoints(args.points, mesh, args.seed), seed=args.seed)
     if reports:
         c['report'] = str(reports[0])
     result = final_evaluate(c)
@@ -150,6 +150,7 @@ def main(argv=None):
     e.add_argument('--scdm_dir', required=True)
     e.add_argument('--offset', type=int, required=True, help='0-based index of the first target band among all AO bands')
     e.add_argument('--occupied', type=int, required=True, help='number of occupied AO bands (sets the band edges)')
+    e.add_argument('--kpoints', help='JSON file with frozen evaluation k-points (overrides --points/--seed)')
     e.add_argument('--points', type=int, default=200, help='number of random off-grid k-points (default 200)')
     e.add_argument('--seed', type=int, default=20261112)
     e.add_argument('--output', help='default: <scdm_dir>/evaluation.json')

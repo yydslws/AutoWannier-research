@@ -34,6 +34,15 @@ class Evaluate(unittest.TestCase):
    pre,out=write_case(Path(t),shift=.01)
    autowannier.main(['evaluate','--deeph_dir',str(pre),'--scdm_dir',str(out),'--offset','0','--occupied','1','--points','20'])
    r=json.loads((out/'evaluation.json').read_text());self.assertAlmostEqual(r['all_target']['RMS_meV'],10.,places=6)
+ def test_frozen_evaluation_points_are_preserved(self):
+  with tempfile.TemporaryDirectory() as t:
+   d=Path(t);pre,out=write_case(d);points=[[.13,.27,0.],[.31,.43,0.]]
+   frozen=d/'points.json';frozen.write_text(json.dumps(points))
+   autowannier.main(['evaluate','--deeph_dir',str(pre),'--scdm_dir',str(out),'--offset','0','--occupied','1','--kpoints',str(frozen)])
+   r=json.loads((out/'evaluation.json').read_text())
+   self.assertEqual(r['configuration']['ks'],points)
+   self.assertEqual(r['all_target']['count'],4)
+
  def test_rejects_non_square_mesh(self):
   with tempfile.TemporaryDirectory() as t:
    pre,out=write_case(Path(t));(out/'scdm_config.json').write_text(json.dumps(dict(kmesh=[8,6,1])))
