@@ -21,7 +21,7 @@
 
 `jobs/job_diag_all_k.jl` 和 `jobs/job_anchor.jl` 用 `X*V*D^-1/2` 对 Arpack 的 Ritz 向量做 S 正交化。Arpack 返回的是欧氏单位范数向量，`X'SX` 的对角元不相等，按升序排列的 `V` 实际上是一个置换矩阵，于是 `egval[i]` 不再对应第 i 列，SCDM 的展宽权重和 QR 选列用错了能量。修法：按能量排序，改用对称因子 `X*V*D^-1/2*V'`。
 
-它修的是真 bug，当前代码（开启方法时）已经带了这个修正，但**还没做回归**：只要置换非平凡就会改变输出。所以它只作为认证候选，`python baselines/materialize.py fixed-eigpair DEST` 可以导出，配置里不能选。认证通过后会作为一个新提交并入 `fixed`。
+它修的是真 bug，当前代码（开启方法时）已经带了这个修正，已完成 13 组严格等步数、单线程的端到端认证试跑，详见 [认证表](../experiments/fixed-baseline-certification/README.md)；结果待用户决定，**尚未并入 fixed**。只要置换非平凡就会改变输出。所以它只作为认证候选，`python baselines/materialize.py fixed-eigpair DEST` 可以导出，配置里不能选。是否以新提交并入 `fixed`，由用户根据认证报告决定。
 
 ## 工具
 

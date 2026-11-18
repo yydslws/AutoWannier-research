@@ -35,7 +35,7 @@
 | `fix/code-review-20261116` | `01292209` | 已合并进 `release/structured`（PR #11） |
 | `claude/structure-refactor` | `43c438f7` | 已合并进 `release/structured`（PR #9、#10） |
 | `exp/multistart-v2` | `88bff7ab` | 已合并进 `release/structured`（PR #8）→ `experiments/multistart` |
-| `upstream/numerical-fixes` | `877353ab` | 给原作者提 PR 用的 B1 补丁集；对应修正已在 `main` 代码中（Gram 修正已并入 `fixed`，本征配对修正待认证） |
+| `upstream/numerical-fixes` | `877353ab` | 给原作者提 PR 用的 B1 补丁集；对应修正已在 `main` 代码中（Gram 修正已并入 `fixed`，本征配对修正已完成认证试跑，待用户决定） |
 | `cluster-reproduction` | `d3548fff` | 根提交 `214fda17`（11-05 非 SOC 复现）→ `experiments/reproduction`；之后的 pilots 归档 |
 | `exp/paper-compare` | `3f0fcec2` | → `experiments/reproduction`（SOC 复现）、`experiments/original-vs-fixed`（配对比较） |
 | `exp/ablation` | `b3b1ef9a` | 任务 2 → `experiments/window-search`；任务 1/3/4 归档（无合法 B1 对照或来源未收敛） |

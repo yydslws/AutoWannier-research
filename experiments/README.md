@@ -8,7 +8,7 @@
 |---|---|---|
 | [reproduction](reproduction/) | 原版代码复现论文：非 SOC 3.0987 meV；SOC 1.256970 / 3.917687 / 18.201752 meV，逐项吻合。SOC 必须用论文锚点 | 强 |
 | [original-vs-fixed](original-vs-fixed/) | SOC14 16² 论文锚点：严格 RMS 1.55 → 0.110 meV，只有修正版达到梯度收敛 | 强 |
-| [fixed-baseline-certification](fixed-baseline-certification/) | Gram 稳定修正：13/13 逐位回归，hBN 初值酉性误差 1e44 → 5e-12。本征配对修正待认证 | 强（数值正确性） |
+| [fixed-baseline-certification](fixed-baseline-certification/) | Gram 稳定修正：13/13 逐位回归，hBN 初值酉性误差 1e44 → 5e-12。本征配对修正：13 组等步数试跑已完成，待用户决定 | 强（数值正确性） |
 | [window-search](window-search/) | `auto_window`：5 个材料 Ef ± 2 eV 误差 150–3700 → 0.18–3.7 meV，通过等预算对照 | 强 |
 | [convergence-budget](convergence-budget/) | 三种优化方式都只有 18/30 收敛，MoTe2-SOC 0/3；换优化器无效 | 中（局限性） |
 | [multistart](multistart/) | `multi_start`：4/5 材料无变化，唯一改进不可复现；SOC 上 Ω 更小反而误差翻倍 | 负面 |
