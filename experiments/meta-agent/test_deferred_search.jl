@@ -54,3 +54,14 @@ end
  @test_throws ArgumentError window_search.common_target_errors(reference,prediction,1,0,4,0.)
  @test_throws ArgumentError window_search.common_target_errors(reference,prediction,0,2,4,0.)
 end
+
+@testset "Exhausted time budget starts no candidates" begin
+ calls=Ref(0)
+ evaluate=(theta,default)->begin calls[]+=1;(1.,:model) end
+ for optimizer in (window_search.optimize,window_search.random_optimize)
+  chosen,theta,history=optimizer(evaluate,[2.,10.,.01];evaluations=4,max_seconds=0.)
+  @test chosen===nothing
+  @test isempty(history)
+ end
+ @test calls[]==0
+end
