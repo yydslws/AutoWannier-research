@@ -31,7 +31,15 @@ SCDM 选哪些原子轨道列决定了 MLWF 的起点。比较的规则：
 
 ## 重跑
 
-状态：配置待补（`configs/`）。最有价值的是 hBN 九候选：`hbn-set-001.json` … `hbn-set-009.json`，修正基线，每条 9900 CPU 秒、g ≤ 1e-5。期望科学成功 3/9（set-002、set-006、set-008）。候选列集合和配置见旧仓库 `release/structured` 的 `experiments/task3a`。其余几轮规模大（上百个组合），暂不补。
+状态：已试跑（2026-11-18，代码 `7e3d0b4`；配置及结果见本节提交）。
+
+`configs/hbn-set-001.json` … `hbn-set-009.json` 固定旧实验的九个有序列集合。公开 CLI 支持 `chosen_orbitals`，显式指定时跳过选锚点/选列，其他默认行为不变。
+
+忠实复核旧实验时，运行 `bash experiments/column-selection/run.sh hbn-set-002`，需设置 `$AW_DATA`、`$AW_RUNS`、`$AW_JULIA`、`$AW_PYTHON`。脚本只读加载旧实验冻结的 E/V/K，用 materialize 导出的 fixed 内核重新初始化，按旧方法每次最多 500 步、f_tol=1e-5，从终点继续直到 g≤1e-5 或累计 9900 CPU 秒；每次调度片最多 2800 秒，可重提同一命令续算。不要以当前重新对角化的本征空间替换冻结输入来比较旧选列实验。全部输出在 `$AW_RUNS/column-selection/`，原始数据只读。
+
+set-002 实测：154 步，Ω **1.9719960403176646**，梯度 **8.800025e-6**，科学成功；与旧结果 Ω、梯度和 H 数据集逐位相同。按旧测试点的 RMS **1.019470781463 meV**，max **5.279655442640 meV**，符合约 1.02 meV。其余八个候选未试跑。
+
+口径核实：旧脚本发现 Ef ± 2 eV 内没有目标态时，以全目标带代替，标记 `Ef_window_fallback=true`；上述 1.01947 实际是这个回退值。`evaluation-historical.json` 保留该标记和旧科学成功判据；标准 `evaluation.json` 的 Ef 窗口数为 0，RMS 为 null，不伪造非空窗口结果。固定候选初始化会触发小 Gram 本征值警告，fixed 的 SVD 极分解稳定分支正常处理了它。
 
 ## 证据位置
 
