@@ -164,12 +164,14 @@ function gen_initial_guess_U(egval_vec::Vector{Vector{Float64}}, egvec_vec::Vect
         eigs_KsiKsi = eigvals(KsiKsi)
         min_eig = minimum(eigs_KsiKsi)
         if min_eig < 0
-            error("Ksi'*Ksi has negative eigenvalues at ik=$ik: min_eig=$min_eig. The chosen orbitals are not representative. Try different orbital selection.")
+            # Roundoff-level negative eigenvalues are accepted; real negatives still fail.
+            all(isfinite, eigs_KsiKsi) || error("Nonfinite Gram spectrum at ik=$ik")
+            min_eig >= -1e-12 * maximum(abs, eigs_KsiKsi) || error("Ksi'*Ksi has negative eigenvalues at ik=$ik: min_eig=$min_eig. The chosen orbitals are not representative. Try different orbital selection.")
         end
         if min_eig < 1e-10
             @warn "Ksi'*Ksi has very small eigenvalue at ik=$ik: min_eig=$min_eig"
         end
-        U[ik] = Ksi / sqrt(KsiKsi)
+        U[ik] = min_eig < 1e-10 ? (F_polar = svd(Ksi); F_polar.U * F_polar.Vt) : Ksi / sqrt(KsiKsi)
         
         # 注意：egvec_vec保持未加权状态（用于计算overlap和构造Wannier函数）
     end
