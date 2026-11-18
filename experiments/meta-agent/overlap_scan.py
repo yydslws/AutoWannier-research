@@ -52,8 +52,15 @@ def scan(inputs,out,n,query_mesh=None):
             cache[key]=(s,inv,sv,su,energies,inv@q[:,4:18])
         return cache[key]
     records={(m,space):[] for m in MODES for space in ('full_AO','common_eigenbands')}
+    spread={key:0. for key in records}
+    dirs=directions(ao)
+    bs=[ao.B[:2,:2]@np.array(d)/n for d in dirs]
+    stencil=np.array([[b[0]**2,b[1]**2,b[0]*b[1]] for b in bs]).T
+    stencil_weights=la.lstsq(stencil,np.array([1.,1.,0.]))[0]
+    if np.min(stencil_weights)<-1e-12 or not np.allclose(stencil@stencil_weights,[1.,1.,0.]):
+        raise ValueError('Invalid physical finite-difference stencil')
     worst={};reverse={m:0. for m in MODES};min_metric=float('inf');max_condition=0.
-    for direction in directions(ao):
+    for direction,stencil_weight in zip(dirs,stencil_weights):
         delta=np.array([direction[0]/n,direction[1]/n,0.]);b=ao.B[:2,:2]@delta[:2]
         dot=b@pos[:2];phase=[np.exp(-2j*np.pi*dot),np.exp(-1j*dot),np.exp(-.5j*dot)]
         for k in queries:
@@ -67,6 +74,7 @@ def scan(inputs,out,n,query_mesh=None):
                 for space,normalized in [('full_AO',t),('common_eigenbands',ci.conj().T@m@cj)]:
                     singular=la.svdvals(normalized);value=float(singular[0]);key=(mode,space)
                     records[key].append(value)
+                    spread[key]+=float(stencil_weight*(normalized.shape[0]-np.sum(singular**2))/len(queries))
                     if key not in worst or value>worst[key]['max_singular_value']:
                         u,s,vh=la.svd(normalized)
                         lv=u[:,0] if space=='full_AO' else su@np.diag(np.sqrt(sv))@su.conj().T@ci@u[:,0]
@@ -85,7 +93,8 @@ def scan(inputs,out,n,query_mesh=None):
     rows={}
     for (mode,space),v in records.items():
         rows.setdefault(mode,{})[space]=dict(maximum=max(v),median=float(np.median(v)),p95=float(np.percentile(v,95)),
-            fraction_over_1_plus_1e_minus6=float(np.mean(np.array(v)>1+1e-6)),links=len(v),worst=worst[(mode,space)])
+            fraction_over_1_plus_1e_minus6=float(np.mean(np.array(v)>1+1e-6)),links=len(v),worst=worst[(mode,space)],
+            gauge_invariant_spread_Ang2=spread[(mode,space)],rescaled_max_excess=(max(v)-1)*n*n)
     result=dict(neighbor_mesh=n,query_mesh=qn,full_grid_scan=qn==n,results=rows,
         reverse_adjoint_relative_max=reverse,min_metric_eigenvalue=min_metric,max_metric_condition=max_condition,
         elapsed_seconds=time.monotonic()-started,input_sha256={name:digest(inputs/name) for name in REQUIRED},
