@@ -44,7 +44,17 @@
 
 ## 重跑
 
-状态：配置待补（`configs/`）。
+状态：已试跑（2026-11-18，运行代码 SOC16 `0b0be49`，SOC12/非 SOC `23b5b79`）。
+
+执行 `bash experiments/original-vs-fixed/run.sh <配置名>`，设置 `AW_RUNS`（仓库外）、`AW_JULIA`、`AW_PYTHON`。输入复制到输出目录后运行。严格评价通过 `autowannier.py evaluate --kpoints configs/evaluation-kpoints.json` 使用旧 `paper-compare/plan.json` 冻结的 200 点；CLI 默认随机点集不同，不能用来逐位对照旧数值。
+
+| 配置 | 实测 RMS / max（meV） | 梯度无穷范数 | 核验 |
+|---|---:|---:|---|
+| soc16-paper-strict | 0.109751278 / 1.489627515 | 9.34888e-6 | 打印为 0.110 / 1.49，梯度收敛 |
+| soc12-paper-strict | 0.616033453 / 4.999063243 | 9.21614e-6 | 打印为 0.616，梯度收敛 |
+| nonsoc | 路径 RMS 1.282785386 | — | 打印为 1.283 |
+
+三组日志均无“very small eigenvalue”警告。SOC 梯度用最终 U 和固定本征空间独立重算。SOC16 的默认 CLI 点集结果另留档（全目标 RMS/max 0.101958630 / 1.187205978 meV），未用它替代历史口径。
 
 | 配置 | 基线 | 关键设置 | 期望 |
 |---|---|---|---|

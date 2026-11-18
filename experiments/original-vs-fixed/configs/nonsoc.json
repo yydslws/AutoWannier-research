@@ -1,0 +1,25 @@
+{
+  "calc_job": "mlwf",
+  "which_k": 1,
+  "fermi_level": -4.139468336370994,
+  "max_iter": 300,
+  "kmesh": [
+    12,
+    12,
+    1
+  ],
+  "local_supercell": [
+    4,
+    4,
+    1
+  ],
+  "num_band": 7,
+  "num_wann": 7,
+  "smearing": 0.2,
+  "smearing_mode": "double_erfc",
+  "Emax": 0,
+  "Emin": -7,
+  "use_MLWF": true,
+  "baseline": "fixed",
+  "methods": {}
+}
