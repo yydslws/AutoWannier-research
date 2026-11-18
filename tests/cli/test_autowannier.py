@@ -31,6 +31,16 @@ class Run(unittest.TestCase):
   self.assertTrue((out/'scdm_config.json').exists())
   m=json.loads((out/'stages/run-manifest.json').read_text());self.assertEqual([s['returncode'] for s in m['stages']],[0]*4)
 
+ def test_frozen_columns_skip_selection_and_preserve_order(self):
+  rc,calls,out=self.go(dict(calc_job='mlwf',num_wann=3,chosen_orbitals=[18,17,13]))
+  self.assertEqual(rc,0)
+  self.assertEqual([c['calc_job'] for c in calls],['diag_all_k','mlwf'])
+  self.assertEqual((out/'chosen_orbitals.dat').read_text(),'18\n17\n13\n')
+
+ def test_invalid_frozen_columns_are_rejected(self):
+  for cols in ([1,1,2], [0,1,2], [1,2], [1,2,3.5]):
+   with self.assertRaises(ValueError):self.go(dict(num_wann=3,chosen_orbitals=cols))
+
  def test_gamma_and_explicit_anchor_are_left_alone(self):
   _,calls,_=self.go(dict(calc_job='mlwf'),'--anchor','gamma');self.assertNotIn('anchor_point',calls[2])
   _,calls,_=self.go(dict(calc_job='mlwf',anchor_point=[0,0,0]))

@@ -57,10 +57,22 @@ def git_commit():
 def run(args):
     config = json.loads(Path(args.config).read_text())
     stages, normalized = stages_for(config)
+    columns = config.get('chosen_orbitals')
+    if columns is not None:
+        if (stages != ISOLATED or not isinstance(columns, list)
+                or len(columns) != config.get('num_wann')
+                or any(type(x) is not int or x < 1 for x in columns)
+                or len(set(columns)) != len(columns)):
+            raise ValueError('chosen_orbitals must contain num_wann distinct positive 1-based indices for isolated bands')
+        stages = ['diag_all_k', 'mlwf']
     scdm = Path(args.scdm_dir); work = scdm / 'stages'; work.mkdir(parents=True, exist_ok=True)
+    if columns is not None:
+        (scdm / 'chosen_orbitals.dat').write_text('\n'.join(map(str, columns)) + '\n')
     julia = args.julia or os.environ.get('AUTOWANNIER_JULIA', 'julia')
     manifest = dict(config=str(Path(args.config).resolve()), commit=git_commit(), stages=[],
                     anchor=args.anchor, methods=normalized['methods'])
+    if columns is not None:
+        manifest['chosen_orbitals'] = columns
     write = lambda: (work / 'run-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     for stage in stages:
         cfg = dict(config, calc_job=stage)
