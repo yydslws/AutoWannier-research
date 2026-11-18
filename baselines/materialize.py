@@ -1,7 +1,7 @@
 """Export pinned algorithm sources without touching historical checkouts or data.
 
-Two baselines exist, both real commits in this repository's history:
-  original  1278e092  the upstream author's code, unchanged
+One baseline and one upstream reference are pinned to real commits:
+  original  1278e092  the upstream author's code, unchanged (reference only)
   fixed     5c776489  original + five numerical fixes (decf7dc) + stable polar
                       factor for near-singular Ksi'Ksi (the default baseline)
 One certification-only candidate is built by patching `fixed`:
