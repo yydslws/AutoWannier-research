@@ -81,3 +81,43 @@ active/frozen谱交错给出的强制误差下界均为0：未发现窗口掩码
 scan-reverse-audit、window-error-floor.json、subspace.json及PBS日志。
 诊断冻结提交439a66d（初次扫描）、d6ca51c（展宽）、bb4effc（独立反向审计）；
 主数值实现仍为先导使用的656907c路径。新增诊断Python测试14项通过。
+
+## GitHub账号授权后的追加证据
+
+已通过官方GitHub CLI设备流程登录yydslws，成功只读访问私有归档
+AutoWannier-lws。未推送或修改旧仓库；原AutoWannier-research SSH Deploy key仍保留。
+取回的代码/JSON按Git blob SHA1及本地SHA256验证，记录
+`$AW_DATA/meta-agent/overlap-investigation/legacy-evidence.json`。
+一个6MB旧汇总下载超过55秒而中断，标记未验证，不作为证据使用。
+
+已精确定位635数字：旧分支 `exp/ablation@b3b1ef9` 的搜索种子111/112/113，
+分别399.603044、650.554748、635.288405meV，第三个是中位数；对应Ef±2
+为0.118390、0.576613、0.175573meV。旧执行起点记录为326217ee。
+ZrS2和GaS各7个现有输入文件的SHA256与旧plan.json完全一致
+（H、S、info、lat、rlat、轨道类型、原子位置；旧清单未包含element.dat）。
+因此已有历史哈希参照，先前“无源端清单”限制已对这7个文件解除；
+这不是旧服务器当前目录的重新读取校验。
+
+旧收敛诊断中的种子113来自等预算combined模型，与search模型并非同一个文件，
+但初始全目标RMS同为635.288404meV。native继续优化到梯度8.096e-7，
+RMS635.288410meV；LBFGS到8.974e-7，RMS635.288400meV。
+更改规范的最大带变化分别0.000961/0.001571meV。
+这构成“纯MLWF未收敛不足以解释635meV”的现有证据。
+允许子空间变化的joint端点610.605291meV，也未消除大误差；
+该记录不是exact-vs-midpoint比较，仍不能把剩余误差因果归于交叠。
+不能把旧模型作为本轮新盲测，以上均为历史附加证据。
+
+archive/exact-pao代码已取到，但还不能直接称可用的ZrS2精确基准：
+
+- 它执行有限b数值PAO积分（非解析精确），支持当前s/p/d和2D输入；
+  实际PAO径向文件不在所取Git树内，本机也尚无匹配PAO或已验证缓存。
+- 其发布前b=0逐块校验要求atol1e-6、rtol1e-3；缓存记录几何、PAO哈希、
+  网格及积分精度，适合作为基准的校验框架。仍须独立加密积分与收缩性检查。
+- archive重排后Julia生成入口仍指向`overlap/exact_pao.py`，实际脚本同目录；
+  这是可局部修复的封存路径问题，未据此改主求解器。
+- 它只为overlaps.h5已有键积分，真实有限b下是否遗漏b=0抵消为零的块，
+  以及有限R截断对收缩性的影响，需要在几何/PAO数据到齐后审核。
+
+后续需从papp的原raw/OpenMX输入定位确切PAO名称与径向文件，取回原t0082模型，
+再作同一输入/窗口/子空间的精确参照配对。GitHub账号授权只解决代码/历史JSON访问，
+不等同于papp SSH认证；本机仍无该主机的可用登录认证。
