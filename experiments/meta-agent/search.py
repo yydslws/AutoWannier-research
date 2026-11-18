@@ -44,8 +44,11 @@ def invoke(config,inputs,out,timeout):
             report=json.loads((out/name).read_text());break
     history=report.get('history',[])
     numerical=report.get('numerical_diagnostics',[])
+    attempted=min(config.get('window_search_evaluations',1),max(1,len(history)+(rc!=0)))
+    invalid=sum(not h['valid'] or (i<len(numerical) and not numerical[i].get('near_guard_satisfied',True))
+                for i,h in enumerate(history))
     result=dict(returncode=rc,seconds=time.monotonic()-start,
-        evaluations=max(1,len(history)),invalid_candidates=sum(not x['valid'] for x in history),
+        evaluations=attempted,invalid_candidates=invalid+max(0,attempted-len(history)),
         solver_failures=sum(not x.get('valid',False) and x.get('reason')!='infeasible_windows' for x in numerical),
         report=report,output=str(out))
     dump(out/'process-receipt.json',result)
@@ -62,6 +65,9 @@ def run(material,arm,seed,cap):
     catalog=json.loads(catalog_path.read_text())
     for name,sha in catalog['input_sha256'].items():
         if digest(inputs/name)!=sha:raise ValueError('Frozen catalog input mismatch')
+    input_receipt=json.loads((inputs/'input-receipt.json').read_text())
+    for name,sha in input_receipt.get('sha256',{}).items():
+        if digest(inputs/name)!=sha:raise ValueError('Input differs from copied-input receipt')
     budget=3600*(cap+40)/80
     ledger=Ledger(out/'ledger.json',budget)
     cfg.update(window_search_defer_test=True,mlwf_seconds=cap,mlwf_f_tol=0,
@@ -70,7 +76,7 @@ def run(material,arm,seed,cap):
     offset,count,_=MATERIALS[material]
     ao=AO(inputs);reference=ao.bands(points)[:,offset:offset+count]
     dump(out/'run-receipt.json',dict(material=material,arm=arm,seed=seed,cap=cap,
-        catalog_sha256=digest(catalog_path),input_receipt=json.loads((inputs/'input-receipt.json').read_text()),
+        catalog_sha256=digest(catalog_path),input_receipt=input_receipt,
         code_root=str(ROOT),budget_seconds=budget,science_threads=1,pbs_cpus=24))
     # Reserve three independently initialized finalists, including startup/diagnostics.
     reserve=3*(cap+40+180)
