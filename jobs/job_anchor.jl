@@ -57,6 +57,8 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
     pardiso(ps)
     egval = real(1 ./ egval_inv) .+ fermi_level
     egvec = X
+    # sort by energy so that egval[i] labels column i
+    order = sortperm(egval); egval = egval[order]; egvec = egvec[:, order]
     
     S_k_dense = Matrix(S_k)
     M = egvec' * S_k_dense * egvec
@@ -70,7 +72,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
     
     V_valid = F.vectors[:, valid_idx]
     D_inv_sqrt = Diagonal(1.0 ./ sqrt.(F.values[valid_idx]))
-    egvec_ortho = egvec * V_valid * D_inv_sqrt
+    egvec_ortho = egvec * V_valid * D_inv_sqrt * V_valid'  # symmetric factor keeps column order
     
     for ivec in 1:size(egvec_ortho, 2)
         if abs(egvec_ortho[1, ivec]) > 1e-10
@@ -85,7 +87,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
         @warn "S-orthogonality check failed: ||C'SC - I|| = $ortho_err"
     end
     
-    egval_valid = egval[valid_idx]
+    egval_valid = egval  # columns are no longer permuted
     
     for ivec in 1:size(egvec_ortho, 2)
         if smearing_mode == "Gaussian"

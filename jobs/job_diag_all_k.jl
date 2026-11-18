@@ -58,6 +58,8 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             pardiso(ps)
             egval = real(1 ./ egval_inv) .+ energy_center
             egvec = X
+            # sort by energy so that egval[i] labels column i
+            order = sortperm(egval); egval = egval[order]; egvec = egvec[:, order]
             
             S_k_dense = Matrix(S_k)
             
@@ -68,7 +70,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             valid_idx = findall(x -> x > 1e-10, F.values)
             V_valid = F.vectors[:, valid_idx]
             D_inv_sqrt = Diagonal(1.0 ./ sqrt.(F.values[valid_idx]))
-            egvec_ortho = egvec * V_valid * D_inv_sqrt
+            egvec_ortho = egvec * V_valid * D_inv_sqrt * V_valid'  # symmetric factor keeps column order
             
             for ivec in 1:size(egvec_ortho, 2)
                 if abs(egvec_ortho[1, ivec]) > 1e-10
