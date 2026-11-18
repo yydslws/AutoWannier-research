@@ -1,0 +1,33 @@
+using Test, LinearAlgebra, Random, JSON
+include("../../window_search.jl")
+include("../../jobs/window_search_driver.jl")
+@testset "Adaptive search defers all blind-reference work" begin
+ mktempdir() do out
+  mesh=[2,2,1]
+  ks=[0. 0. .5 .5;0. .5 0. .5;0. 0. 0. 0.]
+  E=repeat([-2.,-1.,3.],1,4);P=ones(3,4)
+  active=trues(3,4);frozen=falses(3,4)
+  windows=Dict("semicore_bands"=>0,"semicore_boundary_eV"=>-10.,"energy_reference_eV"=>-1.,"outer"=>[-10.,5.])
+  calls=Ref(0)
+  solve=(a,f,w)->begin
+   calls[]+=1
+   (H=repeat(reshape(ComplexF64.(Diagonal([-2.,-1.])),2,2,1),1,1,4),
+    diagnostics=Dict("projector_residual"=>1e-8),gradient=1e-8)
+  end
+  c=Dict{String,Any}("window_search"=>"de","window_search_evaluations"=>1,
+      "window_search_population"=>4,"window_search_seed"=>7,
+      "window_search_defer_test"=>true,"fermi_level"=>-1.,
+      "window_search_train_kpoints"=>[[.13,.27,0.]],
+      "window_search_test_kpoints"=>"deliberately unreadable blind input")
+  H_R=Dict([0,0,0]=>ComplexF64.(Diagonal([-2.,-1.,3.])))
+  S_R=Dict([0,0,0]=>Matrix{ComplexF64}(I,3,3))
+  chosen,report=search_windows(c,solve,active,frozen,windows,E,P,2,mesh,ks,H_R,S_R,out)
+  @test calls[]==1
+  @test report["test_deferred"]
+  @test isempty(report["test_kpoints"])
+  @test report["best_test_eta2_meV"]===nothing
+  @test report["default_test_eta2_meV"]===nothing
+  @test report["best_train_eta2_meV"]<1e-10
+  @test JSON.parsefile(joinpath(out,"window-search.json"))["test_deferred"]
+ end
+end

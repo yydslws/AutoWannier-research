@@ -31,6 +31,30 @@ def prepare(material, source, base):
         raise ValueError('Missing inputs: '+', '.join(missing))
     if json.loads((source/'info.json').read_text()).get('isspinful', False):
         raise ValueError('Only non-SOC inputs were registered')
+    # Reject truncated transfer, wrong AO layout, or mixed source directories.
+    import h5py
+    import numpy as np
+    types=[list(map(int,line.split())) for line in (source/'orbital_types.dat').read_text().splitlines()]
+    elements=list(map(int,(source/'element.dat').read_text().split()))
+    if len(types)!=len(elements):
+        raise ValueError('Orbital/atom count mismatch')
+    counts=[sum(2*l+1 for l in shells) for shells in types]
+    for name in ('lat.dat','rlat.dat'):
+        a=np.loadtxt(source/name)
+        if a.shape!=(3,3) or not np.all(np.isfinite(a)) or abs(np.linalg.det(a))<1e-10:
+            raise ValueError('Invalid lattice '+name)
+    with h5py.File(source/'hamiltonians_pred.h5') as hf, h5py.File(source/'overlaps.h5') as sf:
+        if set(hf)!=set(sf) or not hf.keys():
+            raise ValueError('Hamiltonian and overlap block keys differ or are empty')
+        for key in hf:
+            k=json.loads(key)
+            if len(k)!=5 or not all(isinstance(x,int) for x in k):
+                raise ValueError('Invalid real-space block key '+key)
+            i,j=k[3]-1,k[4]-1
+            if not (0<=i<len(counts) and 0<=j<len(counts)):
+                raise ValueError('Block atom outside cell')
+            if hf[key].shape!=(counts[i],counts[j]) or sf[key].shape!=(counts[i],counts[j]):
+                raise ValueError('AO block shape mismatch '+key)
     expected = {'MoTe2': sorted([42,52,52]), 'ZrS2': sorted([40,16,16]),
                 'GaS': sorted([31,31,16,16])}[material]
     atoms = sorted(map(int, (source/'element.dat').read_text().split()))
@@ -48,6 +72,9 @@ def prepare(material, source, base):
     dump(base/'inputs'/material/'input-receipt.json',
          dict(source=str(source),material=material,sha256=hashes))
     cfg=json.loads((ROOT/'experiments/window-search/configs'/ (material+'-auto.json')).read_text())
+    info=json.loads((source/'info.json').read_text())
+    if abs(info['fermi_level']-cfg['fermi_level'])>1e-8:
+        raise ValueError('Fermi level differs from registered window-search input; source must be checked')
     # Pilot exports no held-out evaluation: search, if requested, sees development only.
     cfg.update(window_search_defer_test=True, mlwf_f_tol=0,
                window_search_seed=2026111901, window_search_evaluations=6,
