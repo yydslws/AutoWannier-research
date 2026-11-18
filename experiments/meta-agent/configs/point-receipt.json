@@ -1,0 +1,9 @@
+{
+  "seed": 2026111900,
+  "development_points": 224,
+  "blind_points": 200,
+  "sha256": {
+    "blind-kpoints.json": "edcc57a861669a44ade1b32eb5653e66d3acea52759268e27d2915c1c1554659",
+    "development-kpoints.json": "e58e43644d30ca88b79bd4f49ae1c122e4d8a3ab42fc5c8cb900f095bcb0c21f"
+  }
+}

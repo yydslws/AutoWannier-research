@@ -1,5 +1,5 @@
 module job_disentangle
-using LinearAlgebra,DelimitedFiles,HDF5,JSON,SparseArrays,Optim,Random
+using LinearAlgebra,DelimitedFiles,HDF5,JSON,SparseArrays,Optim,Random,SHA
 using ..window_search
 include("window_search_driver.jl")
 using ..kmesh
@@ -101,6 +101,8 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
   gauge=disentangle.spinor_rules.lifted_gauge([V[k]*U[k] for k in 1:nk],ss,w,counts)
   evaluation["initialization"]="nonSOC converged MLWF tensor spin, AO-metric projection and polar"
  end
+ initialization_sha256=bytes2hex(sha256(reinterpret(UInt8,vec(cat(gauge...;dims=3)))))
+ evaluation["initialization_sha256"]=initialization_sha256
  omega_initial=spread_functional.get_Omega(KK,gauge);optimizer_converged=nothing
  if get(config,"use_MLWF",true)
   backend_audit=Any[];res=nothing
@@ -135,17 +137,17 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
  gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
  freeze_error=maximum(norm((I-final[k]*final[k]')[:,findall(frozen[:,k])]) for k in 1:nk)
  evaluation["export_diagnostics_seconds"]=time()-phase;record_timing()
- return (;H,final,KK,gauge,diagnostics,omega_initial,optimizer_converged,gradient,freeze_error,active,frozen,windows)
+ return (;H,final,KK,gauge,diagnostics,omega_initial,optimizer_converged,gradient,freeze_error,active,frozen,windows,initialization_sha256)
  end
  mode=get(config,"window_search","default")
  mode in ("default","random","de") || throw(ArgumentError("window_search must be default, random or de"))
  chosen,search_report=mode=="default" ? (solve(active,frozen,windows),nothing) : search_windows(config,solve,active,frozen,windows,E,P,nw,mesh,ks,H_R,S_R,out)
- (;H,final,KK,gauge,diagnostics,omega_initial,optimizer_converged,gradient,freeze_error,active,frozen,windows)=chosen
+ (;H,final,KK,gauge,diagnostics,omega_initial,optimizer_converged,gradient,freeze_error,active,frozen,windows,initialization_sha256)=chosen
  h5open(joinpath(out,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
  h5open(joinpath(out,"S_k_wann.h5"),"w") do f;f["S_k_wann"]=repeat(reshape(Matrix{ComplexF64}(I,nw,nw),nw,nw,1),1,1,nk);end
  h5open(joinpath(out,"W_AO.h5"),"w") do f;f["W_AO"]=cat([V[k]*final[k] for k in 1:nk]...;dims=3);end
  h5open(joinpath(out,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(final...;dims=3);end
- report=Dict("init_gauge"=>init_gauge,"mlwf_backend"=>mlwf_options.backend,"MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>gradient<mlwf_options.g_tol,"optimizer_converged"=>optimizer_converged,"Omega_initial"=>omega_initial,"freeze_projector_error"=>freeze_error,"active_1based"=>[findall(active[:,k]) for k in 1:nk],"frozen_1based"=>[findall(frozen[:,k]) for k in 1:nk],"method"=>(get(get(config,"methods",Dict()),"project_to_reference",false) ? "P1" : "B2"),"window_search"=>mode,"window_search_result"=>search_report,"target_orbitals"=>target,"windows"=>windows,"disentangle"=>diagnostics,"Omega"=>spread_functional.get_Omega(KK,gauge),"overlap_mode"=>get(config,"overlap_mode","midpoint"))
+ report=Dict("initialization_sha256"=>initialization_sha256,"init_gauge"=>init_gauge,"mlwf_backend"=>mlwf_options.backend,"MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>gradient<mlwf_options.g_tol,"optimizer_converged"=>optimizer_converged,"Omega_initial"=>omega_initial,"freeze_projector_error"=>freeze_error,"active_1based"=>[findall(active[:,k]) for k in 1:nk],"frozen_1based"=>[findall(frozen[:,k]) for k in 1:nk],"method"=>(get(get(config,"methods",Dict()),"project_to_reference",false) ? "P1" : "B2"),"window_search"=>mode,"window_search_result"=>search_report,"target_orbitals"=>target,"windows"=>windows,"disentangle"=>diagnostics,"Omega"=>spread_functional.get_Omega(KK,gauge),"overlap_mode"=>get(config,"overlap_mode","midpoint"))
  open(f->JSON.print(f,reference_transport.relative_window(windows,config["fermi_level"]),2),joinpath(out,"relative-window.json"),"w")
  open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
 end

@@ -13,7 +13,8 @@ function search_windows(config,solve,active,frozen,windows,E,P,nw,mesh,ks,H_R,S_
   return pts
  end
  train=sample_points("window_search_train_kpoints",get(config,"window_search_train_points",100),1)
- test=sample_points("window_search_test_kpoints",get(config,"window_search_test_points",200),2)
+ defer_test=get(config,"window_search_defer_test",false)
+ test=defer_test ? zeros(3,0) : sample_points("window_search_test_kpoints",get(config,"window_search_test_points",200),2)
  any(maximum(abs.((train[:,i]-test[:,j]).-round.(train[:,i]-test[:,j])))<1e-10 for i in axes(train,2),j in axes(test,2)) && throw(ArgumentError("Training and test k points overlap"))
  function reference(points)
   energies=zeros(nw,size(points,2));offset=windows["semicore_bands"]
@@ -61,12 +62,13 @@ function search_windows(config,solve,active,frozen,windows,E,P,nw,mesh,ks,H_R,S_
   progress=h->open(f->JSON.print(f,Dict("history"=>h,"numerical_diagnostics"=>numerical,"test_used_for_selection"=>false),2),joinpath(out,"window-search-progress.json"),"w"))
  chosen===nothing && error("No successful window candidate; see window-search-progress.json")
  # Only after training selection, compute held-out references and both test metrics.
- testref=reference(test);testweights=window_search.interpolation_weights(mesh,ks,test)
+ testref=defer_test ? nothing : reference(test);testweights=defer_test ? nothing : window_search.interpolation_weights(mesh,ks,test)
  report=Dict("objective"=>get(config,"window_search_objective","eta2"),"loss_fields_note"=>"history train_eta2 fields contain the selected training objective; numerical_diagnostics contain separate eta2 and max", "method"=>method,"evaluations"=>length(history),"best_theta"=>theta,
   "parameter_order"=>["frozen_upper_relative_eV","outer_upper_relative_eV","p_min"],"default_theta"=>baseline,
   "default_train_eta2_meV"=>history[1]["train_eta2_meV"],"best_train_eta2_meV"=>history[end]["best_train_eta2_meV"],
-  "default_test_eta2_meV"=>(default_solution===nothing ? nothing : window_search.eta2(testref,window_search.predict(default_solution.H,testweights),cut)),
-  "best_test_eta2_meV"=>window_search.eta2(testref,window_search.predict(chosen.H,testweights),cut),
+  "test_deferred"=>defer_test,
+  "default_test_eta2_meV"=>((defer_test || default_solution===nothing) ? nothing : window_search.eta2(testref,window_search.predict(default_solution.H,testweights),cut)),
+  "best_test_eta2_meV"=>(defer_test ? nothing : window_search.eta2(testref,window_search.predict(chosen.H,testweights),cut)),
   "energy_cut_eV"=>cut,"seed"=>seed,"train_kpoints"=>[train[:,i] for i in axes(train,2)],"test_kpoints"=>[test[:,i] for i in axes(test,2)],
   "test_used_for_selection"=>false,"history"=>history,"numerical_diagnostics"=>numerical)
  open(f->JSON.print(f,report,2),joinpath(out,"window-search.json"),"w")
