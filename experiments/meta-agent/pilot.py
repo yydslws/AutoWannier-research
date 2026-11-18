@@ -8,7 +8,15 @@ import time
 from prepare import ROOT, SEEDS, dump, prepare
 
 
-def run(config, inputs, output, seconds):
+def run(config, inputs, output, seconds, resume=False):
+    receipt=output/'receipt.json'
+    if receipt.exists():
+        if not resume:raise SystemExit('Existing pilot receipt; use explicit --resume to reuse, never retry')
+        if json.loads((output/'config.json').read_text())!=config:
+            raise SystemExit('Resume configuration differs from original pilot')
+        return json.loads(receipt.read_text())
+    if (output/'config.json').exists():
+        raise SystemExit('Incomplete pilot has no receipt; preserve and audit before any recovery')
     output.mkdir(parents=True,exist_ok=True)
     cfg=output/'config.json';dump(cfg,config)
     with (output/'solve.log').open('w') as f:
@@ -36,6 +44,8 @@ def run(config, inputs, output, seconds):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('material',choices=['MoTe2','ZrS2','GaS']);p.add_argument('--smoke',action='store_true')
+    p.add_argument('--resume',action='store_true')
+    p.add_argument('--minimum-cap',type=int,choices=[40,120,300],default=40)
     a=p.parse_args();base=Path(os.environ['AW_DATA'])/'meta-agent'
     cfgdir=base/'pilot-configs'/a.material;inputs=base/'inputs'/a.material
     if not cfgdir.exists():raise SystemExit('Run prepare.py with validated inputs first')
@@ -44,7 +54,7 @@ def main():
     selected=None
     if not a.smoke:
         select_cfg=json.loads((cfgdir/'select-random6.json').read_text())
-        r=run(select_cfg,inputs,pilot/'select-random6',1800)
+        r=run(select_cfg,inputs,pilot/'select-random6',1800,a.resume)
         if r['returncode']:raise SystemExit('Pilot selection failed; see receipt')
         selected=json.loads((pilot/'select-random6/window-search.json').read_text())['best_theta']
     all_results=[]
@@ -55,10 +65,8 @@ def main():
                 c=json.loads((cfgdir/('%ds-%d.json'%(limit,seed))).read_text())
                 if family!='default':c['window_parameters']=selected
                 out=pilot/('%ds'%limit)/family/str(seed)
-                if (out/'receipt.json').exists():
-                    raise SystemExit('Refusing to overwrite an existing pilot; preserve failed runs too')
                 print('Running',a.material,limit,family,seed,flush=True)
-                r=run(c,inputs,out,limit+40+300)
+                r=run(c,inputs,out,limit+40+300,a.resume)
                 r.update(family=family,seed=seed,limit_seconds=limit);results.append(r)
                 dump(pilot/'progress.json',all_results+results)
         hashes=[r.get('initialization_sha256') for r in results if r['returncode']==0]
@@ -72,6 +80,6 @@ def main():
             selected_seconds=limit if a.smoke or converged>=5 or limit==300 else None)
         dump(pilot/'summary.json',summary)
         print(json.dumps({k:v for k,v in summary.items() if k!='results'}),flush=True)
-        if a.smoke or converged>=5:break
+        if a.smoke or (converged>=5 and limit>=a.minimum_cap):break
 
 if __name__=='__main__':main()

@@ -29,6 +29,16 @@ include("../../jobs/window_search_driver.jl")
   @test report["default_test_eta2_meV"]===nothing
   @test report["best_train_eta2_meV"]<1e-10
   @test JSON.parsefile(joinpath(out,"window-search.json"))["test_deferred"]
+  c["window_search_objective"]="common_target_rms"
+  c["registered_model_offset"]=0;c["common_target_offset"]=0;c["common_target_count"]=2
+  c["near_guard_meV"]=1.
+  _,guarded=search_windows(c,solve,active,frozen,windows,E,P,2,mesh,ks,H_R,S_R,out)
+  @test guarded["numerical_diagnostics"][1]["near_guard_satisfied"]
+  @test guarded["numerical_diagnostics"][1]["common_target_RMS_meV"]<1e-10
+  c["registered_model_offset"]=1
+  @test_throws ArgumentError search_windows(c,solve,active,frozen,windows,E,P,2,mesh,ks,H_R,S_R,out)
+  c["registered_model_offset"]=0;c["near_guard_meV"]=-1.
+  @test_throws ErrorException search_windows(c,solve,active,frozen,windows,E,P,2,mesh,ks,H_R,S_R,out)
  end
 end
 
