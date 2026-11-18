@@ -7,7 +7,7 @@
 | 分支 | 内容 |
 |---|---|
 | `main` | 当前代码 + 实验结论（[experiments/](experiments/README.md)） |
-| `baseline/original` | 原作者代码（`1278e092`，未改）+ 复现结论 |
+| `reference/original` | 原版参照：原作者代码（`1278e092`，未改）+ 复现结论 |
 | `baseline/fixed` | 修正版代码（`5c776489` = 原版 + 五处数值修正 + Gram 稳定修正）+ 原版/修正版对照 |
 | `exp/<主题>` | 进行中的实验，做完合并回 `main` 后删除 |
 
@@ -50,7 +50,7 @@ python3 autowannier.py evaluate --deeph_dir WORK/preprocessed --scdm_dir WORK/sc
 
 ## 方法开关
 
-所有方法都是可选功能，在配置的 `methods` 里显式写 `true` 才开启，默认全关。全关时运行固定的修正基线 `fixed`（可用 `"baseline": "original"` 换成原版）。每个开关做什么、有没有证据，见 [methods/README.md](methods/README.md)。简要地说：`auto_window`（自动选窗）有效；`column_select_by_spread`、`project_to_reference`、`align_to_reference_gauge`、`reuse_window` 有潜力但没和修正基线对照过；`multi_start` 没看到收益；`soc_init_from_nonsoc` 还没测过。旧开关名（`smv_window_search`、`c2` 等）仍然能用。
+所有方法都是可选功能，在配置的 `methods` 里显式写 `true` 才开启，默认全关。全关时运行固定的修正基线 `fixed`（可用兼容配置 `"baseline": "original"` 运行原版参照）。每个开关做什么、有没有证据，见 [methods/README.md](methods/README.md)。简要地说：`auto_window`（自动选窗）有效；`column_select_by_spread`、`project_to_reference`、`align_to_reference_gauge`、`reuse_window` 有潜力但没和修正基线对照过；`multi_start` 没看到收益；`soc_init_from_nonsoc` 还没测过。旧开关名（`smv_window_search`、`c2` 等）仍然能用。
 
 进阶参数见 [docs/options.md](docs/options.md)，评价指标定义见 [docs/evaluation.md](docs/evaluation.md)，测试见 [docs/testing.md](docs/testing.md)，基线见 [baselines/](baselines/README.md)，**实验结论一览见 [experiments/](experiments/README.md)**。
 

@@ -1,11 +1,11 @@
-# 固定基线
+# 固定基线与原版参照
 
 | 名字 | 提交 | 内容 | 分支 |
 |---|---|---|---|
-| `original` | `1278e092` | 原作者代码，一行不改 | `baseline/original` |
-| `fixed` | `5c776489` | 原版 + 五处数值修正 + Gram 稳定修正。**默认基线** | `baseline/fixed` |
+| `original` | `1278e092` | 原版参照：原作者代码，一行不改 | `reference/original` |
+| `fixed` | `5c776489` | 原版 + 五处数值修正 + Gram 稳定修正。**唯一基线** | `baseline/fixed` |
 
-两个都是本仓库历史里的真实提交，`git diff 1278e092 5c776489` 就是全部修正。
+`fixed` 是唯一基线；`original` 只作原版参照。二者都是本仓库历史里的真实提交，`git diff 1278e092 5c776489` 就是全部修正。
 
 **五处数值修正**（`decf7dc` 及之前五个提交）：k 点相位去掉多余的 2π；中点重叠对称化；spread 梯度对重叠两端都求导；偶数网格 Nyquist 端点权重；double-erfc 窗口边界。SCDM 选列和 MLWF 算法不变。
 
@@ -13,7 +13,7 @@
 
 ## 怎么选
 
-配置里写 `"baseline": "fixed"`（默认，可省略）或 `"baseline": "original"`，并且所有 `methods` 都关闭，入口就会把对应提交的源码导出到 `<scdm_dir>/.baseline-source/` 再运行。打开任意方法时运行的是当前代码，不经过基线。
+配置里写 `"baseline": "fixed"`（默认，可省略）运行唯一基线。复现原版参照时兼容使用 `"baseline": "original"`；这里的配置字段名保留兼容性，不表示原版也是基线。所有 `methods` 都关闭时，入口把对应提交的源码导出到 `<scdm_dir>/.baseline-source/` 再运行。打开任意方法时运行的是当前代码，不经过基线。
 
 旧值仍然能读：`"B1"`、`"B1.1"`、`"B1.2"` → `fixed`，`"B0"` → `original`，会打印弃用提示。`fixed` 与旧 `B1.2` 完全相同；与 `B1`、`B1.1` 只在 Gram 接近奇异时不同。
 

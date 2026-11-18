@@ -7,7 +7,7 @@
 | 分支 | 内容 | 来源 |
 |---|---|---|
 | `main` | 当前代码 + 实验结论 | 代码来自 `release/structured@8477552`（11-16，已合并 code-review 修正），整理后压缩为一个提交 |
-| `baseline/original` | 原作者代码 + 复现结论 | 代码 = `1278e092`（原样保留的原作者提交） |
+| `reference/original` | 原版参照代码 + 复现结论 | 代码 = `1278e092`（原样保留的原作者提交） |
 | `baseline/fixed` | 修正版代码 + 原版/修正版对照 | 代码 = `5c776489` = `decf7dc`（五处修正，原样保留）+ Gram 稳定修正提交 |
 
 `1278e092` 和 `5c776489` 必须保留在历史里：`baselines/materialize.py` 用 `git show <SHA>` 导出 `original`/`fixed` 源码，全关入口依赖它。
@@ -29,7 +29,7 @@
 
 | 旧分支 | tip | 去向 |
 |---|---|---|
-| `main` | `1278e092` | → `baseline/original` 的代码 |
+| `main` | `1278e092` | → `reference/original` 的代码 |
 | `fix/core-bugs` | `decf7dc1` | → `baseline/fixed` 的代码（再加 Gram 稳定修正） |
 | `release/structured` | `84775527` | → `main` 的代码（压缩为一个提交）；其中 soc14、b1-1、b1-2、convergence-budget、multistart-v2、task3a、hard-columns-2 的结论 → `experiments/` |
 | `fix/code-review-20261116` | `01292209` | 已合并进 `release/structured`（PR #11） |
@@ -54,7 +54,7 @@
 | `improvements` | `629d8b15` | 归档：最早的改进集合，结论已被勘误 |
 | `exp/round1` … `exp/round16` | 见下 | 归档：早期探索，结论已被统一复算勘误 |
 | `claude/project-thread-jetqqz` | `24c938cd` | 归档：与 `exp/ablation` 内容重复的工作分支 |
-| `baseline/b0-reproduction` | `214fda17` | 11-18 临时建的基线分支，已被本仓库 `baseline/original` 取代 |
+| `baseline/b0-reproduction` | `214fda17` | 11-18 临时建的原版复现分支，已被本仓库原版参照 `reference/original` 取代 |
 | `baseline/b1-fixed` | `decf7dc1` | 11-18 临时建的基线分支，已被本仓库 `baseline/fixed` 取代 |
 
 round 分支 tip：round1 `d1d0a128`、round2 `6ac5d4d2`、round3 `9bab083d`、round4 `67c8b1e3`、round5 `0e98dcc7`、round6 `505e7319`、round7 `94c7b57a`、round8 `e324d5ab`、round9 `53f1b3e4`、round10 `8b588db7`、round11 `542ec304`、round12 `d7a39fec`、round13 `f7102412`、round14 `0315e57a`、round15 `ae4a65d8`、round16 `eba6b872`。各轮一句话结论见旧仓库 [`release/structured:docs/experiments.md`](https://github.com/yydslws/AutoWannier-lws/blob/847755274ce45746656e9ce188a18ebbc4c8f02f/docs/experiments.md)。
