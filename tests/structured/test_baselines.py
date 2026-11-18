@@ -72,6 +72,19 @@ class Baselines(unittest.TestCase):
    self.assertIn('F_polar',(src/'spread_functional.jl').read_text())
    self.assertEqual(json.loads((src/'source-manifest.json').read_text())['layer'],'fixed')
 
+ def test_explicit_cli_budgets_use_harness_and_cached_defaults_are_restored(self):
+  with tempfile.TemporaryDirectory() as t:
+   out=Path(t);cfg=out/'input.json'
+   cfg.write_text(json.dumps(dict(baseline='fixed',mlwf_f_tol=0,mlwf_iterations=2000)))
+   result=json.loads(subprocess.check_output([sys.executable,str(ROOT/'baselines/resolve.py'),str(cfg),str(out)],text=True))
+   self.assertEqual(result['environment'],{'AW_ITERATIONS':'2000','AW_F_TOL':'0'})
+   manifest=out/'.baseline-source/source-manifest.json'
+   self.assertTrue(json.loads(manifest.read_text())['harness'])
+   cfg.write_text(json.dumps(dict(baseline='fixed')))
+   result=json.loads(subprocess.check_output([sys.executable,str(ROOT/'baselines/resolve.py'),str(cfg),str(out)],text=True))
+   self.assertEqual(result['environment'],{})
+   self.assertFalse(json.loads(manifest.read_text())['harness'])
+
  def test_missing_commit_message(self):
   import materialize as m
   with tempfile.TemporaryDirectory() as t:

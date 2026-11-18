@@ -19,6 +19,7 @@ function structured_dispatch!()
   elseif startswith(ARGS[i],"--config=");ARGS[i]="--config="*r["config"];break;end
  end
  if r["entry"]!==nothing
+  for (key,value) in r["environment"];ENV[key]=value;end
   Base.include(Main,r["entry"])
   exit()
  end
