@@ -22,3 +22,7 @@ class ReceiptTests(unittest.TestCase):
             reference.unlink()
             with self.assertRaises(FileNotFoundError):
                 nonspin_reference(root)
+
+
+if __name__ == '__main__':
+    unittest.main()

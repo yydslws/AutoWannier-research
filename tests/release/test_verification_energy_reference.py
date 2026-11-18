@@ -43,3 +43,7 @@ class EnergyReferenceTests(unittest.TestCase):
             self.assertEqual(result['eta2_cut_eV'], 0.)
             self.assertAlmostEqual(result['test_eta2_meV'], eta(np.array([[-1., 1.]]), np.array([[-1., 1.1]]), 0.))
             self.assertGreater(result['test_eta2_at_physical_Ef_meV'], 100 * result['test_eta2_meV'])
+
+
+if __name__ == '__main__':
+    unittest.main()
