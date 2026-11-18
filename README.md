@@ -8,7 +8,7 @@
 |---|---|
 | `main` | 当前代码 + 实验结论（[experiments/](experiments/README.md)） |
 | `reference/original` | 原版参照：原作者代码（`1278e092`，未改）+ 复现结论 |
-| `baseline/fixed` | 修正版代码（`5c776489` = 原版 + 五处数值修正 + Gram 稳定修正）+ 原版/修正版对照 |
+| `baseline/fixed` | 修正版代码（`78fe95f` = 原版 + 五处数值修正 + Gram 稳定修正 + 本征配对修正）+ 原版/修正版对照 |
 | `exp/<主题>` | 进行中的实验，做完合并回 `main` 后删除 |
 
 本仓库由 [AutoWannier-lws](https://github.com/yydslws/AutoWannier-lws) 整理而来，旧分支的去向见 [docs/inventory.md](docs/inventory.md)。大文件（DFT 输入、模型、日志）不进仓库，放在服务器上：脚本通过环境变量 `AW_DATA` 找数据根目录（当前为 `/share/lws/projects/autowannier`），`AW_JULIA`、`AW_PYTHON` 指定解释器。各材料输入的位置见 [docs/data-locations.json](docs/data-locations.json)。

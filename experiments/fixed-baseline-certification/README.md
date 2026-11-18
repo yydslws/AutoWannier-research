@@ -1,6 +1,6 @@
 # 修正基线的数值认证
 
-`fixed` 基线 = 原版 + 五处数值修正 + Gram 稳定修正。这里记录 Gram 稳定修正的认证，以及待认证的本征配对修正。
+`fixed` 基线 = 原版 + 五处数值修正 + Gram 稳定修正 + 本征配对修正。这里保留两项修正的认证与历史结果。
 
 ## 一、Gram 稳定修正（已认证，已并入 `fixed`）
 
@@ -30,24 +30,24 @@
 - **科学上没有救回 hBN。** 用修正后的代码重评 hBN 九个候选：科学成功 3/9，严格收敛 4/9；五条选列规则全部失败。见 [column-selection](../column-selection/)。
 - 早期还有一个更窄的补丁（旧称 B1.1，只处理负本征值），已被这个修正取代。
 
-## 二、本征配对修正（待认证，未并入 `fixed`）
+## 二、本征配对修正（已认证，按用户决定并入 `fixed`）
 
 ### 问题
 
 `jobs/job_diag_all_k.jl` 和 `jobs/job_anchor.jl` 对 Arpack 的 Ritz 向量做 S 正交化时，列被置换，`egval[i]` 不再对应第 i 列，SCDM 的展宽权重和 QR 选列用错了能量。修法：按能量排序，改用对称因子保持列序。开启方法时运行的当前代码已经带了这个修正（`scdm_utils.s_orthonormal_eigenpairs`）。
 
-### 待做
+### 认证方案（已完成）
 
-用 `python baselines/materialize.py fixed-eigpair DEST` 导出候选源码，在同样的 13 组回归上与 `fixed` 比较：
+用 `python baselines/materialize.py fixed-eigpair DEST` 导出候选源码，在同样的 13 组回归上与历史 `fixed-pre-eigpair`（`5c776489`）比较：
 
 - 逐位相同的组：说明这些输入上置换是平凡的，旧结论不受影响。
 - 不同的组：报告 H/S/U 差异、Ω、梯度和离网格误差的变化，以及是否改变了选中的锚点和列。
 
-通过标准由用户根据报告决定。通过后作为新提交并入 `fixed`，并更新本节。
+2026-11-18，用户明确决定并入。新提交 `78fe95f` 仅改两个 Arpack job 和分支说明，保留全部历史；导出的 17 个源码/依赖文件与原认证候选逐字节相同。默认 MLWF 设置未改。下表 fixed 列始终指历史 `5c776489`，候选列对应新版 fixed，表中数值未更改。
 
 <!-- end-to-end certification results -->
 
-认证结果待用户决定。2026-11-18，严格固定实际迭代数、单线程、相同种子，13 组均从 AO 输入重新对角化和生成锚点/列；不复用旧 E/V。两层均由 materialize 导出，仅在各自导出副本加相同预算 harness。4 个不运行 MLWF 的 SCDM 案例复用首轮已完成的零步结果。fixed 分支与 pinned SHA 未改。
+用户已决定并入 fixed。以下保留并入前的配对认证：2026-11-18，严格固定实际迭代数、单线程、相同种子，13 组均从 AO 输入重新对角化和生成锚点/列；不复用旧 E/V。两层均由 materialize 导出，仅在各自导出副本加相同预算 harness。4 个不运行 MLWF 的 SCDM 案例复用首轮已完成的零步结果。认证运行当时 fixed 分支与 pinned SHA 未改；随后按用户决定以新提交并入。
 
 “best”指旧计划固定下来的锚点；本轮配置锚点保持不变，另行比较重新搜索的推荐锚点。迭代数取旧 13 组计划的 iterations：SOC14 MLWF 各 500 步，消融各 190/1155/269/358/338 步；SCDM 为 0 步。禁用 x/f/g 提前停止（负无穷阈值防止浮点值恰相等也触发停止），时间预算为 Inf（Slurm 每作业硬限 1 小时），不会因机器速度截断优化。每层每个阶段都重置相同随机种子。逐位比较是数据集 dtype、shape 和原始字节比较，未使用容差。
 
@@ -83,13 +83,13 @@
 - `ablation-WSe2`：配置锚点 `[0.16666666666666666, 0.9166666666666666, 0.0]`；推荐 `[0.16666666666666666, 0.9166666666666666, 0.0]` → `[0.16666666666666666, 0.9166666666666666, 0.0]`；列 `[25, 44, 10, 11, 23, 42, 14]` → `[25, 44, 10, 11, 23, 42, 14]`。
 - `ablation-InSe`：配置锚点 `[0.25, 0.16666666666666666, 0.0]`；推荐 `[0.16666666666666666, 0.08333333333333333, 0.0]` → `[0.25, 0.16666666666666666, 0.0]`；列 `[61, 42, 40, 59, 41, 60]` → `[61, 42, 40, 59, 41, 60]`。
 
-在固定 500 步下，SOC 的 Γ 组及 16×16 历史最佳锚点组均未梯度收敛；候选在 16×16 最佳锚点上降低 Ω，却使 Ef ± 2 RMS 从 8.8223 升至 10.4133 meV。其余材料多为舍入级差异。没有一致的精度收益，建议保持 fixed，是否并入由用户决定。
+在固定 500 步下，SOC 的 Γ 组及 16×16 历史最佳锚点组均未梯度收敛；候选在 16×16 最佳锚点上降低 Ω，却使 Ef ± 2 RMS 从 8.8223 升至 10.4133 meV。其余材料多为舍入级差异。没有一致的精度收益，原建议保持旧 fixed；用户随后明确决定并入，保留这些风险记录。
 
-未将候选并入 fixed。逐位不同必须结合能带误差和收敛指标评估；U 本身还依赖本征基和规范，不能仅凭 U 不同判断物理改善。完整输入配置、运行器和独立梯度审计在本目录；原始日志及逐数据集比较保存在 `$AW_RUNS/certification-exact/<组>/`（SCDM 首轮原始文件在 `$AW_RUNS/certification/<组>/`）。
+候选已按用户决定并入 fixed。逐位不同必须结合能带误差和收敛指标评估；U 本身还依赖本征基和规范，不能仅凭 U 不同判断物理改善。完整输入配置、运行器和独立梯度审计在本目录；原始日志及逐数据集比较保存在 `$AW_RUNS/certification-exact/<组>/`（SCDM 首轮原始文件在 `$AW_RUNS/certification/<组>/`）。
 
 ## 重跑
 
-状态：已认证试跑（2026-11-18，结果待用户决定）。`configs/plan.json` 冻结相对输入路径和预算；`run.sh INDEX`、`run-case.py INDEX --exact-iterations`、`audit.jl`、`report.py` 为配对运行和汇总脚本，需设置 `$AW_DATA`、`$AW_RUNS`、`$AW_JULIA`、`$AW_PYTHON`，先运行 `prepare-sources.py` 导出带同一等步数外壳的两层至 `$AW_RUNS/certification-exact/sources/{fixed,fixed-eigpair}`，或用 run.sh 自动准备。13 组回归的输入和配置见旧仓库 `exp/b1-2` 的 `experiments/b1-2/plan.json`；hBN 九候选见 `release/structured` 的 `experiments/task3a`。服务器上的认证脚本是 `tests/structured/regression.py`（SOC14 部分）。
+状态：已认证试跑（2026-11-18，用户已决定并入）。`configs/plan.json` 冻结相对输入路径和预算；`run.sh INDEX`、`run-case.py INDEX --exact-iterations`、`audit.jl`、`report.py` 为配对运行和汇总脚本，需设置 `$AW_DATA`、`$AW_RUNS`、`$AW_JULIA`、`$AW_PYTHON`，输出目录标签 fixed 保留旧含义，实际源码固定为 `fixed-pre-eigpair`，不会把新版与自身比较。先运行 `prepare-sources.py` 导出带同一等步数外壳的两层至 `$AW_RUNS/certification-exact/sources/{fixed,fixed-eigpair}`，或用 run.sh 自动准备。13 组回归的输入和配置见旧仓库 `exp/b1-2` 的 `experiments/b1-2/plan.json`；hBN 九候选见 `release/structured` 的 `experiments/task3a`。服务器上的认证脚本是 `tests/structured/regression.py`（SOC14 部分）。
 
 ## 证据位置
 

@@ -3,27 +3,26 @@ from pathlib import Path
 import sys,json
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'methods'))
 from switches import normalize
-from materialize import materialize
+from materialize import materialize,COMMITS
 
 DEFAULT_BASELINE='fixed'
 BASELINES=('original','fixed')
-# Old config values keep working. B1/B1.1/B1.2 all map to `fixed`: it equals
-# B1.2 exactly, and differs from B1/B1.1 only when Ksi'Ksi is near singular.
+# Legacy names select the current fixed baseline, including the pairing fix.
 LEGACY={'B1':'fixed','B1.1':'fixed','B1.2':'fixed','B0':'original'}
 def baseline_name(value):
  if value in LEGACY:
   print(f'warning: "baseline": "{value}" is deprecated; using "{LEGACY[value]}"',file=sys.stderr);return LEGACY[value]
- if value=='B1.3' or value=='fixed-eigpair':raise ValueError('the eigenpair-pairing fix (old B1.3) is a certification candidate, not a selectable baseline; see experiments/fixed-baseline-certification')
+ if value=='B1.3' or value=='fixed-eigpair':raise ValueError('the eigenpair-pairing fix is included in fixed; use baseline="fixed"; fixed-eigpair is a historical export name only')
  if value not in BASELINES:raise ValueError('baseline must be "original" or "fixed"')
  return value
 BUDGET_ENV={'mlwf_iterations':'AW_ITERATIONS','mlwf_g_tol':'AW_G_TOL',
             'mlwf_f_tol':'AW_F_TOL','mlwf_seconds':'AW_SECONDS'}
 
 def baseline_source(out,layer,harness=False):
- """Export the all-off baseline once; re-export if a different layer is cached."""
+ """Export the all-off baseline once; re-export if the pinned commit, layer or harness changes."""
  source=out/'.baseline-source';manifest=source/'source-manifest.json'
  cached=json.loads(manifest.read_text()) if manifest.exists() else {}
- if cached.get('layer')!=layer or cached.get('harness',False)!=harness:materialize(layer,source,harness)
+ if cached.get('commit')!=COMMITS[layer] or cached.get('layer')!=layer or cached.get('harness',False)!=harness:materialize(layer,source,harness)
  return source
 
 if __name__=='__main__':

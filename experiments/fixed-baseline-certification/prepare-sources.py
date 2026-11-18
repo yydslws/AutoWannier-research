@@ -5,7 +5,8 @@ ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'baselines')
 from materialize import materialize
 for layer in ('fixed','fixed-eigpair'):
  dest=Path(os.environ['AW_RUNS'])/'certification-exact'/'sources'/layer
- materialize(layer,dest,True)
+ # Keep report labels stable while pinning the historical pre-promotion code.
+ materialize('fixed-pre-eigpair' if layer=='fixed' else layer,dest,True)
  p=dest/'maximally_localized.jl';old=p.read_text()
  # Zero tolerances still stop when two floating-point values are exactly equal.
  # Negative thresholds disable comparisons against nonnegative residuals.

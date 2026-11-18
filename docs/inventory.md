@@ -8,9 +8,9 @@
 |---|---|---|
 | `main` | 当前代码 + 实验结论 | 代码来自 `release/structured@8477552`（11-16，已合并 code-review 修正），整理后压缩为一个提交 |
 | `reference/original` | 原版参照代码 + 复现结论 | 代码 = `1278e092`（原样保留的原作者提交） |
-| `baseline/fixed` | 修正版代码 + 原版/修正版对照 | 代码 = `5c776489` = `decf7dc`（五处修正，原样保留）+ Gram 稳定修正提交 |
+| `baseline/fixed` | 修正版代码 + 原版/修正版对照 | 代码 = `78fe95f` = `decf7dc`（五处修正，原样保留）+ Gram 稳定修正 + 本征配对修正 |
 
-`1278e092` 和 `5c776489` 必须保留在历史里：`baselines/materialize.py` 用 `git show <SHA>` 导出 `original`/`fixed` 源码，全关入口依赖它。
+`1278e092`、`5c776489` 和 `78fe95f` 必须保留在历史里：`baselines/materialize.py` 用 `git show <SHA>` 导出 `original`/`fixed` 源码，全关入口依赖它。
 
 ### 命名对照
 
@@ -18,8 +18,8 @@
 |---|---|
 | B0 | `original`（原版） |
 | B1（只有五处修正） | 不再单独提供；历史提交 `decf7dc` |
-| B1.1、B1.2（运行时补丁） | 并入 `fixed`（B1.2 = `fixed`，现在是真实提交 `5c776489`） |
-| B1.3（运行时补丁） | 认证候选 `fixed-eigpair` |
+| B1.1、B1.2（运行时补丁） | 并入 `fixed`（历史 B1.2 = `5c776489`，新版 fixed 另含本征配对修正） |
+| B1.3（运行时补丁） | 已并入 `fixed`；`fixed-eigpair` 保留为历史认证导出 |
 | `smv_window_search` / `c2` / `multistart` / `spin_double` | `auto_window` / `column_select_by_spread` / `multi_start` / `soc_init_from_nonsoc` |
 | `gauge_transport` / `reference_subspace` / `window_transfer` | `align_to_reference_gauge` / `project_to_reference` / `reuse_window` |
 | `formal_grid` | 删除（已是默认行为） |
@@ -35,7 +35,7 @@
 | `fix/code-review-20261116` | `01292209` | 已合并进 `release/structured`（PR #11） |
 | `claude/structure-refactor` | `43c438f7` | 已合并进 `release/structured`（PR #9、#10） |
 | `exp/multistart-v2` | `88bff7ab` | 已合并进 `release/structured`（PR #8）→ `experiments/multistart` |
-| `upstream/numerical-fixes` | `877353ab` | 给原作者提 PR 用的 B1 补丁集；对应修正已在 `main` 代码中（Gram 修正已并入 `fixed`，本征配对修正已完成认证试跑，待用户决定） |
+| `upstream/numerical-fixes` | `877353ab` | 给原作者提 PR 用的 B1 补丁集；对应修正已在 `main` 代码中（Gram 修正已并入 `fixed`，本征配对修正已完成认证试跑并按用户决定并入 fixed） |
 | `cluster-reproduction` | `d3548fff` | 根提交 `214fda17`（11-05 非 SOC 复现）→ `experiments/reproduction`；之后的 pilots 归档 |
 | `exp/paper-compare` | `3f0fcec2` | → `experiments/reproduction`（SOC 复现）、`experiments/original-vs-fixed`（配对比较） |
 | `exp/ablation` | `b3b1ef9a` | 任务 2 → `experiments/window-search`；任务 1/3/4 归档（无合法 B1 对照或来源未收敛） |

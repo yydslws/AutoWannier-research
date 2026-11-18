@@ -1,5 +1,7 @@
 # 多初值（`multi_start`）
 
+版本说明（2026-11-18）：本页 fixed 结果使用本征配对修正前的 `5c776489`，未用新版 `78fe95f` 重跑。历史源码可用 `baselines/materialize.py fixed-pre-eigpair DEST` 导出。
+
 **结论：没有收益，属于负面结论。** 唯一的正面结果（MoTe2-SOC）在正式入口下不能复现。保留为可选功能，默认关闭，不推荐用来改进 SOC。
 
 ## 问题

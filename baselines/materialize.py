@@ -1,18 +1,14 @@
-"""Export pinned algorithm sources without touching historical checkouts or data.
+"""Export the sole fixed baseline, original reference, and historical certification layers.
 
-One baseline and one upstream reference are pinned to real commits:
-  original  1278e092  the upstream author's code, unchanged (reference only)
-  fixed     5c776489  original + five numerical fixes (decf7dc) + stable polar
-                      factor for near-singular Ksi'Ksi (the default baseline)
-One certification-only candidate is built by patching `fixed`:
-  fixed-eigpair       fixed + energy/eigenvector pairing in the Arpack jobs.
-                      Not selectable from configs until it passes regression.
+fixed includes the user-approved eigenpair correction (2026-11-18).
+fixed-pre-eigpair and fixed-eigpair preserve the before/after certification;
+only original/fixed are selectable through the public config resolver.
 """
 from pathlib import Path
 import argparse, difflib, hashlib, json, subprocess
 ROOT=Path(__file__).resolve().parents[1]
 # Full SHAs: resolving short SHAs at import time crashed shallow clones.
-COMMITS={'original':'1278e092eec95d5c66f0d78f275e1e7b0ef2ffb8','fixed':'5c776489812c5811cf962311a3b1a9a1563bbca6'}
+COMMITS={'original':'1278e092eec95d5c66f0d78f275e1e7b0ef2ffb8','fixed':'78fe95f3b815088acb86236eee60485c91b2281a','fixed-pre-eigpair':'5c776489812c5811cf962311a3b1a9a1563bbca6'}
 def require_commit(commit):
  """Fail with a fix-it message when the pinned commit is not in the local object store."""
  if subprocess.run(['git','-C',str(ROOT),'cat-file','-e',commit+'^{commit}'],capture_output=True).returncode!=0:
@@ -25,7 +21,7 @@ def require_commit(commit):
 # longer labels column i. The SCDM smearing weights and QR column choice then
 # use the wrong energies. The candidate sorts by energy and uses the symmetric
 # factor X*V*D^-1/2*V', which keeps column order. It changes outputs whenever
-# the permutation was nontrivial, so it needs its own regression first.
+# the permutation was nontrivial, and its 13-case regression is retained for historical replay.
 def _pairing(indent,center):
  sort=(f'{indent}egval = real(1 ./ egval_inv) .+ {center}\n{indent}egvec = X\n',
        f'{indent}egval = real(1 ./ egval_inv) .+ {center}\n{indent}egvec = X\n'
@@ -36,7 +32,7 @@ def _pairing(indent,center):
  return [sort,symmetric]
 EIGENPAIRS={'jobs/job_anchor.jl':_pairing('    ','fermi_level')+[('    egval_valid = egval[valid_idx]\n','    egval_valid = egval  # columns are no longer permuted\n')],
             'jobs/job_diag_all_k.jl':_pairing('            ','energy_center')}
-PATCHES={'fixed-eigpair':('fixed',EIGENPAIRS)}
+PATCHES={'fixed-eigpair':('fixed-pre-eigpair',EIGENPAIRS)}
 LAYERS=(*COMMITS,*PATCHES)
 
 def apply_patches(layer,dest):
