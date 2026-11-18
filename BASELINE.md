@@ -1,6 +1,6 @@
-# baseline/original：原作者代码
+# reference/original：原版参照
 
-本分支的代码就是原作者的提交 `1278e092`，一行未改。当前开发在 `main` 分支。
+原版仅作参照；唯一基线是 `fixed`。本分支的代码就是原作者的提交 `1278e092`，一行未改。当前开发在 `main` 分支。
 
 用这份代码复现论文数字的结果（详见 main 的 [experiments/reproduction](https://github.com/yydslws/AutoWannier-research/tree/main/experiments/reproduction)）：
 
