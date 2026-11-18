@@ -35,7 +35,11 @@
 
 ## 重跑
 
-状态：配置待补（`configs/`）。最小复核：`mote2-soc-multistart.json`，`tests/MoTe2_soc`，`"methods": {"multi_start": true}`，每起点 600 秒上限，分别用 `mlwf_f_tol` = 1e-5 和 0 跑两次。期望 Ef ± 2 RMS 约 5.75 和 11.53 meV。完整的等 CPU 对照配置在旧仓库 `exp/multistart-v2` 的 `experiments/multistart-v2/plan.json`。
+状态：已试跑（2026-11-18，代码 `6c47124`；配置及结果见本节提交）。
+
+配置为 `configs/mote2-soc-multistart.json`（f_tol=1e-5）与 `configs/mote2-soc-multistart-strict.json`（f_tol=0）。设置 `$AW_RUNS`、`$AW_JULIA`、`$AW_PYTHON` 后运行 `bash experiments/multistart/run.sh mote2-soc-multistart`。输入复制自仓库 `tests/MoTe2_soc/preprocessed`，全部输出写入 `$AW_RUNS/multistart/`；每起点 600 秒，原始规范加三个冻结种子，native 后端，不从终点续跑。
+
+本次仅试跑默认 f_tol=1e-5 配置：Ef ± 2 eV RMS **5.665985 meV**（期望约 5.75），全目标 RMS **4.724132 meV**；符合单种子量级要求。四个起点都未达到梯度收敛，保留负面结论，不把 Optim 的函数值停止标志当作梯度收敛。严格配置未试跑；完整等 CPU 对照仍见旧仓库 `exp/multistart-v2` 的 `experiments/multistart-v2/plan.json`。
 
 ## 证据位置
 

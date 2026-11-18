@@ -1,0 +1,45 @@
+{
+  "calc_job": "mlwf",
+  "which_k": 1,
+  "fermi_level": -4.110486376960414,
+  "max_iter": 300,
+  "kmesh": [
+    16,
+    16,
+    1
+  ],
+  "local_supercell": [
+    4,
+    4,
+    1
+  ],
+  "num_band": 14,
+  "num_wann": 14,
+  "smearing": 0.2,
+  "smearing_mode": "double_erfc",
+  "Emax": 0,
+  "Emin": -7,
+  "anchor_point": [
+    0.25,
+    0.8333,
+    0.0
+  ],
+  "use_MLWF": true,
+  "parallel_mode": "threads",
+  "nprocs": 1,
+  "overlap_mode": "midpoint",
+  "baseline": "fixed",
+  "methods": {
+    "multi_start": true
+  },
+  "init_gauge_seeds": [
+    2026111111,
+    2026111112,
+    2026111113
+  ],
+  "mlwf_backend": "native",
+  "mlwf_seconds": 600,
+  "mlwf_iterations": 1000000,
+  "mlwf_g_tol": 1e-05,
+  "mlwf_f_tol": 1e-05
+}
