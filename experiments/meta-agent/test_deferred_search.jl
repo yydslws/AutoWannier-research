@@ -31,3 +31,16 @@ include("../../jobs/window_search_driver.jl")
   @test JSON.parsefile(joinpath(out,"window-search.json"))["test_deferred"]
  end
 end
+
+@testset "Common target mapping and near-Ef guard diagnostics" begin
+ reference=[-8. -7.;-.5 -.4;.5 .6;8. 7.;10. 11.]
+ prediction=reference.+[.1,.001,.001,.1,9.]
+ m=window_search.common_target_errors(reference,prediction,0,0,4,0.)
+ @test m.near_rms≈1.
+ @test 70<m.all_rms<71
+ # A larger model's extra badly represented bands cannot change the common score.
+ small=window_search.common_target_errors(reference[1:4,:],prediction[1:4,:],0,0,4,0.)
+ @test small==m
+ @test_throws ArgumentError window_search.common_target_errors(reference,prediction,1,0,4,0.)
+ @test_throws ArgumentError window_search.common_target_errors(reference,prediction,0,2,4,0.)
+end

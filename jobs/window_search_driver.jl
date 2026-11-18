@@ -26,6 +26,11 @@ function search_windows(config,solve,active,frozen,windows,E,P,nw,mesh,ks,H_R,S_
   return energies
  end
  trainref=reference(train);weights=window_search.interpolation_weights(mesh,ks,train)
+ objective=get(config,"window_search_objective","eta2")
+ objective in ("eta2","common_target_rms") || throw(ArgumentError("Unknown window search objective"))
+ if objective=="common_target_rms"
+  windows["semicore_bands"]==config["registered_model_offset"] || throw(ArgumentError("Unregistered semicore mapping"))
+ end
  cut=get(config,"window_search_energy_cut",windows["energy_reference_eV"]+2.)
  baseline=[2.,windows["outer"][2]-windows["energy_reference_eV"],.01]
  numerical=Any[];default_solution=nothing
@@ -48,10 +53,17 @@ function search_windows(config,solve,active,frozen,windows,E,P,nw,mesh,ks,H_R,S_
   any(mask) || error("No training energies within Ef +/-2 eV")
   train_max=1000maximum(abs.(trainref.-prediction)[mask])
   loss=train_eta
+  common=nothing;guard_ok=true
+  if objective=="common_target_rms"
+   common=window_search.common_target_errors(trainref,prediction,windows["semicore_bands"],
+     config["common_target_offset"],config["common_target_count"],config["fermi_level"])
+   guard_ok=common.near_rms<=config["near_guard_meV"]
+   loss=guard_ok ? common.all_rms : (is_default ? 1e100 : Inf)
+  end
   eta_seconds=time()-eta_start
-  push!(numerical,Dict("eta2_seconds"=>eta_seconds,"train_eta2_meV"=>train_eta,"train_max_error_meV"=>train_max,"train_objective_meV"=>loss,"valid"=>true,"smv_residual"=>result.diagnostics["projector_residual"],"gradient_inf"=>result.gradient,
+  push!(numerical,Dict("eta2_seconds"=>eta_seconds,"train_eta2_meV"=>train_eta,"train_max_error_meV"=>train_max,"train_objective_meV"=>isfinite(loss) ? loss : nothing,"near_guard_satisfied"=>guard_ok,"common_target_RMS_meV"=>common===nothing ? nothing : common.all_rms,"common_target_near_RMS_meV"=>common===nothing ? nothing : common.near_rms,"valid"=>true,"smv_residual"=>result.diagnostics["projector_residual"],"gradient_inf"=>result.gradient,
    "converged_within_10x"=>result.diagnostics["projector_residual"]<=10*get(config,"disentangle_tol",1e-7) && result.gradient<=10*get(config,"mlwf_g_tol",1e-6)))
-  return loss,result
+  return loss,guard_ok ? result : nothing
  end
  method=get(config,"window_search","random")
  optimizer=method=="de" ? window_search.optimize : window_search.random_optimize
@@ -59,6 +71,7 @@ function search_windows(config,solve,active,frozen,windows,E,P,nw,mesh,ks,H_R,S_
   evaluations=get(config,"window_search_evaluations",40),seed=seed,population=get(config,"window_search_population",10),
   bounds=get(config,"window_search_bounds",[[-1.,6.],[0.,25.],[-3.,-1.]]),
   initial_parameters=get(config,"window_search_initial_parameters",[]),
+  max_seconds=get(config,"window_search_max_seconds",Inf),
   progress=h->open(f->JSON.print(f,Dict("history"=>h,"numerical_diagnostics"=>numerical,"test_used_for_selection"=>false),2),joinpath(out,"window-search-progress.json"),"w"))
  chosen===nothing && error("No successful window candidate; see window-search-progress.json")
  # Only after training selection, compute held-out references and both test metrics.

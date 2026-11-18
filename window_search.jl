@@ -3,11 +3,25 @@ using LinearAlgebra, Random
 include("spinor_rules.jl")
 export optimize, candidate_windows, interpolation_weights, predict, eta2
 
+"""Fixed ordered AO target, independent of model dimension; indices are zero based."""
+function common_target_errors(reference,prediction,model_offset,target_offset,target_count,ef)
+ start=target_offset-model_offset+1
+ start>=1 && start+target_count-1<=size(prediction,1) || throw(ArgumentError("Model misses registered target bands"))
+ size(reference)==size(prediction) || throw(DimensionMismatch("Reference/model dimensions differ"))
+ ids=start:start+target_count-1
+ ref=reference[ids,:];delta=1000 .* (prediction[ids,:].-ref)
+ all(isfinite,delta) || throw(ArgumentError("Nonfinite target errors"))
+ mask=abs.(ref.-ef).<=2
+ any(mask) || throw(ArgumentError("No common target within Ef +/-2 eV"))
+ return (all_rms=sqrt(sum(abs2,delta)/length(delta)),near_rms=sqrt(sum(abs2,delta[mask])/count(mask)))
+end
+
 """DE/rand/1/bin with an exact evaluation budget and the unmodified B2 as member 1.
 The evaluator returns (training loss, payload); held-out data never enter this function.
 """
 function optimize(evaluate, baseline; evaluations=40, seed=202611083, population=10,
-                  bounds=[[-1.,6.],[0.,25.],[-3.,-1.]], initial_parameters=[], progress=(history)->nothing)
+                  bounds=[[-1.,6.],[0.,25.],[-3.,-1.]], initial_parameters=[], max_seconds=Inf, progress=(history)->nothing)
+ started=time()
  evaluations>=1 || throw(ArgumentError("window_search_evaluations must be positive"))
  population>=4 || throw(ArgumentError("window_search_population must be >=4"))
  length(bounds)==3 && all(length(b)==2 && b[1]<b[2] for b in bounds) || throw(ArgumentError("Invalid search bounds"))
@@ -32,10 +46,13 @@ function optimize(evaluate, baseline; evaluations=40, seed=202611083, population
   progress(history)
   return score
  end
- for i in 1:np;scores[i]=trial(pop[i],i==1);end
- while length(history)<evaluations
+ for i in 1:np
+  time()-started>=max_seconds && break
+  scores[i]=trial(pop[i],i==1)
+ end
+ while length(history)<evaluations && time()-started<max_seconds
   for i in 1:np
-   length(history)>=evaluations && break
+   (length(history)>=evaluations || time()-started>=max_seconds) && break
    donors=shuffle(rng,filter(!=(i),collect(1:np)))[1:3]
    mutant=pop[donors[1]]+.8*(pop[donors[2]]-pop[donors[3]])
    forced=rand(rng,1:3);x=[j==forced || rand(rng)<.7 ? clamp(mutant[j],bounds[j]...) : pop[i][j] for j in 1:3]
@@ -46,9 +63,11 @@ function optimize(evaluate, baseline; evaluations=40, seed=202611083, population
  return best,besttheta,history
 end
 
-function random_optimize(evaluate,baseline; evaluations=40,seed=202611083,population=10,bounds=[[-1.,6.],[0.,25.],[-3.,-1.]],initial_parameters=[],progress=h->nothing)
+function random_optimize(evaluate,baseline; evaluations=40,seed=202611083,population=10,bounds=[[-1.,6.],[0.,25.],[-3.,-1.]],initial_parameters=[],max_seconds=Inf,progress=h->nothing)
+ started=time()
  rng=MersenneTwister(seed);history=Any[];best=nothing;bestscore=Inf;besttheta=copy(baseline)
  for i in 1:evaluations
+  time()-started>=max_seconds && break
   x=[b[1]+rand(rng)*(b[2]-b[1]) for b in bounds];theta=[x[1],x[2],10.0^x[3]]
   score,payload=evaluate(theta,false);accept=isfinite(score)&&score<bestscore
   if accept;best=payload;bestscore=score;besttheta=theta;end
