@@ -34,9 +34,15 @@
 
 ## 重跑
 
-状态：配置待补（`configs/`）。
+状态：已试跑（2026-11-18，代码 `7e3d0b4`；配置及结果见本节提交）。
 
-每个材料两份配置：`<材料>-default.json`（全关 + `calc_job: "disentangle"` 的默认窗口对照，需要按旧消融的做法构造）和 `<材料>-auto.json`（`"methods": {"auto_window": true}`），种子 202611111/2/3。`target_orbitals`、`num_wann`、`semicore_min_bands`、窗口搜索预算（6 个候选）从旧仓库 `exp/ablation` 的 `experiments/ablation/plan.json`（任务 2）提取；各材料输入位置见 `docs/data-locations.json`。期望值见上表（Ef ± 2 eV RMS）。
+`configs/<材料>-default.json` 和 `<材料>-auto.json` 覆盖五个材料，默认种子 202611111；另两个预登记种子为 202611112、202611113。设置 `$AW_DATA`、`$AW_RUNS`、`$AW_JULIA`、`$AW_PYTHON` 后运行 `bash experiments/window-search/run.sh MoTe2-default` 或 `MoTe2-auto`。输出在 `$AW_RUNS/window-search/`，所有输入先复制再计算。其他材料的数据相对路径取自旧消融计划，保存在 `configs/data-paths.json`。
+
+默认窗口对照也设置 `methods.auto_window=true` 以进入当前 SMV 作业，但 `window_search="default"` 不搜索；这对应旧实验的固定修正版加 SMV 对照，不能把它当作方法全关时的 pinned fixed 源码。自动组选 `window_search="random"`，正式 12×12 网格、六候选、SMV/MLWF 各 40 秒预算、原始规范、单线程。训练和测试点按旧计划冻结，测试不参与选择。
+
+MoTe2、种子 202611111 实测（Ef ± 2 eV RMS）：默认 **153.740335 meV**，自动 **1.460588 meV**，降低 **105.26 倍**；符合约 153.7 / 1.24 meV 的量级及超过两个数量级的方向要求。默认梯度未收敛；自动选中候选的诊断见运行报告。自动组全目标 RMS 为 13.825863 meV，此项不用于本次放行判据。
+
+本次使用仓库现有 Julia MersenneTwister 随机搜索；旧消融的六候选由 NumPy 生成，同种子不产生相同窗口，未改随机算法或调参。预算耗时也会影响未收敛终点，因此这不是逐位复现。自动组优化完成后，单独补跑了评估（原脚本运行时被编辑造成末尾读取错误；没有重复优化）。
 
 ## 证据位置
 
