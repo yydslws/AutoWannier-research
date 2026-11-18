@@ -88,10 +88,10 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             elseif smearing_mode == "double_erfc"
                 weight_factor = 1.0
                 if egval[ivec] - fermi_level < Emin
-                    weight_factor = 1 - erf((Emin - egval[ivec] + fermi_level) / smearing)
+                    weight_factor = erfc((Emin - egval[ivec] + fermi_level) / smearing)
                 end
                 if egval[ivec] - fermi_level > Emax
-                    weight_factor = 1 - erf((egval[ivec] - fermi_level - Emax) / smearing)
+                    weight_factor = erfc((egval[ivec] - fermi_level - Emax) / smearing)
                 end
             end
             egvec[:, ivec] *= weight_factor

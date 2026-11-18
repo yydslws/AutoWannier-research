@@ -1,9 +1,24 @@
-# python
 __pycache__/
+*.pyc
+# Locally retained inherited outputs; not release source
+tests/MoTe2/scdm/
+tests/MoTe2_soc/scdm/
+*.log
+.slurm/
+tests/MoTe2/*
+!tests/MoTe2/preprocessed/
+tests/MoTe2/preprocessed/*
+!tests/MoTe2/preprocessed/{element.dat,hamiltonians_pred.h5,overlaps.h5,info.json,lat.dat,orbital_types.dat,rlat.dat,site_positions.dat,openmx.Band}
+tests/MoTe2_soc/*
+!tests/MoTe2_soc/preprocessed/
+tests/MoTe2_soc/preprocessed/*
+tests/improvements/
 
-# ruff
+# Large or regenerable outputs: keep on the server under $AW_DATA
+*.jld
+*.jld2
+sparse_matrix.jld
+*.o[0-9]*
+*.e[0-9]*
+slurm-*.out
 .ruff_cache/
-
-# tests
-tests/B13C2_quick/
-tests/MoTe2_221/

@@ -1,0 +1,57 @@
+{
+  "num_band": 14,
+  "source": "soc-mesh12/C2/mlwf",
+  "config": {
+    "which_k": 1,
+    "calc_job": "mlwf",
+    "num_wann": 14,
+    "nprocs": 16,
+    "local_supercell": [
+      4,
+      4,
+      1
+    ],
+    "num_band": 14,
+    "max_iter": 300,
+    "anchor_point": [
+      0.8333333333333334,
+      0.9166666666666666,
+      0.0
+    ],
+    "use_MLWF": true,
+    "Emax": 0,
+    "parallel_mode": "distributed",
+    "Emin": -7,
+    "fermi_level": -4.110486376960414,
+    "kmesh": [
+      12,
+      12,
+      1
+    ],
+    "smearing": 0.2,
+    "smearing_mode": "double_erfc"
+  },
+  "fixture_sha256": "03be284ab7501a64f8d240da151b156def837284d268473288339479f918a3af",
+  "id": "soc12",
+  "kmesh": [
+    12,
+    12,
+    1
+  ],
+  "columns": [
+    82,
+    101,
+    63,
+    44,
+    10,
+    29,
+    99,
+    80,
+    11,
+    61,
+    42,
+    30,
+    33,
+    14
+  ]
+}

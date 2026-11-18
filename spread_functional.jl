@@ -7,6 +7,25 @@ using SpecialFunctions
 using ..kmesh:KPoints
 
 export gen_initial_guess_U, get_Omega, get_d_Omega_matrix
+export get_Omega_I, get_d_Omega_I_matrix
+
+"""Gauge-invariant subspace spread (part of the total get_Omega objective)."""
+function get_Omega_I(K::KPoints,U::Vector{Matrix{ComplexF64}})
+    nw=size(U[1],2);nk=length(K)
+    sum(nb.weight*(nw-sum(abs2,U[i]'*nb.overlap*U[nb.k_index]))/nk
+        for i in eachindex(K) for nb in K[i].neighbors)
+end
+
+"""Euclidean complex gradient of Omega_I, including both directed endpoints."""
+function get_d_Omega_I_matrix(K::KPoints,U::Vector{Matrix{ComplexF64}})
+    G=[zeros(ComplexF64,size(u)) for u in U];nk=length(K)
+    for i in eachindex(K),nb in K[i].neighbors
+        j=nb.k_index;N=U[i]'*nb.overlap*U[j]
+        G[i].-=2nb.weight/nk*(nb.overlap*U[j]*N')
+        G[j].-=2nb.weight/nk*(nb.overlap'*U[i]*N)
+    end
+    G
+end
 
 function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
     num_k = length(kpoints)
@@ -28,7 +47,7 @@ function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
             diag_N = diag(N)
             min_diag = minimum(abs.(diag_N))
             if min_diag < 1e-6
-                @warn "Small diagonal element in N: ik=$ik, neighbor=$j, k_i=$k_i, min_diag=$min_diag"
+                @warn "Small diagonal element in N: ik=$ik, neighbor=$j, k_i=$k_i, min_diag=$min_diag" maxlog=5
             end
 
             for n in 1:num_wann
@@ -119,12 +138,22 @@ function centered_window(ef, lower, upper)
     return ef+(upper+lower)/2, -halfwidth, halfwidth
 end
 
+"""Reject significant negative Gram eigenvalues, allowing relative roundoff."""
+function check_gram_spectrum(values; rtol=1e-12)
+    all(isfinite, values) || error("Nonfinite Gram spectrum")
+    scale = maximum(abs, values)
+    minimum(values) >= -rtol * scale || error("Gram matrix is not positive semidefinite: min=$(minimum(values)), scale=$scale")
+    nothing
+end
+
 function gen_initial_guess_U(egval_vec::Vector{Vector{Float64}}, egvec_vec::Vector{Matrix{ComplexF64}}, config::Dict, rep_orbitals::Matrix{Int64})
     rep_orbitals = vec(rep_orbitals)
     fermi_level = config["fermi_level"]
     num_band = config["num_band"]
     num_wann = config["num_wann"]
-    smearing_mode = config["smearing_mode"] 
+    smearing_mode = config["smearing_mode"]
+    smearing_mode in ("Gaussian", "double_erfc") ||
+        throw(ArgumentError("smearing_mode must be \"Gaussian\" or \"double_erfc\", got $(repr(smearing_mode))"))
     @info "using smearing: $smearing_mode"
     if smearing_mode == "Gaussian"
         smearing = config["smearing"]
@@ -147,10 +176,10 @@ function gen_initial_guess_U(egval_vec::Vector{Vector{Float64}}, egvec_vec::Vect
             elseif smearing_mode == "double_erfc"
                 weight_factor = 1
                 if egval_vec[ik][i_band] - fermi_level < Emin
-                    weight_factor = 1 - erf((Emin-egval_vec[ik][i_band]+fermi_level)/smearing)
+                    weight_factor = erfc((Emin-egval_vec[ik][i_band]+fermi_level)/smearing)
                 end
                 if egval_vec[ik][i_band] - fermi_level > Emax
-                    weight_factor = 1 - erf((egval_vec[ik][i_band]-fermi_level-Emax)/smearing)
+                    weight_factor = erfc((egval_vec[ik][i_band]-fermi_level-Emax)/smearing)
                 end
             end
             egvec_weighted[:, i_band] *= weight_factor
@@ -163,15 +192,14 @@ function gen_initial_guess_U(egval_vec::Vector{Vector{Float64}}, egvec_vec::Vect
         KsiKsi = Hermitian(Ksi' * Ksi)
         eigs_KsiKsi = eigvals(KsiKsi)
         min_eig = minimum(eigs_KsiKsi)
-        if min_eig < 0
-            # Roundoff-level negative eigenvalues are accepted; real negatives still fail.
-            all(isfinite, eigs_KsiKsi) || error("Nonfinite Gram spectrum at ik=$ik")
-            min_eig >= -1e-12 * maximum(abs, eigs_KsiKsi) || error("Ksi'*Ksi has negative eigenvalues at ik=$ik: min_eig=$min_eig. The chosen orbitals are not representative. Try different orbital selection.")
-        end
+        check_gram_spectrum(eigs_KsiKsi)
         if min_eig < 1e-10
             @warn "Ksi'*Ksi has very small eigenvalue at ik=$ik: min_eig=$min_eig"
         end
-        U[ik] = min_eig < 1e-10 ? (F_polar = svd(Ksi); F_polar.U * F_polar.Vt) : Ksi / sqrt(KsiKsi)
+        # The rectangular polar factor avoids square roots of roundoff-negative
+        # eigenvalues and division by zero for rank-deficient projections.
+        factor = svd(Ksi)
+        U[ik] = factor.U * factor.Vt
         
         # 注意：egvec_vec保持未加权状态（用于计算overlap和构造Wannier函数）
     end

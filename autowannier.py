@@ -1,0 +1,161 @@
+"""One command for the whole pipeline.
+
+    python3 autowannier.py run   --config cfg.json --deeph_dir pre/ --scdm_dir out/
+    python3 autowannier.py bands --deeph_dir pre/ --scdm_dir out/
+
+`run` chains the stages that used to be launched one by one with a different
+`calc_job` each time:
+
+    isolated bands   diag_all_k -> find_valid_anchors -> anchor -> mlwf
+    entangled bands  disentangle   (any switch that implies SMV, see methods/README.md)
+
+Each stage still goes through sparse_calc_scdm_frozen_band.jl, so the switch
+resolution (all off = pinned "fixed" baseline, see baselines/) is exactly the same as
+calling that script by hand. The user's config file is never modified; the
+per-stage configs and a run manifest are written under <scdm_dir>/stages/.
+
+`bands` runs wannier_interp.py on the finished model.
+
+`evaluate` compares the finished model with the AO bands at random off-grid
+k-points (training mesh points excluded by construction) and writes
+<scdm_dir>/evaluation.json: RMS/max over all target bands and over Ef +- 2 eV,
+eta2, gap and effective-mass errors, and the convergence category. It uses
+tools/final/evaluate.py, the same evaluator as the published results.
+"""
+from pathlib import Path
+import argparse, json, os, shutil, subprocess, sys, time
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / 'methods'))
+from switches import normalize
+
+ISOLATED = ['diag_all_k', 'find_valid_anchors', 'anchor', 'mlwf']
+ENTANGLED = ['disentangle']
+
+
+def stages_for(config):
+    """Stage list implied by the config after switch normalization."""
+    c, _ = normalize(config)
+    return (ENTANGLED if c.get('calc_job') == 'disentangle' else ISOLATED), c
+
+
+def best_anchor(scdm_dir):
+    """k-point written by find_valid_anchors to best_anchor.dat."""
+    for line in (Path(scdm_dir) / 'best_anchor.dat').read_text().splitlines():
+        if line.strip() and not line.lstrip().startswith('#'):
+            return [float(x) for x in line.split()[1:4]]
+    raise ValueError('best_anchor.dat has no data line')
+
+
+def git_commit():
+    try:
+        return subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def run(args):
+    config = json.loads(Path(args.config).read_text())
+    stages, normalized = stages_for(config)
+    scdm = Path(args.scdm_dir); work = scdm / 'stages'; work.mkdir(parents=True, exist_ok=True)
+    julia = args.julia or os.environ.get('AUTOWANNIER_JULIA', 'julia')
+    manifest = dict(config=str(Path(args.config).resolve()), commit=git_commit(), stages=[],
+                    anchor=args.anchor, methods=normalized['methods'])
+    write = lambda: (work / 'run-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    for stage in stages:
+        cfg = dict(config, calc_job=stage)
+        if stage == 'anchor' and args.anchor == 'search' and normalized['selection_rule'] != 'c2' and 'anchor_point' not in config:
+            # Without this the anchor job silently falls back to Gamma and the
+            # find_valid_anchors result is unused. c2 reads selection.json itself.
+            cfg['anchor_point'] = best_anchor(scdm)
+            manifest['anchor_point'] = cfg['anchor_point']
+        path = work / f'{stage}.json'; path.write_text(json.dumps(cfg, indent=2) + '\n')
+        cmd = [julia, f'--project={ROOT}', str(ROOT / 'sparse_calc_scdm_frozen_band.jl'),
+               '--config', str(path), '--deeph_dir', str(args.deeph_dir), '--scdm_dir', str(scdm)]
+        row = dict(stage=stage, config=str(path), command=cmd); manifest['stages'].append(row); write()
+        start = time.monotonic()
+        with (work / f'{stage}.log').open('w') as log:
+            try:
+                rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=args.stage_seconds).returncode
+            except subprocess.TimeoutExpired:
+                rc = 'timeout'
+        row.update(returncode=rc, seconds=round(time.monotonic() - start, 3)); write()
+        if rc != 0:
+            print(f'{stage} failed ({rc}); log: {work / (stage + ".log")}', file=sys.stderr)
+            return 1
+    # wannier_interp.py reads <scdm_dir>/scdm_config.json; provide it if absent.
+    target = scdm / 'scdm_config.json'
+    if not target.exists():
+        shutil.copyfile(work / f'{stages[-1]}.json', target)
+    print(f'done: {", ".join(stages)}; manifest: {work / "run-manifest.json"}')
+    return 0
+
+
+def bands(args):
+    cmd = [sys.executable, str(ROOT / 'wannier_interp.py'), '--deeph_dir', str(args.deeph_dir), '--scdm_dir', str(args.scdm_dir)]
+    return subprocess.run(cmd).returncode
+
+
+def offgrid_kpoints(count, mesh, seed):
+    """Random 2D k-points that avoid every point of the training mesh."""
+    import numpy as np
+    rng = np.random.default_rng(seed); out = []
+    while len(out) < count:
+        k = rng.random(2)
+        if np.min(np.abs((k * mesh[:2] + .5) % 1 - .5)) > 1e-3:
+            out.append([float(k[0]), float(k[1]), 0.])
+    return out
+
+
+def evaluate(args):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('final_evaluate', ROOT / 'tools' / 'final' / 'evaluate.py')
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    final_evaluate = module.evaluate
+    scdm = Path(args.scdm_dir)
+    config = json.loads((scdm / 'scdm_config.json').read_text())
+    mesh = [int(x) for x in config['kmesh']]
+    if mesh[0] != mesh[1] or mesh[2] != 1:
+        raise SystemExit(f'evaluate supports square 2D meshes only, got kmesh={mesh}')
+    reports = sorted(p for p in scdm.glob('*report.json'))
+    c = dict(pre=str(Path(args.deeph_dir)), model=str(scdm), mesh=mesh[0], config=config,
+             offset=args.offset, occupied=args.occupied,
+             ks=offgrid_kpoints(args.points, mesh, args.seed), seed=args.seed)
+    if reports:
+        c['report'] = str(reports[0])
+    result = final_evaluate(c)
+    target = Path(args.output) if args.output else scdm / 'evaluation.json'
+    target.write_text(json.dumps(result, indent=2, allow_nan=False) + '\n')
+    summary = {k: result.get(k) for k in ('Ef_pm2', 'all_target', 'eta2_meV', 'gap_error_meV')}
+    print(json.dumps(summary, ensure_ascii=False)); print(f'written: {target}')
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest='command', required=True)
+    r = sub.add_parser('run', help='run all stages for one config')
+    r.add_argument('--config', required=True)
+    r.add_argument('--deeph_dir', required=True)
+    r.add_argument('--scdm_dir', required=True)
+    r.add_argument('--julia', help='Julia executable (default: $AUTOWANNIER_JULIA or julia)')
+    r.add_argument('--anchor', choices=['search', 'gamma'], default='search',
+                   help='min_eig rule without anchor_point in config: use best_anchor.dat (search) or Gamma (old default)')
+    r.add_argument('--stage-seconds', type=float, default=None, help='wall-clock limit per stage')
+    b = sub.add_parser('bands', help='interpolate bands from a finished model')
+    b.add_argument('--deeph_dir', required=True)
+    b.add_argument('--scdm_dir', required=True)
+    e = sub.add_parser('evaluate', help='band errors of a finished model at off-grid k-points')
+    e.add_argument('--deeph_dir', required=True)
+    e.add_argument('--scdm_dir', required=True)
+    e.add_argument('--offset', type=int, required=True, help='0-based index of the first target band among all AO bands')
+    e.add_argument('--occupied', type=int, required=True, help='number of occupied AO bands (sets the band edges)')
+    e.add_argument('--points', type=int, default=200, help='number of random off-grid k-points (default 200)')
+    e.add_argument('--seed', type=int, default=20261112)
+    e.add_argument('--output', help='default: <scdm_dir>/evaluation.json')
+    a = p.parse_args(argv)
+    return {'run': run, 'bands': bands, 'evaluate': evaluate}[a.command](a)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

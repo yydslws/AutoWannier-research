@@ -5,6 +5,10 @@ using LinearAlgebra
 using DelimitedFiles
 using SpecialFunctions
 using JLD
+using JSON
+using ..selection_rules: select_candidate
+using ..spread_functional: gen_initial_guess_U,get_Omega
+using ..kmesh: get_kpoints
 
 using ..kmesh: constructmeshkpts
 
@@ -63,10 +67,10 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             elseif smearing_mode == "double_erfc"
                 weight_factor = 1.0
                 if egval_anchor[i_band] - fermi_level < Emin
-                    weight_factor = 1 - erf((Emin - egval_anchor[i_band] + fermi_level) / smearing)
+                    weight_factor = erfc((Emin - egval_anchor[i_band] + fermi_level) / smearing)
                 end
                 if egval_anchor[i_band] - fermi_level > Emax
-                    weight_factor = 1 - erf((egval_anchor[i_band] - fermi_level - Emax) / smearing)
+                    weight_factor = erfc((egval_anchor[i_band] - fermi_level - Emax) / smearing)
                 end
             end
             egvec_anchor[:, i_band] *= weight_factor
@@ -88,10 +92,10 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
                 elseif smearing_mode == "double_erfc"
                     weight_factor = 1.0
                     if egval_k[i_band] - fermi_level < Emin
-                        weight_factor = 1 - erf((Emin - egval_k[i_band] + fermi_level) / smearing)
+                        weight_factor = erfc((Emin - egval_k[i_band] + fermi_level) / smearing)
                     end
                     if egval_k[i_band] - fermi_level > Emax
-                        weight_factor = 1 - erf((egval_k[i_band] - fermi_level - Emax) / smearing)
+                        weight_factor = erfc((egval_k[i_band] - fermi_level - Emax) / smearing)
                     end
                 end
                 egvec_k[:, i_band] *= weight_factor
@@ -120,16 +124,25 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
         end
     end
     
-    best_idx = argmax(all_min_eigs)
-    best_k_index = best_idx
-    best_k_frac = ks_full[:, best_k_index]
-    best_min_eig = all_min_eigs[best_idx]
-    best_orbitals = all_orbitals_dict[best_k_index]
-    
-    @info "Best anchor (max min_eig): k=$best_k_index, k_frac=$(round.(best_k_frac, digits=4)), min_eig=$best_min_eig"
+    rule=get(config,"selection_rule","min_eig")
+    candidates=[Dict("anchor_index"=>i,"columns"=>all_orbitals_dict[i],"min_eigenvalue"=>all_min_eigs[i]) for i in 1:nks_full]
+    scorer=nothing
+    if rule=="c2"
+        K=get_kpoints(nkmesh_full,rlat,egvec_vec_orig,S_R,orbital_positions;config=config,deeph_dir=parsed_args["deeph_dir"])
+        scorer=r->begin
+            U=gen_initial_guess_U(egval_vec,egvec_vec_orig,config,reshape(r["columns"],:,1))
+            diagonal=minimum(minimum(abs.(diag(U[i]'*nb.overlap*U[nb.k_index]))) for i in eachindex(K) for nb in K[i].neighbors)
+            (get_Omega(K,U),diagonal)
+        end
+    end
+    chosen,candidate_audit=select_candidate(candidates,rule;scorer=scorer)
+    best_k_index=chosen["anchor_index"];best_k_frac=ks_full[:,best_k_index]
+    best_min_eig=chosen["min_eigenvalue"];best_orbitals=chosen["columns"]
+    open(f->JSON.print(f,Dict("selection_rule"=>rule,"selected"=>chosen,"candidates"=>candidate_audit,"anchor_point"=>best_k_frac),2),joinpath(parsed_args["scdm_dir"],"selection.json"),"w")
+    @info "Best anchor ($rule): k=$best_k_index, k_frac=$(round.(best_k_frac, digits=4)), min_eig=$best_min_eig"
     
     open(joinpath(parsed_args["scdm_dir"], "best_anchor.dat"), "w") do f
-        println(f, "# best anchor: k-index with maximum min_eigenvalue across all anchors")
+        println(f, "# best anchor: selection_rule=$rule; details in selection.json")
         println(f, "# k_index  kx  ky  kz  min_eigenvalue")
         println(f, best_k_index, "  ", best_k_frac[1], "  ", best_k_frac[2], "  ", best_k_frac[3], "  ", best_min_eig)
     end

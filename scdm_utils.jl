@@ -98,6 +98,32 @@ function lowdin_transform(C::Matrix{ComplexF64}, S::AbstractMatrix{ComplexF64})
     return S_sqrt * C
 end
 
+"""
+    s_orthonormal_eigenpairs(egval, X, S; rtol=1e-10)
+
+Return `(sorted_egval, C)` with eigenvalues ascending and the columns of `C`
+S-orthonormal and still paired with `sorted_egval`.
+
+Arpack returns Ritz vectors with unit Euclidean norm, so `M = X'SX` is
+(numerically) diagonal with unequal entries. Orthonormalizing with the
+eigenvectors of `M` in eigen()'s ascending order (`X*V*D^-1/2`) permutes the
+columns and breaks the pairing with `egval`. The symmetric (Löwdin) factor
+`M^-1/2 = V*D^-1/2*V'` keeps column order and mixes columns only inside
+(near-)degenerate blocks.
+"""
+function s_orthonormal_eigenpairs(egval::AbstractVector{<:Real}, X::AbstractMatrix, S::AbstractMatrix; rtol::Float64=1e-10)
+    order = sortperm(egval)
+    E = Vector{Float64}(egval[order])
+    Xs = Matrix{ComplexF64}(X[:, order])
+    M = Xs' * S * Xs
+    F = eigen(Hermitian((M + M') / 2))
+    minimum(F.values) > rtol * maximum(abs, F.values) ||
+        error("Ritz vectors are linearly dependent in the S metric (min eig $(minimum(F.values))); increase max_iter or check num_band")
+    C = Xs * (F.vectors * Diagonal(1 ./ sqrt.(F.values)) * F.vectors')
+    return E, C
+end
+export s_orthonormal_eigenpairs
+
 function build_coarse_k_indices(nkmesh::Vector{Int}, local_supercell::Vector{Int})
     @assert all(nkmesh .% local_supercell .== 0) "local_supercell must divide kmesh evenly"
     

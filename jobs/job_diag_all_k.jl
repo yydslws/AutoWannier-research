@@ -9,7 +9,7 @@ using LinearMaps
 using JLD
 using Base.Threads
 
-using ..scdm_utils: construct_linear_map, default_dtype
+using ..scdm_utils: construct_linear_map, default_dtype, s_orthonormal_eigenpairs
 using ..kmesh: constructmeshkpts
 
 function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
@@ -56,20 +56,10 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             egval_inv, X = eigs(lm, nev=num_band, which=:LM, ritzvec=true, maxiter=max_iter)
             set_phase!(ps, Pardiso.RELEASE_ALL)
             pardiso(ps)
-            egval = real(1 ./ egval_inv) .+ energy_center
-            egvec = X
-            
-            S_k_dense = Matrix(S_k)
-            
-            M = egvec' * S_k_dense * egvec
-            M_herm = Hermitian((M + M') / 2)
-            F = eigen(M_herm)
-            
-            valid_idx = findall(x -> x > 1e-10, F.values)
-            V_valid = F.vectors[:, valid_idx]
-            D_inv_sqrt = Diagonal(1.0 ./ sqrt.(F.values[valid_idx]))
-            egvec_ortho = egvec * V_valid * D_inv_sqrt
-            
+            # Sort by energy and S-orthonormalize without permuting columns,
+            # so egval[i] stays the energy of egvec_ortho[:, i].
+            egval, egvec_ortho = s_orthonormal_eigenpairs(real(1 ./ egval_inv) .+ energy_center, X, Matrix(S_k))
+
             for ivec in 1:size(egvec_ortho, 2)
                 if abs(egvec_ortho[1, ivec]) > 1e-10
                     phase_factor = egvec_ortho[1, ivec] / abs(egvec_ortho[1, ivec])

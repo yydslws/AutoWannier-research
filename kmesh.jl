@@ -73,12 +73,12 @@ function get_kpoints(
     rlat::Array{Float64,2},
     egvec_vec::Vector{Matrix{ComplexF64}},
     S_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}},
-    orbital_positions::Matrix{Float64}
+    orbital_positions::Matrix{Float64}; config=Dict(), deeph_dir=nothing
 )
+    mode=get(config,"overlap_mode","midpoint")
+    mode == "midpoint" || error("Only midpoint overlap is supported; exact finite-b overlap is archived")
     ks = constructmeshkpts(nkmesh)
     nkpts = size(ks, 2)
-
-    S_k_dict = precompute_S_k(S_R, ks)
 
     # 判断维度和晶格类型
     nz = nkmesh[3]
@@ -107,6 +107,7 @@ function get_kpoints(
     end
 
     b_vectors, weights = get_w_b(nkmesh, rlat, type)
+    nn = length(b_vectors)
 
     kpoints = KPoints(undef, nkpts)
 
@@ -163,6 +164,7 @@ end
 function constructmeshkpts(nkmesh::Vector{Int64}; offset::Vector{Float64}=[0.0, 0.0, 0.0],
     k1::Vector{Float64}=[0.0, 0.0, 0.0], k2::Vector{Float64}=[1.0, 1.0, 1.0])
     length(nkmesh) == 3 || throw(ArgumentError("nkmesh in wrong size."))
+    all(nkmesh .> 0) || throw(ArgumentError("kmesh entries must be positive"))
     nkpts = prod(nkmesh)
     kpts = zeros(3, nkpts)
     ik = 1
@@ -177,14 +179,51 @@ function constructmeshkpts(nkmesh::Vector{Int64}; offset::Vector{Float64}=[0.0, 
     return kpts.+offset
 end
 
+# Small Lawson-Hanson active-set solve: stencil weights must be nonnegative.
+function nonnegative_stencil(A,c;tol=1e-12)
+    x=zeros(size(A,2));passive=falses(length(x))
+    for _ in 1:10length(x)^2
+        residual=c-A*x;gradient=A'*residual
+        norm(residual)<tol && return x
+        candidates=findall((.!passive).&(gradient.>tol))
+        isempty(candidates) && break
+        passive[candidates[argmax(gradient[candidates])]]=true
+        while true
+            z=zeros(length(x));z[passive]=A[:,passive]\c
+            all(z[passive].>0) && (x=z;break)
+            bad=findall(passive.&(z.<=0))
+            alpha=minimum(x[i]/(x[i]-z[i]) for i in bad)
+            x.+=alpha.*(z-x)
+            passive[x.<=tol].=false
+        end
+    end
+    norm(A*x-c)<1e-9 || error("No complete nonnegative 3D stencil; use a less skewed reciprocal cell")
+    x
+end
+
+function three_dimensional_stencil(mesh,B)
+    steps=[Float64.(collect(t))./mesh for t in Iterators.product(-1:1,-1:1,-1:1)
+           if any(!iszero,t) && first(filter(!iszero,collect(t)))>0]
+    vectors=[B*t for t in steps]
+    # Paired +/- vectors share one variable and exactly cancel odd moments.
+    A=hcat([[2v[1]^2,2v[2]^2,2v[3]^2,2v[1]*v[2],2v[1]*v[3],2v[2]*v[3]] for v in vectors]...)
+    weights=nonnegative_stencil(A,[1.,1.,1.,0.,0.,0.])
+    ids=findall(weights.>1e-14)
+    b=vcat(vectors[ids],[-v for v in vectors[ids]]);w=vcat(weights[ids],weights[ids])
+    norm(sum(w[i]*b[i]*b[i]' for i in eachindex(b))-I)<1e-9 || error("Incomplete 3D stencil")
+    b,w
+end
+
 function get_w_b(nkmesh::Array{Int64,1}, rlat::Array{Float64,2}, type::String)
+    all(nkmesh .> 0) || throw(ArgumentError("kmesh entries must be positive"))
     nx, ny, nz = nkmesh
+    nz>1 && return three_dimensional_stencil(nkmesh,rlat)
+    norm(rlat[3,1:2])<1e-10 || throw(ArgumentError("2D reciprocal vectors must lie in the Cartesian xy plane; rotate the cell before using kmesh[3]=1"))
     
     if nz == 1
         # ===== 2D 情况 =====
         rlat = rlat[1:2, 1:2]
         if type == "non_orthogonal"
-            println("Using 6 neighbors for 2D non-orthogonal lattice.")
             b = Vector{Vector{Float64}}(undef, 6)
             b[1] = rlat * [1/nx, 0]
             b[2] = rlat * [0, 1/ny]
@@ -208,100 +247,16 @@ function get_w_b(nkmesh::Array{Int64,1}, rlat::Array{Float64,2}, type::String)
             end
             c = [1.0, 1.0, 0.0]
             w_b = A \ c
-            println("w_b:", w_b)
             check = zeros(Float64, 2, 2)
             for i in 1:6
                 check += w_b[i] * b[i] * b[i]'
             end
-            println("check:", check)
+            norm(check-I)<1e-10 || error("Incomplete 2D stencil")
+            minimum(w_b)>=-1e-12 || throw(ArgumentError("2D cell/mesh requires a wider positive stencil; use a less skewed reciprocal cell or balanced mesh"))
         elseif type == "orthogonal"
-            error("Orthogonal crystal not supported yet.")
-        end
-    else
-        # ===== 3D 情况 =====
-        rlat = rlat[1:3, 1:3]
-        if type == "non_orthogonal"
-            println("Using 14 neighbors for 3D non-orthogonal lattice.")
-            b = Vector{Vector{Float64}}(undef, 14)
-            
-            # 6 个轴向邻居
-            b[1] = rlat * [ 1/nx,    0,    0]
-            b[2] = rlat * [   0,  1/ny,    0]
-            b[3] = rlat * [   0,    0,  1/nz]
-            b[4] = rlat * [-1/nx,    0,    0]
-            b[5] = rlat * [   0, -1/ny,    0]
-            b[6] = rlat * [   0,    0, -1/nz]
-            
-            # 8 个对角邻居（从 8 个象限选择最短面对角线）
-            # 第1象限 (+,+,+)
-            c1 = rlat * [ 1/nx,  1/ny,    0]
-            c2 = rlat * [ 1/nx,    0,  1/nz]
-            c3 = rlat * [   0,  1/ny,  1/nz]
-            b[7] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 第2象限 (-,+,+)
-            c1 = rlat * [-1/nx,  1/ny,    0]
-            c2 = rlat * [-1/nx,    0,  1/nz]
-            c3 = rlat * [   0,  1/ny,  1/nz]
-            b[8] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 第3象限 (-,-,+)
-            c1 = rlat * [-1/nx, -1/ny,    0]
-            c2 = rlat * [-1/nx,    0,  1/nz]
-            c3 = rlat * [   0, -1/ny,  1/nz]
-            b[9] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 第4象限 (+,-,+)
-            c1 = rlat * [ 1/nx, -1/ny,    0]
-            c2 = rlat * [ 1/nx,    0,  1/nz]
-            c3 = rlat * [   0, -1/ny,  1/nz]
-            b[10] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 第5象限 (+,+,-)
-            c1 = rlat * [ 1/nx,  1/ny,    0]
-            c2 = rlat * [ 1/nx,    0, -1/nz]
-            c3 = rlat * [   0,  1/ny, -1/nz]
-            b[11] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 第6象限 (-,+,-)
-            c1 = rlat * [-1/nx,  1/ny,    0]
-            c2 = rlat * [-1/nx,    0, -1/nz]
-            c3 = rlat * [   0,  1/ny, -1/nz]
-            b[12] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 第7象限 (-,-,-)
-            c1 = rlat * [-1/nx, -1/ny,    0]
-            c2 = rlat * [-1/nx,    0, -1/nz]
-            c3 = rlat * [   0, -1/ny, -1/nz]
-            b[13] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 第8象限 (+,-,-)
-            c1 = rlat * [ 1/nx, -1/ny,    0]
-            c2 = rlat * [ 1/nx,    0, -1/nz]
-            c3 = rlat * [   0, -1/ny, -1/nz]
-            b[14] = [c1, c2, c3][argmin([norm(c1), norm(c2), norm(c3)])]
-            
-            # 构造系数矩阵并求解权重
-            A = zeros(Float64, 6, 14)
-            for i in 1:14
-                bx, by, bz = b[i]
-                A[:, i] = [bx^2, by^2, bz^2, bx*by, bx*bz, by*bz]
-            end
-            c = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
-            w_b = A \ c
-            
-            println("w_b:", w_b)
-            
-            # 验证
-            check = zeros(Float64, 3, 3)
-            for i in 1:14
-                check += w_b[i] * b[i] * b[i]'
-            end
-            println("Verification (should be ~I(3)):")
-            println(check)
-            
-        elseif type == "orthogonal"
-            error("3D orthogonal crystal not supported yet.")
+            b = [rlat*[1/nx,0], rlat*[0,1/ny], rlat*[-1/nx,0], rlat*[0,-1/ny]]
+            w_b = [1/(2*dot(v,v)) for v in b]
+            norm(sum(w_b[i]*b[i]*b[i]' for i in eachindex(b))-I)<1e-10 || error("Incomplete orthogonal stencil")
         end
     end
     

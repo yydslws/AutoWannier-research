@@ -18,6 +18,11 @@ def parse_args():
         required=True,
         help="path of H_k_wann.h5, S_k_wann.h5, scdm_config.json",
     )
+    parser.add_argument(
+        "--legacy_r_list",
+        action="store_true",
+        help="reproduce the pre-2026-11-16 one-sided R list (paper-metric reproductions only)",
+    )
     return parser.parse_args()
 
 
@@ -31,16 +36,37 @@ nx, ny, nz = kmesh
 
 template_band = os.path.join(args.deeph_dir, "openmx.Band")
 
-Rxlist = np.arange(nx) - nx // 2
-Rylist = np.arange(ny) - ny // 2
-Rzlist = np.arange(nz) - nz // 2
-R_list = np.zeros((len(Rxlist) * len(Rylist) * len(Rzlist), 3), dtype=np.int_)
-iR = 0
-for Rz in Rzlist:
-    for Ry in Rylist:
-        for Rx in Rxlist:
-            R_list[iR, :] = np.array([Rx, Ry, Rz])
-            iR += 1
+def symmetric_shells(n):
+    """Lattice vectors -n//2..n//2 along one axis with Fourier weights.
+
+    On an even mesh the +n/2 and -n/2 terms are the same Fourier mode. Keeping
+    only one of them (the old arange(n) - n//2) makes H(k) non-Hermitian off
+    the training grid, and eigh silently reads one triangle. Both images are
+    kept with weight 1/2, the same rule as scdm2hoptb/ft_transform.jl and
+    tools/evaluation.py.
+    """
+    values = np.arange(-(n // 2), n // 2 + 1)
+    weights = np.where((n % 2 == 0) & (np.abs(values) == n // 2), 0.5, 1.0)
+    return values, weights
+
+
+def legacy_shells(n):
+    return np.arange(n) - n // 2, np.ones(n)
+
+
+shells = legacy_shells if args.legacy_r_list else symmetric_shells
+Rxlist, wx = shells(nx)
+Rylist, wy = shells(ny)
+Rzlist, wz = shells(nz)
+R_list = []
+R_weight = []
+for Rz, w3 in zip(Rzlist, wz):
+    for Ry, w2 in zip(Rylist, wy):
+        for Rx, w1 in zip(Rxlist, wx):
+            R_list.append([Rx, Ry, Rz])
+            R_weight.append(w1 * w2 * w3)
+R_list = np.array(R_list, dtype=np.int_)
+R_weight = np.array(R_weight)
 
 H_k_wann_path = os.path.join(args.scdm_dir, "H_k_wann.h5")
 S_k_wann_path = os.path.join(args.scdm_dir, "S_k_wann.h5")
@@ -94,6 +120,8 @@ def eig_HR(
             R_l = eval(R)
             Hk += HR_whole[R] * np.exp(1j * 2 * np.pi * np.dot(k, np.array(R_l)))
             Sk += SR_whole[R] * np.exp(1j * 2 * np.pi * np.dot(k, np.array(R_l)))
+    if not args.legacy_r_list:
+        Hk = (Hk + Hk.conj().T) / 2
     Sk = (Sk + Sk.conj().T) / 2
 
     E_k, U_k = eigh(Hk, Sk)
@@ -116,6 +144,7 @@ for iR in range(len(R_list)):
         H_R[R_str] += (
             H_k
             * np.exp(-1j * 2 * np.pi * (k[0] * R[0] + k[1] * R[1] + k[2] * R[2]))
+            * R_weight[iR]
             / num_k
         )
         if R_str not in S_R.keys():
@@ -123,6 +152,7 @@ for iR in range(len(R_list)):
         S_R[R_str] += (
             S_k
             * np.exp(-1j * 2 * np.pi * (k[0] * R[0] + k[1] * R[1] + k[2] * R[2]))
+            * R_weight[iR]
             / num_k
         )
 

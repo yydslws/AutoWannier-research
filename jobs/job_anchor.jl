@@ -8,12 +8,22 @@ using Arpack
 using DelimitedFiles
 using SpecialFunctions
 using JLD
+using JSON
 
-using ..scdm_utils: construct_linear_map, default_dtype
+using ..scdm_utils: construct_linear_map, default_dtype, s_orthonormal_eigenpairs
 using ..kmesh: constructmeshkpts
 
 function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
              site_norbits, norbits, spinful)
+    config=copy(config)
+    selection_path=joinpath(parsed_args["scdm_dir"],"selection.json")
+    selection=nothing
+    if get(config,"selection_rule","min_eig")=="c2"
+        isfile(selection_path) || error("Run find_valid_anchors before anchor for c2")
+        selection=JSON.parsefile(selection_path)
+        selection["selection_rule"]=="c2" || error("Selection audit is not c2")
+        config["anchor_point"]=selection["anchor_point"]
+    end
     fermi_level = config["fermi_level"]
     max_iter = config["max_iter"]
     num_band = config["num_band"]
@@ -55,23 +65,10 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
     egval_inv, X = eigs(lm, nev=num_band, which=:LM, ritzvec=true, maxiter=max_iter)
     set_phase!(ps, Pardiso.RELEASE_ALL)
     pardiso(ps)
-    egval = real(1 ./ egval_inv) .+ fermi_level
-    egvec = X
-    
     S_k_dense = Matrix(S_k)
-    M = egvec' * S_k_dense * egvec
-    M_herm = Hermitian((M + M') / 2)
-    F = eigen(M_herm)
-    
-    valid_idx = findall(x -> x > 1e-10, F.values)
-    if length(valid_idx) < num_band
-        @warn "Only $(length(valid_idx)) eigenvectors have stable S-overlap at anchor point"
-    end
-    
-    V_valid = F.vectors[:, valid_idx]
-    D_inv_sqrt = Diagonal(1.0 ./ sqrt.(F.values[valid_idx]))
-    egvec_ortho = egvec * V_valid * D_inv_sqrt
-    
+    # Keep each energy paired with its own vector (see s_orthonormal_eigenpairs).
+    egval_valid, egvec_ortho = s_orthonormal_eigenpairs(real(1 ./ egval_inv) .+ fermi_level, X, S_k_dense)
+
     for ivec in 1:size(egvec_ortho, 2)
         if abs(egvec_ortho[1, ivec]) > 1e-10
             phase_factor = egvec_ortho[1, ivec] / abs(egvec_ortho[1, ivec])
@@ -84,19 +81,17 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
     if ortho_err > 1e-8
         @warn "S-orthogonality check failed: ||C'SC - I|| = $ortho_err"
     end
-    
-    egval_valid = egval[valid_idx]
-    
+
     for ivec in 1:size(egvec_ortho, 2)
         if smearing_mode == "Gaussian"
             weight_factor = exp(-((egval_valid[ivec] - fermi_level) / smearing)^2)
         elseif smearing_mode == "double_erfc"
             weight_factor = 1
             if egval_valid[ivec] - fermi_level < Emin
-                weight_factor = 1 - erf((Emin - egval_valid[ivec] + fermi_level) / smearing)
+                weight_factor = erfc((Emin - egval_valid[ivec] + fermi_level) / smearing)
             end
             if egval_valid[ivec] - fermi_level > Emax
-                weight_factor = 1 - erf((egval_valid[ivec] - fermi_level - Emax) / smearing)
+                weight_factor = erfc((egval_valid[ivec] - fermi_level - Emax) / smearing)
             end
         end
         egvec_ortho[:, ivec] *= weight_factor
@@ -114,7 +109,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
         writedlm(f, piv_qr.p)
     end
     
-    rep_orbitals = piv_qr.jpvt[1:num_wann]
+    rep_orbitals = selection===nothing ? piv_qr.jpvt[1:num_wann] : Int.(selection["selected"]["columns"])
     open(joinpath(parsed_args["scdm_dir"], "chosen_orbitals.dat"), "w") do f
         writedlm(f, rep_orbitals)
     end
