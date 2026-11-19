@@ -35,3 +35,8 @@ mu使用与输入本征值相同的绝对能量零点；`num_wann` 是Wannier数
 该arXiv版本以实空间采样、Gamma锚点为例；PAO系数约定遵循本项目原实现及用户要求，
 全网格maximin锚点是用户指定的稳健性选取规则，不宣称为Wannier90默认锚点。
 单位权重时与原孤立带 `gen_initial_guess_U` 在相同选列下逐元素完全相同（单测）。
+
+可选 `scdm_frozen=true`（默认false）、`scdm_frozen_halfwidth=2.0`：直接SCDM后强制
+包含Ef±halfwidth所有态，按原SCDM权重在去冻结投影后的SCDM空间中补足自由维数，
+再以原选列矩阵极分解定规范。无SMV/变分迭代；冻结超容量、输入排除冻结态或规范
+秩不足均失败，绝不删除冻结态。公式与新留出登记见experiments/frozen-scdm/PLAN.md。
