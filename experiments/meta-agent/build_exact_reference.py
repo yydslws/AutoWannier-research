@@ -35,4 +35,4 @@ else:
     dump(a.output/'receipt.json',dict(success=True,completed_blocks=len(completed),
         elapsed_seconds=time.monotonic()-start,archive_sha256=digest(script),
         cache_sha256=digest(a.output/'exact-overlap.h5'),
-        note='Archived generator unmodified, only external logging wrapper; not connected to a production solver')))
+        note='Archived generator unmodified, only external logging wrapper; not connected to a production solver'))
