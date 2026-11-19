@@ -53,3 +53,12 @@ MoTe2 Gaussian的最低目标带Gamma覆盖约0.981，模型-9.535eV对AO-9.776e
 Gamma投影诊断abnormal-gaussian-diagnosis.json；停止回执stopped-before-holdout.json。
 下一步需用户确认是否按全部目标带能区重新固定mu/sigma范围，再完整跑相同对照；
 不能在本轮结果上悄悄扩大范围并开原留出集。
+
+## v2重跑登记（用户已批准，计算前）
+
+用户同意按全部目标能区固定新mu/sigma范围，先补SMV开发集对照，再完整重跑。
+具体公式、训练能区与候选数已写PLAN v2：mu围绕全目标最高能量U，sigma按全目标
+带宽W取0.05/0.10/0.20；只从训练AO能量计算，不从误差反馈调范围。
+本轮宽价带+低导带目标只跑erfc，ZrS2 Gaussian记不适用，绝不为其专门放宽；
+MoTe2也未定义窄d带子任务，所以不纳入Gaussian。旧结果原样保留。
+输出改为 `$AW_DATA/scdm-entanglement-v2`；开发224点与未打开的留出200点不变。

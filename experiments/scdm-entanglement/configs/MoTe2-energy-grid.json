@@ -1,0 +1,30 @@
+{
+  "material": "MoTe2",
+  "kernel": "erfc",
+  "gaussian_status": "not_applicable_to_registered_wide_target",
+  "target_slice": [
+    16,
+    27
+  ],
+  "input_receipt_sha256": "4c0c786d0182719b82a4850ae06feeea5a4296e126410d5c9d4b35ab707c6299",
+  "training_mesh": [
+    12,
+    12,
+    1
+  ],
+  "lower_eV": -10.276926322262948,
+  "upper_eV": -0.4402205416183887,
+  "width_eV": 9.836705780644559,
+  "mu_eV": [
+    -1.4238911196828445,
+    -0.4402205416183887,
+    0.5434500364460673
+  ],
+  "sigma_eV": [
+    0.49183528903222795,
+    0.9836705780644559,
+    1.9673411561289118
+  ],
+  "formula": "mu=U+[-0.1,0,0.1]*(U-L); sigma=[0.05,0.10,0.20]*(U-L)",
+  "selection_uses": "training AO energies only"
+}

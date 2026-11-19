@@ -1,0 +1,30 @@
+{
+  "material": "ZrS2",
+  "kernel": "erfc",
+  "gaussian_status": "not_applicable_to_registered_wide_target",
+  "target_slice": [
+    4,
+    18
+  ],
+  "input_receipt_sha256": "12093f8160e6abf51820bdfd1febb587b24c006d6e7da399f347f50b89ee4b14",
+  "training_mesh": [
+    12,
+    12,
+    1
+  ],
+  "lower_eV": -18.788863317204424,
+  "upper_eV": 3.371481502826448,
+  "width_eV": 22.160344820030872,
+  "mu_eV": [
+    1.155447020823361,
+    3.371481502826448,
+    5.587515984829535
+  ],
+  "sigma_eV": [
+    1.1080172410015436,
+    2.2160344820030873,
+    4.432068964006175
+  ],
+  "formula": "mu=U+[-0.1,0,0.1]*(U-L); sigma=[0.05,0.10,0.20]*(U-L)",
+  "selection_uses": "training AO energies only"
+}
