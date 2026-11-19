@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'tools'))
 from evaluation import AO,Model,dump
-BASE=Path(os.environ['AW_DATA'])/'scdm-smv-20261119'
+BASE=Path(os.environ['AW_DATA'])/'scdm-smv-20261119-r2'
 INPUT=Path(os.environ['AW_DATA'])/'scdm-entanglement/inputs'
 MATERIALS={'ZrS2':(4,14),'MoTe2':(16,11)}
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
