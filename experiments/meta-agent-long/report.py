@@ -39,5 +39,6 @@ text+=['','## 成本、复现与解释限制','',f"共享API账本共{len(ledger
 convergence_note=(HERE/'FIXED_RESULTS.md').read_text()
 heading='## 配置变化与 MLWF 收敛：单独观察'
 if heading in convergence_note:text += ['', heading+convergence_note.split(heading,1)[1]]
+text.insert(2,(HERE/'ATTRIBUTION_CORRECTION.md').read_text())
 (HERE/'RESULTS.md').write_text('\n'.join(text)+'\n');dump(HERE/'results-summary.json',dict(summary=summary,rows=rows,ledgers=ledgers,API=dict(calls=len(ledger['calls']),upper_usd=ledger['charged_upper_usd'],usage=usage)))
 print('\n'.join(text[:18]))
