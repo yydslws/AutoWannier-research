@@ -1,0 +1,21 @@
+{
+  "arms": [
+    "B",
+    "E"
+  ],
+  "search_seeds": [
+    2026111901,
+    2026111902,
+    2026111903
+  ],
+  "initialization_seeds": [
+    2026111911,
+    2026111912,
+    2026111913
+  ],
+  "candidates": 6,
+  "long_seconds": 600,
+  "process_timeout": 770,
+  "arm_budget": 14400,
+  "blind_seed": 2026111974
+}

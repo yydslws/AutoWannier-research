@@ -10,7 +10,7 @@ seed=sys.argv[3] if mode=='search' else '';name=f'{mode}-{m}'+('-'+seed if seed 
 script={'fixed':'fixed.py','search':'campaign.py','reference':'reference.py','score':'finalize.py'}[mode]
 if mode=='search':
  reg=json.loads((HERE/'configs/registration.json').read_text());assert reg['summary_sha256']==sha(HERE/'SUMMARY.md')
- for material in ['ZrS2','GaS']:assert (BASE/'fixed'/material/'comparison.json').exists()
+ assert (BASE.parent/'fixed-recipe-20261119/summary.json').exists()
 args=f'{m} {seed}' if mode!='score' else 'all'
 wall='05:00:00' if mode=='search' else '00:40:00'
 path.write_text(f'''#!/bin/bash

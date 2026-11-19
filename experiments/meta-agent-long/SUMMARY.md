@@ -131,3 +131,36 @@ selected endpoint failures. Candidates count invalid if any initialization fails
 with validation/solver failures separately classified. No gradient convergence
 requirement for endpoint validity, but all endpoints require finite objective,
 orthogonality, fixed-subspace and frozen-projector errors<1e-8.
+
+## Formal execution details
+
+Search seed pairs1901/1902/1903 and long initialization1911/1912/1913 are reused
+for common-random-number pairing, not selected from previous performance. Fresh
+blind seed2026111974 (1000points). New output meta-agent-long-20261119; exploratory
+fixed outputs already live in fixed-recipe-20261119. Reference runs use exactly
+configs/*-fixed.json and1911/12/13 without tuning after exploratory observations.
+Each B/E arm6attempts, first baseline+5random/proposals; at most30E calls in total.
+Random proposals are uniform independent normalized mixed-space vectors using
+space.decode; no feasibility repair or resampling, no free extra evaluation.
+All attempted endpoints and validation failures freeze before blind opening;
+baseline models also freeze, since post-freeze descriptive baseline scoring is
+reported on the SAME new points. Selected candidate uses existing three long
+models; no extra final reoptimization. Each selected failure slot remains null
+plus failed=true; no winner implies all three failed slots. A one-of-three failed
+candidate can have a finite median but retains the failure rate penalty.
+Each initialization600ssoft/770shard inclstartup; no time extension. Candidate
+local validation/diagnostic overhead plus sum process walls counts toward14400s.
+Metadata AO shared startup separate. 4CPU/16GB PBS,03concurrent sciencechildren,
+1thread/child,05hwall search. Score with at most4CPU, no persistent service.
+Shared-file API broker runs on login host for bounded <=6h and shuts down after
+requests complete; reads original host config/key, never distributes credential.
+Broker ledger explicitly stays at meta-agent-llm-20261119/api, including existing
+connectivity charges. Queue is separate meta-agent-long-20261119/api-queue.
+No second ledger resets the USD50 cap. E has the recipe DEVELOPMENT results and
+config plus all candidate diagnostics; neither old nor new blind scores sent.
+The finite E/B success criterion in PLAN is approved: BOTHmaterials EvsB30%,
+2/3paired with1e-6relative AND1e-6meV numeric tolerance, paired nearEf protection,
+candidateinvalid/finalfailure rates no greater than B. Report comparison against
+baseline/fixed transfer descriptively; do not claim stronger-than-known recipe if
+E fails that comparison. Fixed-transfer blind reference has3models/material,
+so42selected/reference blind rows (36E/B+6reference),12selections. NoA+/Dnewruns.

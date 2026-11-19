@@ -33,15 +33,15 @@ def plot():
   r=registration(m);cfg=c[m]['config'];ao=AO(r['inputs']);o=cfg['common_target_offset'];n=cfg['common_target_count'];ref=ao.bands(q)[:,o:o+n];distance=np.r_[0,np.cumsum(np.linalg.norm(np.diff(q,axis=0)@ao.B.T,axis=1))];ticks=distance[[0,100,200,300]]
   names=[m] if m=='ZrS2' else ['GaS_baseline','GaS'];fig,axes=plt.subplots(len(names),3,figsize=(15,4*len(names)),squeeze=False,sharex=True,sharey=True);data=dict(kpoints=q.tolist(),distance=distance.tolist(),reference_eV=ref.tolist(),fermi_eV=ao.ef,models={});summary[m]={}
   for row,name in enumerate(names):
-   cfg=c[name]['config'];values=[]
+   cfg=c[name]['config'];values=[];path_values=[];gradients=[];convergence=[]
    for col,seed in enumerate(SEEDS):
     ax=axes[row,col];d=OUT/name/str(seed);receipt=json.loads((d/'receipt.json').read_text());ax.set_title(f'{name} · seed {seed}');ax.set_xticks(ticks,['Γ','M','K','Γ']);ax.axhline(0,color='.6',lw=.5);ax.set_ylabel('E − Ef (eV)')
     if receipt['failed']:ax.text(.5,.5,'FAILED',transform=ax.transAxes,ha='center');continue
-    pred=target_bands(d,q,cfg);full=Model(d).bands(q);values.append(receipt['metrics']['all_target']['RMS_meV']);data['models'][f'{name}/{seed}']=dict(bands_eV=full.tolist(),target_eV=pred.tolist(),receipt=receipt)
+    pred=target_bands(d,q,cfg);full=Model(d).bands(q);values.append(receipt['metrics']['all_target']['RMS_meV']);path_values.append(float(1000*np.sqrt(np.mean((pred-ref)**2))));gradients.append(receipt['gradient']);convergence.append(receipt['converged']);data['models'][f'{name}/{seed}']=dict(bands_eV=full.tolist(),target_eV=pred.tolist(),receipt=receipt)
     ax.plot(distance,ref[:,0]-ao.ef,color='black',lw=1,label='Reference');ax.plot(distance,pred[:,0]-ao.ef,color='#d94832',lw=.8,ls='--',label='Wannier')
     ax.plot(distance,ref[:,1:]-ao.ef,color='black',lw=1);ax.plot(distance,pred[:,1:]-ao.ef,color='#d94832',lw=.8,ls='--');ax.legend(fontsize=8);ax.set_ylim(ref.min()-ao.ef-.5,ref.max()-ao.ef+.5)
     if full.shape[1]>n:ax.plot(distance,full[:,n:]-ao.ef,color='#4a90c2',alpha=.35,lw=.5,ls=':')
-   summary[m][name]=dict(development_RMS_each_meV=values,median_meV=float(np.median(values)) if len(values)==3 else None)
+   summary[m][name]=dict(development_RMS_each_meV=values,median_meV=float(np.median(values)) if len(values)==3 else None,path_RMS_each_meV=path_values,gradients=gradients,converged=convergence)
   fig.tight_layout();fig.savefig(OUT/f'{m}-bands.png',dpi=160);fig.savefig(OUT/f'{m}-bands.pdf');plt.close(fig);dump(OUT/f'{m}-plot-data.json',data)
  dump(OUT/'summary.json',summary);print(json.dumps(summary,indent=2))
 if __name__=='__main__':register() if sys.argv[1]=='register' else plot() if sys.argv[1]=='plot' else run()
