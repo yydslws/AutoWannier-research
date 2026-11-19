@@ -18,7 +18,7 @@ pos=scdm_utils.build_orbital_positions(Matrix{Float64}(readdlm(joinpath(pre,"sit
 using Random
 data=job_scdm_entanglement.prepare(config,H_R,S_R,B,pos,pre)
 (;E,C,S,ks)=data
-U0,base=scdm_entanglement.construct(E,C,merge(config,Dict("scdm_frozen"=>false));overlaps=S)
+U0,base=scdm_entanglement.construct(E,C,merge(config,Dict("scdm_frozen"=>false,"scdm_frozen_gauge"=>"legacy"));overlaps=S)
 Uf,audit=scdm_entanglement.construct(E,C,merge(config,Dict("scdm_frozen"=>true));overlaps=S)
 J=base["selected"]["columns"];nw=config["num_wann"]
 W=[scdm_entanglement.weights(e,config["scdm_entanglement"],config["scdm_mu"],config["scdm_sigma"]) for e in E]
