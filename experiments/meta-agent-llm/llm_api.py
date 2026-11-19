@@ -62,16 +62,20 @@ def call(messages,tag,max_output=8192):
    raw=raw.replace(key,'[REDACTED_CREDENTIAL]');(dest/'response.json').write_text(raw+'\n');obj=json.loads(raw)
    row.update(status=obj.get('status','unknown'),response_id=obj.get('id'),request_id=request_id,model=obj.get('model'))
    usage=obj.get('usage');row['usage']=usage
-   if usage and isinstance(usage.get('input_tokens'),int) and isinstance(usage.get('output_tokens'),int):
+   if usage and type(usage.get('input_tokens')) is int and type(usage.get('output_tokens')) is int and usage['input_tokens']>=0 and usage['output_tokens']>=0:
     charge=(usage['input_tokens']*rates['input_per_million']+usage['output_tokens']*rates['output_per_million'])/1e6
     # Do not reduce the reservation if reported consumption violates its bound.
     row['charged_upper_usd']=max(charge,reserve) if charge>reserve else charge
     row['estimated_cache_adjusted_usd']=(max(0,usage['input_tokens']-usage.get('input_tokens_details',{}).get('cached_tokens',0))*.000002*rates['model']['model_ratio']+usage.get('input_tokens_details',{}).get('cached_tokens',0)*.000002*rates['model']['model_ratio']*rates['model'].get('cache_ratio',1)+usage['output_tokens']*.000002*rates['model']['model_ratio']*rates['model']['completion_ratio'])*rates['group_upper']
+   if usage and (usage.get('input_tokens',0)>len(wire)+4096 or usage.get('output_tokens',0)>max_output):
+    dump(p/'STOP.json',dict(reason='Gateway usage exceeded registered request bound'));raise BudgetStop('Gateway usage exceeded request bound')
    if obj.get('model')!=MODEL:raise ValueError('Gateway returned unexpected model')
    if obj.get('status')!='completed':raise ValueError('Response not completed; full response retained')
    answer=''.join(part.get('text','') for item in obj.get('output',[]) if item.get('type')=='message' for part in item.get('content',[]) if part.get('type')=='output_text')
    if not answer:raise ValueError('No output text')
    return answer
+  except BudgetStop:
+   row.update(status='budget_stop');raise
   except urllib.error.HTTPError as e:
    raw=e.read().decode(errors='replace').replace(key,'[REDACTED_CREDENTIAL]');(dest/'error-response.txt').write_text(raw);row.update(status='http_error',http_code=e.code);raise RuntimeError('Gateway HTTP '+str(e.code)+'; response saved without credentials') from None
   except Exception as e:

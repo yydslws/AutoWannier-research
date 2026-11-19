@@ -20,17 +20,21 @@ t=time();data=job_scdm_entanglement.prepare(cfg,H_R,S_R,B,pos,pre)
 # Development-only AO orbital projection on fixed target bands and input energies.
 ks=JSON.parsefile(joinpath(@__DIR__,"../scdm-entanglement/configs/development-kpoints.json"))
 offset=cfg["common_target_offset"];nt=cfg["common_target_count"]
-projection=zeros(nt,n)
+projection=zeros(nt,n);semiproj=zeros(offset,n);semimin=fill(Inf,offset);semimax=fill(-Inf,offset)
 for k in ks
  h=sum(Matrix(v)*exp(2pi*im*dot(k,r)) for (r,v) in H_R)
  s=sum(Matrix(v)*exp(2pi*im*dot(k,r)) for (r,v) in S_R)
  f=eigen(Hermitian((h+h')/2),Hermitian((s+s')/2));c=sqrt(Hermitian((s+s')/2))*f.vectors[:,offset+1:offset+nt]
  projection .+= transpose(abs2.(c))/length(ks)
+ if offset>0
+  core=sqrt(Hermitian((s+s')/2))*f.vectors[:,1:offset]
+  semiproj .+= transpose(abs2.(core))/length(ks)
+  semimin=min.(semimin,f.values[1:offset]);semimax=max.(semimax,f.values[1:offset])
+ end
 end
 emin=minimum(minimum(e[1:nt]) for e in data.E);emax=maximum(maximum(e[1:nt]) for e in data.E)
-println(JSON.json(Dict("ready"=>true,"shared_seconds"=>time()-t,"L"=>emin,"U"=>emax,"projection"=>[collect(projection[i,:]) for i in 1:nt],"training_energies"=>[collect(e) for e in data.E],"full_band_count"=>n)));flush(stdout)
+println(JSON.json(Dict("ready"=>true,"shared_seconds"=>time()-t,"L"=>emin,"U"=>emax,"projection"=>[collect(projection[i,:]) for i in 1:nt],"training_energies"=>[collect(e) for e in data.E],"full_band_count"=>n,"semicore_projection"=>[collect(semiproj[i,:]) for i in 1:offset],"semicore_energy_min"=>semimin,"semicore_energy_max"=>semimax)));flush(stdout)
 cache=Dict{Int,Any}(data.offset=>data)
-println_data=nothing
 for line in eachline(stdin)
  request=JSON.parse(line);c=request["config"];out=request["out"];t=time()
  try

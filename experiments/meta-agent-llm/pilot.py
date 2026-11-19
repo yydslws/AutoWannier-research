@@ -47,8 +47,10 @@ def summarize(m,steps):
  valid=[r for r in rows if r['short'] is not None and r['long'] is not None];x=[r['short'] for r in valid];y=[r['long'] for r in valid]
  rho=float(spearmanr(x,y).statistic) if len(valid)>=2 else None;tau=float(kendalltau(x,y).statistic) if len(valid)>=2 else None
  for r,a,b in zip(valid,rankdata(x),rankdata(y)):r.update(short_rank=float(a),long_rank=float(b))
+ if rho is not None and not np.isfinite(rho):rho=None
+ if tau is not None and not np.isfinite(tau):tau=None
  top=lambda k:{r['name'] for r in sorted(valid,key=lambda r:r[k])[:3]};overlap=len(top('short')&top('long'))
- result=dict(material=m,steps=steps,paired_valid=len(valid),spearman=rho,kendall=tau,top3_overlap=overlap,passed=len(valid)>=8 and rho is not None and rho>=.7 and tau>=.5 and overlap>=2,rows=rows)
+ result=dict(material=m,steps=steps,paired_valid=len(valid),spearman=rho,kendall=tau,top3_overlap=overlap,passed=len(valid)>=8 and rho is not None and tau is not None and rho>=.7 and tau>=.5 and overlap>=2,rows=rows)
  dump(out/f'correlation-{steps}.json',result);print(json.dumps(result),flush=True);return result
 def augment(m):
  out=BASE/'pilot'/m;reg,q,ref=development(m);cs=candidates(m)[10:];dump(out/'supplement-candidates.json',[dict(name=n,config=c) for n,c in cs]);server=Server(m,out/'server-supplement')
