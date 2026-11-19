@@ -29,7 +29,7 @@ for k in ks
  if offset>0
   core=sqrt(Hermitian((s+s')/2))*f.vectors[:,1:offset]
   semiproj .+= transpose(abs2.(core))/length(ks)
-  semimin=min.(semimin,f.values[1:offset]);semimax=max.(semimax,f.values[1:offset])
+  semimin .= min.(semimin,f.values[1:offset]);semimax .= max.(semimax,f.values[1:offset])
  end
 end
 emin=minimum(minimum(e[1:nt]) for e in data.E);emax=maximum(maximum(e[1:nt]) for e in data.E)
