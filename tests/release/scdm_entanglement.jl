@@ -101,3 +101,21 @@ end
  @test norm(v[1]*v[1]'-q*q')<1e-12
  @test norm((I-v[1]*v[1]')[:,3])<1e-12
 end
+
+@testset "Explicit AO column pool and asymmetric frozen bounds" begin
+ rng=MersenneTwister(934);C=[Matrix{ComplexF64}(I,6,6) for _ in 1:2];E=[collect(-3.:2.) for _ in C]
+ cfg=Dict{String,Any}("num_wann"=>3,"scdm_mu"=>3.,"scdm_sigma"=>1.,"scdm_column_pool"=>[2,3,4,5])
+ U,a=construct(E,C,cfg)
+ @test all(in(cfg["scdm_column_pool"]),a["selected"]["columns"])
+ @test all(all(in(cfg["scdm_column_pool"]),r["columns"]) for r in a["candidates"])
+ cfg2=merge(cfg,Dict("scdm_column_pool"=>[1,2,3]))
+ @test construct(E,C,cfg2)[2]["selected"]["columns"]!=a["selected"]["columns"]
+ @test scdm_entanglement.frozen_bounds(Dict())==[-2.,2.]
+ @test scdm_entanglement.frozen_indices(E[1],0.,[-1.1,.1])==[3,4]
+ u=Matrix(qr(randn(rng,ComplexF64,6,3)).Q)[:,1:3]
+ v,d=scdm_entanglement.frozen_complete(u,u,E[1],0.,2.,[.99,.9,.8,.7,.6,.5];bounds=[-1.1,.1])
+ @test d["frozen_count"]==2
+ @test norm((I-v*v')[:,3:4])<1e-12
+ @test_throws ArgumentError construct(E,C,merge(cfg,Dict("scdm_column_pool"=>[2,2,3])))
+ @test_throws ArgumentError scdm_entanglement.frozen_bounds(Dict("scdm_frozen_bounds"=>[1.,-1.]))
+end

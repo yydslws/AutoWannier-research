@@ -15,7 +15,7 @@ LEGACY={'smv_window_search':'auto_window','c2':'column_select_by_spread','multis
         'formal_grid':None,'target_energy':None}
 FIELDS={
  'scdm_seed_smv':('scdm_seed_ao_path','scdm_seed_ao_sha256'),
- 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge'),
+ 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge','scdm_frozen_bounds','scdm_column_pool'),
  'column_select_by_spread':('selection_rule',),
  'multi_start':('init_gauge','init_gauge_seeds'),
  'auto_window':('window_search','window_parameters'),
@@ -93,6 +93,10 @@ def normalize(original):
   if c.get('scdm_frozen_gauge')=='reselect' and not c.get('scdm_frozen',False):raise ValueError('Gauge reselection requires frozen SCDM')
   half=c.get('scdm_frozen_halfwidth',2.)
   if type(half) not in (int,float) or not math.isfinite(half) or half<=0:raise ValueError('Invalid frozen halfwidth')
+  bounds=c.get('scdm_frozen_bounds')
+  if bounds is not None and (not isinstance(bounds,list) or len(bounds)!=2 or any(type(v) not in (int,float) or not math.isfinite(v) for v in bounds) or bounds[0]>=bounds[1]):raise ValueError('Invalid relative frozen bounds')
+  pool=c.get('scdm_column_pool')
+  if pool is not None and (not isinstance(pool,list) or len(set(pool))!=len(pool) or any(type(v) is not int or v<1 for v in pool) or len(pool)<c.get('num_wann',1)):raise ValueError('Invalid AO column pool')
   c['calc_job']='scdm_entanglement';c.setdefault('use_MLWF',False)
  if enabled['auto_window']:
   c['calc_job']='disentangle';c['window_search']=original.get('window_search','random')

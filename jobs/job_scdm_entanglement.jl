@@ -16,7 +16,7 @@ function prepare(config,H_R,S_R,B,pos,deeph)
   s=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in S_R)
   f=eigen(Hermitian((h+h')/2),Hermitian((s+s')/2))
   if get(config,"scdm_frozen",false)
-   ids=findall(abs.(f.values.-config["fermi_level"]).<=get(config,"scdm_frozen_halfwidth",2.))
+   ids=scdm_entanglement.frozen_indices(f.values,config["fermi_level"],scdm_entanglement.frozen_bounds(config))
    all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
   end
   push!(E,f.values[offset+1:lastband]);push!(C,f.vectors[:,offset+1:lastband]);push!(S,s)
@@ -51,7 +51,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  final_frozen_error=0.
  if get(config,"scdm_frozen",false)
   for k in 1:nk
-   ids=findall(abs.(E[k].-config["fermi_level"]).<=get(config,"scdm_frozen_halfwidth",2.))
+   ids=scdm_entanglement.frozen_indices(E[k],config["fermi_level"],scdm_entanglement.frozen_bounds(config))
    F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
    final_frozen_error=max(final_frozen_error,norm(F-U[k]*(U[k]'*F)))
   end

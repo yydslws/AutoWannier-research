@@ -41,9 +41,21 @@ function select_columns(X,nw;anchor="optimal")
 end
 
 """One-shot frozen-state inclusion with weighted completion inside projected SCDM."""
-function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true)
+function frozen_bounds(config)
+ b=get(config,"scdm_frozen_bounds",nothing)
+ if b===nothing
+  h=get(config,"scdm_frozen_halfwidth",2.)
+  isfinite(h) && h>0 || throw(ArgumentError("Frozen halfwidth must be positive"))
+  return [-h,h]
+ end
+ length(b)==2 && all(isfinite,b) && b[1]<b[2] || throw(ArgumentError("Invalid relative frozen bounds"))
+ return b
+end
+frozen_indices(e,ef,b)=findall((ef+b[1] .<= e) .& (e .<= ef+b[2]))
+
+function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing)
  nw=size(U0,2);nb=size(U0,1)
- frozen=findall(abs.(energies.-fermi).<=halfwidth);nf=length(frozen)
+ frozen=frozen_indices(energies,fermi,bounds===nothing ? [-halfwidth,halfwidth] : bounds);nf=length(frozen)
  nf<=nw || error("Frozen count $nf exceeds num_wann=$nw")
  nf==0 && return copy(U0),Dict("frozen_count"=>0,"freeze_projector_error"=>0.,"complement_rank"=>nw,
    "weight_cutoff_gap"=>nothing,"gauge_min_singular"=>minimum(svdvals(X)),"projector_distance"=>0.)
@@ -92,7 +104,11 @@ function construct(E,C,config;overlaps=nothing)
  basis=="lowdin" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
  X=[weighted_adjoint(C[k],weights(E[k],kind,mu,sigma);basis=basis,
       overlap=overlaps===nothing ? nothing : overlaps[k]) for k in eachindex(C)]
- selected,anchor_audit=select_columns(X,nw;anchor=get(config,"scdm_anchor","optimal"))
+ pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
+ pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&
+  length(pool)>=nw && all(1 .<= pool .<= size(X[1],2)) || throw(ArgumentError("Invalid SCDM AO column pool"))
+ selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"))
+ for row in anchor_audit;row["columns"]=pool[row["columns"]];end
  U=Matrix{ComplexF64}[];spectra=Any[]
  for x in X
   A=x[:,selected["columns"]];f=svd(A)
@@ -105,15 +121,14 @@ function construct(E,C,config;overlaps=nothing)
  gauge in ("legacy","reselect") || throw(ArgumentError("Invalid frozen gauge"))
  gauge=="reselect" && !get(config,"scdm_frozen",false) && throw(ArgumentError("Gauge reselection requires frozen SCDM"))
  if get(config,"scdm_frozen",false)
-  halfwidth=get(config,"scdm_frozen_halfwidth",2.)
-  isfinite(halfwidth) && halfwidth>0 || throw(ArgumentError("Frozen halfwidth must be positive"))
-  counts=[count(abs.(e.-config["fermi_level"]).<=halfwidth) for e in E]
+  bounds=frozen_bounds(config);halfwidth=2.
+  counts=[length(frozen_indices(e,config["fermi_level"],bounds)) for e in E]
   excessive=findall(counts.>nw)
   isempty(excessive) || error("Frozen count exceeds num_wann at k indices $(excessive), counts $(counts[excessive]), num_wann=$nw")
   frozen_audit=Any[]
   for k in eachindex(U)
    U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
-      weights(E[k],kind,mu,sigma);align=gauge=="legacy");push!(frozen_audit,audit)
+      weights(E[k],kind,mu,sigma);align=gauge=="legacy",bounds=bounds);push!(frozen_audit,audit)
   end
   gauge_min=minimum(a["gauge_min_singular"] for a in frozen_audit)
   if gauge=="legacy" && gauge_min<1e-8
@@ -125,6 +140,7 @@ function construct(E,C,config;overlaps=nothing)
   end
  end
  return U,Dict("frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
+  "column_pool"=>collect(pool),"frozen_bounds_relative_eV"=>get(config,"scdm_frozen",false) ? frozen_bounds(config) : nothing,
   "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"sigma_eV"=>sigma,
   "has_frozen_window"=>get(config,"scdm_frozen",false),"anchor_rule"=>get(config,"scdm_anchor","optimal"))
 end
