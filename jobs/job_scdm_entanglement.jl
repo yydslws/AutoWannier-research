@@ -50,13 +50,17 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  h5open(joinpath(out,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(U...;dims=3);end
  # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
  ef=config["fermi_level"];coverage=[sum(abs2,U[k];dims=2)[:] for k in 1:nk]
- near=[coverage[k][i] for k in 1:nk for i in eachindex(E[k]) if abs(E[k][i]-ef)<=2]
+ first_target=get(config,"common_target_offset",offset)-offset+1
+ target_count=get(config,"common_target_count",nw)
+ 1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
+ near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
  report=Dict("method"=>"scdm_entanglement","scdm"=>audit,"has_frozen_window"=>false,
   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,
   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
   "MLWF_seconds"=>mlwf_seconds,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U),
   "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),
   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
+  "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),
   "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
   "orthonormality_error"=>maximum(norm(u'*u-I) for u in U))
  open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
