@@ -2,7 +2,7 @@
 
 Independent read-only reconstruction of the already-opened 1000-point blind scores reproduces every saved D score to <1e-9 meV. No configuration or selection was changed. Run `audit-winners.py` with the AW environment; detailed per-band diagnostics are saved to `$AW_DATA/meta-agent-short-20261119/ZrS2-winner-audit.json`.
 
-The registered ZrS2 target is **14** bands: raw AO indices 5–18 inclusive (zero-based `[4,18)`). Eleven is the registered MoTe2 count, not this ZrS2 experiment. This audit does not claim a separately specified eleven-band target was tested.
+The registered ZrS2 target is **14** bands: raw AO indices 5–18 inclusive (zero-based `[4,18)`). The user confirmed that “11” was a typo and the registered fourteen-band target remains unchanged; eleven is the registered MoTe2 count.
 
 All candidates exclude the same four lower bands before SCDM. The model uses energy-sorted eigenvalues 1–14 against raw AO 5–18, including expanded models; no energy shift, k-dependent assignment, dropped target or best match. Additional capacity is 15–20 and is outside the score. This ordered spectral definition is fixed; it is not a claim that individual orbital-character labels remain unique across entangled band crossings. Wrong ordered eigenvalues would contribute to the error.
 
