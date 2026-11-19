@@ -29,3 +29,23 @@ using .scdm_entanglement,SpecialFunctions
  @test ap["selected"]["columns"]==selected["columns"]
  @test all(norm(Cp[k]*Up[k]-C[k]*U[k])<1e-12 for k in eachindex(C))
 end
+
+include("../../jobs/job_scdm_entanglement.jl")
+@testset "SCDM public export and MLWF preserves subspace" begin
+ mktempdir() do out
+  mesh=[2,2,1];ks=kmesh.constructmeshkpts(mesh);nk=4;n=3;nw=2
+  C=[Matrix{ComplexF64}(I,n,n) for _ in 1:nk];E=[[-1.,0.,2.] for _ in 1:nk]
+  S=copy(C);B=2pi*Matrix{Float64}(I,3,3)
+  K=kmesh.get_kpoints(mesh,B,C,Dict([0,0,0]=>Matrix{ComplexF64}(I,n,n)),zeros(3,n);config=Dict("overlap_mode"=>"midpoint"))
+  cfg=Dict{String,Any}("methods"=>Dict("scdm_entanglement"=>true),"num_wann"=>nw,"kmesh"=>mesh,
+   "scdm_mu"=>.5,"scdm_sigma"=>1.,"fermi_level"=>0.,"use_MLWF"=>true,
+   "mlwf_seconds"=>1.,"mlwf_iterations"=>2,"mlwf_backend"=>"native","mlwf_f_tol"=>0.)
+  report=job_scdm_entanglement.run(cfg,Dict("scdm_dir"=>out,"deeph_dir"=>out),nothing,nothing,B,zeros(3,n),[3],3,false;
+    prepared=(;E,C,S,K,ks,offset=0))
+  @test report["MLWF_performed"]
+  @test report["subspace_change_after_MLWF"]<1e-12
+  @test report["orthonormality_error"]<1e-12
+  @test report["has_frozen_window"]===false
+  @test isfile(joinpath(out,"H_k_wann.h5"))
+ end
+end
