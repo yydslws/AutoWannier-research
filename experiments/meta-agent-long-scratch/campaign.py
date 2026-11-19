@@ -38,7 +38,7 @@ def run(m,seed,resume=False,only_arm=None):
  for arm in ([only_arm] if only_arm else ARMS):
   if resume and arm=='B':continue
   d=out/arm
-  if not resume:d.mkdir()
+  if not resume:d.mkdir(exist_ok=bool(only_arm))
   events=[];winner=None;guard=None;charged=0.;start=time.monotonic();api_seconds=0.;rng=np.random.default_rng(seed);stop=None
   if resume:
    checkpoint=json.loads((d/'resume-checkpoint.json').read_text());events=checkpoint['events'];charged=checkpoint['charged_seconds'];api_seconds=checkpoint['api_seconds'];guard=checkpoint['near_guard'];winner=checkpoint['winner']
