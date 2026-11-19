@@ -1,3 +1,15 @@
+# 当前运行协议：v2（2026-11-19用户授权）
+
+SUMMARY 的v2变更记录优先于下方历史进度。旧先导及其依赖全部取消，保留原目录。
+搜索候选只做SMV（40秒），所有组最终候选才做MLWF（每初始化600秒，三次）；
+每组每搜索种子预算固定3600单核秒，不随MLWF限时增长。候选可能因预算提前耗尽。
+`campaign.py schedule` 现只提交验证→六个正式作业→冻结/开盲，不再提交逐级先导。
+最终配置在MLWF之前写入 `winner-selection.json`，不按定位结果重新挑选。
+收敛、MLWF前后误差分开报告；SMV初始子空间是确定性的，三个种子扰动的是MLWF。
+新输出根目录使用 `AW_META_ROOT=$AW_DATA/meta-agent/campaign-smv-only-20261119`。
+
+---
+
 # Meta-agent 实验
 
 预登记见 SUMMARY.md。正式材料为 ZrS2 / GaS；MoTe2 只做工程流程检查。

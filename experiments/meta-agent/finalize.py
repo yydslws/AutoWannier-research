@@ -27,6 +27,12 @@ def freeze(base):
     for material,seed,arm,p,record in cases(base):
         if len(record['repeats'])!=3:raise ValueError('Need all three repeat outcomes, including failures')
         files[str(p)]=digest(p)
+        selection=p.parent/'winner-selection.json'
+        if record['winner']:
+            files[str(selection)]=digest(selection)
+            selected=json.loads(selection.read_text())
+            if selected['winner']!=record['winner'] or selected.get('search_use_MLWF') is not False:
+                raise ValueError('Frozen SMV-only selection differs from finalist')
         entries=record['repeats']+([record['winner']] if record['winner'] else [])
         for item in entries:
             if item.get('failed'):continue

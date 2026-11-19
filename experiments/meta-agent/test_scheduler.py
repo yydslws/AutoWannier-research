@@ -30,7 +30,7 @@ class SchedulerTests(unittest.TestCase):
             with patch.dict(os.environ,AW_DATA=tmp,AW_META_ROOT=str(Path(tmp)/'meta-agent')),patch('search.AO',return_value=ao),\
                  patch('search.invoke',side_effect=fake_invoke),patch('search.development',return_value=metric),\
                  patch('search.digest',side_effect=fake_digest):
-                for arm in 'ABCD':run('ZrS2',arm,2026111901,40)
+                for arm in 'ABCD':run('ZrS2',arm,2026111901,600)
             for arm in 'ABCD':
                 root=Path(tmp)/'meta-agent/formal/ZrS2/2026111901'/arm
                 ledger=json.loads((root/'ledger.json').read_text())
@@ -42,6 +42,10 @@ class SchedulerTests(unittest.TestCase):
                 if arm in 'CD':self.assertEqual(len({s['action_id'] for s in final['stages']}),3)
             repeat_calls=[c for c,p in calls if p.name.startswith('repeat-')]
             self.assertEqual(len(repeat_calls),12)
-            self.assertTrue(all(c['window_search']=='default' for c in repeat_calls))
+            self.assertTrue(all(c['window_search']=='default' and c['use_MLWF'] and c['mlwf_seconds']==600 for c in repeat_calls))
+            search_calls=[c for c,p in calls if p.name.startswith('stage-')]
+            self.assertTrue(all(not c['use_MLWF'] for c in search_calls))
+            self.assertTrue(all(json.loads((Path(tmp)/'meta-agent/formal/ZrS2/2026111901'/arm/'ledger.json').read_text())['limit_seconds']==3600 for arm in 'ABCD'))
+            self.assertTrue(all((Path(tmp)/'meta-agent/formal/ZrS2/2026111901'/arm/'winner-selection.json').exists() for arm in 'ABCD'))
 
 if __name__=='__main__':unittest.main()

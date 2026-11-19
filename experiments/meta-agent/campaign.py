@@ -9,14 +9,7 @@ from prepare import ROOT, digest, dump
 
 
 def uniform_cap(base):
-    summaries = [json.loads((base/'pilot'/m/'summary.json').read_text()) for m in ('ZrS2','GaS')]
-    cap = max(s['selected_seconds'] or 0 for s in summaries)
-    if cap not in (40,120,300):
-        raise ValueError('Independent pilots incomplete')
-    for material in ('ZrS2','GaS'):
-        subprocess.run([os.environ['AW_PYTHON'], str(ROOT/'experiments/meta-agent/pilot.py'),
-                        material, '--resume', '--minimum-cap', str(cap)], check=True)
-    subprocess.run([os.environ['AW_PYTHON'], str(ROOT/'experiments/meta-agent/select_cap.py')], check=True)
+    raise ValueError('MLWF pilot escalation retired by user; use frozen smv-search-v2 receipt')
 
 
 def schedule(base, envfile, submit):
@@ -63,18 +56,19 @@ trap 'rc=$?; echo "$rc" > {q(str(output/(name+'.exit')))}; exit "$rc"' EXIT
         jobs[name]=dict(job_id=job_id,dependencies=list(dependencies),script=str(script))
         dump(output/'jobs.json',dict(code_root=str(ROOT),submitted=submit,jobs=jobs))
 
-    for material in ('ZrS2','GaS'):
-        job('pilot-'+material,4,
-            f'{py} -m unittest discover -s experiments/meta-agent -p \'test_*.py\'\n'
-            f'"$AW_JULIA" --project=. experiments/meta-agent/test_deferred_search.jl\n'
-            f'{command}pilot.py {material}')
-    job('uniform-cap',8,f'{command}campaign.py cap',('pilot-ZrS2','pilot-GaS'))
+    dump(base/'cap-receipt.json',dict(protocol='smv-search-v2',search_use_MLWF=False,
+        smv_seconds=40,final_mlwf_seconds=600,budget_per_arm_seconds=3600,
+        summary_sha256=digest(ROOT/'experiments/meta-agent/SUMMARY.md'),
+        reason='User retired escalating MLWF pilot; subspace search SMV only, localization at fixed finalists'))
+    job('validation',1,
+        f'{py} -m unittest discover -s experiments/meta-agent -p \'test_*.py\'\n'
+        f'"$AW_JULIA" --project=. experiments/meta-agent/test_deferred_search.jl')
     arms=[]
     for material in ('ZrS2','GaS'):
         for seed in (2026111901,2026111902,2026111903):
             name=f'{material}-{seed}'
             body='\n'.join(f'{command}search.py {material} {arm} --seed {seed} --cap-receipt "$AW_META_ROOT/cap-receipt.json"' for arm in 'ABCD')
-            job(name,24,body,('uniform-cap',))
+            job(name,5,body,('validation',))
             arms.append(name)
     job('final-report',4,f'{command}finalize.py freeze\n{command}finalize.py evaluate',arms)
     print(output/'jobs.json')

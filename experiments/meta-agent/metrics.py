@@ -39,6 +39,9 @@ def development(material,inputs,model_dir,points,expected_offset,reference=None)
     prediction=model.bands(points)[:,start:start+count]
     result=compare(reference,prediction,ef)
     result.update(model_num_wann=int(model.h.shape[-1]),model_target_slice=[start,start+count],
-        gradient=report['MLWF_projected_gradient_inf'],smv_residual=report['disentangle']['projector_residual'],
+        gradient=report['MLWF_projected_gradient_inf'] if report.get('MLWF_performed',True) else None,
+        mlwf_performed=report.get('MLWF_performed',True),mlwf_converged=report.get('MLWF_converged'),
+        smv_iterations=report['disentangle'].get('iterations'),
+        smv_residual=report['disentangle']['projector_residual'],
         initialization_sha256=report['initialization_sha256'],split='development')
     return result

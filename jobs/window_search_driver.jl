@@ -61,8 +61,8 @@ function search_windows(config,solve,active,frozen,windows,E,P,nw,mesh,ks,H_R,S_
    loss=guard_ok ? common.all_rms : (is_default ? 1e100 : Inf)
   end
   eta_seconds=time()-eta_start
-  push!(numerical,Dict("eta2_seconds"=>eta_seconds,"train_eta2_meV"=>train_eta,"train_max_error_meV"=>train_max,"train_objective_meV"=>isfinite(loss) ? loss : nothing,"near_guard_satisfied"=>guard_ok,"common_target_RMS_meV"=>common===nothing ? nothing : common.all_rms,"common_target_near_RMS_meV"=>common===nothing ? nothing : common.near_rms,"valid"=>true,"smv_residual"=>result.diagnostics["projector_residual"],"gradient_inf"=>result.gradient,
-   "converged_within_10x"=>result.diagnostics["projector_residual"]<=10*get(config,"disentangle_tol",1e-7) && result.gradient<=10*get(config,"mlwf_g_tol",1e-6)))
+  push!(numerical,Dict("eta2_seconds"=>eta_seconds,"train_eta2_meV"=>train_eta,"train_max_error_meV"=>train_max,"train_objective_meV"=>isfinite(loss) ? loss : nothing,"near_guard_satisfied"=>guard_ok,"common_target_RMS_meV"=>common===nothing ? nothing : common.all_rms,"common_target_near_RMS_meV"=>common===nothing ? nothing : common.near_rms,"valid"=>true,"smv_residual"=>result.diagnostics["projector_residual"],"gradient_inf"=>(get(config,"use_MLWF",true) ? result.gradient : nothing),"MLWF_performed"=>get(config,"use_MLWF",true),
+   "converged_within_10x"=>result.diagnostics["projector_residual"]<=10*get(config,"disentangle_tol",1e-7) && (!get(config,"use_MLWF",true) || result.gradient<=10*get(config,"mlwf_g_tol",1e-6))))
   return loss,guard_ok ? result : nothing
  end
  method=get(config,"window_search","random")

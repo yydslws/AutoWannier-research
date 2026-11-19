@@ -68,9 +68,9 @@ def run(material,arm,seed,cap):
     input_receipt=json.loads((inputs/'input-receipt.json').read_text())
     for name,sha in input_receipt.get('sha256',{}).items():
         if digest(inputs/name)!=sha:raise ValueError('Input differs from copied-input receipt')
-    budget=3600*(cap+40)/80
+    budget=3600
     ledger=Ledger(out/'ledger.json',budget)
-    cfg.update(window_search_defer_test=True,mlwf_seconds=cap,mlwf_f_tol=0,
+    cfg.update(window_search_defer_test=True,use_MLWF=False,mlwf_seconds=cap,mlwf_f_tol=0,
                mlwf_initial_global_seed=seed,window_search_continue_on_failure=True)
     points=np.array(cfg['window_search_train_kpoints'])
     offset,count,_=MATERIALS[material]
@@ -131,6 +131,10 @@ def run(material,arm,seed,cap):
         observation=dict(projection_gap_scores=gap_scores(catalog,weights),
                          previous_result=entry,split='development')
         ledger.record(dict(phase='diagnostics',stage=stage))
+    # Freeze development choice before any final localization. No MLWF-based reselection.
+    dump(out/'winner-selection.json',dict(winner=winner,stages=stage_records,
+        near_guard_meV=guard,split='development',blind_opened=False,
+        search_use_MLWF=False,final_mlwf_seconds=cap))
     # Repeats are stability measurements; never choose among them.
     repeats=[]
     for i,init_seed in enumerate(SEEDS):
@@ -138,7 +142,7 @@ def run(material,arm,seed,cap):
         if winner is None or ledger.remaining()['seconds']<=0:
             item.update(failed=True,reason='No qualified winner or budget exhausted')
         else:
-            c=dict(winner['config'],mlwf_initial_global_seed=init_seed)
+            c=dict(winner['config'],use_MLWF=True,mlwf_initial_global_seed=init_seed)
             r=invoke(c,inputs,out/f'repeat-{init_seed}',ledger.remaining()['seconds']/(3-i))
             item.update(returncode=r['returncode'],output=r['output'],failed=r['returncode']!=0)
             if not item['failed']:
@@ -155,4 +159,5 @@ if __name__=='__main__':
     p.add_argument('arm',choices=list('ABCD'));p.add_argument('--seed',required=True,type=int)
     p.add_argument('--cap-receipt',type=Path,required=True);args=p.parse_args()
     receipt=json.loads(args.cap_receipt.read_text())
-    run(args.material,args.arm,args.seed,receipt['selected_seconds'])
+    if receipt.get('protocol')!='smv-search-v2':raise ValueError('Requires frozen v2 phase/budget receipt')
+    run(args.material,args.arm,args.seed,receipt['final_mlwf_seconds'])
