@@ -1,0 +1,102 @@
+{
+  "submissions": {
+    "score.submission": {
+      "job": "2006817.w003",
+      "code_commit": "d15a3dc9ee72d936770cfaf86cc6f5ed75f043f5"
+    },
+    "GaS-2026111903.submission": {
+      "job": "2006811.w003",
+      "code_commit": "3d2625fbfe979faabb305751ae065c58bf37ace7"
+    },
+    "GaS-2026111901.submission": {
+      "job": "2006809.w003",
+      "code_commit": "3d2625fbfe979faabb305751ae065c58bf37ace7"
+    },
+    "ZrS2-2026111902.submission": {
+      "job": "2006807.w003",
+      "code_commit": "3d2625fbfe979faabb305751ae065c58bf37ace7"
+    },
+    "ZrS2-2026111901.submission": {
+      "job": "2006805.w003",
+      "code_commit": "3d2625fbfe979faabb305751ae065c58bf37ace7"
+    },
+    "GaS-2026111902.submission": {
+      "job": "2006810.w003",
+      "code_commit": "3d2625fbfe979faabb305751ae065c58bf37ace7"
+    },
+    "ZrS2-2026111903.submission": {
+      "job": "2006808.w003",
+      "code_commit": "3d2625fbfe979faabb305751ae065c58bf37ace7"
+    }
+  },
+  "pbs_accounting": {
+    "2006817.w003": {
+      "resources_used.cpupercent": "0",
+      "resources_used.cput": "00:00:00",
+      "resources_used.mem": "13044kb",
+      "resources_used.ncpus": "24",
+      "resources_used.vmem": "74360kb",
+      "resources_used.walltime": "00:00:49",
+      "Exit_status": "0"
+    },
+    "2006811.w003": {
+      "resources_used.cpupercent": "0",
+      "resources_used.cput": "00:00:00",
+      "resources_used.mem": "12864kb",
+      "resources_used.ncpus": "24",
+      "resources_used.vmem": "74360kb",
+      "resources_used.walltime": "00:18:00",
+      "Exit_status": "0"
+    },
+    "2006809.w003": {
+      "resources_used.cpupercent": "0",
+      "resources_used.cput": "00:00:00",
+      "resources_used.mem": "12912kb",
+      "resources_used.ncpus": "24",
+      "resources_used.vmem": "74360kb",
+      "resources_used.walltime": "00:18:43",
+      "Exit_status": "0"
+    },
+    "2006807.w003": {
+      "resources_used.cpupercent": "0",
+      "resources_used.cput": "00:00:00",
+      "resources_used.mem": "12956kb",
+      "resources_used.ncpus": "24",
+      "resources_used.vmem": "74360kb",
+      "resources_used.walltime": "00:17:23",
+      "Exit_status": "0"
+    },
+    "2006805.w003": {
+      "resources_used.cpupercent": "0",
+      "resources_used.cput": "00:00:00",
+      "resources_used.mem": "12948kb",
+      "resources_used.ncpus": "24",
+      "resources_used.vmem": "74360kb",
+      "resources_used.walltime": "00:16:54",
+      "Exit_status": "0"
+    },
+    "2006810.w003": {
+      "resources_used.cpupercent": "0",
+      "resources_used.cput": "00:00:00",
+      "resources_used.mem": "13132kb",
+      "resources_used.ncpus": "24",
+      "resources_used.vmem": "74360kb",
+      "resources_used.walltime": "00:18:16",
+      "Exit_status": "0"
+    },
+    "2006808.w003": {
+      "resources_used.cpupercent": "0",
+      "resources_used.cput": "00:00:00",
+      "resources_used.mem": "12896kb",
+      "resources_used.ncpus": "24",
+      "resources_used.vmem": "74360kb",
+      "resources_used.walltime": "00:17:19",
+      "Exit_status": "0"
+    }
+  },
+  "charged_seconds_total": 57528.65674364567,
+  "charged_seconds_max": 2116.0933573171496,
+  "shared_seconds_separate": 241.7721636109054,
+  "child_cpu_seconds": 55782.409497,
+  "note": "PBS cput=0 is missing accounting, not actual zero CPU; Python child resource usage is the CPU estimate. Science single-threaded; PBS reserves 24 cores per job."
+}

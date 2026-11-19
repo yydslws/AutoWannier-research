@@ -15,6 +15,11 @@ for m in ['ZrS2','GaS']:
    values=[np.median([float('inf') if r['failed'] else r['metrics'][key]['RMS_meV'] for r in rr if r['search_seed']==seed]) for seed in [2026111901,2026111902,2026111903]];x=np.median(values);v.append('失败' if not np.isfinite(x) else f'{x:.3f}')
   available=[r for r in rr if not r['failed']];maximum=max((r['metrics']['all_target']['max_meV'] for r in available),default=float('inf'))
   text.append(f"| {m} | {arm} | "+' | '.join(v)+f" | {maximum:.3f} | {sum(r['failed'] for r in rr)}/9 | {sum(r['converged'] for r in rr)}/9 |")
+text+=['\n## 本轮结论\n',
+'ZrS2：D全目标中位数比A/A+降低89.3%，比C降低82.4%；但三个搜索代表值为3.373、3.401、31.854 meV，只有两次有实质改善，第三次退回基线。严格浮点比较记3/3改善，其中一次仅约1e-13 meV，不能算科学收益。D候选失败10/72，而A为0/3，所以预登记总体判据未通过。最大误差仍受退回基线的搜索种子支配，不能只报最好的3.4 meV。',
+'GaS：D为17.445 meV，较A/A+的17.190 meV差1.5%，与C的17.445 meV差异仅数值噪声；B为16.137 meV。D三个搜索代表值17.445、9.388、27.277 meV，波动明显，近Ef保护和候选失败率保护均未通过。两材料均不能宣称满足预登记成功条件，也不能宣称规则agent有普遍独立收益。',
+'A+在固定mu/sigma下的扩维候选均失败（每材料6/9候选失败），最终都退回原维数，因此A+与A相同。该对照只表明固定连续参数的简单扩维在这里不可行，不能排除重新调mu/sigma后的容量收益；D的优势仍混有连续参数、容量与轨道池变化。',
+'短MLWF成功候选ZrS2为208个、GaS为202个，全部跑满40步并因步数上限停止。最终90次复算均无程序/约束失败，梯度收敛仅ZrS2 C为1/9、D为5/9，其余0/9。短代理仍不等于最终随机初始化MLWF目标：例如GaS D/1903开发RMS由短程19.917变为最终中位31.103 meV，不能据短程排序保证最终最优。']
 text+=['\n## 容量对照与短MLWF代理\n',
 '| 材料 | A→A+相对改善 | A+→D相对改善 | C→D相对改善 |\n|---|---:|---:|---:|']
 for m in ['ZrS2','GaS']:
