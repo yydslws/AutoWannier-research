@@ -27,7 +27,7 @@ class SchedulerTests(unittest.TestCase):
             catalog=json.loads((ROOT/'experiments/meta-agent/configs/ZrS2-catalog.json').read_text())
             def fake_digest(p):
                 return catalog['input_sha256'][p.name] if p.parent==inputs else digest(p)
-            with patch.dict(os.environ,AW_DATA=tmp),patch('search.AO',return_value=ao),\
+            with patch.dict(os.environ,AW_DATA=tmp,AW_META_ROOT=str(Path(tmp)/'meta-agent')),patch('search.AO',return_value=ao),\
                  patch('search.invoke',side_effect=fake_invoke),patch('search.development',return_value=metric),\
                  patch('search.digest',side_effect=fake_digest):
                 for arm in 'ABCD':run('ZrS2',arm,2026111901,40)
