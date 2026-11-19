@@ -1,0 +1,26 @@
+{
+  "api_calls": 1,
+  "usage": {
+    "input_tokens": 19,
+    "output_tokens": 9,
+    "total_tokens": 28
+  },
+  "billed_matched_usd": 0.000128,
+  "conservative_upper_usd": 0.0001792,
+  "pilot": {
+    "ZrS2": {
+      "long_receipts": 39,
+      "long_process_seconds": 14366.318877771497,
+      "long_failures": 9,
+      "long_converged": 2,
+      "short_optimizer_seconds": 554.8937423229218
+    },
+    "GaS": {
+      "long_receipts": 39,
+      "long_process_seconds": 15976.045016627759,
+      "long_failures": 12,
+      "long_converged": 0,
+      "short_optimizer_seconds": 580.0905895233154
+    }
+  }
+}

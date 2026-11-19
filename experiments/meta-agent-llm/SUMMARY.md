@@ -100,3 +100,9 @@ RMS≤max(1.2*A短程近Ef,A短程近Ef+0.2meV)。全部臂同一代理目标，
 新目录 $AW_DATA/meta-agent-llm-20261119，旧结果不变。正式 SUMMARY、protocol、
 盲点、提示词和实现提交后，从不可变 git archive 执行；科学产物留数据目录，仓库
 仅代码/预登记/点集/校准报告/结果。按 AGENTS.md 推送两个 dev-lws 并分别核验。
+
+## 校准最终状态
+
+代理校准未通过，正式实验没有启动；本文件保留为正式协议草案，不冻结一个未通过的
+代理作为正式目标。完整结果见 RESULTS.md / PROXY_VALIDATION.md / pilot-summary.json。
+重新设计代理需单独预登记，不能据本次长程排名静默更换参数后声称正式成功。
