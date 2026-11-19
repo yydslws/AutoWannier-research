@@ -48,6 +48,16 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
+ final_frozen_error=0.
+ if get(config,"scdm_frozen",false)
+  for k in 1:nk
+   ids=findall(abs.(E[k].-config["fermi_level"]).<=get(config,"scdm_frozen_halfwidth",2.))
+   F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
+   final_frozen_error=max(final_frozen_error,norm(F-U[k]*(U[k]'*F)))
+  end
+  final_frozen_error<=1e-8 || error("MLWF lost exact frozen states")
+ end
+ maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
  H=cat([U[k]'*Diagonal(E[k])*U[k] for k in 1:nk]...;dims=3)
  h5open(joinpath(out,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
  h5open(joinpath(out,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*U[k] for k in 1:nk]...;dims=3);end
@@ -61,7 +71,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  report=Dict("method"=>"scdm_entanglement","scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,
   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
-  "MLWF_seconds"=>mlwf_seconds,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U),
+  "MLWF_seconds"=>mlwf_seconds,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U),
   "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),
   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),

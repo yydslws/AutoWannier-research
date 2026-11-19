@@ -23,6 +23,10 @@ Uf,audit=scdm_entanglement.construct(E,C,merge(config,Dict("scdm_frozen"=>true))
 J=base["selected"]["columns"];nw=config["num_wann"]
 W=[scdm_entanglement.weights(e,config["scdm_entanglement"],config["scdm_mu"],config["scdm_sigma"]) for e in E]
 X=[scdm_entanglement.weighted_adjoint(C[k],W[k];basis="lowdin",overlap=S[k])[:,J] for k in eachindex(E)]
+if get(config,"scdm_frozen_gauge","legacy")=="reselect"
+ J=audit["gauge_reselection"]["selected"]["columns"]
+ X=[scdm_entanglement.weighted_adjoint(C[k],ones(length(E[k]));basis="lowdin",overlap=S[k])[:,J] for k in eachindex(E)]
+end
 function save_model(U,path)
  mkpath(path)
  h5open(joinpath(path,"H_k_wann.h5"),"w") do f
@@ -36,7 +40,7 @@ for k in eachindex(E)
  b=copy(U0[k]);b[ids,:].=0
  fac=svd(Uf[k]'*X[k]);weak=Uf[k]*fac.U[:,end]
  push!(rows,Dict("k_index"=>k,"k_fractional"=>ks[:,k],"gauge_singular_values"=>fac.S,
- "weighted_X_singular_values"=>svdvals(X[k]),"projected_U0_singular_values"=>svdvals(b),
+ "gauge_reference_X_singular_values"=>svdvals(X[k]),"projected_U0_singular_values"=>svdvals(b),
  "weak_direction_band_weights"=>abs2.(weak),"band_energies"=>E[k],"weights"=>W[k],
  "frozen_audit"=>audit["frozen"][k]))
 end

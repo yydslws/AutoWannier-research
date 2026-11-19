@@ -41,7 +41,7 @@ function select_columns(X,nw;anchor="optimal")
 end
 
 """One-shot frozen-state inclusion with weighted completion inside projected SCDM."""
-function frozen_complete(U0,X,energies,fermi,halfwidth,w)
+function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true)
  nw=size(U0,2);nb=size(U0,1)
  frozen=findall(abs.(energies.-fermi).<=halfwidth);nf=length(frozen)
  nf<=nw || error("Frozen count $nf exceeds num_wann=$nw")
@@ -59,13 +59,30 @@ function frozen_complete(U0,X,energies,fermi,halfwidth,w)
   Q=F
  end
  polar=svd(Q'*X)
- minimum(polar.S)>1e-12*max(1.,maximum(polar.S)) || error("Frozen SCDM gauge alignment is rank deficient")
- U=Q*(polar.U*polar.Vt)
+ (!align || minimum(polar.S)>1e-12*max(1.,maximum(polar.S))) || error("Frozen SCDM gauge alignment is rank deficient")
+ U=align ? Q*(polar.U*polar.Vt) : Q
  freeze_error=norm((I-U*U')*F);orth=norm(U'*U-I)
  freeze_error<=1e-8 && orth<=1e-8 || error("Frozen SCDM constraint/orthogonality failure")
  return U,Dict("frozen_count"=>nf,"freeze_projector_error"=>freeze_error,
   "complement_rank"=>length(keep),"weight_cutoff_gap"=>gap,
   "gauge_min_singular"=>minimum(polar.S),"projector_distance"=>norm(U*U'-U0*U0'))
+end
+
+"""Choose common AO columns of the completed subspace, changing only its gauge."""
+function reselect_frozen_gauge(U,C;overlaps,anchor="optimal")
+ # Z[k] is the adjoint of the completed orthonormal-AO Wannier frame.
+ Z=[U[k]'*weighted_adjoint(C[k],ones(size(C[k],2));basis="lowdin",overlap=overlaps[k]) for k in eachindex(U)]
+ selected,candidates=select_columns(Z,size(U[1],2);anchor=anchor)
+ result=Matrix{ComplexF64}[];singular=Float64[]
+ for k in eachindex(U)
+  f=svd(Z[k][:,selected["columns"]])
+  minimum(f.S)>1e-12*max(1.,maximum(f.S)) || error("Completed-subspace AO gauge is rank deficient")
+  push!(result,U[k]*(f.U*f.Vt));push!(singular,minimum(f.S))
+ end
+ change=maximum(norm(result[k]*result[k]'-U[k]*U[k]') for k in eachindex(U))
+ change<=1e-8 || error("Gauge reselection changed the frozen subspace")
+ return result,Dict("selected"=>selected,"candidates"=>candidates,"min_singular_values"=>singular,
+  "projector_change_max"=>change,"basis"=>"lowdin","weight"=>"unit within completed subspace")
 end
 
 function construct(E,C,config;overlaps=nothing)
@@ -83,7 +100,10 @@ function construct(E,C,config;overlaps=nothing)
   minimum(f.S)>1e-12*max(1.,maximum(f.S)) || error("SCDM selected columns are numerically rank deficient")
   push!(U,f.U*f.Vt);push!(spectra,collect(f.S).^2)
  end
- frozen_audit=nothing
+ frozen_audit=nothing;gauge_audit=nothing
+ gauge=get(config,"scdm_frozen_gauge","legacy")
+ gauge in ("legacy","reselect") || throw(ArgumentError("Invalid frozen gauge"))
+ gauge=="reselect" && !get(config,"scdm_frozen",false) && throw(ArgumentError("Gauge reselection requires frozen SCDM"))
  if get(config,"scdm_frozen",false)
   halfwidth=get(config,"scdm_frozen_halfwidth",2.)
   isfinite(halfwidth) && halfwidth>0 || throw(ArgumentError("Frozen halfwidth must be positive"))
@@ -93,10 +113,14 @@ function construct(E,C,config;overlaps=nothing)
   frozen_audit=Any[]
   for k in eachindex(U)
    U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
-      weights(E[k],kind,mu,sigma));push!(frozen_audit,audit)
+      weights(E[k],kind,mu,sigma);align=gauge=="legacy");push!(frozen_audit,audit)
+  end
+  if gauge=="reselect"
+   overlaps===nothing && throw(ArgumentError("Frozen gauge reselection requires overlaps"))
+   U,gauge_audit=reselect_frozen_gauge(U,C;overlaps=overlaps,anchor=get(config,"scdm_anchor","optimal"))
   end
  end
- return U,Dict("frozen"=>frozen_audit,"selected"=>selected,"candidates"=>audit,"gram_eigenvalues"=>spectra,
+ return U,Dict("frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>audit,"gram_eigenvalues"=>spectra,
   "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"sigma_eV"=>sigma,
   "has_frozen_window"=>get(config,"scdm_frozen",false),"anchor_rule"=>get(config,"scdm_anchor","optimal"))
 end

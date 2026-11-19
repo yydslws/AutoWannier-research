@@ -73,3 +73,22 @@ end
  phases=Diagonal(exp.(im*randn(rng,nw)));rot,_=scdm_entanglement.frozen_complete(u*phases,X*phases,e,0.,1.,w)
  @test rot*rot'≈uf*uf'
 end
+
+@testset "Completed-subspace common AO gauge is independent of input gauge" begin
+ rng=MersenneTwister(918);nb=6;nw=3;nk=4
+ C=[Matrix{ComplexF64}(I,nb,nb) for _ in 1:nk];S=copy(C)
+ U=[Matrix(qr(randn(rng,ComplexF64,nb,nw)).Q)[:,1:nw] for _ in 1:nk]
+ V,a=scdm_entanglement.reselect_frozen_gauge(U,C;overlaps=S)
+ rotated=[u*Matrix(qr(randn(rng,ComplexF64,nw,nw)).Q) for u in U]
+ W,b=scdm_entanglement.reselect_frozen_gauge(rotated,C;overlaps=S)
+ @test a["selected"]["columns"]==b["selected"]["columns"]
+ @test maximum(norm(V[k]-W[k]) for k in 1:nk)<1e-12
+ @test maximum(norm(V[k]*V[k]'-U[k]*U[k]') for k in 1:nk)<1e-12
+ @test minimum(a["min_singular_values"])>1e-4
+ # Finite-difference stability, same fixed common columns.
+ Z=[u' for u in U];J=a["selected"]["columns"]
+ for k in 1:nk
+  noise=1e-12*randn(rng,ComplexF64,size(Z[k]));f=svd((Z[k]+noise)[:,J])
+  @test norm(U[k]*f.U*f.Vt-V[k])<1e-9
+ end
+end
