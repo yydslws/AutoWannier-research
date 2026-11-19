@@ -16,6 +16,8 @@ for arm in sys.argv[1:]:
     for p in d['perturbations']:
         predicted=Model(out/p['id']).bands(points)
         p['development']=metrics(ref,predicted,ao.ef)
+        upstream=out/p['id'].replace('gauge-','upstream-')
+        if upstream.exists():p['upstream_development']=metrics(ref,Model(upstream).bands(points),ao.ef)
         p['development_prediction_change_max_meV']=float(np.max(abs(predicted-baseline))*1000)
     dump(out/'development-sensitivity.json',d)
     print(arm,'baseline',d['baseline_development'])

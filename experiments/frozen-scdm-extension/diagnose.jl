@@ -23,6 +23,7 @@ Uf,audit=scdm_entanglement.construct(E,C,merge(config,Dict("scdm_frozen"=>true))
 J=base["selected"]["columns"];nw=config["num_wann"]
 W=[scdm_entanglement.weights(e,config["scdm_entanglement"],config["scdm_mu"],config["scdm_sigma"]) for e in E]
 X=[scdm_entanglement.weighted_adjoint(C[k],W[k];basis="lowdin",overlap=S[k])[:,J] for k in eachindex(E)]
+Xoriginal=deepcopy(X)
 if get(config,"scdm_frozen_gauge","legacy")=="reselect"
  J=audit["gauge_reselection"]["selected"]["columns"]
  X=[scdm_entanglement.weighted_adjoint(C[k],ones(length(E[k]));basis="lowdin",overlap=S[k])[:,J] for k in eachindex(E)]
@@ -54,6 +55,16 @@ for amplitude in [1e-14,1e-12,1e-10,1e-8], seed in 2026111931:2026111933
   hchange=max(hchange,norm(u'*Diagonal(E[k])*u-Uf[k]'*Diagonal(E[k])*Uf[k]))
  end
  id="gauge-$(amplitude)-$(seed)";save_model(Up,joinpath(out,id))
+ # Perturb selected weighted states upstream of polar/completion as well.
+ rng=MersenneTwister(seed);upstream=Matrix{ComplexF64}[];upstream_pd=0.
+ for k in eachindex(E)
+  noise=randn(rng,ComplexF64,size(Xoriginal[k]));noise*=amplitude*norm(Xoriginal[k])/norm(noise)
+  xp=Xoriginal[k]+noise;f=svd(xp);u0=f.U*f.Vt
+  u,_=scdm_entanglement.frozen_complete(u0,xp,E[k],config["fermi_level"],2.,W[k];align=false)
+  upstream_pd=max(upstream_pd,norm(u*u'-Uf[k]*Uf[k]'));push!(upstream,u)
+ end
+ upstream,_=scdm_entanglement.reselect_frozen_gauge(upstream,C;overlaps=S)
+ save_model(upstream,joinpath(out,"upstream-$(amplitude)-$(seed)"))
  # Weight perturbation is separate: fixed original U0/X and fixed frozen mask.
  rng=MersenneTwister(seed);pd=0.;failures=String[]
  for k in eachindex(E)
@@ -67,7 +78,7 @@ for amplitude in [1e-14,1e-12,1e-10,1e-8], seed in 2026111931:2026111933
   end
  end
  push!(perturbations,Dict("id"=>id,"amplitude"=>amplitude,"seed"=>seed,
- "gauge_fro_change_max"=>gchange,"projector_change_max"=>pchange,"H_fro_change_eV_max"=>hchange,
+ "upstream_projector_change_max"=>upstream_pd,"gauge_fro_change_max"=>gchange,"projector_change_max"=>pchange,"H_fro_change_eV_max"=>hchange,
  "weight_perturbation_projector_change_max"=>pd,"weight_perturbation_failures"=>failures))
 end
 open(f->JSON.print(f,Dict("k_diagnostics"=>rows,"perturbations"=>perturbations),2),joinpath(out,"diagnosis.json"),"w")
