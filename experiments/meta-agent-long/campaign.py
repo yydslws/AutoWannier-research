@@ -27,15 +27,24 @@ def observation(event,reg,ready):
   diag.append(dict(seed=r['seed'],gradient=r['gradient'],converged=r['converged'],metrics=r['metrics'],Omega=x['Omega'],Omega_initial=x['Omega_initial'],iterations=x['MLWF_iterations_actual'],seconds=x['MLWF_seconds'],stop=x['MLWF_stop_reason'],frozen_counts=[v['frozen_count'] for v in f],gauge_min=min((v['gauge_min_singular'] for v in f),default=None),near_Ef_training_projection_min=x['near_Ef_training_projection_min']))
  return dict(summary=event['aggregate'],initializations=diag,error=event['error'],per_band_RMS_median=None if not good else np.median([r['metrics']['per_band_RMS_meV'] for r in good],axis=0).tolist())
 
-def run(m,seed):
- out=BASE/'runs'/m/str(seed);out.mkdir(parents=True,exist_ok=False);t=time.monotonic();reg=registration(m)
- server=Server(m,out/'metadata');ready=server.ready;server.close();space=limits(m,ready);b=short_config(reg['config'],10000000,600);b['scdm_weight_mix']=.5
- dump(out/'shared.json',dict(ready=ready,space=space,seconds=time.monotonic()-t,summary_sha256=sha(HERE/'SUMMARY.md'),registration_sha256=sha(HERE/'configs/registration.json')))
+def run(m,seed,resume=False):
+ out=BASE/'runs'/m/str(seed);t=time.monotonic();reg=registration(m)
+ if resume:
+  ready=json.loads((out/'shared.json').read_text())['ready']
+ else:
+  out.mkdir(parents=True,exist_ok=False);server=Server(m,out/'metadata');ready=server.ready;server.close()
+ space=limits(m,ready);b=short_config(reg['config'],10000000,600);b['scdm_weight_mix']=.5
+ if not resume:dump(out/'shared.json',dict(ready=ready,space=space,seconds=time.monotonic()-t,summary_sha256=sha(HERE/'SUMMARY.md'),registration_sha256=sha(HERE/'configs/registration.json')))
  fixed=json.loads((BASE.parent/'fixed-recipe-20261119/summary.json').read_text());known=json.loads((HERE/'configs'/f'{m}-fixed.json').read_text())['config']
  # Same physical domain, exact fixed recipe is disclosed to E; no blind scores.
  for arm in ARMS:
-  d=out/arm;d.mkdir();events=[];winner=None;guard=None;charged=0.;start=time.monotonic();api_seconds=0.;rng=np.random.default_rng(seed);stop=None
-  for index in range(6):
+  if resume and arm=='B':continue
+  d=out/arm
+  if not resume:d.mkdir()
+  events=[];winner=None;guard=None;charged=0.;start=time.monotonic();api_seconds=0.;rng=np.random.default_rng(seed);stop=None
+  if resume:
+   checkpoint=json.loads((d/'resume-checkpoint.json').read_text());events=checkpoint['events'];charged=checkpoint['charged_seconds'];api_seconds=checkpoint['api_seconds'];guard=checkpoint['near_guard'];winner=checkpoint['winner']
+  for index in range(len(events),6):
    if charged+3*770>14400:raise RuntimeError('Insufficient registered budget: refuse silent extra/partial candidate')
    candidate_start=time.monotonic();api_before=api_seconds
    cfg=None;error=None;meta={};reason='Common baseline';proposal=None
@@ -69,4 +78,4 @@ def run(m,seed):
    dump(d/'search-progress.json',dict(events=events,charged_seconds=charged,api_seconds=api_seconds))
   dump(d/'complete.json',dict(material=m,arm=arm,search_seed=seed,winner=winner,events=events,near_guard=guard,charged_seconds=charged,budget=14400,budget_exceeded=charged>14400,attempts=len(events),failures=sum(e['invalid'] for e in events),api_seconds=api_seconds,elapsed_seconds=time.monotonic()-start))
  dump(out/'complete.json',dict(material=m,seed=seed,arms=ARMS))
-if __name__=='__main__':run(sys.argv[1],int(sys.argv[2]))
+if __name__=='__main__':run(sys.argv[1],int(sys.argv[2]),'--resume' in sys.argv)
