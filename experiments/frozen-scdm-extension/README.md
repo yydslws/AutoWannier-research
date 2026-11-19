@@ -2,7 +2,7 @@
 
 Read PLAN.md for the fixed protocol. All numeric outputs belong under
 `$AW_DATA/frozen-scdm-extension-20261119`, outside Git. Commands below require
-`source ~/software/autowannier-research/env.sh` and run through PBS on w003.
+`source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh` and run through PBS on w003.
 
 `run.py select GaS` evaluates the nine registered direct-SCDM configurations on
 the development set. `run.py compare GaS` then compares the frozen winner with

@@ -23,6 +23,10 @@ def validate(m):
     else:
         expected={line.split()[1]:line.split()[0] for line in (pre/'SHA256SUMS').read_text().splitlines()}
     if hashes!=expected:raise ValueError('Input checksum mismatch')
+    source=pre/'SOURCE.txt'
+    if source.exists():
+        expected_source=json.loads((ROOT/'docs/data-locations.json').read_text())[m]
+        if source.read_text().strip()!=expected_source:raise ValueError('Wrong source directory')
     elements=np.loadtxt(pre/'element.dat',dtype=int).tolist()
     expected_elements={'ZrS2':[40,16,16],'MoTe2':[42,52,52],'GaS':[31,31,16,16],'MoS2':[42,16,16],'SnSe2':[50,34,34]}[m]
     if sorted(elements)!=sorted(expected_elements):raise ValueError('Wrong elements')
@@ -34,7 +38,7 @@ def validate(m):
         for key in h:
             ids=json.loads(key);i,j=ids[3]-1,ids[4]-1
             if h[key].shape!=(counts[i],counts[j]) or s[key].shape!=h[key].shape:raise ValueError('AO block shape mismatch')
-    dump(BASE/'receipts'/f'{m}.json',dict(material=m,path=str(pre),sha256=hashes,info=info,elements=elements,counts=counts))
+    dump(BASE/'receipts'/f'{m}.json',dict(material=m,path=str(pre),sha256=hashes,info=info,elements=elements,counts=counts,source=source.read_text().strip() if source.exists() else json.loads(receipt.read_text()).get('source')))
     return pre
 
 def dev_points():return np.array(json.loads((ROOT/'experiments/scdm-entanglement/configs/development-kpoints.json').read_text()))
