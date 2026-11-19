@@ -85,7 +85,10 @@ def normalize(original):
    v=c.get(name)
    if type(v) not in (int,float) or not math.isfinite(v):raise ValueError(name+' must be finite (eV)')
   if c['scdm_sigma']<=0:raise ValueError('scdm_sigma must be positive')
-  if c.get('scdm_entanglement','erfc') not in ('isolated','erfc','gaussian'):raise ValueError('Invalid SCDM kernel')
+  if c.get('scdm_entanglement','erfc') not in ('isolated','erfc','gaussian','mixture'):raise ValueError('Invalid SCDM kernel')
+  if c.get('scdm_entanglement')=='mixture':
+   mix=c.get('scdm_weight_mix',.5)
+   if type(mix) not in (int,float) or not math.isfinite(mix) or not 0<=mix<=1:raise ValueError('Invalid SCDM mixture coefficient')
   if c.get('scdm_basis','pao') not in ('pao','lowdin'):raise ValueError('Invalid SCDM basis')
   if c.get('scdm_anchor','optimal') not in ('optimal','gamma'):raise ValueError('Invalid SCDM anchor')
   if type(c.get('scdm_frozen',False)) is not bool:raise ValueError('scdm_frozen must be a JSON boolean')

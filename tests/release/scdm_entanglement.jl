@@ -3,6 +3,10 @@ using .scdm_entanglement,SpecialFunctions
 @testset "SCDM entanglement: kernels, anchors and exact isolated reduction" begin
  @test weights([-1.,0.,1.],"erfc",0.,1.)≈.5 .* SpecialFunctions.erfc.([-1.,0.,1.])
  @test weights([-1.,0.,1.],"gaussian",0.,1.)==exp.(-[-1.,0.,1.].^2)
+ for mix in (0.,.35,1.)
+  @test weights([-1.,0.,1.],"mixture",0.,1.;mix)≈mix*weights([-1.,0.,1.],"erfc",0.,1.)+(1-mix)*weights([-1.,0.,1.],"gaussian",0.,1.)
+ end
+ @test_throws ArgumentError weights([0.],"mixture",0.,1.;mix=1.1)
  @test_throws ArgumentError weights([0.],"erfc",0.,0.)
  @test_throws ArgumentError weights([0.],"bad",0.,1.)
  rng=MersenneTwister(624);C=[randn(rng,ComplexF64,7,4) for _ in 1:4];E=[zeros(4) for _ in C]
@@ -39,7 +43,8 @@ include("../../jobs/job_scdm_entanglement.jl")
   K=kmesh.get_kpoints(mesh,B,C,Dict([0,0,0]=>sparse(Matrix{ComplexF64}(I,n,n))),zeros(3,n);config=Dict("overlap_mode"=>"midpoint"))
   cfg=Dict{String,Any}("methods"=>Dict("scdm_entanglement"=>true),"num_wann"=>nw,"kmesh"=>mesh,
    "scdm_mu"=>.5,"scdm_sigma"=>1.,"fermi_level"=>0.,"use_MLWF"=>true,
-   "mlwf_seconds"=>1.,"mlwf_iterations"=>2,"mlwf_backend"=>"native","mlwf_f_tol"=>0.)
+   "mlwf_seconds"=>1.,"mlwf_iterations"=>2,"mlwf_backend"=>"native","mlwf_f_tol"=>0.,
+   "scdm_entanglement"=>"mixture","scdm_weight_mix"=>.35)
   report=job_scdm_entanglement.run(cfg,Dict("scdm_dir"=>out,"deeph_dir"=>out),nothing,nothing,B,zeros(3,n),[3],3,false;
     prepared=(;E,C,S,K,ks,offset=0))
   @test report["MLWF_performed"]

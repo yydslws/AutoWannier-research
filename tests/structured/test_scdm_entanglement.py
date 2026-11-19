@@ -13,6 +13,15 @@ class ScdmSwitchTests(unittest.TestCase):
         for change in ({'scdm_sigma':0},{'scdm_mu':float('nan')},{'scdm_basis':'unknown'},
                        {'methods':{'scdm_entanglement':True,'auto_window':True}}):
             with self.assertRaises(ValueError): normalize(dict(base,**change))
+    def test_mixture_passes_public_normalization_and_checks_coefficient(self):
+        base=dict(methods={'scdm_entanglement':True},scdm_mu=0.,scdm_sigma=1.,scdm_entanglement='mixture')
+        for mix in [0.,.35,1.]:
+            c,active=normalize(dict(base,scdm_weight_mix=mix))
+            self.assertTrue(active)
+            self.assertEqual(c['scdm_entanglement'],'mixture')
+            self.assertEqual(c['scdm_weight_mix'],mix)
+        for mix in [-.1,1.1,float('nan'),'0.5',True]:
+            with self.assertRaises(ValueError):normalize(dict(base,scdm_weight_mix=mix))
 
 class ScdmSeedTests(unittest.TestCase):
     def test_seed_requires_explicit_source_and_smv(self):

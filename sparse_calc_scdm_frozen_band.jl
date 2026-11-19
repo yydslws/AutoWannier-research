@@ -30,6 +30,7 @@ using .job_anchor_k
 using .job_diag_all_k
 using .job_mlwf
 
+isdefined(Main,:RunTiming) && Main.RunTiming.phase!("input_io_and_assembly")
 parsed_args = scdm_utils.parse_commandline()
 
 config = JSON.parsefile(parsed_args["config"])
@@ -129,6 +130,7 @@ end
 @info "Running calc_job: $calc_job"
 
 if calc_job == "scdm_entanglement"
+    isdefined(Main,:RunTiming) && Main.RunTiming.phase!("preparation")
     job_scdm_entanglement.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,site_norbits,norbits,spinful)
 elseif calc_job == "disentangle"
     job_disentangle.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,site_norbits,norbits,spinful)

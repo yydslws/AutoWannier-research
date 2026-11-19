@@ -31,20 +31,24 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  get(get(config,"methods",Dict()),"scdm_entanglement",false) || error("Explicit SCDM method switch required")
  data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
  (;E,C,S,K,ks,offset)=data
+ isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
  U,audit=scdm_entanglement.construct(E,C,config;overlaps=S)
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
  audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
  initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U)
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
  if mlwf
+  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf_setup")
   # Square rotations preserve the SCDM subspace; rectangular MLWF would change it.
   KK=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U[i]'*nb.overlap*U[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
   gauge=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
   if haskey(config,"mlwf_initial_global_seed")
    f=svd(randn(MersenneTwister(config["mlwf_initial_global_seed"]),ComplexF64,nw,nw));gauge=[copy(f.U*f.Vt) for _ in 1:nk]
   end
+  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf")
   t=time();gauge,mlwf_result=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;maximally_localized.configuration(config;disentangled=true)...)
   mlwf_seconds=time()-t
+  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
   mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
   G=spread_functional.get_d_Omega_matrix(KK,gauge)
@@ -62,9 +66,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
  H=cat([U[k]'*Diagonal(E[k])*U[k] for k in 1:nk]...;dims=3)
+ isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_io")
  h5open(joinpath(out,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
  h5open(joinpath(out,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*U[k] for k in 1:nk]...;dims=3);end
  h5open(joinpath(out,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(U...;dims=3);end
+ isdefined(Main,:RunTiming) && Main.RunTiming.phase!("endpoint_diagnostics")
  # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
  ef=config["fermi_level"];coverage=[sum(abs2,U[k];dims=2)[:] for k in 1:nk]
  first_target=get(config,"common_target_offset",offset)-offset+1
@@ -80,6 +86,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),
   "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
   "orthonormality_error"=>maximum(norm(u'*u-I) for u in U))
+ isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
  open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
  open(f->JSON.print(f,config,2),joinpath(out,"scdm_config.json"),"w")
  return report
