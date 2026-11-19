@@ -17,7 +17,7 @@ for m in ['ZrS2','GaS']:
   text.append(f"| {m} | {arm} | "+' | '.join(v)+f" | {maximum:.3f} | {sum(r['failed'] for r in rr)}/9 | {sum(r['converged'] for r in rr)}/9 |")
 text+=['\n## 预登记判据\n']
 for m in ['ZrS2','GaS']:
- s=summary[m]['success'];text.append(f"{m}：通过={s['passed']}；D/A相对降低={s['relative_reduction']}；配对改善={s['paired_improved']}/3；盲测近Ef保护={s['near_guard_satisfied']}；D优于C={s['diagnostic_agent_beats_C']}。")
+ s=summary[m]['success'];text.append(f"{m}：通过={s['passed']}；D/A相对降低={s['relative_reduction']}；配对改善={s['paired_improved']}/3；盲测近Ef保护={s['near_guard_satisfied']}；候选失败率保护={s['candidate_failure_rate_guard']}；最终模型失败率保护={s['finalist_failure_rate_guard']}；D优于C={s['diagnostic_agent_beats_C']}。")
 text+=['\nD/A需全目标降低≥30%、至少2/3配对改善、近Ef保护及失败率不高于A同时满足；D不胜C不声称agent独立贡献。未收敛终点的精度仍单独呈现，不能说成MLWF最优精度。',
 '\n## 选中配置、预算及候选失败\n','| 材料 | 搜索种子 | 臂 | 动作 | nw | 连续参数mu/sigma/f_lo/f_hi | 候选数 | 候选失败 | 保护拒绝 | 计费秒/3600 |\n|---|---|---|---|---:|---|---:|---:|---:|---:|']
 ledgers=[]

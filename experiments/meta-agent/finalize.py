@@ -44,7 +44,7 @@ def evaluate():
  summary={}
  for m in ['ZrS2','GaS']:
   summary[m]={}
-  reps={};near={};failures={}
+  reps={};near={};failures={};candidate_rates={}
   for arm in 'ABCD':
    rr=[x for x in rows if x['material']==m and x['arm']==arm];values=[];nvalues=[]
    for seed in SEARCH:
@@ -52,9 +52,12 @@ def evaluate():
     values.append(float(np.median([float('inf') if x['failed'] else x['metrics']['all_target']['RMS_meV'] for x in ss])))
     nvalues.append(float(np.median([float('inf') if x['failed'] else x['metrics']['Ef_pm2']['RMS_meV'] for x in ss])))
    reps[arm]=values;near[arm]=nvalues;failures[arm]=sum(x['failed'] for x in rr)
-   summary[m][arm]=dict(search_representatives=[v if np.isfinite(v) else None for v in values],median_RMS_meV=float(np.median(values)) if np.isfinite(np.median(values)) else None,failures=failures[arm],converged=sum(x['converged'] for x in rr),total=9)
+   ledgers=[json.loads((BASE/'runs'/m/str(seed)/arm/'complete.json').read_text()) for seed in SEARCH]
+   attempts=sum(x['attempts'] for x in ledgers);invalid=sum(x['failures'] for x in ledgers)
+   candidate_rates[arm]=invalid/attempts if attempts else 1.
+   summary[m][arm]=dict(search_representatives=[v if np.isfinite(v) else None for v in values],median_RMS_meV=float(np.median(values)) if np.isfinite(np.median(values)) else None,failures=failures[arm],converged=sum(x['converged'] for x in rr),total=9,candidate_failure_rate=candidate_rates[arm],candidate_failures=invalid,candidate_attempts=attempts)
   a=np.median(reps['A']);d=np.median(reps['D']);improved=sum(y<x for x,y in zip(reps['A'],reps['D']));guard=all(np.isfinite(x) and np.isfinite(y) and y<=max(1.2*x,x+.2) for x,y in zip(near['A'],near['D']))
-  passed=bool(np.isfinite(a) and a>0 and np.isfinite(d) and d<=.7*a and improved>=2 and guard and failures['D']<=failures['A'])
-  summary[m]['success']=dict(passed=passed,relative_reduction=None if not np.isfinite(a+d) or a==0 else float(1-d/a),paired_improved=improved,near_guard_satisfied=guard,diagnostic_agent_beats_C=bool(np.median(reps['D'])<np.median(reps['C'])))
+  passed=bool(np.isfinite(a) and a>0 and np.isfinite(d) and d<=.7*a and improved>=2 and guard and failures['D']<=failures['A'] and candidate_rates['D']<=candidate_rates['A'])
+  summary[m]['success']=dict(passed=passed,relative_reduction=None if not np.isfinite(a+d) or a==0 else float(1-d/a),paired_improved=improved,near_guard_satisfied=guard,candidate_failure_rate_guard=candidate_rates['D']<=candidate_rates['A'],finalist_failure_rate_guard=failures['D']<=failures['A'],diagnostic_agent_beats_C=bool(np.median(reps['D'])<np.median(reps['C'])))
  dump(BASE/'summary.json',summary);print(json.dumps(summary,indent=2))
 if __name__=='__main__':freeze() if sys.argv[1]=='freeze' else evaluate()
