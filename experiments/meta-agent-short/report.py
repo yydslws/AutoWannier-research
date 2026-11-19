@@ -56,6 +56,20 @@ for m,n0 in [('ZrS2',14),('GaS',16)]:
   for kind,predicate in [('baseline维数',lambda n:n==n0),('扩维',lambda n:n is not None and n>n0)]:
    rr=[r for r in rows if r['material']==m and r['arm']==arm and predicate(r['num_wann'])];vv=[r['metrics']['all_target']['RMS_meV'] for r in rr if not r['failed']]
    text.append(f"{m}/{arm}/{kind}：初始化数{len(rr)}，可用数{len(vv)}，全目标RMS中位数{np.median(vv) if vv else '不可用'}。")
+text+=['\n## 候选短MLWF与容量可行性\n', '| 材料 | 臂 | 成功候选 | 短MLWF收敛 | 实际步数范围 | 停止原因 |\n|---|---|---:|---:|---|---|']
+for m in ['ZrS2','GaS']:
+ for arm in ('A','A+','B','C','D'):
+  events=[]
+  for seed in [2026111901,2026111902,2026111903]:events+=json.loads((BASE/'runs'/m/str(seed)/arm/'search-progress.json').read_text())['events']
+  ss=[e['short_MLWF'] for e in events if e['success']];steps=[r['MLWF_iterations_actual'] for r in ss];stops={}
+  for r in ss:stops[r['MLWF_stop_reason']]=stops.get(r['MLWF_stop_reason'],0)+1
+  text.append(f"| {m} | {arm} | {len(ss)} | {sum(r['MLWF_converged'] for r in ss)} | {min(steps) if steps else '—'}–{max(steps) if steps else '—'} | {stops} |")
+text+=['\nA+全部容量候选的开发误差/保护/失败原因：\n','| 材料 | 搜索种子 | nw | 全目标 | Ef±2 | 可选 | 失败原因 |\n|---|---|---:|---:|---:|---|---|']
+for m in ['ZrS2','GaS']:
+ for seed in [2026111901,2026111902,2026111903]:
+  for e in json.loads((BASE/'runs'/m/str(seed)/'A+'/'search-progress.json').read_text())['events']:
+   met=e['metrics'];a='失败' if met is None else f"{met['all_target']['RMS_meV']:.3f}";n='失败' if met is None else f"{met['Ef_pm2']['RMS_meV']:.3f}"
+   text.append(f"| {m} | {seed} | {e['config']['num_wann']} | {a} | {n} | {e['qualified']} | {e['error'] or '—'} |")
 text+=['\n离散规则只有误差加权投影/容量排序，不是大模型推理；全AO池/去完整壳层改变真实QR选列资格。额外维数的模型仍按固定band offset取前n0带，不做逐k最优匹配，额外带不混主指标。',
 '\n输出、候选轨迹/失败/动作理由/预算/输入与模型指纹：`$AW_DATA/meta-agent-short-20261119`。未按最终MLWF/盲测重新选窗、轨道或种子。已知midpoint收缩性、近零对角元、冻结数边界问题原样保留。']
 (HERE/'RESULTS.md').write_text('\n'.join(text)+'\n');(HERE/'results-summary.json').write_text(json.dumps(dict(summary=summary,rows=rows,ledgers=ledgers),indent=2)+'\n')
