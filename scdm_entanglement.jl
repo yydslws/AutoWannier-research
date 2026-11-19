@@ -115,6 +115,10 @@ function construct(E,C,config;overlaps=nothing)
    U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
       weights(E[k],kind,mu,sigma);align=gauge=="legacy");push!(frozen_audit,audit)
   end
+  gauge_min=minimum(a["gauge_min_singular"] for a in frozen_audit)
+  if gauge=="legacy" && gauge_min<1e-8
+   @warn "Frozen SCDM gauge alignment is ill-conditioned; interpolation may be perturbation-sensitive" minimum_singular=gauge_min
+  end
   if gauge=="reselect"
    overlaps===nothing && throw(ArgumentError("Frozen gauge reselection requires overlaps"))
    U,gauge_audit=reselect_frozen_gauge(U,C;overlaps=overlaps,anchor=get(config,"scdm_anchor","optimal"))
