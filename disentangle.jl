@@ -37,6 +37,21 @@ function automatic_windows(E,p,ef,nw;semicore_min_bands=0,spinful=false)
  info=Dict("spinful"=>spinful,"semicore_boundary_eV"=>floor,"semicore_bands"=>offset,"semicore_gap"=>gap,"gap_candidates"=>candidates,"outer"=>[floor,upper],"frozen_upper_eV"=>ref+2.,"energy_reference_eV"=>ref,"capacity_removed_1based"=>removed)
  return outer,frozen,pp,info
 end
+"""Map an actual AO SCDM model to the full S-orthonormal eigenbasis, without changing it."""
+function scdm_initial(V,S,W;tol=1e-8)
+ length(V)==length(S)==size(W,3) || throw(DimensionMismatch("SCDM seed mesh differs"))
+ initial=Matrix{ComplexF64}[];orth=0.;mapping=0.
+ for k in eachindex(V)
+  w=W[:,:,k];s=S[k];v=V[k]
+  size(w,1)==size(v,1) || throw(DimensionMismatch("SCDM AO seed basis differs"))
+  orth=max(orth,norm(w'*s*w-I));a=v'*s*w
+  mapping=max(mapping,norm(v*a-w)/max(1.,norm(w)))
+  push!(initial,a)
+ end
+ orth<=tol && mapping<=tol || error("SCDM seed metric/mapping failure: orth=$orth mapping=$mapping")
+ return initial,Dict("S_metric_orthonormality_error"=>orth,"AO_mapping_relative_error"=>mapping)
+end
+
 function constrained_guess(a,active,frozen,nw)
  all((.!frozen).|active) || throw(ArgumentError("Frozen states must be inside the active window"))
  nb=size(a,1);fi=findall(frozen);ci=findall(active .& .!frozen);nf=length(fi)

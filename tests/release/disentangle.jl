@@ -38,3 +38,19 @@ end
  @test maximum(norm(a*a'-b*b') for (a,b) in zip(fast,U))<1e-11
  @test disentangle.projector_distance(fast[1],fast[2])≈norm(fast[1]*fast[1]'-fast[2]*fast[2]') atol=1e-12
 end
+
+@testset "SCDM AO seed mapping and frozen-window enforcement" begin
+ rng=MersenneTwister(234)
+ S=[Matrix(Diagonal([2.,3.,4.]))];V=[Matrix(Diagonal(1 ./sqrt.([2.,3.,4.]))).+0im]
+ f=qr(randn(rng,ComplexF64,3,2));a=Matrix(f.Q)[:,1:2]
+ W=reshape(V[1]*a,3,2,1)
+ seed,audit=disentangle.scdm_initial(V,S,W)
+ @test seed[1]≈a
+ @test audit["AO_mapping_relative_error"]<1e-12
+ @test audit["S_metric_orthonormality_error"]<1e-12
+ q=disentangle.constrained_guess(seed[1],trues(3),Bool[1,0,0],2)
+ @test norm((q*q')[:,1]-[1,0,0])<1e-12
+ @test norm(q'*q-I)<1e-12
+ @test_throws ErrorException disentangle.scdm_initial(V,S,2W)
+ @test_throws DimensionMismatch disentangle.scdm_initial(V,S,zeros(ComplexF64,3,2,2))
+end

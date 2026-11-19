@@ -13,3 +13,12 @@ class ScdmSwitchTests(unittest.TestCase):
         for change in ({'scdm_sigma':0},{'scdm_mu':float('nan')},{'scdm_basis':'unknown'},
                        {'methods':{'scdm_entanglement':True,'auto_window':True}}):
             with self.assertRaises(ValueError): normalize(dict(base,**change))
+
+class ScdmSeedTests(unittest.TestCase):
+    def test_seed_requires_explicit_source_and_smv(self):
+        c=dict(methods={'auto_window':True,'scdm_seed_smv':True},scdm_seed_ao_path='/model/W_AO.h5',scdm_seed_ao_sha256='abc')
+        stages,normalized=stages_for(c)
+        self.assertEqual(stages,['disentangle'])
+        self.assertEqual(normalized['scdm_seed_ao_path'],c['scdm_seed_ao_path'])
+        with self.assertRaises(ValueError):normalize(dict(methods={'scdm_seed_smv':True}))
+        with self.assertRaises(ValueError):normalize(dict(methods={'auto_window':True,'scdm_seed_smv':True}))

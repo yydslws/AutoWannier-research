@@ -7,13 +7,14 @@ still accepted and mapped to the new ones with a deprecation warning.
 import sys
 
 NAMES=('auto_window','column_select_by_spread','multi_start','soc_init_from_nonsoc',
-       'align_to_reference_gauge','project_to_reference','reuse_window','scdm_entanglement')
+       'align_to_reference_gauge','project_to_reference','reuse_window','scdm_entanglement','scdm_seed_smv')
 # old name -> new name (None: accepted and ignored)
 LEGACY={'smv_window_search':'auto_window','c2':'column_select_by_spread','multistart':'multi_start',
         'spin_double':'soc_init_from_nonsoc','gauge_transport':'align_to_reference_gauge',
         'reference_subspace':'project_to_reference','window_transfer':'reuse_window',
         'formal_grid':None,'target_energy':None}
 FIELDS={
+ 'scdm_seed_smv':('scdm_seed_ao_path','scdm_seed_ao_sha256'),
  'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band'),
  'column_select_by_spread':('selection_rule',),
  'multi_start':('init_gauge','init_gauge_seeds'),
@@ -71,6 +72,11 @@ def normalize(original):
  # Backend selection is independent of multi_start. Explicit values must
  # survive normalization when any method is enabled.
  if not enabled['multi_start']:c.setdefault('mlwf_backend','native')
+ if enabled['scdm_seed_smv']:
+  if not enabled['auto_window'] or any(enabled[k] for k in NAMES if k not in ('scdm_seed_smv','auto_window')):
+   raise ValueError('scdm_seed_smv requires auto_window and no other method')
+  if not c.get('scdm_seed_ao_path') or not c.get('scdm_seed_ao_sha256'):
+   raise ValueError('scdm_seed_smv requires AO seed path and SHA256')
  if enabled['scdm_entanglement']:
   incompatible=[k for k in NAMES if k!='scdm_entanglement' and enabled[k]]
   if incompatible:raise ValueError('scdm_entanglement cannot combine with '+', '.join(incompatible))

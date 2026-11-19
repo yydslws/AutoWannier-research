@@ -46,3 +46,10 @@
 `scdm_entanglement` 默认关闭；使用加权选列和Löwdin直接构造纠缠子空间，
 可选固定子空间内MLWF。参数、锚点、PAO/Lowdin对照和无冻结窗局限见
 [scdm_entanglement.md](scdm_entanglement.md)。不能与auto_window等开关混用。
+
+`scdm_seed_smv` 默认关闭，需同时开启 `auto_window`，提供 `scdm_seed_ao_path`
+及 `scdm_seed_ao_sha256`：把实际SCDM的W_AO以V†SW映射到AO本征基后，使用原
+冻结/活动窗约束投影与SMV更新。只更换初猜，原目标AO投影与窗口规则不变。
+固定窗口通过 `window_search=default`、`window_parameters`指定。
+当前仅非SOC；来源AO基底/网格/维数须一致，度量/映射检查失败即退出。
+比较登记见 `experiments/scdm-smv/PLAN.md`。

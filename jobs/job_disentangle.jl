@@ -1,5 +1,6 @@
 module job_disentangle
 using LinearAlgebra,DelimitedFiles,HDF5,JSON,SparseArrays,Optim,Random
+using SHA
 using ..window_search
 include("window_search_driver.jl")
 using ..kmesh
@@ -47,11 +48,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
  deeph=args["deeph_dir"];out=args["scdm_dir"];mkpath(out);mesh=Int.(config["kmesh"]);ks=kmesh.constructmeshkpts(mesh);nk=size(ks,2)
  target=targets(config,deeph;spinful=spinful);nw=length(target);
  0<nw<=norbits && length(unique(target))==nw && all(1 .<=target.<=norbits) || error("Invalid target orbital indices");get(config,"num_wann",nw)==nw || error("num_wann differs from target orbitals")
- E=zeros(norbits,nk);P=zeros(norbits,nk);V=Matrix{ComplexF64}[];initial=Matrix{ComplexF64}[]
+ E=zeros(norbits,nk);P=zeros(norbits,nk);V=Matrix{ComplexF64}[];initial=Matrix{ComplexF64}[];seed_metric=Matrix{ComplexF64}[]
  for k in 1:nk
   H=sum(Matrix(h)*exp(2pi*im*dot(ks[:,k],r)) for (r,h) in H_R);S=sum(Matrix(s)*exp(2pi*im*dot(ks[:,k],r)) for (r,s) in S_R)
   F=eigen(Hermitian((H+H')/2),Hermitian((S+S')/2));c=sqrt(Hermitian((S+S')/2))*F.vectors;a=Matrix(c[target,:]')
   E[:,k]=F.values;P[:,k]=vec(sum(abs2,a;dims=2));push!(V,F.vectors);push!(initial,a)
+  get(get(config,"methods",Dict()),"scdm_seed_smv",false) && push!(seed_metric,S)
  end
  timings["diagonalization_seconds"]=time()-phase;record_timing()
  # OpenMX PBE19 semicore counts: Mo4s/4p=4 bands; Te4d=5 per atom.
@@ -68,6 +70,17 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
   active,frozen,removed=reference_transport.fixed_masks(E,P,nw,fixed;spinful=spinful)
   windows=merge(windows,fixed,Dict("capacity_removed_1based"=>removed,"window_source"=>config["transferred_window_path"]))
  end
+ seed_audit=nothing
+ if get(get(config,"methods",Dict()),"scdm_seed_smv",false)
+  spinful && error("SCDM-seeded SMV currently supports nonSOC only")
+  seed_path=config["scdm_seed_ao_path"]
+  isfile(seed_path) || error("Missing SCDM AO seed")
+  checksum=bytes2hex(sha256(read(seed_path)))
+  checksum==config["scdm_seed_ao_sha256"] || error("SCDM seed source changed")
+  W=h5read(seed_path,"W_AO");size(W,2)==nw || error("SCDM seed Wannier dimension differs")
+  initial,seed_audit=disentangle.scdm_initial(V,seed_metric,W)
+  seed_audit["source_sha256"]=checksum
+ end
  floor=windows["semicore_boundary_eV"]
  for k in 1:nk;initial[k][E[:,k].<=floor,:].=0;end
  phase=time()
@@ -77,7 +90,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
  timings["exact_integral_seconds"]=get(config,"overlap_mode","midpoint")=="exact" ? "included in overlap_seconds; see exact cache .json" : 0.
  record_timing()
  function solve(active,frozen,windows)
- evaluation=Dict{String,Any}();push!(timings["evaluations"],evaluation);phase=time()
+ evaluation=Dict{String,Any}()
+ if seed_audit!==nothing
+  constrained=[constrained_guess(initial[k],active[:,k],frozen[:,k],nw) for k in 1:nk]
+  evaluation["seed_constraint_projector_distance"]=maximum(disentangle.projector_distance(constrained[k],initial[k]) for k in 1:nk)
+ end
+ push!(timings["evaluations"],evaluation);phase=time()
  if get(get(config,"methods",Dict()),"project_to_reference",false)
   reference,cross=reference_inputs(config,nk)
   p1_options=maximally_localized.disentangle_configuration(config;reference=true)
@@ -145,7 +163,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
  h5open(joinpath(out,"S_k_wann.h5"),"w") do f;f["S_k_wann"]=repeat(reshape(Matrix{ComplexF64}(I,nw,nw),nw,nw,1),1,1,nk);end
  h5open(joinpath(out,"W_AO.h5"),"w") do f;f["W_AO"]=cat([V[k]*final[k] for k in 1:nk]...;dims=3);end
  h5open(joinpath(out,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(final...;dims=3);end
- report=Dict("init_gauge"=>init_gauge,"mlwf_backend"=>mlwf_options.backend,"MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>gradient<mlwf_options.g_tol,"optimizer_converged"=>optimizer_converged,"Omega_initial"=>omega_initial,"freeze_projector_error"=>freeze_error,"active_1based"=>[findall(active[:,k]) for k in 1:nk],"frozen_1based"=>[findall(frozen[:,k]) for k in 1:nk],"method"=>(get(get(config,"methods",Dict()),"project_to_reference",false) ? "P1" : "B2"),"window_search"=>mode,"window_search_result"=>search_report,"target_orbitals"=>target,"windows"=>windows,"disentangle"=>diagnostics,"Omega"=>spread_functional.get_Omega(KK,gauge),"overlap_mode"=>get(config,"overlap_mode","midpoint"))
+ report=Dict("scdm_seed"=>seed_audit,"active_mask_sha256"=>bytes2hex(sha256(vec(UInt8.(active)))),"frozen_mask_sha256"=>bytes2hex(sha256(vec(UInt8.(frozen)))),"MLWF_performed"=>get(config,"use_MLWF",true),"init_gauge"=>init_gauge,"mlwf_backend"=>mlwf_options.backend,"MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>gradient<mlwf_options.g_tol,"optimizer_converged"=>optimizer_converged,"Omega_initial"=>omega_initial,"freeze_projector_error"=>freeze_error,"active_1based"=>[findall(active[:,k]) for k in 1:nk],"frozen_1based"=>[findall(frozen[:,k]) for k in 1:nk],"method"=>(get(get(config,"methods",Dict()),"project_to_reference",false) ? "P1" : "B2"),"window_search"=>mode,"window_search_result"=>search_report,"target_orbitals"=>target,"windows"=>windows,"disentangle"=>diagnostics,"Omega"=>spread_functional.get_Omega(KK,gauge),"overlap_mode"=>get(config,"overlap_mode","midpoint"))
  open(f->JSON.print(f,reference_transport.relative_window(windows,config["fermi_level"]),2),joinpath(out,"relative-window.json"),"w")
  open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
 end
