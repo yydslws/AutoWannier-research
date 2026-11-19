@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from prepare import dump,digest
 
-base=Path(os.environ['AW_DATA'])/'meta-agent'
+base=Path(os.environ.get('AW_META_ROOT',str(Path(os.environ['AW_DATA'])/'meta-agent')))
 output=base/'cap-receipt.json'
 if output.exists():raise SystemExit('Cap already frozen; refusing to replace')
 summaries={m:json.loads((base/'pilot'/m/'summary.json').read_text()) for m in ['ZrS2','GaS']}

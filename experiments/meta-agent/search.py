@@ -57,7 +57,7 @@ def invoke(config,inputs,out,timeout):
 
 def run(material,arm,seed,cap):
     if seed not in (2026111901,2026111902,2026111903):raise ValueError('Unregistered search seed')
-    base=Path(os.environ['AW_DATA'])/'meta-agent';inputs=base/'inputs'/material
+    base=Path(os.environ.get('AW_META_ROOT',str(Path(os.environ['AW_DATA'])/'meta-agent')));inputs=base/'inputs'/material
     out=base/'formal'/material/str(seed)/arm
     out.mkdir(parents=True,exist_ok=False)
     cfg=json.loads((ROOT/'experiments/window-search/configs'/f'{material}-auto.json').read_text())
@@ -111,7 +111,9 @@ def run(material,arm,seed,cap):
                window_search_max_seconds=max(.01,available-180))
         ledger.record(dict(phase='proposal',stage=stage,action_id=action['id'],reason=proposal.reason,
                            observation=observation,remaining=remaining))
-        result=invoke(c,inputs,out/f'stage-{stage}',available)
+        stage_seconds=available/(stages-stage)
+        c['window_search_max_seconds']=max(.01,stage_seconds-180)
+        result=invoke(c,inputs,out/f'stage-{stage}',stage_seconds)
         ledger.record(dict(phase='search',stage=stage,action_id=action['id'],
                            **{k:v for k,v in result.items() if k!='report'}),result['evaluations'])
         entry=dict(action_id=action['id'],reason=proposal.reason,returncode=result['returncode'])

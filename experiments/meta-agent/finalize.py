@@ -112,5 +112,5 @@ def evaluate(base):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('phase',choices=['freeze','evaluate']);args=p.parse_args()
-    base=Path(os.environ['AW_DATA'])/'meta-agent'
+    base=Path(os.environ.get('AW_META_ROOT',str(Path(os.environ['AW_DATA'])/'meta-agent')))
     (freeze if args.phase=='freeze' else evaluate)(base)

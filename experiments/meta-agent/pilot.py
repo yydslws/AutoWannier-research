@@ -46,7 +46,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('material',choices=['MoTe2','ZrS2','GaS']);p.add_argument('--smoke',action='store_true')
     p.add_argument('--resume',action='store_true')
     p.add_argument('--minimum-cap',type=int,choices=[40,120,300],default=40)
-    a=p.parse_args();base=Path(os.environ['AW_DATA'])/'meta-agent'
+    a=p.parse_args();base=Path(os.environ.get('AW_META_ROOT',str(Path(os.environ['AW_DATA'])/'meta-agent')))
     cfgdir=base/'pilot-configs'/a.material;inputs=base/'inputs'/a.material
     if not cfgdir.exists():raise SystemExit('Run prepare.py with validated inputs first')
     if a.material=='MoTe2' and not a.smoke:raise SystemExit('MoTe2 is engineering smoke only; pass --smoke')
