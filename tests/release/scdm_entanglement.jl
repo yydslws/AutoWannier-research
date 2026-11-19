@@ -52,7 +52,7 @@ end
 
 @testset "Noniterative frozen SCDM completion" begin
  rng=MersenneTwister(777);nb=6;nw=3
- u=Matrix(qr(randn(rng,ComplexF64,nb,nw)).Q)[:,1:nw];X=copy(u);w=ones(nb)
+ u=Matrix(qr(randn(rng,ComplexF64,nb,nw)).Q)[:,1:nw];X=copy(u);w=[.99,.9,.8,.7,.6,.5]
  e=[-4.,-3.,0.,3.,4.,5.]
  uf,a=scdm_entanglement.frozen_complete(u,X,e,0.,1.,w)
  @test a["frozen_count"]==1
@@ -68,6 +68,8 @@ end
  ef=[0.,0.,0.,5.,5.,5.];full,a=scdm_entanglement.frozen_complete(u,X,ef,0.,1.,w)
  @test full*full'≈Diagonal([1.,1.,1.,0.,0.,0.])
  @test a["frozen_count"]==nw
+ disjoint=Matrix{ComplexF64}(I,4,4)[:,1:2]
+ @test_throws ErrorException scdm_entanglement.frozen_complete(disjoint,disjoint,[4.,4.,0.,4.],0.,1.,ones(4))
  phases=Diagonal(exp.(im*randn(rng,nw)));rot,_=scdm_entanglement.frozen_complete(u*phases,X*phases,e,0.,1.,w)
  @test rot*rot'≈uf*uf'
 end
