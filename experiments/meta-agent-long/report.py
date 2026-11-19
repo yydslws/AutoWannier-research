@@ -6,6 +6,7 @@ def med(v):
 def show(x):return '失败/不可用' if x is None else f'{x:.4f}'
 text=['# Six-candidate full-long E versus random B','', '每候选三个完整长MLWF（600秒软限/770秒进程硬限），开发RMS中位数选优；没有短程代理，没有赢家二次优化。新1000盲点seed2026111974，12选择与36选中初始化+6固定参考终点先冻结再开盲。数值均为meV。','', '| 材料 | 组 | 全目标RMS | Ef±2 RMS | 远Ef RMS | 最大误差 | 失败初始化 | 收敛 |','|---|---|---:|---:|---:|---:|---:|---:|']
 for m in ['ZrS2','GaS']:
+ if m=='GaS':text += ['| 材料 | 组 | 全目标RMS | Ef±2 RMS | 远Ef RMS | 最大误差 | 失败初始化 | 收敛 |','|---|---|---:|---:|---:|---:|---:|---:|']
  for arm in ['B','E','fixed_transfer']:
   rr=[r for r in rows if r['material']==m and r['arm']==arm];seeds=SEARCH if arm in ARMS else [None];values=[]
   for key in ['all_target','Ef_pm2','outside_Ef_pm2']:
@@ -13,6 +14,7 @@ for m in ['ZrS2','GaS']:
   maximum=max([r['metrics']['all_target']['max_meV'] for r in rr if not r['failed']],default=None)
   text.append(f"| {m} | {arm} | "+' | '.join(show(x) for x in values)+f" | {show(maximum)} | {sum(r['failed'] for r in rr)}/{len(rr)} | {sum(r['converged'] for r in rr)}/{len(rr)} |")
  text+=['',f"{m}：E/B相对降低={summary[m]['relative_reduction']}；实质配对改善={summary[m]['paired_improved']}/3；近Ef保护={summary[m]['near_guard']}；失败率保护={summary[m]['failure_guard']}；预登记通过={summary[m]['passed']}。",'']
+text += ['', '**总体结论：ZrS2 通过，GaS 未通过；不能宣称两材料的大模型判断贡献均成立。**', '', '评分工程记录：补齐14个未发送API的基础设施故障名额；原故障记录保留。盲测只打开一次并保存42个冻结终点的结果。自动汇总基线时误用了上一材料参考，已修正为每材料独立参考并从原42行结果继续汇总，没有更换点集、重选配置或重跑模型。', '']
 text+=['## 三个搜索代表值及基线','', '| 材料 | 组 | seed1901 | seed1902 | seed1903 | 基线三代表值 | 候选失败 | 总计费秒 |','|---|---|---:|---:|---:|---|---:|---:|']
 for m in ['ZrS2','GaS']:
  for arm in ARMS:

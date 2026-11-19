@@ -51,8 +51,12 @@ def evaluate_blind():
    else:row.update(metrics=None,converged=False,gradient=None)
    rows.append(row)
  dump(BASE/'blind-results.json',rows)
+ summarize(rows,q)
+
+def summarize(rows,q):
  summary={}
  for m in ['ZrS2','GaS']:
+  r=registration(m);c=r['config'];ao=AO(r['inputs']);o=c['common_target_offset'];n=c['common_target_count'];ref=ao.bands(q)[:,o:o+n]
   arms={}
   for arm in ARMS:
    rr=[x for x in rows if x['material']==m and x['arm']==arm];vals=[];near=[];baseline=[];base_near=[];invalid=0;charged=0.
