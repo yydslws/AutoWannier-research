@@ -35,6 +35,14 @@ include("../../jobs/window_search_driver.jl")
   _,guarded=search_windows(c,solve,active,frozen,windows,E,P,2,mesh,ks,H_R,S_R,out)
   @test guarded["numerical_diagnostics"][1]["near_guard_satisfied"]
   @test guarded["numerical_diagnostics"][1]["common_target_RMS_meV"]<1e-10
+  c["use_MLWF"]=false
+  unlocalized=(a,f,w)->(H=repeat(reshape(ComplexF64.(Diagonal([-2.,-1.])),2,2,1),1,1,4),
+      diagnostics=Dict("projector_residual"=>1e-8),gradient=1e5)
+  _,smv_only=search_windows(c,unlocalized,active,frozen,windows,E,P,2,mesh,ks,H_R,S_R,out)
+  diagnostic=smv_only["numerical_diagnostics"][1]
+  @test !diagnostic["MLWF_performed"]
+  @test diagnostic["gradient_inf"]===nothing
+  @test diagnostic["converged_within_10x"]
   c["registered_model_offset"]=1
   @test_throws ArgumentError search_windows(c,solve,active,frozen,windows,E,P,2,mesh,ks,H_R,S_R,out)
   c["registered_model_offset"]=0;c["near_guard_meV"]=-1.

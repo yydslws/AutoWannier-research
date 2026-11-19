@@ -94,6 +94,9 @@ def evaluate(base):
             winner_development=record['winner']['metrics'] if record['winner'] else None,
             winner_action=record['winner']['action'] if record['winner'] else None,
             actual_elapsed_seconds=ledger['events'][-1]['elapsed_seconds'],
+            final_mlwf_strict_converged=sum(not r['failed'] and r['metrics'].get('mlwf_converged') is True for r in repeats),
+            final_smv_strict_converged=sum(not r['failed'] and r['metrics']['smv_residual']<=1e-7 for r in repeats),
+            final_mlwf_gradients=[r.get('metrics',{}).get('gradient') for r in repeats],
             capacity_control_development=[s for s in record['stages'] if 'metrics' in s and s['metrics']['model_num_wann']==MATERIALS[material][1]])
         results.setdefault(material,{}).setdefault(str(seed),{})[arm]=row
         dump(base/'blind-progress.json',serial(results))
