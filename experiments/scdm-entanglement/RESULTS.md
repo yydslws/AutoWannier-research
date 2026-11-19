@@ -62,3 +62,26 @@ Gamma投影诊断abnormal-gaussian-diagnosis.json；停止回执stopped-before-h
 本轮宽价带+低导带目标只跑erfc，ZrS2 Gaussian记不适用，绝不为其专门放宽；
 MoTe2也未定义窄d带子任务，所以不纳入Gaussian。旧结果原样保留。
 输出改为 `$AW_DATA/scdm-entanglement-v2`；开发224点与未打开的留出200点不变。
+
+### v2：先完成的SMV开发集对照
+
+运行冻结提交7ba2185，输出scdm-entanglement-v2；SMV默认+random6三种子均完成。
+均无MLWF，开发点与v1相同；本表不含留出集结果。
+
+|材料|SMV配置|全目标RMS meV|Ef±2eV RMS meV|
+|---|---|---:|---:|
+|ZrS2|default|22158.186|760.954|
+|ZrS2|random6 seed1901|229.244|38.102|
+|ZrS2|random6 seed1902|413.713|0.546|
+|ZrS2|random6 seed1903|150.490|2.041|
+|MoTe2|default|518.429|138.565|
+|MoTe2|random6 seed1901|1.670|1.992|
+|MoTe2|random6 seed1902|1.670|1.992|
+|MoTe2|random6 seed1903|1.670|1.992|
+
+ZrS2默认巨大误差经过核验：正确offset4、冻结约束误差6.75e-15；训练全目标
+RMS也达21966.97meV，Gamma模型高态约27.99eV对目标最高0.706eV。
+这是默认SMV选入劣质高能自由子空间，并非离网格评价器错误；SMV残差9.93e-8
+严格收敛也不能保证目标带精度。不以这个失效default作为证明SCDM优越的主要参照。
+随机选窗采用原训练eta2而非开发全目标目标，误差权衡按原规则保留。
+2026-11-19 SMV退出0后才提交SCDM重跑2006715/2006716；未开留出。
