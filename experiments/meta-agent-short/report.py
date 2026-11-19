@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 ROOT=Path(__file__).resolve().parents[2];BASE=Path(os.environ['AW_DATA'])/'meta-agent-short-20261119';HERE=Path(__file__).parent
 rows=json.loads((BASE/'blind-results.json').read_text());summary=json.loads((BASE/'summary.json').read_text())
-text=['# SCDM meta-agent：ZrS2 / GaS A/B/C/D 正式结果\n',
+text=['# SCDM meta-agent：ZrS2 / GaS A/A+/B/C/D 正式结果\n',
 '协议见SUMMARY.md：固定共同目标全带误差为主指标，盲测1000点seed2026111972，全部30组优胜配置与90初始化结果/失败回执先冻结再开盲。统一12×12 midpoint、SCDM正交AO最优锚点、冻结补足、子空间MLWF。未使用SMV。',
 '\n主统计：每搜索种子的三初始化全目标RMS中位数，再取三个搜索种子的中位数。失败记无限损失，表中“失败”不等于梯度未收敛。近Ef及远Ef也用同样两层中位数；最大误差取全部可用初始化最大值。单位meV。\n',
 '| 材料 | 臂 | 全目标RMS | Ef±2 RMS | 远Ef RMS | 最大误差 | 初始化失败 | 梯度收敛 |\n|---|---|---:|---:|---:|---:|---:|---:|']
@@ -15,6 +15,23 @@ for m in ['ZrS2','GaS']:
    values=[np.median([float('inf') if r['failed'] else r['metrics'][key]['RMS_meV'] for r in rr if r['search_seed']==seed]) for seed in [2026111901,2026111902,2026111903]];x=np.median(values);v.append('失败' if not np.isfinite(x) else f'{x:.3f}')
   available=[r for r in rr if not r['failed']];maximum=max((r['metrics']['all_target']['max_meV'] for r in available),default=float('inf'))
   text.append(f"| {m} | {arm} | "+' | '.join(v)+f" | {maximum:.3f} | {sum(r['failed'] for r in rr)}/9 | {sum(r['converged'] for r in rr)}/9 |")
+text+=['\n## 容量对照与短MLWF代理\n',
+'| 材料 | A→A+相对改善 | A+→D相对改善 | C→D相对改善 |\n|---|---:|---:|---:|']
+for m in ['ZrS2','GaS']:
+ def gain(a,b):
+  x=summary[m][a]['median_RMS_meV'];y=summary[m][b]['median_RMS_meV']
+  return '不可用' if x is None or y is None or x==0 else f'{100*(1-y/x):.1f}%'
+ text.append(f"| {m} | {gain('A','A+')} | {gain('A+','D')} | {gain('C','D')} |")
+text+=['\n正值表示误差下降；A+仅枚举容量，D同时改变连续参数、容量和轨道池。D胜A+需结合D/C和预登记总体判据解释。',
+'\n| 材料 | 搜索种子 | 臂 | 选中短MLWF开发RMS | 最终三初始化开发RMS中位数 | 短MLWF步数 | 短MLWF停止原因 |\n|---|---|---|---:|---:|---:|---|']
+for m in ['ZrS2','GaS']:
+ for seed in [2026111901,2026111902,2026111903]:
+  for arm in ('A','A+','B','C','D'):
+   r=json.loads((BASE/'runs'/m/str(seed)/arm/'complete.json').read_text());w=r['winner']
+   if w is None:continue
+   final=np.median([float('inf') if x['failed'] else x['metrics']['all_target']['RMS_meV'] for x in r['repeats']]);short=w['short_MLWF']
+   text.append(f"| {m} | {seed} | {arm} | {w['metrics']['all_target']['RMS_meV']:.3f} | {final:.3f} | {short['MLWF_iterations_actual']} | {short['MLWF_stop_reason']} |")
+text+=['\n短MLWF从确定性冻结规范出发，最终MLWF重新构造并加三个固定随机酉初始化。因此该表描述代理与最终终点差距，不作重新选参依据。']
 text+=['\n## 预登记判据\n']
 for m in ['ZrS2','GaS']:
  s=summary[m]['success'];text.append(f"{m}：通过={s['passed']}；D/A相对降低={s['relative_reduction']}；配对改善={s['paired_improved']}/3；盲测近Ef保护={s['near_guard_satisfied']}；候选失败率保护={s['candidate_failure_rate_guard']}；最终模型失败率保护={s['finalist_failure_rate_guard']}；D优于C={s['diagnostic_agent_beats_C']}；D优于A+={s['D_beats_Aplus']}。")
