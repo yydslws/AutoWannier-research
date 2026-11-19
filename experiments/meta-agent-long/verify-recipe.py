@@ -16,7 +16,9 @@ def register():
  transfer=dict(g,num_wann=22,scdm_column_pool=pool,target_orbitals=pool,scdm_mu=U+.05*W,scdm_sigma=.2*W,scdm_frozen_bounds=z['scdm_frozen_bounds'],scdm_entanglement='erfc')
  dump(HERE/'recipe-configs.json',dict(ZrS2=dict(config=z,source=str(old),source_sha256=sha(old)),GaS=dict(config=transfer,removed_Ga_columns=removed,L=L,U=U,W=W),GaS_baseline=dict(config=g),seeds=SEEDS,path=[[0,0,0],[.5,0,0],[1/3,1/3,0],[0,0,0]]))
 def run():
- c=json.loads((HERE/'recipe-configs.json').read_text());OUT.mkdir(exist_ok=False,parents=True);dump(OUT/'registration.json',dict(config_sha256=sha(HERE/'recipe-configs.json'),commit=__import__('subprocess').check_output(['git','rev-parse','HEAD'],text=True).strip()))
+ c=json.loads((HERE/'recipe-configs.json').read_text());OUT.mkdir(exist_ok=True,parents=True)
+ if list(OUT.iterdir()):raise ValueError('Refuse existing results')
+ dump(OUT/'registration.json',dict(config_sha256=sha(HERE/'recipe-configs.json'),commit=__import__('os').environ['AW_CODE_COMMIT']))
  def task(t):
   name,seed=t;m='GaS' if name.startswith('GaS') else 'ZrS2';return long_run(m,c[name]['config'],OUT/name/str(seed),seed)
  with concurrent.futures.ThreadPoolExecutor(max_workers=9) as pool:
