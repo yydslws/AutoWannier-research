@@ -92,3 +92,12 @@ end
   @test norm(U[k]*f.U*f.Vt-V[k])<1e-9
  end
 end
+
+@testset "Gauge remedy handles a rank-deficient legacy reference without changing completion" begin
+ u=Matrix{ComplexF64}(I,4,4)[:,1:2];e=[4.,4.,0.,4.]
+ q,a=scdm_entanglement.frozen_complete(u,u,e,0.,1.,[.9,.8,.7,.6];align=false)
+ @test a["gauge_min_singular"]==0.
+ v,a=scdm_entanglement.reselect_frozen_gauge([q],[Matrix{ComplexF64}(I,4,4)];overlaps=[Matrix{ComplexF64}(I,4,4)])
+ @test norm(v[1]*v[1]'-q*q')<1e-12
+ @test norm((I-v[1]*v[1]')[:,3])<1e-12
+end
