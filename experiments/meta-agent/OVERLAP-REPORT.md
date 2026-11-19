@@ -121,3 +121,18 @@ archive/exact-pao代码已取到，但还不能直接称可用的ZrS2精确基�
 后续需从papp的原raw/OpenMX输入定位确切PAO名称与径向文件，取回原t0082模型，
 再作同一输入/窗口/子空间的精确参照配对。GitHub账号授权只解决代码/历史JSON访问，
 不等同于papp SSH认证；本机仍无该主机的可用登录认证。
+
+## 后续预检（2026-11-19）
+
+`exact_preflight.py`直接加载已验证Git blob的原archive/exact_pao.py，不改归档实现，
+用解析常数径向函数检查基础约定：s/p/d实球谐Gram误差5.55e-15，
+球体积分体积误差4.44e-16，负b共轭误差0，独立反向平移相位误差5.56e-17。
+因此基础角向归一化与相位约定通过，但不代表实际ZrS2 PAO、积分精度、
+轨道顺序及有限R截断已验证。回执在overlap-investigation/exact-preflight.json。
+
+重新检查w003→papp仍Permission denied(publickey)，不是GitHub访问问题。
+新增copy-pao-models-from-mac.sh，无需用户查路径；利用Mac已有的两台主机认证，
+只读查找已知raw输入、635meV对应t0082和等预算combined模型、Zr/S/Ga候选PAO。
+源端文件读取前后SHA256相同才传输，目标采用新目录并验证整包哈希。
+查找超过55秒即停止并记录清单可能不全，缺失路径也明确记录，不改papp认证或配置。
+实际材料参照仍等待这些非Git输入，正式比较继续暂缓。
