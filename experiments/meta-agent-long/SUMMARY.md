@@ -164,3 +164,10 @@ candidateinvalid/finalfailure rates no greater than B. Report comparison against
 baseline/fixed transfer descriptively; do not claim stronger-than-known recipe if
 E fails that comparison. Fixed-transfer blind reference has3models/material,
 so42selected/reference blind rows (36E/B+6reference),12selections. NoA+/Dnewruns.
+
+Engineering reservation amendment before any formal run: cmt queue reports
+resources_min.ncpus=24; rejected4CPUsubmissions performed no science. PBS now
+reserves24CPU/48GB, while actual science still3single-thread processes maximum.
+Failed submission scripts retained as rejected-resource.pbs; logical budgets and
+all scientific settings unchanged. Registration SUMMARY hash updated and committed
+before accepted submissions. PBS idle allocation is separately reported.
