@@ -49,7 +49,7 @@ function scdm_initial(V,S,W;tol=1e-8)
   push!(initial,a)
  end
  orth<=tol && mapping<=tol || error("SCDM seed metric/mapping failure: orth=$orth mapping=$mapping")
- return initial,Dict("S_metric_orthonormality_error"=>orth,"AO_mapping_relative_error"=>mapping)
+ return initial,Dict{String,Any}("S_metric_orthonormality_error"=>orth,"AO_mapping_relative_error"=>mapping)
 end
 
 function constrained_guess(a,active,frozen,nw)

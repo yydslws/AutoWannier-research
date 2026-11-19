@@ -45,6 +45,8 @@ end
  f=qr(randn(rng,ComplexF64,3,2));a=Matrix(f.Q)[:,1:2]
  W=reshape(V[1]*a,3,2,1)
  seed,audit=disentangle.scdm_initial(V,S,W)
+ audit["source_sha256"]="source-receipt"
+ @test audit["source_sha256"]=="source-receipt"
  @test seed[1]≈a
  @test audit["AO_mapping_relative_error"]<1e-12
  @test audit["S_metric_orthonormality_error"]<1e-12
