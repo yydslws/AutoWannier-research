@@ -92,7 +92,7 @@ function construct(E,C,config;overlaps=nothing)
  basis=="lowdin" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
  X=[weighted_adjoint(C[k],weights(E[k],kind,mu,sigma);basis=basis,
       overlap=overlaps===nothing ? nothing : overlaps[k]) for k in eachindex(C)]
- selected,audit=select_columns(X,nw;anchor=get(config,"scdm_anchor","optimal"))
+ selected,anchor_audit=select_columns(X,nw;anchor=get(config,"scdm_anchor","optimal"))
  U=Matrix{ComplexF64}[];spectra=Any[]
  for x in X
   A=x[:,selected["columns"]];f=svd(A)
@@ -120,7 +120,7 @@ function construct(E,C,config;overlaps=nothing)
    U,gauge_audit=reselect_frozen_gauge(U,C;overlaps=overlaps,anchor=get(config,"scdm_anchor","optimal"))
   end
  end
- return U,Dict("frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>audit,"gram_eigenvalues"=>spectra,
+ return U,Dict("frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
   "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"sigma_eV"=>sigma,
   "has_frozen_window"=>get(config,"scdm_frozen",false),"anchor_rule"=>get(config,"scdm_anchor","optimal"))
 end
