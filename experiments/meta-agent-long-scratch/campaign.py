@@ -27,15 +27,15 @@ def observation(event,reg,ready):
   diag.append(dict(seed=r['seed'],gradient=r['gradient'],converged=r['converged'],metrics=r['metrics'],Omega=x['Omega'],Omega_initial=x['Omega_initial'],iterations=x['MLWF_iterations_actual'],seconds=x['MLWF_seconds'],stop=x['MLWF_stop_reason'],frozen_counts=[v['frozen_count'] for v in f],gauge_min=min((v['gauge_min_singular'] for v in f),default=None),near_Ef_training_projection_min=x['near_Ef_training_projection_min']))
  return dict(summary=event['aggregate'],initializations=diag,error=event['error'],per_band_RMS_median=None if not good else np.median([r['metrics']['per_band_RMS_meV'] for r in good],axis=0).tolist())
 
-def run(m,seed,resume=False):
+def run(m,seed,resume=False,only_arm=None):
  out=BASE/'runs'/m/str(seed);t=time.monotonic();reg=registration(m)
- if resume:
+ if resume or only_arm:
   ready=json.loads((out/'shared.json').read_text())['ready']
  else:
   out.mkdir(parents=True,exist_ok=False);server=Server(m,out/'metadata');ready=server.ready;server.close()
  space=limits(m,ready);b=short_config(reg['config'],10000000,600);b['scdm_weight_mix']=.5
- if not resume:dump(out/'shared.json',dict(ready=ready,space=space,seconds=time.monotonic()-t,summary_sha256=sha(HERE/'SUMMARY.md'),registration_sha256=sha(HERE/'configs/registration.json')))
- for arm in ARMS:
+ if not resume and not only_arm:dump(out/'shared.json',dict(ready=ready,space=space,seconds=time.monotonic()-t,summary_sha256=sha(HERE/'SUMMARY.md'),registration_sha256=sha(HERE/'configs/registration.json')))
+ for arm in ([only_arm] if only_arm else ARMS):
   if resume and arm=='B':continue
   d=out/arm
   if not resume:d.mkdir()
@@ -78,5 +78,6 @@ def run(m,seed,resume=False):
    if qualified and (winner is None or agg['all_target_RMS_meV']<winner['aggregate']['all_target_RMS_meV']):winner=event
    dump(d/'search-progress.json',dict(events=events,charged_seconds=charged,api_seconds=api_seconds))
   dump(d/'complete.json',dict(material=m,arm=arm,search_seed=seed,winner=winner,events=events,near_guard=guard,charged_seconds=charged,budget=14400,budget_exceeded=charged>14400,attempts=len(events),failures=sum(e['invalid'] for e in events),api_seconds=api_seconds,elapsed_seconds=time.monotonic()-start))
- dump(out/'complete.json',dict(material=m,seed=seed,arms=ARMS))
-if __name__=='__main__':run(sys.argv[1],int(sys.argv[2]),'--resume' in sys.argv)
+ 
+ if all((out/a/'complete.json').exists() for a in ARMS):dump(out/'complete.json',dict(material=m,seed=seed,arms=ARMS))
+if __name__=='__main__':run(sys.argv[1],int(sys.argv[2]),'--resume' in sys.argv,'E' if '--only-E' in sys.argv else None)
