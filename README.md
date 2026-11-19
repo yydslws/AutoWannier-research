@@ -66,3 +66,8 @@ python3 autowannier.py evaluate --deeph_dir WORK/preprocessed --scdm_dir WORK/sc
 - 磁性体系：非共线矩阵读取不等于磁性物理已验证；Kramers/自旋加倍假设不能直接照搬。
 
 其他封存方法（对称性/拓扑诊断、exact PAO 重叠等）的代码已从本仓库移除，留在旧仓库的 [archive/](https://github.com/yydslws/AutoWannier-lws/blob/847755274ce45746656e9ce188a18ebbc4c8f02f/archive/README.md)。
+
+新增默认关闭方法：[`scdm_entanglement`](methods/scdm_entanglement.md)，加权PAO选列
+和Löwdin直接生成纠缠子空间，可选MLWF；没有冻结窗保护，实验结果另报。
+本分支dev-lws从研究仓库main `ec84e54`接续，后续开发位于RJ-Xue/AutoWannier，
+不包含暂停的meta-agent代码。

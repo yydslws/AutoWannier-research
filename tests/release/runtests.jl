@@ -38,3 +38,4 @@ include("transport.jl")
 include("search_random.jl")
 
 include("eigenpairs.jl")
+include("scdm_entanglement.jl")

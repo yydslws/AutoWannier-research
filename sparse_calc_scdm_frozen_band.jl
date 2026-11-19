@@ -12,6 +12,8 @@ include("disentangle.jl")
 include("jobs/job_mlwf.jl")
 include("window_search.jl")
 include("jobs/job_disentangle.jl")
+include("scdm_entanglement.jl")
+include("jobs/job_scdm_entanglement.jl")
 
 using DelimitedFiles, LinearAlgebra, JSON
 using HDF5
@@ -126,7 +128,9 @@ end
 
 @info "Running calc_job: $calc_job"
 
-if calc_job == "disentangle"
+if calc_job == "scdm_entanglement"
+    job_scdm_entanglement.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,site_norbits,norbits,spinful)
+elseif calc_job == "disentangle"
     job_disentangle.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,site_norbits,norbits,spinful)
 elseif calc_job == "anchor"
     job_anchor.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,

@@ -7,13 +7,14 @@ still accepted and mapped to the new ones with a deprecation warning.
 import sys
 
 NAMES=('auto_window','column_select_by_spread','multi_start','soc_init_from_nonsoc',
-       'align_to_reference_gauge','project_to_reference','reuse_window')
+       'align_to_reference_gauge','project_to_reference','reuse_window','scdm_entanglement')
 # old name -> new name (None: accepted and ignored)
 LEGACY={'smv_window_search':'auto_window','c2':'column_select_by_spread','multistart':'multi_start',
         'spin_double':'soc_init_from_nonsoc','gauge_transport':'align_to_reference_gauge',
         'reference_subspace':'project_to_reference','window_transfer':'reuse_window',
         'formal_grid':None,'target_energy':None}
 FIELDS={
+ 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band'),
  'column_select_by_spread':('selection_rule',),
  'multi_start':('init_gauge','init_gauge_seeds'),
  'auto_window':('window_search','window_parameters'),
@@ -70,6 +71,18 @@ def normalize(original):
  # Backend selection is independent of multi_start. Explicit values must
  # survive normalization when any method is enabled.
  if not enabled['multi_start']:c.setdefault('mlwf_backend','native')
+ if enabled['scdm_entanglement']:
+  incompatible=[k for k in NAMES if k!='scdm_entanglement' and enabled[k]]
+  if incompatible:raise ValueError('scdm_entanglement cannot combine with '+', '.join(incompatible))
+  import math
+  for name in ('scdm_mu','scdm_sigma'):
+   v=c.get(name)
+   if type(v) not in (int,float) or not math.isfinite(v):raise ValueError(name+' must be finite (eV)')
+  if c['scdm_sigma']<=0:raise ValueError('scdm_sigma must be positive')
+  if c.get('scdm_entanglement','erfc') not in ('isolated','erfc','gaussian'):raise ValueError('Invalid SCDM kernel')
+  if c.get('scdm_basis','pao') not in ('pao','lowdin'):raise ValueError('Invalid SCDM basis')
+  if c.get('scdm_anchor','optimal') not in ('optimal','gamma'):raise ValueError('Invalid SCDM anchor')
+  c['calc_job']='scdm_entanglement';c.setdefault('use_MLWF',False)
  if enabled['auto_window']:
   c['calc_job']='disentangle';c['window_search']=original.get('window_search','random')
  elif c.get('calc_job')=='disentangle':

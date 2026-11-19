@@ -21,3 +21,9 @@ for f in tests/release/test_*.py; do python "$f"; done   # 评价器
 ## 评价器
 
 `python tools/final/evaluate.py CONFIG.json OUTPUT.json` 是统一评价入口（`autowannier.py evaluate` 也调用它）：在固定的离网格 k 点上比较模型能带和原子轨道能带，输出全目标带和 Ef ± 2 eV 的 RMS / max、η₂、带隙和有效质量误差、收敛类别。指标定义见 [evaluation.md](evaluation.md)。
+
+SCDM纠缠实现的单位权重精确退化、核函数、全网格锚点、相位不变性与秩不足检查
+包含在 `tests/release/runtests.jl`；Python开关测试在 `tests/structured`。
+w003继续复用用户环境：`source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh`，
+代码仓库改为 `/home/public/dftcourse3/liwensheng/AutoWannier` 的 `dev-lws`；
+旧环境路径只是解释器/依赖位置，不再作为开发仓库。

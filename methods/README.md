@@ -40,3 +40,9 @@
 - `mlwf_backend` 可选 `native`（默认）、`wannierjl`、`auto`。收敛预算实验里另外试过 LBFGS 和 Armijo 线搜索（只存在于当时的实验脚本），三者收敛覆盖率相同（18/30），所以默认保持 native，见 [experiments/convergence-budget](../experiments/convergence-budget/)。
 - 开启方法时，`disentangle_seconds` 缺省为不限时；显式值优先。迭代上限和梯度阈值不变。
 - `mlwf_f_tol` 默认保持 1e-5。在 MoTe2-SOC 上设成 0（强制跑到梯度收敛）会让 Ω 更小，但 Ef ± 2 eV 误差翻倍，见 [experiments/multistart](../experiments/multistart/)。
+
+## SCDM 解纠缠（新增，实验验证中）
+
+`scdm_entanglement` 默认关闭；使用加权选列和Löwdin直接构造纠缠子空间，
+可选固定子空间内MLWF。参数、锚点、PAO/Lowdin对照和无冻结窗局限见
+[scdm_entanglement.md](scdm_entanglement.md)。不能与auto_window等开关混用。

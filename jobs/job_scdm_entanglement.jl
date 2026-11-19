@@ -1,0 +1,66 @@
+module job_scdm_entanglement
+using LinearAlgebra,JSON,HDF5,Random
+using ..scdm_entanglement
+using ..kmesh
+using ..spread_functional
+using ..maximally_localized
+
+function prepare(config,H_R,S_R,B,pos,deeph)
+ mesh=Int.(config["kmesh"]);ks=kmesh.constructmeshkpts(mesh)
+ offset=get(config,"scdm_exclude_bands",0);n=size(first(values(H_R)),1)
+ lastband=get(config,"scdm_last_band",n)
+ 0<=offset<lastband<=n || throw(ArgumentError("Invalid SCDM input band manifold"))
+ E=Vector{Float64}[];C=Matrix{ComplexF64}[];S=Matrix{ComplexF64}[]
+ for k in axes(ks,2)
+  h=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in H_R)
+  s=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in S_R)
+  f=eigen(Hermitian((h+h')/2),Hermitian((s+s')/2))
+  push!(E,f.values[offset+1:lastband]);push!(C,f.vectors[:,offset+1:lastband]);push!(S,s)
+ end
+ K=kmesh.get_kpoints(mesh,B,C,S_R,pos;config=config,deeph_dir=deeph)
+ return (;E,C,S,K,ks,offset)
+end
+
+function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=nothing)
+ spinful && error("Initial SCDM-entanglement release supports non-SOC only")
+ get(get(config,"methods",Dict()),"scdm_entanglement",false) || error("Explicit SCDM method switch required")
+ data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
+ (;E,C,S,K,ks,offset)=data
+ U,audit=scdm_entanglement.construct(E,C,config;overlaps=S)
+ nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
+ audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
+ initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U)
+ mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.
+ if mlwf
+  # Square rotations preserve the SCDM subspace; rectangular MLWF would change it.
+  KK=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U[i]'*nb.overlap*U[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
+  gauge=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
+  if haskey(config,"mlwf_initial_global_seed")
+   f=svd(randn(MersenneTwister(config["mlwf_initial_global_seed"]),ComplexF64,nw,nw));gauge=[copy(f.U*f.Vt) for _ in 1:nk]
+  end
+  t=time();gauge,_=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;maximally_localized.configuration(config;disentangled=true)...)
+  mlwf_seconds=time()-t
+  G=spread_functional.get_d_Omega_matrix(KK,gauge)
+  gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
+  U=[initial[k]*gauge[k] for k in 1:nk]
+ end
+ H=cat([U[k]'*Diagonal(E[k])*U[k] for k in 1:nk]...;dims=3)
+ h5open(joinpath(out,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
+ h5open(joinpath(out,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*U[k] for k in 1:nk]...;dims=3);end
+ h5open(joinpath(out,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(U...;dims=3);end
+ # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
+ ef=config["fermi_level"];coverage=[sum(abs2,U[k];dims=2)[:] for k in 1:nk]
+ near=[coverage[k][i] for k in 1:nk for i in eachindex(E[k]) if abs(E[k][i]-ef)<=2]
+ report=Dict("method"=>"scdm_entanglement","scdm"=>audit,"has_frozen_window"=>false,
+  "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,
+  "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
+  "MLWF_seconds"=>mlwf_seconds,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U),
+  "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),
+  "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
+  "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
+  "orthonormality_error"=>maximum(norm(u'*u-I) for u in U))
+ open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
+ open(f->JSON.print(f,config,2),joinpath(out,"scdm_config.json"),"w")
+ return report
+end
+end

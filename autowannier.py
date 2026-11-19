@@ -36,7 +36,7 @@ ENTANGLED = ['disentangle']
 def stages_for(config):
     """Stage list implied by the config after switch normalization."""
     c, _ = normalize(config)
-    return (ENTANGLED if c.get('calc_job') == 'disentangle' else ISOLATED), c
+    return ([c['calc_job']] if c.get('calc_job') in ('disentangle','scdm_entanglement') else ISOLATED), c
 
 
 def best_anchor(scdm_dir):
