@@ -19,3 +19,13 @@ do not launch the formal campaign; report that the proxy has not been validated.
 Pilot is separate cost, not charged to the paired formal search budget. Candidate
 identities, code and this file are committed before pilot execution. Final
 SUMMARY must record pilot outcomes, chosen schedule and final budget before run.
+
+## Feasibility supplement, registered before long-run rankings are available
+
+Both materials' original capacity3, capacity6 and Gaussian proposals failed
+rank/orthogonality validation before MLWF. Preserve these three failures. Add
+exactly three counterparts with sigma multiplied by 3 (capacity3_broad,
+capacity6_broad, gaussian_broad), changing nothing else. This uses only binary
+feasibility feedback, no long-run error/rank. All 13 attempted configurations and
+all long-run receipts will be reported; correlations require >=8 valid pairs
+as before. The same augmented fixed set is used for any longer proxy schedule.
