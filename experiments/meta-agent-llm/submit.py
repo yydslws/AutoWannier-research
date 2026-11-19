@@ -4,7 +4,7 @@ import subprocess
 m=sys.argv[1];seed=int(sys.argv[2]);assert m in ['ZrS2','GaS'] and seed in SEARCH
 protocol=json.loads((HERE/'configs/protocol.json').read_text())
 for material in ['ZrS2','GaS']:
- report=json.loads((BASE/'pilot'/material/f"correlation-{protocol['short_steps']}.json").read_text());assert report['passed']
+ report=json.loads((BASE/'pilot'/material/f"correlation-{protocol['short_steps']}.json").read_text());assert report['passed'] and len(report['rows'])==13
 reg=json.loads((HERE/'configs/registration.json').read_text());assert reg['summary_sha256']==sha(HERE/'SUMMARY.md') and reg['prompt_sha256']==sha(HERE/'prompt.txt')
 assert not subprocess.check_output(['git','status','--porcelain'],text=True).strip(),'Commit protocol/code first'
 rev=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip();code=BASE/'code'/rev

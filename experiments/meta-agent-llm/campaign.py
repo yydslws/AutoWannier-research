@@ -1,7 +1,7 @@
 """Paired finite A/A+/B/D/E campaign. No blind inputs or adaptive metrics."""
 import concurrent.futures,json,time
 from common import *
-from space import limits,validate,decode,encode,proposal_from_config
+from space import limits,validate,decode,encode,proposal_from_config,within_legacy_D
 from rule_policy import RuleAgent
 from llm_api import BudgetStop
 from llm_broker import request as call
@@ -23,6 +23,7 @@ def run(m,seed):
   actions=reg['actions'];action=actions[0];rule=RuleAgent();n0=b['common_target_count'];last_error=None
   count=1 if arm=='A' else 13 if arm=='A+' else 24
   for index in range(count):
+   science=time.monotonic()-start-api_seconds
    if science>=1250 or global_stop:break
    cfg=None;reason='';meta={};err=None;vector=None
    try:
@@ -73,7 +74,8 @@ def run(m,seed):
    # Failed legal validation consumes one candidate, with its full error sent back.
    qualified=met is not None and (arm=='A' or (guard is not None and met['Ef_pm2']['RMS_meV']<=guard));loss=met['all_target']['RMS_meV'] if qualified else float('inf')
    event=dict(index=index,config=cfg,proposed_config=meta.get('config'),reason=reason,diagnosis=meta.get('diagnosis'),hypothesis=meta.get('hypothesis'),report=report,metrics=met,qualified=qualified,success=met is not None,error=err,seconds=elapsed,output=str(dest/f'candidate-{index:02d}'))
-   events.append(event);last_error=err
+   event['within_legacy_D_space']=False if cfg is None else within_legacy_D(cfg,reg,server.ready)
+   events.append(event);last_error=err;science=time.monotonic()-start-api_seconds
    if met is not None:
     if arm=='D':
      if stagebest is None or met['all_target']['RMS_meV']<stagebest['metrics']['all_target']['RMS_meV']:stagebest=event;obs=diagnosis(server,event,space)
@@ -90,6 +92,7 @@ def run(m,seed):
    if server.p.poll() is not None:
     server.close();at=time.monotonic();server=Server(m,out/f'restarted-{arm}-{index}');science+=time.monotonic()-at
   if arm=='A' and winner:guard=max(1.2*winner['metrics']['Ef_pm2']['RMS_meV'],winner['metrics']['Ef_pm2']['RMS_meV']+.2)
+  science=time.monotonic()-start-api_seconds
   record=dict(material=m,arm=arm,search_seed=seed,winner=winner,near_guard=None if arm=='A' else guard,search_seconds=science,api_seconds=api_seconds,elapsed_seconds=time.monotonic()-start,attempts=len(events),failures=sum(not e['success'] for e in events),guard_rejections=sum(e['success'] and not e['qualified'] for e in events),stop_reason=global_stop)
   if not events:dump(dest/'search-progress.json',dict(events=[],search_seconds=science,api_seconds=api_seconds,attempts=0))
   dump(dest/'winner-selection.json',record);selections[arm]=record

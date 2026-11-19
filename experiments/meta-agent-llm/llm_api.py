@@ -52,7 +52,7 @@ def call(messages,tag,max_output=8192):
   if len(ledger['calls'])>=MAX_CALLS or ledger['charged_upper_usd']+reserve>=STOP_USD:
    dump(p/'STOP.json',dict(reason='Approaching API limit',charged_upper_usd=ledger['charged_upper_usd'],next_reservation=reserve,calls=len(ledger['calls']),stop_usd=STOP_USD));raise BudgetStop('API stopped before $45 conservative ledger threshold / call limit')
   i=len(ledger['calls']);dest=p/f'{i:04d}';dest.mkdir(exist_ok=False);dump(dest/'request.json',body);dump(dest/'pricing.json',rates)
-  row=dict(index=i,tag=tag,reserved_usd=reserve,charged_upper_usd=reserve,status='inflight',usage=None)
+  row=dict(index=i,tag=tag,started_epoch=time.time(),reserved_usd=reserve,charged_upper_usd=reserve,status='inflight',usage=None)
   ledger['calls'].append(row);ledger['charged_upper_usd']+=reserve;dump(p/'ledger.json',ledger);start=time.monotonic()
   obj=None
   try:
@@ -82,4 +82,16 @@ def call(messages,tag,max_output=8192):
    row.update(status='error',error_type=type(e).__name__)
    raise RuntimeError('API '+type(e).__name__+'; inspect saved response/ledger') from None
   finally:
-   row['seconds']=time.monotonic()-start;ledger['charged_upper_usd']=sum(x['charged_upper_usd'] for x in ledger['calls']);dump(p/'ledger.json',ledger)
+   row['seconds']=time.monotonic()-start
+   if row.get('usage'):
+    try:
+     req=urllib.request.Request(base.removesuffix('/v1')+'/api/log/token',headers={'Authorization':'Bearer '+key})
+     with urllib.request.urlopen(req,timeout=15) as resp:logs=json.load(resp).get('data',[])
+     matches=[x for x in logs if x.get('type')==2 and x.get('model_name')==MODEL and x.get('prompt_tokens')==row['usage']['input_tokens'] and x.get('completion_tokens')==row['usage']['output_tokens'] and row['started_epoch']-5<=x.get('created_at',0)<=time.time()+5]
+     exact=[x for x in matches if x.get('request_id') and x.get('request_id') in [row.get('request_id'),row.get('response_id')]]
+     matched=exact if len(exact)==1 else matches
+     if len(matched)==1:
+      x=matched[0];row['billed_usd']=x['quota']/500000;row['billing_match']='request_id' if len(exact)==1 else 'unique_model_token_counts_time_window'
+      dump(dest/'billing.json',{k:x.get(k) for k in ['quota','prompt_tokens','completion_tokens','model_name','created_at','group']})
+    except Exception:row['billing_lookup']='unavailable; upper estimate retained'
+   ledger['charged_upper_usd']=sum(x['charged_upper_usd'] for x in ledger['calls']);dump(p/'ledger.json',ledger)

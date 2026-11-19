@@ -29,7 +29,7 @@ def validate(proposal,base,space,steps,seconds):
  return short_config(cfg,steps,seconds)
 def decode(vector,base,space,steps,seconds):
  """Mixed-variable DE: rounding categorical/integer, shell bits at 0.5."""
- x=np.clip(vector,0,1);keys=list(space['shells']);shells=[k for k,v in zip(keys,x[9:]) if v>=.5]
+ x=np.clip(vector,0,1);keys=list(space['shells']);shells=[k for k,v in zip(keys,x[8:]) if v>=.5]
  ex=space['exclude_options'][min(int(x[1]*len(space['exclude_options'])),len(space['exclude_options'])-1)]
  n0=space['common_target_count'];p=space['common_target_offset']-ex
  interp=lambda i,b:float(b[0]+x[i]*(b[1]-b[0]))
@@ -38,4 +38,11 @@ def decode(vector,base,space,steps,seconds):
 def encode(c,space):
  p=proposal_from_config(c,space);keys=list(space['shells']);n0=space['common_target_count'];prefix=space['common_target_offset']-p['exclude_bands']
  inv=lambda v,b:(v-b[0])/(b[1]-b[0])
- return np.array([(p['num_wann']-n0-prefix+.5)/13,(space['exclude_options'].index(p['exclude_bands'])+.5)/len(space['exclude_options']),inv(p['mu'],space['mu']),inv(p['sigma'],space['sigma']),inv(p['frozen_bounds'][0],space['frozen_lower']),inv(p['frozen_bounds'][1],space['frozen_upper']),(space['weight_functions'].index(p['weight_function'])+.5)/3,p['weight_mix'],.5]+[1. if k in p['shells'] else 0. for k in keys])
+ return np.array([(p['num_wann']-n0-prefix+.5)/13,(space['exclude_options'].index(p['exclude_bands'])+.5)/len(space['exclude_options']),inv(p['mu'],space['mu']),inv(p['sigma'],space['sigma']),inv(p['frozen_bounds'][0],space['frozen_lower']),inv(p['frozen_bounds'][1],space['frozen_upper']),(space['weight_functions'].index(p['weight_function'])+.5)/3,p['weight_mix']]+[1. if k in p['shells'] else 0. for k in keys])
+
+def within_legacy_D(c,reg,ready):
+ """Descriptive domain membership, never used to select or modify candidates."""
+ b=reg['config'];W=ready['U']-ready['L'];default=np.array([b['scdm_mu'],b['scdm_sigma'],-2.,2.])
+ lo=np.minimum([ready['U']-.1*W,.05*W,-4.,.5],default);hi=np.maximum([ready['U']+.1*W,.2*W,-.5,4.],default)
+ theta=np.array([c['scdm_mu'],c['scdm_sigma'],*c['scdm_frozen_bounds']])
+ return bool(c['scdm_exclude_bands']==b['scdm_exclude_bands'] and c['scdm_entanglement']=='erfc' and np.all(theta>=lo) and np.all(theta<=hi) and any(c['num_wann']==a['num_wann'] and c['scdm_column_pool']==a['pool'] for a in reg['actions']))

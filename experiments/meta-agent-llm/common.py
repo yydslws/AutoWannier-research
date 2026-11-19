@@ -27,7 +27,7 @@ def endpoint(report):
  for k in ['Omega','orthonormality_error','final_frozen_projector_error','subspace_change_after_MLWF']:
   if not np.isfinite(report[k]):raise ValueError('Nonfinite endpoint')
  for k in ['orthonormality_error','final_frozen_projector_error','subspace_change_after_MLWF']:
-  if report[k]>=1e-8:raise ValueError('Invalid endpoint '+k)
+  if report[k]<0 or report[k]>=1e-8:raise ValueError('Invalid endpoint '+k)
 def development(m):
  r=registration(m);ao=AO(r['inputs']);q=np.array(json.loads((ROOT/'experiments/scdm-entanglement/configs/development-kpoints.json').read_text()));c=r['config'];o=c['common_target_offset'];n=c['common_target_count']
  return r,q,ao.bands(q)[:,o:o+n]
