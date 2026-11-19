@@ -1,4 +1,5 @@
 # 冻结SCDM扩展结果（2026-11-19）
+> 本页保留初次五材料实验记录。用户随后要求补足GaS三次及精确PAO诊断；最新三项误差见[THREE-ERRORS.md](THREE-ERRORS.md)，补充诊断见[EXACT-MLWF.md](EXACT-MLWF.md)。原停止记录保留，不代表补跑尚未完成。
 
 本轮不做SMV和变分。协议见PLAN.md；输出、来源SHA256和不可变代码快照在
 `$AW_DATA/frozen-scdm-extension-20261119`。新200点留出seed2026111940，在全部五材料配置/规范/MLWF重复及停止记录冻结后一次性打开。

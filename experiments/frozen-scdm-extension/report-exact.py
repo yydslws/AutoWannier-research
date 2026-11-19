@@ -53,5 +53,5 @@ for row in table:
     for k in ['all_target','Ef_pm2','outside_Ef_pm2']:
         v=row['statistics'][k];ss.append(f"{v['mean']:.3f}"+(f" ({v['min']:.3f}–{v['max']:.3f})" if row['method']=='MLWF' else ''))
     text.append('| '+row['material']+' | '+{'direct':'直接SCDM','frozen':'冻结补足','MLWF':f"冻结补足+MLWF (n={row['statistics']['all_target']['repeats']})"}[row['method']]+' | '+' | '.join(ss)+' |')
-text+=['\n本表MLWF均为原midpoint重叠，精确PAO诊断单独报告；本轮追加复用了已打开留出集，未做任何选参。']
+text+=['\nZrS2为0/2、GaS为0/3达到梯度收敛阈值，其余三材料均3/3；未收敛终点的误差改善不能代替收敛证据。', '\n本表MLWF均为原midpoint重叠，精确PAO诊断单独报告；本轮追加复用了已打开留出集，未做任何选参。']
 (ROOT/'experiments/frozen-scdm-extension/THREE-ERRORS.md').write_text('\n'.join(text)+'\n')
