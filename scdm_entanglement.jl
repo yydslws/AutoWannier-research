@@ -5,13 +5,15 @@ module scdm_entanglement
 using LinearAlgebra,SpecialFunctions
 export weights, weighted_adjoint, construct, select_columns
 
-function weights(energies,kind,mu,sigma)
- kind in ("isolated","erfc","gaussian") || throw(ArgumentError("Unknown SCDM kernel: $kind"))
+function weights(energies,kind,mu,sigma;mix=0.5)
+ kind in ("isolated","erfc","gaussian","mixture") || throw(ArgumentError("Unknown SCDM kernel: $kind"))
  isfinite(mu) && isfinite(sigma) && sigma>0 || throw(ArgumentError("SCDM mu must be finite and sigma positive (eV)"))
  all(isfinite,energies) || throw(ArgumentError("Nonfinite energies"))
  kind=="isolated" && return ones(length(energies))
  kind=="erfc" && return .5 .* erfc.((energies.-mu)./sigma)
- return exp.(-((energies.-mu)./sigma).^2)
+ kind=="gaussian" && return exp.(-((energies.-mu)./sigma).^2)
+ isfinite(mix) && 0<=mix<=1 || throw(ArgumentError("Invalid mixture coefficient"))
+ return mix .* (.5 .* erfc.((energies.-mu)./sigma)) .+ (1-mix) .* exp.(-((energies.-mu)./sigma).^2)
 end
 
 function weighted_adjoint(C,w;overlap=nothing,basis="pao")
@@ -53,9 +55,10 @@ function frozen_bounds(config)
 end
 frozen_indices(e,ef,b)=findall((ef+b[1] .<= e) .& (e .<= ef+b[2]))
 
-function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing)
+function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing,prefix=0)
  nw=size(U0,2);nb=size(U0,1)
- frozen=frozen_indices(energies,fermi,bounds===nothing ? [-halfwidth,halfwidth] : bounds);nf=length(frozen)
+ 0<=prefix<=nb || throw(ArgumentError("Invalid mandatory semicore prefix"))
+ frozen=sort!(union(collect(1:prefix),frozen_indices(energies,fermi,bounds===nothing ? [-halfwidth,halfwidth] : bounds)));nf=length(frozen)
  nf<=nw || error("Frozen count $nf exceeds num_wann=$nw")
  nf==0 && return copy(U0),Dict("frozen_count"=>0,"freeze_projector_error"=>0.,"complement_rank"=>nw,
    "weight_cutoff_gap"=>nothing,"gauge_min_singular"=>minimum(svdvals(X)),"projector_distance"=>0.)
@@ -102,7 +105,7 @@ function construct(E,C,config;overlaps=nothing)
  kind=get(config,"scdm_entanglement","erfc");basis=get(config,"scdm_basis","pao")
  mu=config["scdm_mu"];sigma=config["scdm_sigma"];nw=config["num_wann"]
  basis=="lowdin" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
- X=[weighted_adjoint(C[k],weights(E[k],kind,mu,sigma);basis=basis,
+ X=[weighted_adjoint(C[k],weights(E[k],kind,mu,sigma;mix=get(config,"scdm_weight_mix",0.5));basis=basis,
       overlap=overlaps===nothing ? nothing : overlaps[k]) for k in eachindex(C)]
  pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
  pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&
@@ -122,13 +125,14 @@ function construct(E,C,config;overlaps=nothing)
  gauge=="reselect" && !get(config,"scdm_frozen",false) && throw(ArgumentError("Gauge reselection requires frozen SCDM"))
  if get(config,"scdm_frozen",false)
   bounds=frozen_bounds(config);halfwidth=2.
-  counts=[length(frozen_indices(e,config["fermi_level"],bounds)) for e in E]
+  prefix=get(config,"scdm_frozen_prefix",0)
+  counts=[length(union(collect(1:prefix),frozen_indices(e,config["fermi_level"],bounds))) for e in E]
   excessive=findall(counts.>nw)
   isempty(excessive) || error("Frozen count exceeds num_wann at k indices $(excessive), counts $(counts[excessive]), num_wann=$nw")
   frozen_audit=Any[]
   for k in eachindex(U)
    U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
-      weights(E[k],kind,mu,sigma);align=gauge=="legacy",bounds=bounds);push!(frozen_audit,audit)
+      weights(E[k],kind,mu,sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix);push!(frozen_audit,audit)
   end
   gauge_min=minimum(a["gauge_min_singular"] for a in frozen_audit)
   if gauge=="legacy" && gauge_min<1e-8

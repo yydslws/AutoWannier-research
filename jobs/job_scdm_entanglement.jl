@@ -54,7 +54,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  final_frozen_error=0.
  if get(config,"scdm_frozen",false)
   for k in 1:nk
-   ids=scdm_entanglement.frozen_indices(E[k],config["fermi_level"],scdm_entanglement.frozen_bounds(config))
+   ids=sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),scdm_entanglement.frozen_indices(E[k],config["fermi_level"],scdm_entanglement.frozen_bounds(config))))
    F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
    final_frozen_error=max(final_frozen_error,norm(F-U[k]*(U[k]'*F)))
   end

@@ -119,3 +119,13 @@ end
  @test_throws ArgumentError construct(E,C,merge(cfg,Dict("scdm_column_pool"=>[2,2,3])))
  @test_throws ArgumentError scdm_entanglement.frozen_bounds(Dict("scdm_frozen_bounds"=>[1.,-1.]))
 end
+@testset "Mixture weights and mandatory semicore retention" begin
+ e=[-8.,-5.,-1.,1.,3.,6.]
+ @test weights(e,"mixture",0.,2.;mix=.3)≈.3*weights(e,"erfc",0.,2.)+.7*weights(e,"gaussian",0.,2.)
+ @test_throws ArgumentError weights(e,"mixture",0.,2.;mix=-.1)
+ rng=MersenneTwister(51);u=Matrix(qr(randn(rng,ComplexF64,6,4)).Q)[:,1:4]
+ v,a=scdm_entanglement.frozen_complete(u,u,e,0.,2.,ones(6);align=false,prefix=2)
+ @test a["frozen_count"]==4
+ @test norm((I-v*v')[:,1:4])<1e-10
+ @test_throws ErrorException scdm_entanglement.frozen_complete(u,u,e,0.,2.,ones(6);align=false,prefix=5)
+end
