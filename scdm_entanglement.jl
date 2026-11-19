@@ -40,6 +40,34 @@ function select_columns(X,nw;anchor="optimal")
  return best,rows
 end
 
+"""One-shot frozen-state inclusion with weighted completion inside projected SCDM."""
+function frozen_complete(U0,X,energies,fermi,halfwidth,w)
+ nw=size(U0,2);nb=size(U0,1)
+ frozen=findall(abs.(energies.-fermi).<=halfwidth);nf=length(frozen)
+ nf<=nw || error("Frozen count $nf exceeds num_wann=$nw")
+ nf==0 && return copy(U0),Dict("frozen_count"=>0,"freeze_projector_error"=>0.,"complement_rank"=>nw,
+   "weight_cutoff_gap"=>nothing,"gauge_min_singular"=>minimum(svdvals(X)),"projector_distance"=>0.)
+ F=Matrix{ComplexF64}(I,nb,nb)[:,frozen];B=copy(U0);B[frozen,:].=0
+ fac=svd(B);keep=findall(fac.S .> 1e-12*max(1.,maximum(fac.S)))
+ nr=nw-nf;length(keep)>=nr || error("Projected SCDM rank insufficient: $(length(keep)) < $nr")
+ gap=nothing
+ if nr>0
+  R=fac.U[:,keep];M=Hermitian(R'*(w.^2 .*R));g=eigen(M)
+  if length(g.values)>nr;gap=g.values[end-nr+1]-g.values[end-nr];end
+  free=R*g.vectors[:,end-nr+1:end];Q=hcat(F,free)
+ else
+  Q=F
+ end
+ polar=svd(Q'*X)
+ minimum(polar.S)>1e-12*max(1.,maximum(polar.S)) || error("Frozen SCDM gauge alignment is rank deficient")
+ U=Q*(polar.U*polar.Vt)
+ freeze_error=norm((I-U*U')*F);orth=norm(U'*U-I)
+ freeze_error<=1e-8 && orth<=1e-8 || error("Frozen SCDM constraint/orthogonality failure")
+ return U,Dict("frozen_count"=>nf,"freeze_projector_error"=>freeze_error,
+  "complement_rank"=>length(keep),"weight_cutoff_gap"=>gap,
+  "gauge_min_singular"=>minimum(polar.S),"projector_distance"=>norm(U*U'-U0*U0'))
+end
+
 function construct(E,C,config;overlaps=nothing)
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
  kind=get(config,"scdm_entanglement","erfc");basis=get(config,"scdm_basis","pao")
@@ -55,8 +83,21 @@ function construct(E,C,config;overlaps=nothing)
   minimum(f.S)>1e-12*max(1.,maximum(f.S)) || error("SCDM selected columns are numerically rank deficient")
   push!(U,f.U*f.Vt);push!(spectra,collect(f.S).^2)
  end
- return U,Dict("selected"=>selected,"candidates"=>audit,"gram_eigenvalues"=>spectra,
+ frozen_audit=nothing
+ if get(config,"scdm_frozen",false)
+  halfwidth=get(config,"scdm_frozen_halfwidth",2.)
+  isfinite(halfwidth) && halfwidth>0 || throw(ArgumentError("Frozen halfwidth must be positive"))
+  counts=[count(abs.(e.-config["fermi_level"]).<=halfwidth) for e in E]
+  excessive=findall(counts.>nw)
+  isempty(excessive) || error("Frozen count exceeds num_wann at k indices $(excessive), counts $(counts[excessive]), num_wann=$nw")
+  frozen_audit=Any[]
+  for k in eachindex(U)
+   U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
+      weights(E[k],kind,mu,sigma));push!(frozen_audit,audit)
+  end
+ end
+ return U,Dict("frozen"=>frozen_audit,"selected"=>selected,"candidates"=>audit,"gram_eigenvalues"=>spectra,
   "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"sigma_eV"=>sigma,
-  "has_frozen_window"=>false,"anchor_rule"=>get(config,"scdm_anchor","optimal"))
+  "has_frozen_window"=>get(config,"scdm_frozen",false),"anchor_rule"=>get(config,"scdm_anchor","optimal"))
 end
 end

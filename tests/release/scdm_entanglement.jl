@@ -49,3 +49,25 @@ include("../../jobs/job_scdm_entanglement.jl")
   @test isfile(joinpath(out,"H_k_wann.h5"))
  end
 end
+
+@testset "Noniterative frozen SCDM completion" begin
+ rng=MersenneTwister(777);nb=6;nw=3
+ u=Matrix(qr(randn(rng,ComplexF64,nb,nw)).Q)[:,1:nw];X=copy(u);w=ones(nb)
+ e=[-4.,-3.,0.,3.,4.,5.]
+ uf,a=scdm_entanglement.frozen_complete(u,X,e,0.,1.,w)
+ @test a["frozen_count"]==1
+ @test norm((I-uf*uf')[:,3])<1e-12
+ @test norm(uf'*uf-I)<1e-12
+ # Non-frozen part stays in the original SCDM projected range.
+ B=copy(u);B[3,:].=0;R=svd(B).U[:,1:3];v=copy(uf);v[3,:].=0
+ @test norm(v-R*(R'*v))<1e-12
+ same,_=scdm_entanglement.frozen_complete(u,X,fill(4.,nb),0.,1.,w)
+ @test same==u
+ @test_throws ErrorException scdm_entanglement.frozen_complete(u,X,zeros(nb),0.,1.,w)
+ # When exactly nw states are frozen, the output is that exact eigenspace.
+ ef=[0.,0.,0.,5.,5.,5.];full,a=scdm_entanglement.frozen_complete(u,X,ef,0.,1.,w)
+ @test full*full'≈Diagonal([1.,1.,1.,0.,0.,0.])
+ @test a["frozen_count"]==nw
+ phases=Diagonal(exp.(im*randn(rng,nw)));rot,_=scdm_entanglement.frozen_complete(u*phases,X*phases,e,0.,1.,w)
+ @test rot*rot'≈uf*uf'
+end

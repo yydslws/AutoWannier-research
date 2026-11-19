@@ -15,7 +15,7 @@ LEGACY={'smv_window_search':'auto_window','c2':'column_select_by_spread','multis
         'formal_grid':None,'target_energy':None}
 FIELDS={
  'scdm_seed_smv':('scdm_seed_ao_path','scdm_seed_ao_sha256'),
- 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band'),
+ 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth'),
  'column_select_by_spread':('selection_rule',),
  'multi_start':('init_gauge','init_gauge_seeds'),
  'auto_window':('window_search','window_parameters'),
@@ -88,6 +88,9 @@ def normalize(original):
   if c.get('scdm_entanglement','erfc') not in ('isolated','erfc','gaussian'):raise ValueError('Invalid SCDM kernel')
   if c.get('scdm_basis','pao') not in ('pao','lowdin'):raise ValueError('Invalid SCDM basis')
   if c.get('scdm_anchor','optimal') not in ('optimal','gamma'):raise ValueError('Invalid SCDM anchor')
+  if type(c.get('scdm_frozen',False)) is not bool:raise ValueError('scdm_frozen must be a JSON boolean')
+  half=c.get('scdm_frozen_halfwidth',2.)
+  if type(half) not in (int,float) or not math.isfinite(half) or half<=0:raise ValueError('Invalid frozen halfwidth')
   c['calc_job']='scdm_entanglement';c.setdefault('use_MLWF',False)
  if enabled['auto_window']:
   c['calc_job']='disentangle';c['window_search']=original.get('window_search','random')

@@ -15,6 +15,10 @@ function prepare(config,H_R,S_R,B,pos,deeph)
   h=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in H_R)
   s=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in S_R)
   f=eigen(Hermitian((h+h')/2),Hermitian((s+s')/2))
+  if get(config,"scdm_frozen",false)
+   ids=findall(abs.(f.values.-config["fermi_level"]).<=get(config,"scdm_frozen_halfwidth",2.))
+   all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
+  end
   push!(E,f.values[offset+1:lastband]);push!(C,f.vectors[:,offset+1:lastband]);push!(S,s)
  end
  K=kmesh.get_kpoints(mesh,B,C,S_R,pos;config=config,deeph_dir=deeph)
@@ -54,7 +58,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  target_count=get(config,"common_target_count",nw)
  1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
- report=Dict("method"=>"scdm_entanglement","scdm"=>audit,"has_frozen_window"=>false,
+ report=Dict("method"=>"scdm_entanglement","scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,
   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
   "MLWF_seconds"=>mlwf_seconds,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U),
