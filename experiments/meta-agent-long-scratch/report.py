@@ -15,7 +15,7 @@ for m in ['ZrS2','GaS']:
   text.append(f"| {m} | {arm} | "+' | '.join(show(x) for x in values)+f" | {show(maximum)} | {sum(r['failed'] for r in rr)}/{len(rr)} | {sum(r['converged'] for r in rr)}/{len(rr)} |")
  text+=['',f"{m}：E/B相对降低={summary[m]['relative_reduction']}；实质配对改善={summary[m]['paired_improved']}/3；近Ef保护={summary[m]['near_guard']}；失败率保护={summary[m]['failure_guard']}；预登记通过={summary[m]['passed']}。",'']
 text += ['', '两材料均通过预登记判据：'+str(all(summary[m]['passed'] for m in ['ZrS2','GaS'])),'']
-text+=['## 三个搜索代表值及基线','', '| 材料 | 组 | seed1901 | seed1902 | seed1903 | 基线三代表值 | 候选失败 | 总计费秒 |','|---|---|---:|---:|---:|---|---:|---:|']
+text+=['ZrS2 在本轮有限预算随机对照中通过（RMS 降低 86.77%）；GaS 仅降低 1.49%，未达 30% 门槛，两材料整体判据未通过。请求隔离审计通过，30 次实际请求未提供已知配方或既往结果。所有 B/E 选中终点均未达到梯度收敛标准（各材料各组 0/9），因此结果只比较预算内终点，不能称为收敛最优解。固定参考 ZrS2 有 2/3 进程超时，无法作稳健强参考比较；GaS 固定参考 RMS 11.3418 meV，仍优于 E。','', '## 三个搜索代表值及基线','', '| 材料 | 组 | seed1901 | seed1902 | seed1903 | 基线三代表值 | 候选失败 | 总计费秒 |','|---|---|---:|---:|---:|---|---:|---:|']
 for m in ['ZrS2','GaS']:
  for arm in ARMS:
   a=summary[m]['arms'][arm];text.append(f"| {m} | {arm} | "+' | '.join(show(x) for x in a['values'])+f" | {a['baseline']} | {a['candidate_failures']}/{a['candidate_attempts']} | {a['charged_seconds']:.1f} |")
@@ -36,9 +36,23 @@ usage=dict(input_tokens=0,output_tokens=0,cached_tokens=0,reasoning_tokens=0)
 for call in ledger['calls']:
  u=call.get('usage') or {};usage['input_tokens']+=u.get('input_tokens',0);usage['output_tokens']+=u.get('output_tokens',0);usage['cached_tokens']+=u.get('input_tokens_details',{}).get('cached_tokens',0);usage['reasoning_tokens']+=u.get('output_tokens_details',{}).get('reasoning_tokens',0)
 text+=['','## 成本、复现与解释限制','',f"共享API账本共{len(ledger['calls'])}次调用（含历史连通性），保守USD{ledger['charged_upper_usd']:.6f}，tokens={usage}。reasoning是output子集，不重复收费；实扣匹配与未知usage均保留在账本，不以0代替未知。API等待另列。",'','本轮 E 请求只含当前搜索的共同基线和自身诊断，无已知配方、既往结果、其他搜索历史；与 B 使用相同空间和基线。模型仍可能有通用预训练知识，不声称对材料的先验知识为空。B随机在宽混合空间不作可行性修复；若B多数非法，胜出只说明这个有限预算对照，不证明胜过更强的可行性采样/优化器。固定迁移是描述性强参考；E即使胜B但未胜该参考，也不能称超过已知配方。三个搜索种子仅为初步证据。','', '共同目标Zr原始5–18带、Ga13–28带；恢复半芯时固定强制前缀并按数量跳过，无逐k匹配/删带/平移。额外维数不计入目标。梯度未收敛与模型失败分开；midpoint收缩性/近零规范已知局限未修复。全部科学产物在$AW_DATA/meta-agent-long-scratch-20261119，仓库只有配置、代码和结论。']
+audit=json.loads((BASE/'request-audit.json').read_text())
+indices={int(Path(p).parent.name) for p in audit['request_hashes']}
+round_calls=[c for c in ledger['calls'] if c['index'] in indices]
+round_usage=dict(input_tokens=0,output_tokens=0,cached_tokens=0,reasoning_tokens=0)
+for c in round_calls:
+ u=c.get('usage') or {}
+ round_usage['input_tokens']+=u.get('input_tokens',0)
+ round_usage['output_tokens']+=u.get('output_tokens',0)
+ round_usage['cached_tokens']+=u.get('input_tokens_details',{}).get('cached_tokens',0)
+ round_usage['reasoning_tokens']+=u.get('output_tokens_details',{}).get('reasoning_tokens',0)
+round_api=dict(calls=len(round_calls),billed_matches=sum('billed_usd' in c for c in round_calls),billed_usd=sum(c.get('billed_usd',0) for c in round_calls),upper_usd=sum(c['charged_upper_usd'] for c in round_calls),usage=round_usage)
+text+=['',f"本公平轮单独成本：{round_api}。全文请求、回复及计费匹配保存在共享 API 目录；共享上限仍为 USD50，未重置。",'', '评分调度说明：固定参考进程超时导致 afterok 依赖挂起；确认所有搜索与失败回执齐全后，解除依赖重新提交同一评分流程，成功退出（0）。超时按失败保留，没有重跑搜索或更换盲点。']
 convergence_note=(HERE.parent/'meta-agent-long/FIXED_RESULTS.md').read_text()
 heading='## 配置变化与 MLWF 收敛：单独观察'
-if heading in convergence_note:text += ['', heading+convergence_note.split(heading,1)[1]]
+if heading in convergence_note:
+ historical=convergence_note.split(heading,1)[1].replace('本次固定\n赢家三个新初始化均梯度收敛','历史固定配方复跑的\n三个初始化均梯度收敛')
+ text += ['', heading+'（历史批次）', '以下计数来自上一轮，不是本公平轮的收敛结果。'+historical]
 
-(HERE/'RESULTS.md').write_text('\n'.join(text)+'\n');dump(HERE/'results-summary.json',dict(summary=summary,rows=rows,ledgers=ledgers,API=dict(calls=len(ledger['calls']),upper_usd=ledger['charged_upper_usd'],usage=usage)))
-print('\n'.join(text[:18]))
+(HERE/'RESULTS.md').write_text('\n'.join(text)+'\n');dump(HERE/'results-summary.json',dict(summary=summary,rows=rows,ledgers=ledgers,API=dict(calls=len(ledger['calls']),upper_usd=ledger['charged_upper_usd'],usage=usage),round_API=round_api,request_audit_passed=audit['passed']))
+print(round_api)
