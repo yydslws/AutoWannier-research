@@ -34,5 +34,6 @@ usage=dict(input_tokens=0,output_tokens=0,cached_tokens=0,reasoning_tokens=0)
 for call in ledger['calls']:
  u=call.get('usage') or {};usage['input_tokens']+=u.get('input_tokens',0);usage['output_tokens']+=u.get('output_tokens',0);usage['cached_tokens']+=u.get('input_tokens_details',{}).get('cached_tokens',0);usage['reasoning_tokens']+=u.get('output_tokens_details',{}).get('reasoning_tokens',0)
 text+=['','## 成本、复现与解释限制','',f"共享API账本共{len(ledger['calls'])}次调用（含历史连通性），保守USD{ledger['charged_upper_usd']:.6f}，tokens={usage}。reasoning是output子集，不重复收费；实扣匹配与未知usage均保留在账本，不以0代替未知。API等待另列。",'','E知道固定配方和开发结果，是知情调参；不能将复用已知Zr赢家视作独立发现。B随机在宽混合空间不作可行性修复；若B多数非法，胜出只说明这个有限预算对照，不证明胜过更强的可行性采样/优化器。固定迁移是描述性强参考；E即使胜B但未胜该参考，也不能称超过已知配方。三个搜索种子仅为初步证据。','', '共同目标Zr原始5–18带、Ga13–28带；恢复半芯时固定强制前缀并按数量跳过，无逐k匹配/删带/平移。额外维数不计入目标。梯度未收敛与模型失败分开；midpoint收缩性/近零规范已知局限未修复。全部科学产物在$AW_DATA/meta-agent-long-20261119，仓库只有配置、代码和结论。']
+text += ['', (HERE/'FIXED_RESULTS.md').read_text().split('## 配置变化与 MLWF 收敛：单独观察')[-1].join(['## 配置变化与 MLWF 收敛：单独观察',''])] if '## 配置变化与 MLWF 收敛：单独观察' in (HERE/'FIXED_RESULTS.md').read_text() else []
 (HERE/'RESULTS.md').write_text('\n'.join(text)+'\n');dump(HERE/'results-summary.json',dict(summary=summary,rows=rows,ledgers=ledgers,API=dict(calls=len(ledger['calls']),upper_usd=ledger['charged_upper_usd'],usage=usage)))
 print('\n'.join(text[:18]))

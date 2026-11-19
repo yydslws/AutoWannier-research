@@ -23,3 +23,16 @@ raw solver logs: /home/public/dftcourse3/liwensheng/autowannier-data/fixed-recip
 PNG/PDF: ZrS2-bands.*, GaS-bands.*. recipe-configs.json freezes full settings.
 Initial archived job failed before science because Git metadata were unavailable;
 retry recorded AW_CODE_COMMIT explicitly. No configuration was tuned on rerun.
+
+## 配置变化与 MLWF 收敛：单独观察
+
+用户指定的历史对照计数为 ZrS2 0/2→3/3、GaS 0/3→2/3。ZrS2 的
+0/2 是该历史对照的样本数，不与其他批次的 0/3 或 0/9 混用；本次固定
+赢家三个新初始化均梯度收敛，GaS 迁移后两个收敛，原配置三个均未收敛。
+
+这些观察支持“不收敛可能与配置有关（包括 Wannier 维数、深能级 s 轨道
+的候选资格、权重和冻结窗），不能仅凭旧配置不收敛就归咎于 MLWF 实现”。
+多个配置参数同时变化，初始化也不同，尚不能确定维数或深能级 s 轨道
+分别是原因，也不能据此排除梯度/MLWF 实现方面的问题。这是配置敏感性的
+证据及后续机制假设，不是实现正确性证明。GaS 全目标改善同时伴随近 Ef
+误差中位数从 3.579 升至 4.973 meV，未通过近 Ef 保护，需并列报告。
