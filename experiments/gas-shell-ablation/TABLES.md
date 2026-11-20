@@ -311,3 +311,8 @@ R6-R8收敛
 ## R0/R2/R6 现有终点诊断与 R6 16×16
 
 完整表格见 [DIAGNOSTICS-R0-R2-R6-MESH16.md](DIAGNOSTICS-R0-R2-R6-MESH16.md)，包括T1/T3逐点误差分布及前10点、额外带能量、逐WF展宽与主要轨道、H(R)衰减、R6-16逐带误差和配对网格对照。Excel版本：[诊断与网格对照.xlsx](诊断与网格对照.xlsx)。
+
+
+## R0-16、R6 σ 对照与 WF8/WF20 核验
+
+完整表见 [SIGMA-R0-MESH16.md](SIGMA-R0-MESH16.md)，包括三项/逐带误差、收敛、总与最大单WF展宽、10.74/14.32 Å壳层平均H(R)范数，以及原R6种子21的WF8/WF20正交性和规范奇异值核验。[Excel](R0-16与sigma对照.xlsx)。
