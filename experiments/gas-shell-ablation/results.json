@@ -1,0 +1,3628 @@
+{
+  "registration": {
+    "configs": {
+      "R0": {
+        "calc_job": "scdm_entanglement",
+        "kmesh": [
+          12,
+          12,
+          1
+        ],
+        "num_wann": 16,
+        "target_orbitals": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "fermi_level": -4.817394553115429,
+        "semicore_min_bands": 12,
+        "overlap_mode": "midpoint",
+        "use_MLWF": true,
+        "init_gauge": "single",
+        "mlwf_backend": "native",
+        "disentangle_iterations": 10000000,
+        "disentangle_tol": 1e-07,
+        "disentangle_seconds": 40,
+        "mlwf_iterations": 10000000,
+        "mlwf_g_tol": 1e-06,
+        "mlwf_seconds": 600.0,
+        "mlwf_wannier_seconds": 10.0,
+        "mlwf_wannier_iterations": 100000,
+        "window_search": "random",
+        "mlwf_restarts": 0,
+        "mlwf_f_tol": 0.0,
+        "baseline": "fixed",
+        "methods": {
+          "scdm_entanglement": true
+        },
+        "window_search_seed": 202611111,
+        "common_target_offset": 12,
+        "common_target_count": 16,
+        "scdm_entanglement": "erfc",
+        "scdm_basis": "lowdin",
+        "scdm_anchor": "optimal",
+        "scdm_mu": 3.4036196694623317,
+        "scdm_sigma": 0.9034012107153627,
+        "scdm_exclude_bands": 12,
+        "scdm_frozen": true,
+        "scdm_frozen_halfwidth": 2.0,
+        "scdm_frozen_gauge": "legacy",
+        "scdm_frozen_bounds": [
+          -2.0,
+          2.0
+        ],
+        "scdm_column_pool": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "scdm_frozen_prefix": 0
+      },
+      "R1": {
+        "calc_job": "scdm_entanglement",
+        "kmesh": [
+          12,
+          12,
+          1
+        ],
+        "num_wann": 22,
+        "target_orbitals": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "fermi_level": -4.817394553115429,
+        "semicore_min_bands": 12,
+        "overlap_mode": "midpoint",
+        "use_MLWF": true,
+        "init_gauge": "single",
+        "mlwf_backend": "native",
+        "disentangle_iterations": 10000000,
+        "disentangle_tol": 1e-07,
+        "disentangle_seconds": 40,
+        "mlwf_iterations": 10000000,
+        "mlwf_g_tol": 1e-06,
+        "mlwf_seconds": 600.0,
+        "mlwf_wannier_seconds": 10.0,
+        "mlwf_wannier_iterations": 100000,
+        "window_search": "random",
+        "mlwf_restarts": 0,
+        "mlwf_f_tol": 0.0,
+        "baseline": "fixed",
+        "methods": {
+          "scdm_entanglement": true
+        },
+        "window_search_seed": 202611111,
+        "common_target_offset": 12,
+        "common_target_count": 16,
+        "scdm_entanglement": "erfc",
+        "scdm_basis": "lowdin",
+        "scdm_anchor": "optimal",
+        "scdm_mu": 6.113823301608425,
+        "scdm_sigma": 3.613604842861453,
+        "scdm_exclude_bands": 12,
+        "scdm_frozen": true,
+        "scdm_frozen_halfwidth": 2.0,
+        "scdm_frozen_gauge": "legacy",
+        "scdm_frozen_bounds": [
+          -2.0,
+          3.621412002484341
+        ],
+        "scdm_column_pool": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "scdm_frozen_prefix": 0
+      },
+      "R2": {
+        "calc_job": "scdm_entanglement",
+        "kmesh": [
+          12,
+          12,
+          1
+        ],
+        "num_wann": 22,
+        "target_orbitals": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "fermi_level": -4.817394553115429,
+        "semicore_min_bands": 12,
+        "overlap_mode": "midpoint",
+        "use_MLWF": true,
+        "init_gauge": "single",
+        "mlwf_backend": "native",
+        "disentangle_iterations": 10000000,
+        "disentangle_tol": 1e-07,
+        "disentangle_seconds": 40,
+        "mlwf_iterations": 10000000,
+        "mlwf_g_tol": 1e-06,
+        "mlwf_seconds": 600.0,
+        "mlwf_wannier_seconds": 10.0,
+        "mlwf_wannier_iterations": 100000,
+        "window_search": "random",
+        "mlwf_restarts": 0,
+        "mlwf_f_tol": 0.0,
+        "baseline": "fixed",
+        "methods": {
+          "scdm_entanglement": true
+        },
+        "window_search_seed": 202611111,
+        "common_target_offset": 12,
+        "common_target_count": 16,
+        "scdm_entanglement": "erfc",
+        "scdm_basis": "lowdin",
+        "scdm_anchor": "optimal",
+        "scdm_mu": 6.113823301608425,
+        "scdm_sigma": 3.613604842861453,
+        "scdm_exclude_bands": 12,
+        "scdm_frozen": true,
+        "scdm_frozen_halfwidth": 2.0,
+        "scdm_frozen_gauge": "legacy",
+        "scdm_frozen_bounds": [
+          -2.0,
+          3.621412002484341
+        ],
+        "scdm_column_pool": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "scdm_frozen_prefix": 0
+      },
+      "R3": {
+        "calc_job": "scdm_entanglement",
+        "kmesh": [
+          12,
+          12,
+          1
+        ],
+        "num_wann": 22,
+        "target_orbitals": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "fermi_level": -4.817394553115429,
+        "semicore_min_bands": 12,
+        "overlap_mode": "midpoint",
+        "use_MLWF": true,
+        "init_gauge": "single",
+        "mlwf_backend": "native",
+        "disentangle_iterations": 10000000,
+        "disentangle_tol": 1e-07,
+        "disentangle_seconds": 40,
+        "mlwf_iterations": 10000000,
+        "mlwf_g_tol": 1e-06,
+        "mlwf_seconds": 600.0,
+        "mlwf_wannier_seconds": 10.0,
+        "mlwf_wannier_iterations": 100000,
+        "window_search": "random",
+        "mlwf_restarts": 0,
+        "mlwf_f_tol": 0.0,
+        "baseline": "fixed",
+        "methods": {
+          "scdm_entanglement": true
+        },
+        "window_search_seed": 202611111,
+        "common_target_offset": 12,
+        "common_target_count": 16,
+        "scdm_entanglement": "erfc",
+        "scdm_basis": "lowdin",
+        "scdm_anchor": "optimal",
+        "scdm_mu": 3.4036196694623317,
+        "scdm_sigma": 0.9034012107153627,
+        "scdm_exclude_bands": 12,
+        "scdm_frozen": true,
+        "scdm_frozen_halfwidth": 2.0,
+        "scdm_frozen_gauge": "legacy",
+        "scdm_frozen_bounds": [
+          -2.0,
+          2.0
+        ],
+        "scdm_column_pool": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "scdm_frozen_prefix": 0
+      },
+      "R4": {
+        "calc_job": "scdm_entanglement",
+        "kmesh": [
+          12,
+          12,
+          1
+        ],
+        "num_wann": 16,
+        "target_orbitals": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "fermi_level": -4.817394553115429,
+        "semicore_min_bands": 12,
+        "overlap_mode": "midpoint",
+        "use_MLWF": true,
+        "init_gauge": "single",
+        "mlwf_backend": "native",
+        "disentangle_iterations": 10000000,
+        "disentangle_tol": 1e-07,
+        "disentangle_seconds": 40,
+        "mlwf_iterations": 10000000,
+        "mlwf_g_tol": 1e-06,
+        "mlwf_seconds": 600.0,
+        "mlwf_wannier_seconds": 10.0,
+        "mlwf_wannier_iterations": 100000,
+        "window_search": "random",
+        "mlwf_restarts": 0,
+        "mlwf_f_tol": 0.0,
+        "baseline": "fixed",
+        "methods": {
+          "scdm_entanglement": true
+        },
+        "window_search_seed": 202611111,
+        "common_target_offset": 12,
+        "common_target_count": 16,
+        "scdm_entanglement": "erfc",
+        "scdm_basis": "lowdin",
+        "scdm_anchor": "optimal",
+        "scdm_mu": 6.113823301608425,
+        "scdm_sigma": 3.613604842861453,
+        "scdm_exclude_bands": 12,
+        "scdm_frozen": true,
+        "scdm_frozen_halfwidth": 2.0,
+        "scdm_frozen_gauge": "legacy",
+        "scdm_frozen_bounds": [
+          -2.0,
+          2.0
+        ],
+        "scdm_column_pool": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "scdm_frozen_prefix": 0
+      },
+      "R5": {
+        "calc_job": "scdm_entanglement",
+        "kmesh": [
+          12,
+          12,
+          1
+        ],
+        "num_wann": 16,
+        "target_orbitals": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "fermi_level": -4.817394553115429,
+        "semicore_min_bands": 12,
+        "overlap_mode": "midpoint",
+        "use_MLWF": true,
+        "init_gauge": "single",
+        "mlwf_backend": "native",
+        "disentangle_iterations": 10000000,
+        "disentangle_tol": 1e-07,
+        "disentangle_seconds": 40,
+        "mlwf_iterations": 10000000,
+        "mlwf_g_tol": 1e-06,
+        "mlwf_seconds": 600.0,
+        "mlwf_wannier_seconds": 10.0,
+        "mlwf_wannier_iterations": 100000,
+        "window_search": "random",
+        "mlwf_restarts": 0,
+        "mlwf_f_tol": 0.0,
+        "baseline": "fixed",
+        "methods": {
+          "scdm_entanglement": true
+        },
+        "window_search_seed": 202611111,
+        "common_target_offset": 12,
+        "common_target_count": 16,
+        "scdm_entanglement": "erfc",
+        "scdm_basis": "lowdin",
+        "scdm_anchor": "optimal",
+        "scdm_mu": 3.4036196694623317,
+        "scdm_sigma": 0.9034012107153627,
+        "scdm_exclude_bands": 12,
+        "scdm_frozen": true,
+        "scdm_frozen_halfwidth": 2.0,
+        "scdm_frozen_gauge": "legacy",
+        "scdm_frozen_bounds": [
+          -2.0,
+          3.621
+        ],
+        "scdm_column_pool": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62
+        ],
+        "scdm_frozen_prefix": 0
+      }
+    },
+    "seeds": [
+      2026111921,
+      2026111922,
+      2026111923
+    ],
+    "development_only": true,
+    "process_timeout": 1800,
+    "mlwf_seconds": 600,
+    "source_commit": "a2bd4f7f4a5cedcf0484ba9cac6e902e9ef15ada",
+    "recipe_sha256": "f0b6cd55f5113c22539ab26fd2ab29df4545af9e1b7a505cc3c3dd98de6a82f7",
+    "development_sha256": "e58e43644d30ca88b79bd4f49ae1c122e4d8a3ab42fc5c8cb900f095bcb0c21f"
+  },
+  "receipts": {
+    "R0/2026111921": {
+      "seed": 2026111921,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 294.66083362698555,
+      "process_seconds": 293.9164001531899,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R0/2026111921",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.294389556,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.294389556,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.525210946,
+            "wall_seconds": 57.764161988
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.511193037,
+            "wall_seconds": 7.777899413
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 7.044415586,
+            "wall_seconds": 8.187371551
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.227293049,
+            "wall_seconds": 3.220241323
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.181616716,
+            "wall_seconds": 0.411040579
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 7.001459949,
+            "wall_seconds": 187.788442241
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.298627129,
+            "wall_seconds": 0.473411798
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.432747473,
+            "wall_seconds": 1.797880126
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.511440868,
+            "wall_seconds": 0.681287994
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.189080568,
+            "wall_seconds": 0.438380612
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155491.452007,
+        "compile_seconds_inclusive": 26.923085321,
+        "elapsed_seconds": 268.630283478,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 25.286116675189874,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 19.661713690931457,
+          "max_meV": 271.4661718710878
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.1426624104691445,
+          "max_meV": 12.155306905011543
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.672496320500013,
+          "max_meV": 271.4661718710878
+        },
+        "per_band_RMS_meV": [
+          2.4717539545808362,
+          1.5433126197758416,
+          1.394517845954491,
+          1.0290974902180914,
+          2.351719699586156,
+          1.7935864493794775,
+          3.881258695060955,
+          2.5454919693692126,
+          1.9307376784239403,
+          6.1170610412804445,
+          8.674160904224253,
+          4.045130900539936,
+          16.577812160421487,
+          39.21773735642886,
+          44.252459067511545,
+          47.32500582903188
+        ]
+      },
+      "gradient": 0.8611965117918925,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 187.73133206367493,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "optimizer_criterion",
+      "MLWF_projected_gradient_inf": 0.8611965117918925,
+      "MLWF_converged": false
+    },
+    "R0/2026111922": {
+      "seed": 2026111922,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 712.6200546063483,
+      "process_seconds": 711.9987559206784,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R0/2026111922",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.279480226,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.279480226,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.507933063,
+            "wall_seconds": 57.746673561
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.421467055,
+            "wall_seconds": 7.72922491
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.730523182,
+            "wall_seconds": 7.893912505
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.145750697,
+            "wall_seconds": 2.890020265
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.350989401,
+            "wall_seconds": 0.561892811
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.969154583,
+            "wall_seconds": 606.33495969
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.301278889,
+            "wall_seconds": 0.501069071
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.406799328,
+            "wall_seconds": 1.453165659
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.509615618,
+            "wall_seconds": 0.593654211
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.191252038,
+            "wall_seconds": 0.429244544
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155909.066928,
+        "compile_seconds_inclusive": 26.534763854,
+        "elapsed_seconds": 686.250055399,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 25.748700521678415,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 20.21695935836402,
+          "max_meV": 266.48363350189186
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.632062578622756,
+          "max_meV": 31.01386355413105
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 21.228229388404777,
+          "max_meV": 266.48363350189186
+        },
+        "per_band_RMS_meV": [
+          3.801307965787008,
+          2.8203937640511114,
+          6.737396832510481,
+          2.7308021428013594,
+          4.310886706988527,
+          3.5335670483141386,
+          2.6489193135861253,
+          5.849901394477379,
+          2.077515349334372,
+          4.799807268209751,
+          13.117061552523118,
+          6.680217589330986,
+          16.881394738248535,
+          43.43296642047194,
+          44.36443507489843,
+          44.81518515870603
+        ]
+      },
+      "gradient": 704.5233306816037,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.2231369018555,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 704.5233306816037,
+      "MLWF_converged": false
+    },
+    "R0/2026111923": {
+      "seed": 2026111923,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 224.10106401145458,
+      "process_seconds": 223.1004153341055,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R0/2026111923",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.324749283,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.324749283,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.573568737,
+            "wall_seconds": 57.760504912
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.516062386,
+            "wall_seconds": 7.786633792
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.941963149,
+            "wall_seconds": 8.083827753
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.240626426,
+            "wall_seconds": 2.958324468
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.190972801,
+            "wall_seconds": 0.346092824
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 7.138228342,
+            "wall_seconds": 117.355825334
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.311154089,
+            "wall_seconds": 0.535519291
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.42430277,
+            "wall_seconds": 1.663894121
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.527119883,
+            "wall_seconds": 0.646190682
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.196708827,
+            "wall_seconds": 0.487275265
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155420.605771,
+        "compile_seconds_inclusive": 27.06070741,
+        "elapsed_seconds": 197.789058056,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 25.311357278105504,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 19.64736038771193,
+          "max_meV": 270.5998770143072
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.578736701780061,
+          "max_meV": 13.024955626763202
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.649688032911687,
+          "max_meV": 270.5998770143072
+        },
+        "per_band_RMS_meV": [
+          2.402930962991713,
+          1.4706533271007631,
+          1.4891678136473243,
+          1.0988720612365614,
+          2.507080163206832,
+          1.5456980861703145,
+          4.217983321140136,
+          2.298258758305834,
+          1.8880150367971142,
+          6.329307917106288,
+          8.649128955690575,
+          3.992724696171144,
+          16.557937693225256,
+          39.02735625989354,
+          44.57139916865965,
+          47.062796254695414
+        ]
+      },
+      "gradient": 76.01688268764516,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 117.19284391403198,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "optimizer_criterion",
+      "MLWF_projected_gradient_inf": 76.01688268764516,
+      "MLWF_converged": false
+    },
+    "R1/2026111921": {
+      "seed": 2026111921,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 471.85091864317656,
+      "process_seconds": 471.00157034024596,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R1/2026111921",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.290536265,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.290536265,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.502260364,
+            "wall_seconds": 58.089642119
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.475811311,
+            "wall_seconds": 7.810858335
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.842400428,
+            "wall_seconds": 8.069086325
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.280677798,
+            "wall_seconds": 3.085362722
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.256722675,
+            "wall_seconds": 0.361019528
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.756271249,
+            "wall_seconds": 365.364416778
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.291847854,
+            "wall_seconds": 0.503892135
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.422341157,
+            "wall_seconds": 1.579048025
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.499190572,
+            "wall_seconds": 0.719121021
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.178423234,
+            "wall_seconds": 0.405014163
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155668.517075,
+        "compile_seconds_inclusive": 26.505946642,
+        "elapsed_seconds": 446.037786876,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 24.963783464245978,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 12.004905155668608,
+          "max_meV": 144.41782285654625
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.972970724238375,
+          "max_meV": 36.14533789343133
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.531498407575745,
+          "max_meV": 144.41782285654625
+        },
+        "per_band_RMS_meV": [
+          35.35037443007584,
+          2.6461326562348484,
+          19.142490744997925,
+          5.207510754332274,
+          10.014598246508509,
+          0.953023388195779,
+          3.4848215853288713,
+          8.248951667047054,
+          4.1547127663209995,
+          9.738176548540523,
+          5.835766439450609,
+          6.637081068685094,
+          1.7118491456443403,
+          8.888322565484426,
+          5.442747100642257,
+          13.135193194055159
+        ]
+      },
+      "gradient": 7.27688659150906e-07,
+      "converged": true,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 365.3000400066376,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "optimizer_criterion",
+      "MLWF_projected_gradient_inf": 7.27688659150906e-07,
+      "MLWF_converged": true
+    },
+    "R1/2026111922": {
+      "seed": 2026111922,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 713.2368690408766,
+      "process_seconds": 712.5179762803018,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R1/2026111922",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.292611238,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.292611238,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.527252775,
+            "wall_seconds": 58.096593003
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.549067387,
+            "wall_seconds": 7.852734506
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.912149545,
+            "wall_seconds": 8.06564027
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.294642211,
+            "wall_seconds": 3.110721187
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.189069237,
+            "wall_seconds": 0.318521393
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.851069876,
+            "wall_seconds": 606.522694973
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.285699646,
+            "wall_seconds": 0.656379144
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.426674403,
+            "wall_seconds": 1.465252271
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.493622444,
+            "wall_seconds": 0.656797887
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.179942494,
+            "wall_seconds": 0.381372503
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155909.665799,
+        "compile_seconds_inclusive": 26.709190018,
+        "elapsed_seconds": 687.186464458,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 25.331511822301763,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 12.005133911005796,
+          "max_meV": 144.4280372612621
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.96977428593983,
+          "max_meV": 36.14370108001985
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.531878499419422,
+          "max_meV": 144.4280372612621
+        },
+        "per_band_RMS_meV": [
+          35.35245091432871,
+          2.6460826778973323,
+          19.14701077046048,
+          5.208605842490746,
+          10.009849178652708,
+          0.9535436407779503,
+          3.4886024010711547,
+          8.245868979762948,
+          4.1542943157074905,
+          9.73639527013919,
+          5.836300356320217,
+          6.6384803021433845,
+          1.711810142041506,
+          8.88809842539865,
+          5.44404424829567,
+          13.13057873961488
+        ]
+      },
+      "gradient": 1.7970309169295202e-05,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.469290971756,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 1.7970309169295202e-05,
+      "MLWF_converged": false
+    },
+    "R1/2026111923": {
+      "seed": 2026111923,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 529.42864722386,
+      "process_seconds": 528.7517020180821,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R1/2026111923",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.291845969,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.291845969,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.532683074,
+            "wall_seconds": 58.093194938
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.576335009,
+            "wall_seconds": 7.849634224
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.993934938,
+            "wall_seconds": 8.199856264
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.339831968,
+            "wall_seconds": 3.334065526
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.182183267,
+            "wall_seconds": 0.28083377
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.916135962,
+            "wall_seconds": 421.458667444
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.311946199,
+            "wall_seconds": 0.487420195
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.525224915,
+            "wall_seconds": 2.3401154
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.464780346,
+            "wall_seconds": 0.628132554
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.198186465,
+            "wall_seconds": 0.819294348
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155726.257708,
+        "compile_seconds_inclusive": 27.041242143,
+        "elapsed_seconds": 503.77188577,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 24.97981624808216,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 11.708957194033212,
+          "max_meV": 147.68171159366437
+        },
+        "Ef_pm2": {
+          "RMS_meV": 6.630615997503696,
+          "max_meV": 36.833253428521395
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.131742736537397,
+          "max_meV": 147.68171159366437
+        },
+        "per_band_RMS_meV": [
+          35.188356585464575,
+          2.63314884086758,
+          17.836969156424917,
+          5.193006212713406,
+          10.391107128281122,
+          0.6230683736654709,
+          2.358479064774235,
+          9.45927583865842,
+          4.333468242937603,
+          9.410550738878033,
+          5.79896274004213,
+          6.783505907257367,
+          1.7072090104863076,
+          8.311856236654725,
+          6.853202974458744,
+          9.693465701237916
+        ]
+      },
+      "gradient": 6.929807257475166e-07,
+      "converged": true,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 421.393926858902,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "optimizer_criterion",
+      "MLWF_projected_gradient_inf": 6.929807257475166e-07,
+      "MLWF_converged": true
+    },
+    "R2/2026111921": {
+      "seed": 2026111921,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 605.7363539952785,
+      "process_seconds": 604.8557857992128,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R2/2026111921",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.273403513,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.273403513,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.586667516,
+            "wall_seconds": 55.793248111
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.494696732,
+            "wall_seconds": 7.7962927
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.820464243,
+            "wall_seconds": 7.915787373
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.248466527,
+            "wall_seconds": 3.105734179
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.270083965,
+            "wall_seconds": 0.403072215
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.729098056,
+            "wall_seconds": 499.188260463
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.287693469,
+            "wall_seconds": 0.573401527
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.41802419,
+            "wall_seconds": 2.272039653
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.497574269,
+            "wall_seconds": 0.730216101
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.185487779,
+            "wall_seconds": 0.391235562
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155803.051189,
+        "compile_seconds_inclusive": 26.538256746,
+        "elapsed_seconds": 578.236148496,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 26.6196373032127,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 12.45904261181418,
+          "max_meV": 150.24923700200964
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.360419552096078,
+          "max_meV": 31.190366509014744
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 13.037237824404762,
+          "max_meV": 150.24923700200964
+        },
+        "per_band_RMS_meV": [
+          35.32263497807127,
+          2.67712850008805,
+          24.16731424856798,
+          5.536582943782217,
+          8.436847265297631,
+          1.0717163334551265,
+          3.173058799075668,
+          7.807639850048717,
+          4.084519908917683,
+          8.816446259176464,
+          5.628903695294456,
+          7.608857744973872,
+          8.359887040542235,
+          8.098360174323192,
+          5.951336322780057,
+          10.7627661001144
+        ]
+      },
+      "gradient": 7.402446749523894e-07,
+      "converged": true,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 499.0164968967438,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "optimizer_criterion",
+      "MLWF_projected_gradient_inf": 7.402446749523894e-07,
+      "MLWF_converged": true
+    },
+    "R2/2026111922": {
+      "seed": 2026111922,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 713.9094766955823,
+      "process_seconds": 713.0128398537636,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R2/2026111922",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.276717236,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.276717236,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.503039325,
+            "wall_seconds": 55.81253753
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.595660934,
+            "wall_seconds": 7.869760291
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.982829628,
+            "wall_seconds": 8.093848679
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.298859504,
+            "wall_seconds": 3.089742554
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.206325156,
+            "wall_seconds": 0.480991062
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.86413375,
+            "wall_seconds": 606.600275938
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.297462355,
+            "wall_seconds": 0.684478939
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.419840426,
+            "wall_seconds": 2.076910732
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.514139187,
+            "wall_seconds": 0.647203441
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.186725409,
+            "wall_seconds": 0.35520368
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155910.598887,
+        "compile_seconds_inclusive": 26.869015674,
+        "elapsed_seconds": 685.789891098,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 27.222948755763582,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 12.163842901642875,
+          "max_meV": 141.07821108963137
+        },
+        "Ef_pm2": {
+          "RMS_meV": 6.040873206464069,
+          "max_meV": 38.24480932702912
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.650003721807478,
+          "max_meV": 141.07821108963137
+        },
+        "per_band_RMS_meV": [
+          34.84771999032836,
+          2.6631112326510964,
+          21.72995427249803,
+          5.258853012095526,
+          9.2549152837709,
+          0.8740125555862035,
+          2.3676982986762476,
+          8.90684484257488,
+          4.295227693462497,
+          8.243667593545082,
+          5.504662538670464,
+          8.020671980267636,
+          8.365230252229017,
+          7.587916514997807,
+          7.057352797874544,
+          10.783712053250847
+        ]
+      },
+      "gradient": 1.627985548287519e-05,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.4880750179291,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 1.627985548287519e-05,
+      "MLWF_converged": false
+    },
+    "R2/2026111923": {
+      "seed": 2026111923,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 713.4522492084652,
+      "process_seconds": 712.4189110519364,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R2/2026111923",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.282663113,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.282663113,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.529543944,
+            "wall_seconds": 55.806515618
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.63621094,
+            "wall_seconds": 7.900081944
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 7.036268019,
+            "wall_seconds": 8.150291106
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.328686972,
+            "wall_seconds": 3.155062637
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.192958428,
+            "wall_seconds": 0.371476204
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 7.084948727,
+            "wall_seconds": 606.701864288
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.310244953,
+            "wall_seconds": 0.525747548
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.438396621,
+            "wall_seconds": 2.179663764
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.524040613,
+            "wall_seconds": 0.624484918
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.178883369,
+            "wall_seconds": 0.297616046
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155910.702494,
+        "compile_seconds_inclusive": 27.260182586,
+        "elapsed_seconds": 685.893500757,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 26.525410294936478,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 12.163780603042223,
+          "max_meV": 141.07616313689954
+        },
+        "Ef_pm2": {
+          "RMS_meV": 6.041759737541012,
+          "max_meV": 38.25875821907321
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.6498915131354,
+          "max_meV": 141.07616313689954
+        },
+        "per_band_RMS_meV": [
+          34.846481616840855,
+          2.6632580014468745,
+          21.731722673544105,
+          5.2584342947431075,
+          9.252626832725356,
+          0.8740155907739657,
+          2.3685644455154007,
+          8.907431549708384,
+          4.2952679124084705,
+          8.242933978247809,
+          5.5050697786130405,
+          8.020680105081716,
+          8.36521729853393,
+          7.588203294619805,
+          7.058259436130375,
+          10.784028218051517
+        ]
+      },
+      "gradient": 9.823958305279378e-06,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.6365630626678,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 9.823958305279378e-06,
+      "MLWF_converged": false
+    },
+    "R3/2026111921": {
+      "seed": 2026111921,
+      "failed": true,
+      "returncode": 1,
+      "seconds": 103.2181541249156,
+      "process_seconds": 103.18245279043913,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R3/2026111921",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.277254187,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.277254187,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.503508459,
+            "wall_seconds": 59.96748129
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.539151916,
+            "wall_seconds": 7.693881105
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.933230324,
+            "wall_seconds": 8.023885038
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 1.423547111,
+            "wall_seconds": 2.367714705
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "error",
+        "snapshot_epoch_seconds": 1795155299.671518,
+        "compile_seconds_inclusive": 17.39943781,
+        "elapsed_seconds": 78.741461671,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 24.440991119439133,
+      "failure": {
+        "kind": "solver_error",
+        "returncode": 1,
+        "message": "SCDM selected columns are numerically rank deficient",
+        "solver_excerpt": "n-dev-20261120/code/jobs/job_scdm_entanglement.jl:35\n [5] run(config::Dict{String, Any}, args::Dict{String, Any}, H_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}}, S_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}}, B::Matrix{Float64}, pos::Matrix{Float64}, site_norbits::Vector{Int64}, norbits::Int64, spinful::Bool)\n   @ Main.job_scdm_entanglement <CODE>/jobs/job_scdm_entanglement.jl:29\n [6] top-level scope\n   @ <CODE>/sparse_calc_scdm_frozen_band.jl:134\n [7] include(fname::String)\n   @ Base.MainInclude ./client.jl:487\n [8] top-level scope\n   @ <CODE>/experiments/meta-agent-fair-20261120/timed-solve.jl:8\nin expression starting at <CODE>/sparse_calc_scdm_frozen_band.jl:132\nin expression starting at <CODE>/experiments/meta-agent-fair-20261120/timed-solve.jl:7\n"
+      },
+      "charged_science_seconds": 600.0
+    },
+    "R3/2026111922": {
+      "seed": 2026111922,
+      "failed": true,
+      "returncode": 1,
+      "seconds": 103.1814247854054,
+      "process_seconds": 103.14818850532174,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R3/2026111922",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.271867431,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.271867431,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.505912826,
+            "wall_seconds": 59.978061609
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.409762598,
+            "wall_seconds": 7.617736672
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.81095383,
+            "wall_seconds": 7.852153345
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 1.390271998,
+            "wall_seconds": 2.225574938
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "error",
+        "snapshot_epoch_seconds": 1795155298.706872,
+        "compile_seconds_inclusive": 17.116901252,
+        "elapsed_seconds": 77.776784506,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 25.371403999321743,
+      "failure": {
+        "kind": "solver_error",
+        "returncode": 1,
+        "message": "SCDM selected columns are numerically rank deficient",
+        "solver_excerpt": "n-dev-20261120/code/jobs/job_scdm_entanglement.jl:35\n [5] run(config::Dict{String, Any}, args::Dict{String, Any}, H_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}}, S_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}}, B::Matrix{Float64}, pos::Matrix{Float64}, site_norbits::Vector{Int64}, norbits::Int64, spinful::Bool)\n   @ Main.job_scdm_entanglement <CODE>/jobs/job_scdm_entanglement.jl:29\n [6] top-level scope\n   @ <CODE>/sparse_calc_scdm_frozen_band.jl:134\n [7] include(fname::String)\n   @ Base.MainInclude ./client.jl:487\n [8] top-level scope\n   @ <CODE>/experiments/meta-agent-fair-20261120/timed-solve.jl:8\nin expression starting at <CODE>/sparse_calc_scdm_frozen_band.jl:132\nin expression starting at <CODE>/experiments/meta-agent-fair-20261120/timed-solve.jl:7\n"
+      },
+      "charged_science_seconds": 600.0
+    },
+    "R3/2026111923": {
+      "seed": 2026111923,
+      "failed": true,
+      "returncode": 1,
+      "seconds": 103.73153517767787,
+      "process_seconds": 103.6981100589037,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R3/2026111923",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.277350954,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.277350954,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.484499835,
+            "wall_seconds": 59.95923041
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.53784513,
+            "wall_seconds": 7.700321294
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.997754798,
+            "wall_seconds": 8.053317337
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 1.411613656,
+            "wall_seconds": 2.149198464
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "error",
+        "snapshot_epoch_seconds": 1795155299.046946,
+        "compile_seconds_inclusive": 17.431713419,
+        "elapsed_seconds": 78.110350383,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 25.587759675903698,
+      "failure": {
+        "kind": "solver_error",
+        "returncode": 1,
+        "message": "SCDM selected columns are numerically rank deficient",
+        "solver_excerpt": "n-dev-20261120/code/jobs/job_scdm_entanglement.jl:35\n [5] run(config::Dict{String, Any}, args::Dict{String, Any}, H_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}}, S_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}}, B::Matrix{Float64}, pos::Matrix{Float64}, site_norbits::Vector{Int64}, norbits::Int64, spinful::Bool)\n   @ Main.job_scdm_entanglement <CODE>/jobs/job_scdm_entanglement.jl:29\n [6] top-level scope\n   @ <CODE>/sparse_calc_scdm_frozen_band.jl:134\n [7] include(fname::String)\n   @ Base.MainInclude ./client.jl:487\n [8] top-level scope\n   @ <CODE>/experiments/meta-agent-fair-20261120/timed-solve.jl:8\nin expression starting at <CODE>/sparse_calc_scdm_frozen_band.jl:132\nin expression starting at <CODE>/experiments/meta-agent-fair-20261120/timed-solve.jl:7\n"
+      },
+      "charged_science_seconds": 600.0
+    },
+    "R4/2026111921": {
+      "seed": 2026111921,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 712.2886014394462,
+      "process_seconds": 711.8048364967108,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R4/2026111921",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.280415632,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.280415632,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.493234375,
+            "wall_seconds": 58.880004529
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.618009261,
+            "wall_seconds": 7.932112697
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 7.03265155,
+            "wall_seconds": 8.14745575
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.260019252,
+            "wall_seconds": 3.081403397
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.219183101,
+            "wall_seconds": 0.452839198
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 7.017573027,
+            "wall_seconds": 606.350505762
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.305082922,
+            "wall_seconds": 0.558730653
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.434020788,
+            "wall_seconds": 1.531640358
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.523067352,
+            "wall_seconds": 0.850108818
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.187378465,
+            "wall_seconds": 0.343384855
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155909.837304,
+        "compile_seconds_inclusive": 27.090220093,
+        "elapsed_seconds": 688.177014996,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 23.627821500710752,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 378.97802169396994,
+          "max_meV": 1928.3468251171905
+        },
+        "Ef_pm2": {
+          "RMS_meV": 57.627084086079165,
+          "max_meV": 400.9416021288517
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 398.50809035889336,
+          "max_meV": 1928.3468251171905
+        },
+        "per_band_RMS_meV": [
+          142.548615778163,
+          66.68527811740641,
+          120.80812507452377,
+          157.1920799449807,
+          157.51579501017832,
+          27.766122861102218,
+          58.941617028242206,
+          58.21713861579867,
+          165.16620310060563,
+          260.7383858543291,
+          231.86813456886208,
+          403.0592983072375,
+          274.4039401505958,
+          490.30924620677627,
+          687.7998631514648,
+          1049.390105513094
+        ]
+      },
+      "gradient": 16506.44971677515,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.2502038478851,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 16506.44971677515,
+      "MLWF_converged": false
+    },
+    "R4/2026111922": {
+      "seed": 2026111922,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 711.9359332770109,
+      "process_seconds": 711.1862329877913,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R4/2026111922",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.272453858,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.272453858,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.478477771,
+            "wall_seconds": 58.883038183
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.466867543,
+            "wall_seconds": 7.812828313
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.822002997,
+            "wall_seconds": 7.939729225
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.17944837,
+            "wall_seconds": 3.000979625
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.270317486,
+            "wall_seconds": 0.401639697
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.830550395,
+            "wall_seconds": 606.184598934
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.298797055,
+            "wall_seconds": 0.558585132
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.49995777,
+            "wall_seconds": 1.374872896
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.458408166,
+            "wall_seconds": 0.585573586
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.201078502,
+            "wall_seconds": 0.514410244
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155908.978899,
+        "compile_seconds_inclusive": 26.505906055,
+        "elapsed_seconds": 687.318602906,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 23.867630081791276,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 379.49618461240806,
+          "max_meV": 1901.2180410057247
+        },
+        "Ef_pm2": {
+          "RMS_meV": 57.30980070958359,
+          "max_meV": 401.37556921296414
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 399.0591333283008,
+          "max_meV": 1901.2180410057247
+        },
+        "per_band_RMS_meV": [
+          142.51110169577314,
+          66.9800471082057,
+          116.82455716773326,
+          156.71912321132282,
+          156.83997314977222,
+          27.344333069093604,
+          57.65760098295166,
+          58.765437943032836,
+          164.9200699171623,
+          260.0141284061982,
+          232.08092397765353,
+          402.8525088509818,
+          273.85700740994105,
+          491.553929427121,
+          687.0255297800112,
+          1053.3584950188945
+        ]
+      },
+      "gradient": 6691.053483206894,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.1179738044739,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 6691.053483206894,
+      "MLWF_converged": false
+    },
+    "R4/2026111923": {
+      "seed": 2026111923,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 713.2251179926097,
+      "process_seconds": 712.7397618182003,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R4/2026111923",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.309881787,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.309881787,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.565400458,
+            "wall_seconds": 58.876923864
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.907643103,
+            "wall_seconds": 8.209167254
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 7.280853479,
+            "wall_seconds": 8.359697852
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.370188908,
+            "wall_seconds": 2.964027877
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.190223205,
+            "wall_seconds": 0.324061166
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 7.497840097,
+            "wall_seconds": 606.750099715
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.303288114,
+            "wall_seconds": 0.403901217
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.438498401,
+            "wall_seconds": 1.516745793
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.545673143,
+            "wall_seconds": 0.763955416
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.203476741,
+            "wall_seconds": 0.420650118
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155910.304517,
+        "compile_seconds_inclusive": 28.303085649,
+        "elapsed_seconds": 688.638263563,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 24.10149825520034,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 383.69731221966276,
+          "max_meV": 1889.958595549631
+        },
+        "Ef_pm2": {
+          "RMS_meV": 57.78099623185745,
+          "max_meV": 400.96480227485773
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 403.479361748369,
+          "max_meV": 1889.958595549631
+        },
+        "per_band_RMS_meV": [
+          142.70280714998185,
+          66.80930127721929,
+          109.55292204638674,
+          155.9155477249326,
+          157.40846025776207,
+          26.988614946884745,
+          58.628548738197225,
+          58.800890895325935,
+          164.9200557359908,
+          261.3767275709845,
+          231.29387700955868,
+          403.7864946360695,
+          272.82135587185326,
+          488.2990911403547,
+          673.6127001858664,
+          1087.8234828544869
+        ]
+      },
+      "gradient": 4031.2062087142067,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.6981449127197,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 4031.2062087142067,
+      "MLWF_converged": false
+    },
+    "R5/2026111921": {
+      "seed": 2026111921,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 159.38743992405944,
+      "process_seconds": 158.90664127795026,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R5/2026111921",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.307791412,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.307791412,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.501820679,
+            "wall_seconds": 58.894427119
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.528086502,
+            "wall_seconds": 7.787924139
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.931839683,
+            "wall_seconds": 8.047694934
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.239625793,
+            "wall_seconds": 2.981366963
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.24352072,
+            "wall_seconds": 0.363665534
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 7.127696415,
+            "wall_seconds": 54.85611248
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.313496094,
+            "wall_seconds": 0.512649812
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.439498899,
+            "wall_seconds": 1.676603316
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.54453391,
+            "wall_seconds": 0.653842129
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.196580297,
+            "wall_seconds": 0.470483628
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155358.063878,
+        "compile_seconds_inclusive": 27.066698992,
+        "elapsed_seconds": 136.369099087,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 22.537542190950262,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 19.659366329585207,
+          "max_meV": 270.6889992302557
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.4328031270150903,
+          "max_meV": 12.700288088488776
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.665027004607886,
+          "max_meV": 270.6889992302557
+        },
+        "per_band_RMS_meV": [
+          2.212368540565902,
+          1.5325508499650176,
+          1.4727851313269724,
+          1.0429621067752497,
+          2.3094599475379898,
+          1.8163816153059351,
+          4.393663607901388,
+          2.669274256524321,
+          2.0229994306692785,
+          5.992230302511567,
+          8.74383253196737,
+          4.039818551231133,
+          16.64376243986884,
+          39.22804913473795,
+          44.108806208546504,
+          47.3716487201498
+        ]
+      },
+      "gradient": 671.1796566346267,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 54.68415188789368,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "optimizer_criterion",
+      "MLWF_projected_gradient_inf": 671.1796566346267,
+      "MLWF_converged": false
+    },
+    "R5/2026111922": {
+      "seed": 2026111922,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 711.411575372098,
+      "process_seconds": 710.7785638580099,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R5/2026111922",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.280116851,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.280116851,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.53500009,
+            "wall_seconds": 58.88784171
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.59249757,
+            "wall_seconds": 7.845279079
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 7.043243171,
+            "wall_seconds": 8.189329087
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.237629186,
+            "wall_seconds": 3.150503382
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.192953215,
+            "wall_seconds": 0.401357423
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 7.05306988,
+            "wall_seconds": 606.321160458
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.295623827,
+            "wall_seconds": 0.559525831
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.441882644,
+            "wall_seconds": 1.283710565
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.517648902,
+            "wall_seconds": 0.641927511
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.191018883,
+            "wall_seconds": 0.611698012
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155909.70421,
+        "compile_seconds_inclusive": 27.100567368,
+        "elapsed_seconds": 688.002842255,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 22.775721603009856,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 19.93412417687113,
+          "max_meV": 269.6060175596737
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.091578307295904,
+          "max_meV": 11.200442296064317
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.960444720358215,
+          "max_meV": 269.6060175596737
+        },
+        "per_band_RMS_meV": [
+          1.722976647028229,
+          1.889460829007546,
+          1.4386974544409403,
+          1.2537790595467548,
+          2.420820616622404,
+          1.8223041392742172,
+          3.8436322253031627,
+          2.599448726914985,
+          1.8929033009098901,
+          6.120953990736496,
+          9.046070652853672,
+          4.124600984735223,
+          16.801764265352563,
+          39.36484429427107,
+          44.47932526603619,
+          48.650005795168106
+        ]
+      },
+      "gradient": 192644.97059528297,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 606.2675578594208,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "time_limit",
+      "MLWF_projected_gradient_inf": 192644.97059528297,
+      "MLWF_converged": false
+    },
+    "R5/2026111923": {
+      "seed": 2026111923,
+      "failed": false,
+      "returncode": 0,
+      "seconds": 158.4264654428698,
+      "process_seconds": 157.67499821982346,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/gas-shell-ablation-dev-20261120/runs/R5/2026111923",
+      "process_timeout": 1800,
+      "timing": {
+        "recompile_seconds_subset": 0.273027178,
+        "phases": [
+          {
+            "recompile_seconds_subset": 0.273027178,
+            "name": "module_loading",
+            "compile_seconds_inclusive": 1.476752819,
+            "wall_seconds": 58.904071153
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "input_io_and_assembly",
+            "compile_seconds_inclusive": 7.41796439,
+            "wall_seconds": 7.69966653
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "preparation",
+            "compile_seconds_inclusive": 6.779401185,
+            "wall_seconds": 7.945554646
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "scdm_construction",
+            "compile_seconds_inclusive": 2.198806308,
+            "wall_seconds": 3.066068241
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf_setup",
+            "compile_seconds_inclusive": 0.264791109,
+            "wall_seconds": 0.450975113
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "mlwf",
+            "compile_seconds_inclusive": 6.755113498,
+            "wall_seconds": 52.400839797
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "postprocessing",
+            "compile_seconds_inclusive": 0.306057918,
+            "wall_seconds": 0.516415552
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_io",
+            "compile_seconds_inclusive": 0.431388556,
+            "wall_seconds": 1.97720587
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "endpoint_diagnostics",
+            "compile_seconds_inclusive": 0.512023847,
+            "wall_seconds": 0.687810519
+          },
+          {
+            "recompile_seconds_subset": 0.0,
+            "name": "output_report_io",
+            "compile_seconds_inclusive": 0.189861839,
+            "wall_seconds": 1.023206454
+          }
+        ],
+        "semantics": "Phase wall times are disjoint. Compile counters are nested within phase walls; do not add them to walls. Input/output I/O phases include serialization and filesystem operations, not pure blocked I/O.",
+        "status": "success",
+        "snapshot_epoch_seconds": 1795155356.815339,
+        "compile_seconds_inclusive": 26.332161469,
+        "elapsed_seconds": 135.120498397,
+        "current_phase": "finished"
+      },
+      "startup_and_uninstrumented_seconds": 22.55449982282346,
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 19.68886970946827,
+          "max_meV": 270.63749003917303
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.7805815812713632,
+          "max_meV": 13.099215284087862
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.689571920483093,
+          "max_meV": 270.63749003917303
+        },
+        "per_band_RMS_meV": [
+          1.9621193879245724,
+          1.4677966256068065,
+          1.4747362620972975,
+          1.0814880986344846,
+          2.5001540182792756,
+          1.6281272504404314,
+          4.341382866812309,
+          2.7560000070988124,
+          1.8729116892258735,
+          6.288175950977929,
+          8.393865099015919,
+          4.014126899657294,
+          16.503516389739193,
+          39.11379686617437,
+          44.62912602252715,
+          47.2662537674526
+        ]
+      },
+      "gradient": 94.538164969373,
+      "converged": false,
+      "charged_science_seconds": 600.0,
+      "MLWF_seconds": 52.221946001052856,
+      "MLWF_iterations": null,
+      "MLWF_stop_reason": "optimizer_criterion",
+      "MLWF_projected_gradient_inf": 94.538164969373,
+      "MLWF_converged": false
+    }
+  },
+  "errors": [
+    [
+      "R0",
+      2026111921,
+      19.661713690931457,
+      3.1426624104691445,
+      20.672496320500013,
+      "完成"
+    ],
+    [
+      "R0",
+      2026111922,
+      20.21695935836402,
+      4.632062578622756,
+      21.228229388404777,
+      "完成"
+    ],
+    [
+      "R0",
+      2026111923,
+      19.64736038771193,
+      3.578736701780061,
+      20.649688032911687,
+      "完成"
+    ],
+    [
+      "R1",
+      2026111921,
+      12.004905155668608,
+      4.972970724238375,
+      12.531498407575745,
+      "完成"
+    ],
+    [
+      "R1",
+      2026111922,
+      12.005133911005796,
+      4.96977428593983,
+      12.531878499419422,
+      "完成"
+    ],
+    [
+      "R1",
+      2026111923,
+      11.708957194033212,
+      6.630615997503696,
+      12.131742736537397,
+      "完成"
+    ],
+    [
+      "R2",
+      2026111921,
+      12.45904261181418,
+      4.360419552096078,
+      13.037237824404762,
+      "完成"
+    ],
+    [
+      "R2",
+      2026111922,
+      12.163842901642875,
+      6.040873206464069,
+      12.650003721807478,
+      "完成"
+    ],
+    [
+      "R2",
+      2026111923,
+      12.163780603042223,
+      6.041759737541012,
+      12.6498915131354,
+      "完成"
+    ],
+    [
+      "R3",
+      2026111921,
+      null,
+      null,
+      null,
+      "失败：SCDM selected columns are numerically rank deficient"
+    ],
+    [
+      "R3",
+      2026111922,
+      null,
+      null,
+      null,
+      "失败：SCDM selected columns are numerically rank deficient"
+    ],
+    [
+      "R3",
+      2026111923,
+      null,
+      null,
+      null,
+      "失败：SCDM selected columns are numerically rank deficient"
+    ],
+    [
+      "R4",
+      2026111921,
+      378.97802169396994,
+      57.627084086079165,
+      398.50809035889336,
+      "完成"
+    ],
+    [
+      "R4",
+      2026111922,
+      379.49618461240806,
+      57.30980070958359,
+      399.0591333283008,
+      "完成"
+    ],
+    [
+      "R4",
+      2026111923,
+      383.69731221966276,
+      57.78099623185745,
+      403.479361748369,
+      "完成"
+    ],
+    [
+      "R5",
+      2026111921,
+      19.659366329585207,
+      3.4328031270150903,
+      20.665027004607886,
+      "完成"
+    ],
+    [
+      "R5",
+      2026111922,
+      19.93412417687113,
+      3.091578307295904,
+      20.960444720358215,
+      "完成"
+    ],
+    [
+      "R5",
+      2026111923,
+      19.68886970946827,
+      3.7805815812713632,
+      20.689571920483093,
+      "完成"
+    ]
+  ],
+  "aggregate": [
+    [
+      "R0",
+      3,
+      0,
+      19.842011145669133,
+      3.784487230290654,
+      20.850137913938823
+    ],
+    [
+      "R1",
+      3,
+      2,
+      11.906332086902538,
+      5.524453669227301,
+      12.398373214510855
+    ],
+    [
+      "R2",
+      3,
+      1,
+      12.262222038833093,
+      5.481017498700386,
+      12.77904435311588
+    ],
+    [
+      "R3",
+      0,
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      "R4",
+      3,
+      0,
+      380.7238395086802,
+      57.5726270091734,
+      400.3488618118544
+    ],
+    [
+      "R5",
+      3,
+      0,
+      19.760786738641535,
+      3.4349876718607857,
+      20.77168121514973
+    ]
+  ],
+  "per_band": [
+    [
+      "R0",
+      2026111921,
+      2.4717539545808362,
+      1.5433126197758416,
+      1.394517845954491,
+      1.0290974902180914,
+      2.351719699586156,
+      1.7935864493794775,
+      3.881258695060955,
+      2.5454919693692126,
+      1.9307376784239403,
+      6.1170610412804445,
+      8.674160904224253,
+      4.045130900539936,
+      16.577812160421487,
+      39.21773735642886,
+      44.252459067511545,
+      47.32500582903188
+    ],
+    [
+      "R0",
+      2026111922,
+      3.801307965787008,
+      2.8203937640511114,
+      6.737396832510481,
+      2.7308021428013594,
+      4.310886706988527,
+      3.5335670483141386,
+      2.6489193135861253,
+      5.849901394477379,
+      2.077515349334372,
+      4.799807268209751,
+      13.117061552523118,
+      6.680217589330986,
+      16.881394738248535,
+      43.43296642047194,
+      44.36443507489843,
+      44.81518515870603
+    ],
+    [
+      "R0",
+      2026111923,
+      2.402930962991713,
+      1.4706533271007631,
+      1.4891678136473243,
+      1.0988720612365614,
+      2.507080163206832,
+      1.5456980861703145,
+      4.217983321140136,
+      2.298258758305834,
+      1.8880150367971142,
+      6.329307917106288,
+      8.649128955690575,
+      3.992724696171144,
+      16.557937693225256,
+      39.02735625989354,
+      44.57139916865965,
+      47.062796254695414
+    ],
+    [
+      "R1",
+      2026111921,
+      35.35037443007584,
+      2.6461326562348484,
+      19.142490744997925,
+      5.207510754332274,
+      10.014598246508509,
+      0.953023388195779,
+      3.4848215853288713,
+      8.248951667047054,
+      4.1547127663209995,
+      9.738176548540523,
+      5.835766439450609,
+      6.637081068685094,
+      1.7118491456443403,
+      8.888322565484426,
+      5.442747100642257,
+      13.135193194055159
+    ],
+    [
+      "R1",
+      2026111922,
+      35.35245091432871,
+      2.6460826778973323,
+      19.14701077046048,
+      5.208605842490746,
+      10.009849178652708,
+      0.9535436407779503,
+      3.4886024010711547,
+      8.245868979762948,
+      4.1542943157074905,
+      9.73639527013919,
+      5.836300356320217,
+      6.6384803021433845,
+      1.711810142041506,
+      8.88809842539865,
+      5.44404424829567,
+      13.13057873961488
+    ],
+    [
+      "R1",
+      2026111923,
+      35.188356585464575,
+      2.63314884086758,
+      17.836969156424917,
+      5.193006212713406,
+      10.391107128281122,
+      0.6230683736654709,
+      2.358479064774235,
+      9.45927583865842,
+      4.333468242937603,
+      9.410550738878033,
+      5.79896274004213,
+      6.783505907257367,
+      1.7072090104863076,
+      8.311856236654725,
+      6.853202974458744,
+      9.693465701237916
+    ],
+    [
+      "R2",
+      2026111921,
+      35.32263497807127,
+      2.67712850008805,
+      24.16731424856798,
+      5.536582943782217,
+      8.436847265297631,
+      1.0717163334551265,
+      3.173058799075668,
+      7.807639850048717,
+      4.084519908917683,
+      8.816446259176464,
+      5.628903695294456,
+      7.608857744973872,
+      8.359887040542235,
+      8.098360174323192,
+      5.951336322780057,
+      10.7627661001144
+    ],
+    [
+      "R2",
+      2026111922,
+      34.84771999032836,
+      2.6631112326510964,
+      21.72995427249803,
+      5.258853012095526,
+      9.2549152837709,
+      0.8740125555862035,
+      2.3676982986762476,
+      8.90684484257488,
+      4.295227693462497,
+      8.243667593545082,
+      5.504662538670464,
+      8.020671980267636,
+      8.365230252229017,
+      7.587916514997807,
+      7.057352797874544,
+      10.783712053250847
+    ],
+    [
+      "R2",
+      2026111923,
+      34.846481616840855,
+      2.6632580014468745,
+      21.731722673544105,
+      5.2584342947431075,
+      9.252626832725356,
+      0.8740155907739657,
+      2.3685644455154007,
+      8.907431549708384,
+      4.2952679124084705,
+      8.242933978247809,
+      5.5050697786130405,
+      8.020680105081716,
+      8.36521729853393,
+      7.588203294619805,
+      7.058259436130375,
+      10.784028218051517
+    ],
+    [
+      "R3",
+      2026111921,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "R3",
+      2026111922,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "R3",
+      2026111923,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "R4",
+      2026111921,
+      142.548615778163,
+      66.68527811740641,
+      120.80812507452377,
+      157.1920799449807,
+      157.51579501017832,
+      27.766122861102218,
+      58.941617028242206,
+      58.21713861579867,
+      165.16620310060563,
+      260.7383858543291,
+      231.86813456886208,
+      403.0592983072375,
+      274.4039401505958,
+      490.30924620677627,
+      687.7998631514648,
+      1049.390105513094
+    ],
+    [
+      "R4",
+      2026111922,
+      142.51110169577314,
+      66.9800471082057,
+      116.82455716773326,
+      156.71912321132282,
+      156.83997314977222,
+      27.344333069093604,
+      57.65760098295166,
+      58.765437943032836,
+      164.9200699171623,
+      260.0141284061982,
+      232.08092397765353,
+      402.8525088509818,
+      273.85700740994105,
+      491.553929427121,
+      687.0255297800112,
+      1053.3584950188945
+    ],
+    [
+      "R4",
+      2026111923,
+      142.70280714998185,
+      66.80930127721929,
+      109.55292204638674,
+      155.9155477249326,
+      157.40846025776207,
+      26.988614946884745,
+      58.628548738197225,
+      58.800890895325935,
+      164.9200557359908,
+      261.3767275709845,
+      231.29387700955868,
+      403.7864946360695,
+      272.82135587185326,
+      488.2990911403547,
+      673.6127001858664,
+      1087.8234828544869
+    ],
+    [
+      "R5",
+      2026111921,
+      2.212368540565902,
+      1.5325508499650176,
+      1.4727851313269724,
+      1.0429621067752497,
+      2.3094599475379898,
+      1.8163816153059351,
+      4.393663607901388,
+      2.669274256524321,
+      2.0229994306692785,
+      5.992230302511567,
+      8.74383253196737,
+      4.039818551231133,
+      16.64376243986884,
+      39.22804913473795,
+      44.108806208546504,
+      47.3716487201498
+    ],
+    [
+      "R5",
+      2026111922,
+      1.722976647028229,
+      1.889460829007546,
+      1.4386974544409403,
+      1.2537790595467548,
+      2.420820616622404,
+      1.8223041392742172,
+      3.8436322253031627,
+      2.599448726914985,
+      1.8929033009098901,
+      6.120953990736496,
+      9.046070652853672,
+      4.124600984735223,
+      16.801764265352563,
+      39.36484429427107,
+      44.47932526603619,
+      48.650005795168106
+    ],
+    [
+      "R5",
+      2026111923,
+      1.9621193879245724,
+      1.4677966256068065,
+      1.4747362620972975,
+      1.0814880986344846,
+      2.5001540182792756,
+      1.6281272504404314,
+      4.341382866812309,
+      2.7560000070988124,
+      1.8729116892258735,
+      6.288175950977929,
+      8.393865099015919,
+      4.014126899657294,
+      16.503516389739193,
+      39.11379686617437,
+      44.62912602252715,
+      47.2662537674526
+    ]
+  ],
+  "convergence": [
+    [
+      "R0",
+      2026111921,
+      "否",
+      0.8611965117918925,
+      187.73133206367493,
+      3174,
+      "optimizer_criterion",
+      293.9164001531899,
+      0,
+      ""
+    ],
+    [
+      "R0",
+      2026111922,
+      "否",
+      704.5233306816037,
+      606.2231369018555,
+      21219,
+      "time_limit",
+      711.9987559206784,
+      0,
+      ""
+    ],
+    [
+      "R0",
+      2026111923,
+      "否",
+      76.01688268764516,
+      117.19284391403198,
+      2128,
+      "optimizer_criterion",
+      223.1004153341055,
+      0,
+      ""
+    ],
+    [
+      "R1",
+      2026111921,
+      "是",
+      7.27688659150906e-07,
+      365.3000400066376,
+      3101,
+      "optimizer_criterion",
+      471.00157034024596,
+      0,
+      ""
+    ],
+    [
+      "R1",
+      2026111922,
+      "否",
+      1.7970309169295202e-05,
+      606.469290971756,
+      5235,
+      "time_limit",
+      712.5179762803018,
+      0,
+      ""
+    ],
+    [
+      "R1",
+      2026111923,
+      "是",
+      6.929807257475166e-07,
+      421.393926858902,
+      3494,
+      "optimizer_criterion",
+      528.7517020180821,
+      0,
+      ""
+    ],
+    [
+      "R2",
+      2026111921,
+      "是",
+      7.402446749523894e-07,
+      499.0164968967438,
+      4374,
+      "optimizer_criterion",
+      604.8557857992128,
+      0,
+      ""
+    ],
+    [
+      "R2",
+      2026111922,
+      "否",
+      1.627985548287519e-05,
+      606.4880750179291,
+      5143,
+      "time_limit",
+      713.0128398537636,
+      0,
+      ""
+    ],
+    [
+      "R2",
+      2026111923,
+      "否",
+      9.823958305279378e-06,
+      606.6365630626678,
+      5094,
+      "time_limit",
+      712.4189110519364,
+      0,
+      ""
+    ],
+    [
+      "R3",
+      2026111921,
+      "构造失败",
+      null,
+      null,
+      null,
+      null,
+      103.18245279043913,
+      1,
+      "SCDM selected columns are numerically rank deficient"
+    ],
+    [
+      "R3",
+      2026111922,
+      "构造失败",
+      null,
+      null,
+      null,
+      null,
+      103.14818850532174,
+      1,
+      "SCDM selected columns are numerically rank deficient"
+    ],
+    [
+      "R3",
+      2026111923,
+      "构造失败",
+      null,
+      null,
+      null,
+      null,
+      103.6981100589037,
+      1,
+      "SCDM selected columns are numerically rank deficient"
+    ],
+    [
+      "R4",
+      2026111921,
+      "否",
+      16506.44971677515,
+      606.2502038478851,
+      20919,
+      "time_limit",
+      711.8048364967108,
+      0,
+      ""
+    ],
+    [
+      "R4",
+      2026111922,
+      "否",
+      6691.053483206894,
+      606.1179738044739,
+      20871,
+      "time_limit",
+      711.1862329877913,
+      0,
+      ""
+    ],
+    [
+      "R4",
+      2026111923,
+      "否",
+      4031.2062087142067,
+      606.6981449127197,
+      19378,
+      "time_limit",
+      712.7397618182003,
+      0,
+      ""
+    ],
+    [
+      "R5",
+      2026111921,
+      "否",
+      671.1796566346267,
+      54.68415188789368,
+      1295,
+      "optimizer_criterion",
+      158.90664127795026,
+      0,
+      ""
+    ],
+    [
+      "R5",
+      2026111922,
+      "否",
+      192644.97059528297,
+      606.2675578594208,
+      19671,
+      "time_limit",
+      710.7785638580099,
+      0,
+      ""
+    ],
+    [
+      "R5",
+      2026111923,
+      "否",
+      94.538164969373,
+      52.221946001052856,
+      905,
+      "optimizer_criterion",
+      157.67499821982346,
+      0,
+      ""
+    ]
+  ]
+}
