@@ -142,3 +142,8 @@
 ## N对角元与小扰动诊断
 
 [完整逐WF表及续跑结果](DIAGONAL-DIAGNOSTICS.md) · [Excel](N-diagonal-diagnostics.xlsx) · [诊断口径](DIAGONAL-SUMMARY.md)。
+
+
+## SCDM附近初始化与原U局部回路
+
+[完整对比与60个回路](SCDM-NEAR-RESULTS.md) · [Excel](scdm-near-and-loops.xlsx) · [定义](SCDM-NEAR-SUMMARY.md)。

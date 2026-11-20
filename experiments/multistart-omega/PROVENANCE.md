@@ -17,3 +17,11 @@
 源目录为 `/home/public/dftcourse3/liwensheng/autowannier-data/multistart-omega-diagonal-dev-20261120`。原计算目录中的 `code/` 未修改。该源目录保留 `diagnose.jl`、`gradient-decomposition.jl`、`report.py`，以及全部PBS日志和 `restarts/<原种子>/` 中的Q、最终U、W_AO、H_k模型。入库脚本前缀为 `diagonal-`，复现应按原名放回源目录，脚本按自身目录定位数据。
 
 source原env.sh后，Julia命令使用 `$AW_JULIA --project=<原计算目录>/code`：`diagnose.jl ZrS2 audit` 与 `diagnose.jl GaS audit` 只读审计；`diagnose.jl ZrS2 perturb <原种子>` 各续跑一次（拒绝覆盖）；`gradient-decomposition.jl <材料> audit` 只读分解梯度。随后用 `$AW_PYTHON report.py` 生成表格。前三个续跑PBS任务2010831–2010833，审计任务2010829–2010830，分解任务2010837–2010838。没有原终点重算或求解器编辑。
+
+## SCDM附近初始化与原U相位回路补充
+
+规则为 `SCDM-NEAR-SUMMARY.md`，表格为 `SCDM-NEAR-RESULTS.md` / `scdm-near-and-loops.xlsx`，完整逐WF审计、逐边回路相位、初始规范与新终点数据为 `scdm-near-results.json`，原文件与新文件SHA256、输入规范验证、训练谱回代记录为 `scdm-near-validation.json`。
+
+源目录 `/home/public/dftcourse3/liwensheng/autowannier-data/scdm-near-gauge-dev-20261120` 保留12个新终点、初始随机H和Q、全日志。其 `solve.jl` / `vortex.jl` / `report.py` 的入库副本分别加 `scdm-near-` 前缀；复现时应按原名放回该目录。求解器ROOT仍指向原 `multistart-omega-dev-20261120/code`，文件不变。Julia调用形式为 `solve.jl <材料> direct 0` 或 `solve.jl <材料> near <种子>`；回路为 `vortex.jl ZrS2 vortex`。使用前述env.sh、Julia project和Python。回路仅读取三个原终点的U，且核对W_AO重建；不读取新初始化终点来替换原回路数据。新运行任务2010874/2010875，回路任务2010876。
+
+固定b复标量场绕数脚本为 `scdm-near-scalar-winding.jl`（源目录原名 `scalar-winding.jl`，调用参数 `ZrS2 vortex`）；在Wilson回路结果生成后执行。原始数据为源目录 `scalar-winding.json`，入库合并到 `scdm-near-results.json` 的 `scalar_field_winding` 字段。两种回路诊断分开列出，均仅使用原U。
