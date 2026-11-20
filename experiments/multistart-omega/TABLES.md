@@ -147,3 +147,8 @@
 ## SCDM附近初始化与原U局部回路
 
 [完整对比与60个回路](SCDM-NEAR-RESULTS.md) · [Excel](scdm-near-and-loops.xlsx) · [定义](SCDM-NEAR-SUMMARY.md)。
+
+
+## Ω_OD两段预优化
+
+[两段终点与原单段配对](TWO-STAGE-RESULTS.md) · [Excel](two-stage-OD.xlsx) · [目标与验证定义](TWO-STAGE-SUMMARY.md)。

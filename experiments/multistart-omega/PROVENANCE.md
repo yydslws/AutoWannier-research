@@ -25,3 +25,13 @@ source原env.sh后，Julia命令使用 `$AW_JULIA --project=<原计算目录>/co
 源目录 `/home/public/dftcourse3/liwensheng/autowannier-data/scdm-near-gauge-dev-20261120` 保留12个新终点、初始随机H和Q、全日志。其 `solve.jl` / `vortex.jl` / `report.py` 的入库副本分别加 `scdm-near-` 前缀；复现时应按原名放回该目录。求解器ROOT仍指向原 `multistart-omega-dev-20261120/code`，文件不变。Julia调用形式为 `solve.jl <材料> direct 0` 或 `solve.jl <材料> near <种子>`；回路为 `vortex.jl ZrS2 vortex`。使用前述env.sh、Julia project和Python。回路仅读取三个原终点的U，且核对W_AO重建；不读取新初始化终点来替换原回路数据。新运行任务2010874/2010875，回路任务2010876。
 
 固定b复标量场绕数脚本为 `scdm-near-scalar-winding.jl`（源目录原名 `scalar-winding.jl`，调用参数 `ZrS2 vortex`）；在Wilson回路结果生成后执行。原始数据为源目录 `scalar-winding.json`，入库合并到 `scdm-near-results.json` 的 `scalar_field_winding` 字段。两种回路诊断分开列出，均仅使用原U。
+
+## Ω_OD两段优化补充
+
+规则为 `TWO-STAGE-SUMMARY.md`，配对结果为 `TWO-STAGE-RESULTS.md` / `two-stage-OD.xlsx`。`two-stage-results.json` 保存两段及初始规范的逐WF审计、OD/完整Ω梯度、原单段配对误差。`two-stage-validation.json` 保存原/新源文件SHA256、OD有限差分与分解检查、训练谱回代和起点校验。
+
+源目录 `/home/public/dftcourse3/liwensheng/autowannier-data/two-stage-od-dev-20261121` 保留独立实验 `solve.jl`、`od.jl`、`report.py`、`launch.py`，入库副本以 `two-stage-` 为前缀；复现时应恢复原名。`od.jl` 仅定义实验函数，不改动原求解器；ROOT仍为原 `multistart-omega-dev-20261120/code`。先以 `solve.jl <材料> validate 0` 做两种材料预检查；随后 `launch.py` 提交14个运行，或直接以Julia执行 `solve.jl <材料> direct 0` / `solve.jl <材料> global <原种子>`，每次外层2400秒。全部终点完成后运行Python `report.py`。环境和project同前述说明，运行器拒绝覆盖已有目录。
+
+每个新目录保留初始Q、`U_stage1.h5`、`stage1.json` 及最终U/W_AO/H_k、配置和日志。原单段global6来自最初multistart-omega，直接SCDM来自scdm-near-gauge。预检查任务2011706/2011707，正式任务2011708/2011709。
+
+`two-stage-check-paired-gauges.jl`（源目录原名 `check-paired-gauges.jl`）使用原job中完全相同的Julia RNG/SVD表达式重建每个初始Q，与本次保存的Q比较；14个差异均为0。原始检查文件为源目录 `paired-gauge-check.json`，入库合并在validation的 `paired_initial_gauge_checks` 字段。生成report前执行该检查。
