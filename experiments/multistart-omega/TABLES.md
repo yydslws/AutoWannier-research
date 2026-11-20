@@ -152,3 +152,8 @@
 ## Ω_OD两段预优化
 
 [两段终点与原单段配对](TWO-STAGE-RESULTS.md) · [Excel](two-stage-OD.xlsx) · [目标与验证定义](TWO-STAGE-SUMMARY.md)。
+
+
+## Wannier.jl优化器与对数离散形式对照
+
+[逐阶段指标与原单段配对](BACKEND-LOG-RESULTS.md) · [Excel](backend-log.xlsx) · [目标、梯度与失败口径](BACKEND-LOG-SUMMARY.md)。

@@ -35,3 +35,11 @@ source原env.sh后，Julia命令使用 `$AW_JULIA --project=<原计算目录>/co
 每个新目录保留初始Q、`U_stage1.h5`、`stage1.json` 及最终U/W_AO/H_k、配置和日志。原单段global6来自最初multistart-omega，直接SCDM来自scdm-near-gauge。预检查任务2011706/2011707，正式任务2011708/2011709。
 
 `two-stage-check-paired-gauges.jl`（源目录原名 `check-paired-gauges.jl`）使用原job中完全相同的Julia RNG/SVD表达式重建每个初始Q，与本次保存的Q比较；14个差异均为0。原始检查文件为源目录 `paired-gauge-check.json`，入库合并在validation的 `paired_initial_gauge_checks` 字段。生成report前执行该检查。
+
+## Wannier.jl与对数离散对照补充
+
+规则为 `BACKEND-LOG-SUMMARY.md`，结果为 `BACKEND-LOG-RESULTS.md` / `backend-log.xlsx`。完整各阶段逐WF审计、原单段基线及三项/逐带误差在 `backend-log-results.json`。`backend-log-validation.json` 保存源文件哈希、目标和梯度预检查、同起点Q核对、原输入验证及傅里叶回代记录。
+
+源目录 `/home/public/dftcourse3/liwensheng/autowannier-data/backend-log-dev-20261121` 保留原名 `solve.jl`、`log-objective.jl`、`launch.py`、`report.py`，入库副本分别以 `backend-log-` 为前缀，复现应恢复原名。Julia参数为 `solve.jl <材料> direct 0 <wannierjl或log>` / `solve.jl <材料> global <原种子> <wannierjl或log>`。预检查为 `solve.jl <材料> validate 0 check`，通过后用 `launch.py` 提交正式运行，结束后用Python `report.py` 生成表。环境及Julia project沿用原multistart-omega归档，求解器文件未编辑。
+
+`runs/<组>/<材料>/<起点>/` 保存初始Q、配置和最终U/W_AO/H_k；log组还保留 `log-end-` 前缀的阶段模型及 `log-end.json`。预检查任务2011715/2011716。首批2011717–2011720因实验封装中的Julia局部作用域错误，在优化器调用前全部终止，归档于 `setup-failed-runs/` 和 `setup-failed-logs/`，不计作科学终点；修正作用域后按完全相同参数重提，正式任务2011721–2011724。未对失败运行调整科学配置。
