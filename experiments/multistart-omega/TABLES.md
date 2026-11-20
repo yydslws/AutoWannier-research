@@ -137,3 +137,8 @@
 ![六初始化分布](multistart-distribution.png)
 
 本批全目标误差对照：ZrS2由六次均值14.4844 meV降至最小Ω选中者1.82236 meV；GaS由均值8.61826 meV升至11.6266 meV，最小Ω恰好选中本批全目标误差最大的终点。12次均构造成功、均未达到梯度阈值，这些是固定600秒预算后的终点比较。
+
+
+## N对角元与小扰动诊断
+
+[完整逐WF表及续跑结果](DIAGONAL-DIAGNOSTICS.md) · [Excel](N-diagonal-diagnostics.xlsx) · [诊断口径](DIAGONAL-SUMMARY.md)。
