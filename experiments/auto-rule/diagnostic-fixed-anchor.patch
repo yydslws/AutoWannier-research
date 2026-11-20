@@ -1,0 +1,26 @@
+--- /home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/code/0ecc0209033421fff40d188615eea9c7d26b3fea/scdm_entanglement.jl	2026-11-20 17:33:49.000000000 +0800
++++ /home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-diagnostics-dev-20261120/code/scdm_entanglement.jl	2026-11-20 18:05:18.284895862 +0800
+@@ -26,11 +26,12 @@
+  return V'
+ end
+ 
+-function select_columns(X,nw;anchor="optimal")
++function select_columns(X,nw;anchor="optimal",fixed_index=nothing)
+  anchor in ("optimal","gamma") || throw(ArgumentError("scdm_anchor must be optimal or gamma"))
+  !isempty(X) && 0<nw<=minimum(min(size(x)...) for x in X) || throw(ArgumentError("Invalid Wannier dimension"))
+  rows=Any[];best=nothing;cache=Dict{Tuple,Float64}()
+- for a in (anchor=="gamma" ? (1:1) : eachindex(X))
++ fixed_index===nothing || (1<=fixed_index<=length(X) || error("Invalid fixed anchor index"))
++ for a in (fixed_index===nothing ? (anchor=="gamma" ? (1:1) : eachindex(X)) : (fixed_index:fixed_index))
+   columns=Vector(qr(X[a],Val(true)).p[1:nw]);key=Tuple(columns)
+   score=get!(cache,key) do
+    minimum(minimum(eigvals(Hermitian(x[:,columns]'*x[:,columns]))) for x in X)
+@@ -110,7 +111,7 @@
+  pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
+  pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&
+   length(pool)>=nw && all(1 .<= pool .<= size(X[1],2)) || throw(ArgumentError("Invalid SCDM AO column pool"))
+- selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"))
++ selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"),fixed_index=get(config,"scdm_anchor_fixed_index",nothing))
+  for row in anchor_audit;row["columns"]=pool[row["columns"]];end
+  U=Matrix{ComplexF64}[];spectra=Any[]
+  for x in X

@@ -1,0 +1,14 @@
+{
+  "development_points": 224,
+  "run_count": 27,
+  "construction_successes": 3,
+  "construction_failures": 24,
+  "existing_A_rows": 30,
+  "existing_A_endpoint_files_unchanged": 120,
+  "config_differences_checked": true,
+  "ZrS2_fixed_anchor_training_roundtrip_max_abs_eV": {
+    "2026111921": 7.105427357601002e-14,
+    "2026111922": 6.750155989720952e-14,
+    "2026111923": 8.881784197001252e-14
+  }
+}

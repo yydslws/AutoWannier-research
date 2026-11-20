@@ -562,3 +562,8 @@ SnSe2逐带9-12
 | MoS2/16/B/2026111921 | Frozen SCDM gauge alignment is rank deficient |
 | MoS2/16/B/2026111922 | Frozen SCDM gauge alignment is rank deficient |
 | MoS2/16/B/2026111923 | Frozen SCDM gauge alignment is rank deficient |
+
+
+## 锚点、冻结对齐秩与现有A三个指标
+
+完整表见 [DIAGNOSTICS-ANCHOR-RANK-A.md](DIAGNOSTICS-ANCHOR-RANK-A.md)，[Excel](锚点与秩诊断.xlsx)。

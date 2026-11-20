@@ -1,0 +1,1042 @@
+{
+  "rows": [
+    {
+      "material": "ZrS2",
+      "mesh": 12,
+      "seed": 2026111921,
+      "converged": false,
+      "gradient": 12619.519082264056,
+      "top3_SSE_fraction": 0.8998660928609664,
+      "top3_reference_polarization_added_fraction": 0.4893513018879765,
+      "top3_per_band_RMS_meV": [
+        17.903174228728275,
+        9.752058832650008,
+        65.08201527490544
+      ]
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 12,
+      "seed": 2026111922,
+      "converged": false,
+      "gradient": 467.4890629769263,
+      "top3_SSE_fraction": 0.8518276339225088,
+      "top3_reference_polarization_added_fraction": 0.4893513018879765,
+      "top3_per_band_RMS_meV": [
+        8.662541649612884,
+        9.730431272611597,
+        69.00747497089209
+      ]
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 12,
+      "seed": 2026111923,
+      "converged": false,
+      "gradient": 39019.4478219006,
+      "top3_SSE_fraction": 0.7677783396858033,
+      "top3_reference_polarization_added_fraction": 0.4893513018879765,
+      "top3_per_band_RMS_meV": [
+        7.004601347860848,
+        7.385975589503121,
+        75.17330612122947
+      ]
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 16,
+      "seed": 2026111921,
+      "converged": false,
+      "gradient": 59145.541772026125,
+      "top3_SSE_fraction": 0.6616294370783818,
+      "top3_reference_polarization_added_fraction": 0.4893513018879765,
+      "top3_per_band_RMS_meV": [
+        8.013467832452163,
+        13.487367284838893,
+        173.7992578516885
+      ]
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 16,
+      "seed": 2026111922,
+      "converged": false,
+      "gradient": 55032.37809204873,
+      "top3_SSE_fraction": 0.6486704228820928,
+      "top3_reference_polarization_added_fraction": 0.4893513018879765,
+      "top3_per_band_RMS_meV": [
+        7.617054113336773,
+        11.209037292733791,
+        209.96767377368414
+      ]
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 16,
+      "seed": 2026111923,
+      "converged": false,
+      "gradient": 64563.84464505694,
+      "top3_SSE_fraction": 0.7481070597756608,
+      "top3_reference_polarization_added_fraction": 0.4893513018879765,
+      "top3_per_band_RMS_meV": [
+        16.53805827636906,
+        12.07474426124421,
+        249.41282195089366
+      ]
+    },
+    {
+      "material": "GaS",
+      "mesh": 12,
+      "seed": 2026111921,
+      "converged": false,
+      "gradient": 0.8611965117918925,
+      "top3_SSE_fraction": 0.9273505709385391,
+      "top3_reference_polarization_added_fraction": 0.8126903471202093,
+      "top3_per_band_RMS_meV": [
+        39.21773735642886,
+        44.252459067511545,
+        47.32500582903188
+      ]
+    },
+    {
+      "material": "GaS",
+      "mesh": 12,
+      "seed": 2026111922,
+      "converged": false,
+      "gradient": 716.5151683227886,
+      "top3_SSE_fraction": 0.8965410879907509,
+      "top3_reference_polarization_added_fraction": 0.8126903471202093,
+      "top3_per_band_RMS_meV": [
+        43.43296642047102,
+        44.3644350748971,
+        44.81518515870547
+      ]
+    },
+    {
+      "material": "GaS",
+      "mesh": 12,
+      "seed": 2026111923,
+      "converged": false,
+      "gradient": 76.01688268764516,
+      "top3_SSE_fraction": 0.9268738001983896,
+      "top3_reference_polarization_added_fraction": 0.8126903471202093,
+      "top3_per_band_RMS_meV": [
+        39.02735625989354,
+        44.57139916865965,
+        47.062796254695414
+      ]
+    },
+    {
+      "material": "GaS",
+      "mesh": 16,
+      "seed": 2026111921,
+      "converged": false,
+      "gradient": 17088.650678671096,
+      "top3_SSE_fraction": 0.8950211890116943,
+      "top3_reference_polarization_added_fraction": 0.8126903471202093,
+      "top3_per_band_RMS_meV": [
+        24.936806303618884,
+        22.843744185217794,
+        43.0013007519312
+      ]
+    },
+    {
+      "material": "GaS",
+      "mesh": 16,
+      "seed": 2026111922,
+      "converged": false,
+      "gradient": 3245.4992906829757,
+      "top3_SSE_fraction": 0.8681721100591453,
+      "top3_reference_polarization_added_fraction": 0.8126903471202093,
+      "top3_per_band_RMS_meV": [
+        48.151858706996066,
+        23.662256164091293,
+        35.584177788566166
+      ]
+    },
+    {
+      "material": "GaS",
+      "mesh": 16,
+      "seed": 2026111923,
+      "converged": false,
+      "gradient": 108.50458650795582,
+      "top3_SSE_fraction": 0.8453400410973446,
+      "top3_reference_polarization_added_fraction": 0.8126903471202093,
+      "top3_per_band_RMS_meV": [
+        68.98315716571722,
+        25.886166563663814,
+        33.9335738306148
+      ]
+    },
+    {
+      "material": "MoTe2",
+      "mesh": 12,
+      "seed": 2026111921,
+      "converged": true,
+      "gradient": 9.977491883987396e-07,
+      "top3_SSE_fraction": 0.7904965426406191,
+      "top3_reference_polarization_added_fraction": 0.21848901248365163,
+      "top3_per_band_RMS_meV": [
+        1.2814256394417023,
+        3.259663682986933,
+        1.2816713188866373
+      ]
+    },
+    {
+      "material": "MoTe2",
+      "mesh": 12,
+      "seed": 2026111922,
+      "converged": true,
+      "gradient": 9.861368603906275e-07,
+      "top3_SSE_fraction": 0.7918321467175636,
+      "top3_reference_polarization_added_fraction": 0.21848901248365163,
+      "top3_per_band_RMS_meV": [
+        1.2825859856487802,
+        3.2601458727282364,
+        1.2803052556640178
+      ]
+    },
+    {
+      "material": "MoTe2",
+      "mesh": 12,
+      "seed": 2026111923,
+      "converged": true,
+      "gradient": 9.012968215938094e-07,
+      "top3_SSE_fraction": 0.7917861170954498,
+      "top3_reference_polarization_added_fraction": 0.21848901248365163,
+      "top3_per_band_RMS_meV": [
+        1.2827309789129266,
+        3.26104212800184,
+        1.2818737051781546
+      ]
+    },
+    {
+      "material": "MoTe2",
+      "mesh": 16,
+      "seed": 2026111921,
+      "converged": true,
+      "gradient": 9.704668935673297e-07,
+      "top3_SSE_fraction": 0.8525589091166786,
+      "top3_reference_polarization_added_fraction": 0.21848901248365163,
+      "top3_per_band_RMS_meV": [
+        0.3524961593116487,
+        0.7687411092848953,
+        0.5140262690944123
+      ]
+    },
+    {
+      "material": "MoTe2",
+      "mesh": 16,
+      "seed": 2026111922,
+      "converged": true,
+      "gradient": 9.694265437520272e-07,
+      "top3_SSE_fraction": 0.8515634776983454,
+      "top3_reference_polarization_added_fraction": 0.21848901248365163,
+      "top3_per_band_RMS_meV": [
+        0.3523589333954343,
+        0.7684855281579797,
+        0.51402017204252
+      ]
+    },
+    {
+      "material": "MoTe2",
+      "mesh": 16,
+      "seed": 2026111923,
+      "converged": true,
+      "gradient": 9.614692440721694e-07,
+      "top3_SSE_fraction": 0.8526084009096375,
+      "top3_reference_polarization_added_fraction": 0.21848901248365163,
+      "top3_per_band_RMS_meV": [
+        0.352453917658321,
+        0.7688659499573888,
+        0.5140396102120427
+      ]
+    },
+    {
+      "material": "MoS2",
+      "mesh": 12,
+      "seed": 2026111921,
+      "converged": true,
+      "gradient": 9.98102689199493e-07,
+      "top3_SSE_fraction": 0.8359561201227961,
+      "top3_reference_polarization_added_fraction": 0.16478673752165007,
+      "top3_per_band_RMS_meV": [
+        0.6501462418450702,
+        0.6477978561039343,
+        0.33525716508977993
+      ]
+    },
+    {
+      "material": "MoS2",
+      "mesh": 12,
+      "seed": 2026111922,
+      "converged": true,
+      "gradient": 9.709149001050058e-07,
+      "top3_SSE_fraction": 0.8358418124326037,
+      "top3_reference_polarization_added_fraction": 0.16478673752165007,
+      "top3_per_band_RMS_meV": [
+        0.6501751483392187,
+        0.6477883312289436,
+        0.3352704442852536
+      ]
+    },
+    {
+      "material": "MoS2",
+      "mesh": 12,
+      "seed": 2026111923,
+      "converged": true,
+      "gradient": 9.157559001535957e-07,
+      "top3_SSE_fraction": 0.8359449364136963,
+      "top3_reference_polarization_added_fraction": 0.16478673752165007,
+      "top3_per_band_RMS_meV": [
+        0.6501402630355696,
+        0.647947570669394,
+        0.3352938991092522
+      ]
+    },
+    {
+      "material": "MoS2",
+      "mesh": 16,
+      "seed": 2026111921,
+      "converged": true,
+      "gradient": 9.90689305947582e-07,
+      "top3_SSE_fraction": 0.820721489328055,
+      "top3_reference_polarization_added_fraction": 0.16478673752165007,
+      "top3_per_band_RMS_meV": [
+        0.08651373252929964,
+        0.06647314861008202,
+        0.03583113519903204
+      ]
+    },
+    {
+      "material": "MoS2",
+      "mesh": 16,
+      "seed": 2026111922,
+      "converged": true,
+      "gradient": 9.773296644562653e-07,
+      "top3_SSE_fraction": 0.8207767294465672,
+      "top3_reference_polarization_added_fraction": 0.16478673752165007,
+      "top3_per_band_RMS_meV": [
+        0.08651254073938222,
+        0.0664565930395619,
+        0.035832654170654996
+      ]
+    },
+    {
+      "material": "MoS2",
+      "mesh": 16,
+      "seed": 2026111923,
+      "converged": true,
+      "gradient": 9.640386180291677e-07,
+      "top3_SSE_fraction": 0.8208079970670051,
+      "top3_reference_polarization_added_fraction": 0.16478673752165007,
+      "top3_per_band_RMS_meV": [
+        0.08651291607815688,
+        0.06648157634914285,
+        0.03584524440941608
+      ]
+    },
+    {
+      "material": "SnSe2",
+      "mesh": 12,
+      "seed": 2026111921,
+      "converged": true,
+      "gradient": 8.804744072697671e-07,
+      "top3_SSE_fraction": 0.9358419532892891,
+      "top3_reference_polarization_added_fraction": 0.6523678477380838,
+      "top3_per_band_RMS_meV": [
+        0.8836749691641105,
+        1.4406360605506765,
+        1.7305792726959761
+      ]
+    },
+    {
+      "material": "SnSe2",
+      "mesh": 12,
+      "seed": 2026111922,
+      "converged": true,
+      "gradient": 8.387665133798288e-07,
+      "top3_SSE_fraction": 0.9358460959066166,
+      "top3_reference_polarization_added_fraction": 0.6523678477380838,
+      "top3_per_band_RMS_meV": [
+        0.8836975015487841,
+        1.4406206436133417,
+        1.7305729055375907
+      ]
+    },
+    {
+      "material": "SnSe2",
+      "mesh": 12,
+      "seed": 2026111923,
+      "converged": true,
+      "gradient": 9.390095390036987e-07,
+      "top3_SSE_fraction": 0.9355423126165293,
+      "top3_reference_polarization_added_fraction": 0.6523678477380838,
+      "top3_per_band_RMS_meV": [
+        0.8831734070518719,
+        1.438857942912886,
+        1.7289141436445525
+      ]
+    },
+    {
+      "material": "SnSe2",
+      "mesh": 16,
+      "seed": 2026111921,
+      "converged": true,
+      "gradient": 9.195503860051236e-07,
+      "top3_SSE_fraction": 0.9543612359794131,
+      "top3_reference_polarization_added_fraction": 0.6523678477380838,
+      "top3_per_band_RMS_meV": [
+        0.16283559085096797,
+        0.2892095720604476,
+        0.4035621101673473
+      ]
+    },
+    {
+      "material": "SnSe2",
+      "mesh": 16,
+      "seed": 2026111922,
+      "converged": true,
+      "gradient": 9.254290856986359e-07,
+      "top3_SSE_fraction": 0.9543419463767352,
+      "top3_reference_polarization_added_fraction": 0.6523678477380838,
+      "top3_per_band_RMS_meV": [
+        0.16374647243925405,
+        0.28854724360436246,
+        0.40360297527503514
+      ]
+    },
+    {
+      "material": "SnSe2",
+      "mesh": 16,
+      "seed": 2026111923,
+      "converged": true,
+      "gradient": 9.141281964074498e-07,
+      "top3_SSE_fraction": 0.9543440765867971,
+      "top3_reference_polarization_added_fraction": 0.6523678477380838,
+      "top3_per_band_RMS_meV": [
+        0.1637325807895937,
+        0.2885540291400112,
+        0.4035964488965113
+      ]
+    }
+  ],
+  "projection": {
+    "ZrS2": {
+      "classified_shells": [
+        "Z40-l0-r3",
+        "Z40-l1-r2",
+        "Z40-l2-r2",
+        "Z16-l0-r2",
+        "Z16-l1-r2",
+        "Z16-l2-r1"
+      ],
+      "classification_all": {
+        "Z40-l0-r1": false,
+        "Z40-l0-r2": false,
+        "Z40-l0-r3": true,
+        "Z40-l1-r1": false,
+        "Z40-l1-r2": true,
+        "Z40-l2-r1": false,
+        "Z40-l2-r2": true,
+        "Z16-l0-r1": false,
+        "Z16-l0-r2": true,
+        "Z16-l1-r1": false,
+        "Z16-l1-r2": true,
+        "Z16-l2-r1": true
+      },
+      "top3_reference_raw_bands": [
+        16,
+        17,
+        18
+      ],
+      "projection_fraction": 0.4893513018879765,
+      "projection_per_band": [
+        0.3573454931015036,
+        0.2744292533966057,
+        0.83627915916582
+      ],
+      "reference_shell_projection": {
+        "Z40-l0-r1": [
+          3.4988101550014794e-05,
+          0.0002627139396451678,
+          0.0018161957230449363
+        ],
+        "Z40-l0-r2": [
+          0.00020625808999730991,
+          0.00024873391274333036,
+          0.013822619729272371
+        ],
+        "Z40-l0-r3": [
+          0.001299938402017791,
+          0.0033675289061863146,
+          0.054720627174344234
+        ],
+        "Z40-l1-r1": [
+          0.0004784400078507624,
+          0.0013612743096233974,
+          0.004394256427994578
+        ],
+        "Z40-l1-r2": [
+          0.010295628238429876,
+          0.004595085729621916,
+          0.14857547310503277
+        ],
+        "Z40-l2-r1": [
+          0.39153322768535403,
+          0.4488926302474469,
+          0.020433105469504213
+        ],
+        "Z40-l2-r2": [
+          0.15068376267523545,
+          0.12031220454867804,
+          0.017702348571588408
+        ],
+        "Z16-l0-r1": [
+          0.013734476834391714,
+          0.01799858925423933,
+          0.04503416425660641
+        ],
+        "Z16-l0-r2": [
+          0.021979402883278543,
+          0.006748451510348226,
+          0.1403644895843457
+        ],
+        "Z16-l1-r1": [
+          0.23666711617935193,
+          0.25680680493969643,
+          0.07822049922775771
+        ],
+        "Z16-l1-r2": [
+          0.025440666716010203,
+          0.03018477715333758,
+          0.07846486358209641
+        ],
+        "Z16-l2-r1": [
+          0.14764609418653185,
+          0.1092212055484336,
+          0.3964513571484127
+        ]
+      },
+      "source": "reference AO states on 224 development points; equal average over k and highest 3 fixed target bands; Lowdin weights"
+    },
+    "GaS": {
+      "classified_shells": [
+        "Z31-l0-r2",
+        "Z31-l1-r2",
+        "Z31-l2-r2",
+        "Z16-l0-r2",
+        "Z16-l1-r2",
+        "Z16-l2-r1"
+      ],
+      "classification_all": {
+        "Z31-l0-r1": false,
+        "Z31-l0-r2": true,
+        "Z31-l1-r1": false,
+        "Z31-l1-r2": true,
+        "Z31-l2-r1": false,
+        "Z31-l2-r2": true,
+        "Z16-l0-r1": false,
+        "Z16-l0-r2": true,
+        "Z16-l1-r1": false,
+        "Z16-l1-r2": true,
+        "Z16-l2-r1": true
+      },
+      "top3_reference_raw_bands": [
+        26,
+        27,
+        28
+      ],
+      "projection_fraction": 0.8126903471202093,
+      "projection_per_band": [
+        0.809377252019237,
+        0.7330625974399742,
+        0.8956311919014178
+      ],
+      "reference_shell_projection": {
+        "Z31-l0-r1": [
+          0.0025650850580264486,
+          0.0036595916651046626,
+          0.0024153132146050235
+        ],
+        "Z31-l0-r2": [
+          0.006895173603022393,
+          0.009094263042895723,
+          0.012223864992399991
+        ],
+        "Z31-l1-r1": [
+          0.10890746667362738,
+          0.16314843817617344,
+          0.032691495918481764
+        ],
+        "Z31-l1-r2": [
+          0.11252933571684744,
+          0.07163080465849037,
+          0.05276146675779748
+        ],
+        "Z31-l2-r1": [
+          0.003203289677283726,
+          0.0019938028422706974,
+          0.0013449230828877212
+        ],
+        "Z31-l2-r2": [
+          0.2217682229841386,
+          0.1623295653052679,
+          0.13760607237108774
+        ],
+        "Z16-l0-r1": [
+          0.009756746008932001,
+          0.015135451914787879,
+          0.010381156904423589
+        ],
+        "Z16-l0-r2": [
+          0.016958300081957787,
+          0.0437753320474331,
+          0.050116892529137376
+        ],
+        "Z16-l1-r1": [
+          0.0661901605628929,
+          0.08300011796169005,
+          0.05753591897818468
+        ],
+        "Z16-l1-r2": [
+          0.06245927967578122,
+          0.10896132807646512,
+          0.2634744259741061
+        ],
+        "Z16-l2-r1": [
+          0.3887669399574896,
+          0.3372713043094209,
+          0.37944846927688813
+        ]
+      },
+      "source": "reference AO states on 224 development points; equal average over k and highest 3 fixed target bands; Lowdin weights"
+    },
+    "MoTe2": {
+      "classified_shells": [
+        "Z42-l0-r3",
+        "Z42-l1-r2",
+        "Z52-l0-r2",
+        "Z52-l0-r3",
+        "Z52-l1-r2",
+        "Z52-l2-r2"
+      ],
+      "classification_all": {
+        "Z42-l0-r1": false,
+        "Z42-l0-r2": false,
+        "Z42-l0-r3": true,
+        "Z42-l1-r1": false,
+        "Z42-l1-r2": true,
+        "Z42-l2-r1": false,
+        "Z52-l0-r1": false,
+        "Z52-l0-r2": true,
+        "Z52-l0-r3": true,
+        "Z52-l1-r1": false,
+        "Z52-l1-r2": true,
+        "Z52-l2-r1": false,
+        "Z52-l2-r2": true
+      },
+      "top3_reference_raw_bands": [
+        25,
+        26,
+        27
+      ],
+      "projection_fraction": 0.21848901248365163,
+      "projection_per_band": [
+        0.1837161125479813,
+        0.2524722263410754,
+        0.21927869856189813
+      ],
+      "reference_shell_projection": {
+        "Z42-l0-r1": [
+          0.0004732967064070748,
+          0.00015532308852579113,
+          2.3289180680389242e-07
+        ],
+        "Z42-l0-r2": [
+          0.00813567025297233,
+          0.0012128961922336467,
+          1.1118831184824755e-06
+        ],
+        "Z42-l0-r3": [
+          0.002417830648014222,
+          0.0005537267348137872,
+          3.787890388974929e-07
+        ],
+        "Z42-l1-r1": [
+          0.0003997393638975195,
+          0.0005992925621656484,
+          4.013453108829446e-05
+        ],
+        "Z42-l1-r2": [
+          0.021908084793752367,
+          0.0324550008940721,
+          0.006154947941406208
+        ],
+        "Z42-l2-r1": [
+          0.5652133424441438,
+          0.4199533555214874,
+          0.3536348039017782
+        ],
+        "Z52-l0-r1": [
+          0.009932435118336599,
+          0.021197769027991063,
+          0.028029074548191788
+        ],
+        "Z52-l0-r2": [
+          0.01417874961219823,
+          0.02514531721098855,
+          0.029491331166644826
+        ],
+        "Z52-l0-r3": [
+          0.004805761081205407,
+          0.0028023829067517357,
+          0.0014077496852759543
+        ],
+        "Z52-l1-r1": [
+          0.23178688297270855,
+          0.30392470737574995,
+          0.39877692575294843
+        ],
+        "Z52-l1-r2": [
+          0.03530901000148896,
+          0.05029862665062402,
+          0.08132837858880378
+        ],
+        "Z52-l2-r1": [
+          0.0003425205935530446,
+          0.00048442989077106393,
+          0.0002390179291704791
+        ],
+        "Z52-l2-r2": [
+          0.10509667641132213,
+          0.14121717194382527,
+          0.10089591239072836
+        ]
+      },
+      "source": "reference AO states on 224 development points; equal average over k and highest 3 fixed target bands; Lowdin weights"
+    },
+    "MoS2": {
+      "classified_shells": [
+        "Z42-l0-r3",
+        "Z42-l1-r2",
+        "Z16-l0-r2",
+        "Z16-l1-r2",
+        "Z16-l2-r1"
+      ],
+      "classification_all": {
+        "Z42-l0-r1": false,
+        "Z42-l0-r2": false,
+        "Z42-l0-r3": true,
+        "Z42-l1-r1": false,
+        "Z42-l1-r2": true,
+        "Z42-l2-r1": false,
+        "Z16-l0-r1": false,
+        "Z16-l0-r2": true,
+        "Z16-l1-r1": false,
+        "Z16-l1-r2": true,
+        "Z16-l2-r1": true
+      },
+      "top3_reference_raw_bands": [
+        15,
+        16,
+        17
+      ],
+      "projection_fraction": 0.16478673752165007,
+      "projection_per_band": [
+        0.14347979909982814,
+        0.2001458555855505,
+        0.15073455787957152
+      ],
+      "reference_shell_projection": {
+        "Z42-l0-r1": [
+          0.00042409171528273373,
+          1.2236782954735667e-05,
+          1.83559063313799e-08
+        ],
+        "Z42-l0-r2": [
+          0.005971198549366515,
+          0.00018475848432203146,
+          6.131216107368533e-07
+        ],
+        "Z42-l0-r3": [
+          0.0013466840815945095,
+          7.433661255598578e-05,
+          2.945622321873887e-07
+        ],
+        "Z42-l1-r1": [
+          0.0005331521913345254,
+          0.0008234029758098455,
+          0.0002891641857320966
+        ],
+        "Z42-l1-r2": [
+          0.020104785260238702,
+          0.012975406886061107,
+          0.002100891980437004
+        ],
+        "Z42-l2-r1": [
+          0.5983839628212962,
+          0.4663481535105909,
+          0.45838421571757076
+        ],
+        "Z16-l0-r1": [
+          0.004896754085005267,
+          0.026153571083056333,
+          0.031179070239747204
+        ],
+        "Z16-l0-r2": [
+          0.010084942065907073,
+          0.024847940971817188,
+          0.004904253649106536
+        ],
+        "Z16-l1-r1": [
+          0.24631104153788616,
+          0.3063320215777157,
+          0.3594123604998604
+        ],
+        "Z16-l1-r2": [
+          0.04186657645971233,
+          0.04036181897852363,
+          0.07743333241902395
+        ],
+        "Z16-l2-r1": [
+          0.07007681123237555,
+          0.12188635213659257,
+          0.0662957852687718
+        ]
+      },
+      "source": "reference AO states on 224 development points; equal average over k and highest 3 fixed target bands; Lowdin weights"
+    },
+    "SnSe2": {
+      "classified_shells": [
+        "Z50-l0-r2",
+        "Z50-l1-r2",
+        "Z50-l2-r2",
+        "Z34-l0-r2",
+        "Z34-l0-r3",
+        "Z34-l1-r2",
+        "Z34-l2-r1",
+        "Z34-l2-r2"
+      ],
+      "classification_all": {
+        "Z50-l0-r1": false,
+        "Z50-l0-r2": true,
+        "Z50-l1-r1": false,
+        "Z50-l1-r2": true,
+        "Z50-l2-r1": false,
+        "Z50-l2-r2": true,
+        "Z34-l0-r1": false,
+        "Z34-l0-r2": true,
+        "Z34-l0-r3": true,
+        "Z34-l1-r1": false,
+        "Z34-l1-r2": true,
+        "Z34-l2-r1": true,
+        "Z34-l2-r2": true
+      },
+      "top3_reference_raw_bands": [
+        15,
+        16,
+        17
+      ],
+      "projection_fraction": 0.6523678477380838,
+      "projection_per_band": [
+        0.6616161845217231,
+        0.6472913463010759,
+        0.6481960123914519
+      ],
+      "reference_shell_projection": {
+        "Z50-l0-r1": [
+          0.0018804590539666488,
+          0.0015813280010977745,
+          0.00033620646258478447
+        ],
+        "Z50-l0-r2": [
+          0.0010246317044464773,
+          0.00509734614283392,
+          0.0008459941845724983
+        ],
+        "Z50-l1-r1": [
+          0.15102280002797033,
+          0.14074894445075206,
+          0.17303242763187646
+        ],
+        "Z50-l1-r2": [
+          0.12631789432170615,
+          0.16391061400608478,
+          0.24854113635552957
+        ],
+        "Z50-l2-r1": [
+          0.00015158914896964948,
+          0.0003336327073469909,
+          0.00020015880550731791
+        ],
+        "Z50-l2-r2": [
+          0.007924109109187625,
+          0.011194241173198593,
+          0.006882598303856284
+        ],
+        "Z34-l0-r1": [
+          0.02032037367273312,
+          0.008690855046582105,
+          0.0018464248894172522
+        ],
+        "Z34-l0-r2": [
+          0.101661499178363,
+          0.04607612769452226,
+          0.005580430250651605
+        ],
+        "Z34-l0-r3": [
+          0.048127699515807705,
+          0.031488436453336405,
+          0.012704403546957843
+        ],
+        "Z34-l1-r1": [
+          0.16500859357463635,
+          0.20135389349314536,
+          0.1763887698191621
+        ],
+        "Z34-l1-r2": [
+          0.03830207999284694,
+          0.0559285656334269,
+          0.06630629333161858
+        ],
+        "Z34-l2-r1": [
+          0.27788489800429594,
+          0.2869913923898559,
+          0.2866357702774838
+        ],
+        "Z34-l2-r2": [
+          0.060373372695069885,
+          0.04660462280781691,
+          0.020699386140781855
+        ]
+      },
+      "source": "reference AO states on 224 development points; equal average over k and highest 3 fixed target bands; Lowdin weights"
+    }
+  },
+  "source_endpoint_sha256": {
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111921/config.json": "21256665deb8cc63719596e00e1af42896309fb0aaa04dc03ff6f4c903ec9c6a",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111921/H_k_wann.h5": "d7015f02c28633483b9787112ed6c6734bf19ed581fc3450b81d3ff3026ac6d9",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111921/disentangle-report.json": "43970fe07178e41bd2d6b4c36c4b0ea839bf78aaf8ca3d44f01593393e6b6d06",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111921/receipt.json": "13bf1199f0504b5ae37d67f81d8ce56c9314de70c8cb26ad69824fa58ea1d72a",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111922/config.json": "ae2000c6f0761e673eb3b4666f9d6bd25657492be47b14ebf74e69ee0de1dab0",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111922/H_k_wann.h5": "3d579c9709c52316f959f18ca3c76c5a28329cb6d80abb4b05ca3176ba117264",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111922/disentangle-report.json": "ba55fa0d2c00e975845807165845425252a0ce1358ee3c083d5ee8c0f9a8bec4",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111922/receipt.json": "0b51476b78823d84fc7ce86e62b821419db913b22e1a701b96aadd48b0cc9a14",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111923/config.json": "f4f75f7f52141fedf1a7e3b358dc1ddc29d423a74464218011896325371f55d1",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111923/H_k_wann.h5": "97fc2d778e97968bc236e11cdd2e6249dd73c9b7430292edcddef622debdceca",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111923/disentangle-report.json": "538b3dfe5972a8edbba98ec96f5fe73b5a759baedab7381faed0e2192f967933",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/12/A/2026111923/receipt.json": "cbdacf405e9bc80cacd480f681806c482b8a043763e230eb72c1e1b1a3a681d5",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111921/config.json": "73451b7541a659d1a26bb5e31dc8a2029811ef1eb79a1559092666f85de4c60d",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111921/H_k_wann.h5": "0a84503ac4c6c4e7dfd2a2871043d84cf886c0db1ccd8f136d80b715f91a4e6a",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111921/disentangle-report.json": "0dc978876a0179a7612e83401d77707afa4c609318389b51f65d5b7a73324de0",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111921/receipt.json": "f0a060d1d7c602d42f42006e4a9623c7855f2d4c33fbca1376e88995e10c31a4",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111922/config.json": "21ea5450adf0ef38753a939a5162367d650b49954c6fcf1e13a761697ea8b690",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111922/H_k_wann.h5": "7fbfd7565f65570bd199376242b3fdb73cb1853f49e28974f034db5db3e345af",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111922/disentangle-report.json": "22e8e03c9c91571ed5a3c28bdffb09f18345c4c9df1f6fc4077465a06e7fae99",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111922/receipt.json": "19b05927eb07ca70d4b2a5b71e251f93f3c9da5c3b2814414d736e03b0fff5c3",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111923/config.json": "1c2cd26122d8bf545293c145d0ff3b5514295abf54e9203d52b15a0d7c368eec",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111923/H_k_wann.h5": "bf27dc328dbbbe3c826a14d668f5593b8270f8033f36d3b3687a1ec567afc123",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111923/disentangle-report.json": "7e051f7621d06ccca2eb0dbf75c0bfd0a42e54885fabcfcc30a50102da2b5ad4",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/ZrS2/16/A/2026111923/receipt.json": "797b9fe7205f077f336c0ac71608ba42f9ea44a89471161c2a0aeb63222bb863",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111921/config.json": "63678a5da164763eb1d0cb873a32e5ff91b967bab8f051d17a406c3edb499a02",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111921/H_k_wann.h5": "ca3b32f4be9a9583d43d03a96a0de5b1518e66e3f8f1a82f13ba34f0dd07a2f5",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111921/disentangle-report.json": "3623b52d176e782361c34a3481555060c88a92b6f5a2fc86cdbb1bc20368fb00",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111921/receipt.json": "c3989793c450f5e2fc5e26bef9feeebf2054a33b973afe75f0e3096b1ab19810",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111922/config.json": "431fcc133e7bb7365e715de38d781ab8332f40c24bb9b5611cf3dec6cf61c49c",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111922/H_k_wann.h5": "bf89c26f99ba61a662b8de55c9f92d1eae96c340c6745a6b78e3125411eb37e0",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111922/disentangle-report.json": "fa279960b3a85f792d9341474e43135e7c6ff885f9d7b14c1d47730d807e4f50",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111922/receipt.json": "e0f918a19962d05b877653cfec9a597e0f639cf23beacb885c35f8dab5976d88",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111923/config.json": "161da1743ee2c1e0c52f606ac5078c91f5dce0c5c5ac6aa65392f36a34b05c00",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111923/H_k_wann.h5": "d09d188ac869dc039e9b33ec7bcd44b40c1b19c176767aca9c5066b83fdbd793",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111923/disentangle-report.json": "83a70614fec73743b05b6ecbdda57713ef0d18e86d314618547f85c7fce2c196",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/12/A/2026111923/receipt.json": "76c410099754997b32a6dfacc77d52497ec12c81d0c65d9c9402ebab1c5125f2",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111921/config.json": "4ee05ba6ca9e212bab7e8adfc0eacd752fcd42eb96cd4111dad9c7172f713838",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111921/H_k_wann.h5": "3cb31b924e81cc6f17ce0c44431a81b6bf6999ab8ea60ab365c397e838f18070",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111921/disentangle-report.json": "8e2102ce78fe933fe6a89d8954585a60bd7519f89d605ffac620806cf2609850",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111921/receipt.json": "6b56095bd7e2953f56deeb47cd1851b55884443f7fbb1cca79d5f660a7970504",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111922/config.json": "2f4ddaef14e15cba05711b6f46c37bb5f8485b6a1dd2bd25075712cb0ad53eef",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111922/H_k_wann.h5": "a758db992334e97c757e65671abe05c1d8a1582e40ea7578830a556eb74561e6",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111922/disentangle-report.json": "026c01d22b6cb53da222540d0dd50760bf033f28efb724e57fa6c9701c63c4ad",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111922/receipt.json": "f927b360aecdd4dc28db98db0a2cbf8340b7478f96fa4e3deae33fd3f9b6a0dc",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111923/config.json": "26b325d3c8ad5466dd58d765af37df77ccefbbbd6526dfa05c1142c7666dcd69",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111923/H_k_wann.h5": "a6d5b156efba2a1bacfd5e650ba2170ddb06f25aa1ac02ba79695c1ca22ca75e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111923/disentangle-report.json": "84b8d8f7b96df59a80c61949c95500a6d923c3b7e59404c99af4dbb9a99426ed",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/GaS/16/A/2026111923/receipt.json": "a5b3134bf2bcd03101ab77fb1b7230e2663e2e0cdd2be3e4cee87f0ace4ecaec",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111921/config.json": "68f6102dff0f194f83e95cb9b18add626f8364123b6f018b52da6a288ab6aa2f",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111921/H_k_wann.h5": "b74a2db0a49674e72ebc095b3cb6ce222b81c7a5a55ef0570647594e94290a9e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111921/disentangle-report.json": "de403f72e90ea1c3dc439ba318cee13e9b150de4124e1a9de90ced97d357cbae",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111921/receipt.json": "8f96f0b075fa0c161086a837dc2719c548d1a23fd8562eb80dfc784510a1491e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111922/config.json": "d61a9cdbe55d51e354dec730635fe402a6edcf0f26543f2ac91939fac0258d8f",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111922/H_k_wann.h5": "6f1a1943c15cdebca7f96f5b4b5a5ab5698911e5617c1e9e901d4c61b1d0d4d6",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111922/disentangle-report.json": "74a5ea3e1349a28cf20520edf31f47d0dfba43f8310d1e38ee599f56a4db56d4",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111922/receipt.json": "2c2098060b30274a454d4461ef8203fa1c03f649342468614606edb48bbc0ac8",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111923/config.json": "62e5d3f827c86c5eac138d9202fe26c624a02a4bc1861bb54e7391a5928e9140",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111923/H_k_wann.h5": "62ea73585c0b9d3a5660152d21e14bc32219d19f86369f64a8ce8b4bb7fb875e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111923/disentangle-report.json": "29433953f7d29d43ada8ff901543b57bf50acfa0074942ea7ecb4136ed7a690e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/12/A/2026111923/receipt.json": "0e4ace46f318cfe2257be53bb3a7e2acebd78c1353b153965f89abd9eb625623",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111921/config.json": "a688a086d9f462e75d271dc191a7375e47e8884d39a3db5ed2228d103863da9a",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111921/H_k_wann.h5": "cbcf69529792d2ce032f62b59c262226dd37509c64db3b787d7a1d07cd7b4b44",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111921/disentangle-report.json": "d3ab4fb68ce24fa7844d4c616da08216d82191c0341fc9510bb35c36ce5bb4ab",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111921/receipt.json": "d4341b0bee6088460b822e6ff7604771e62cd6ec14279d23e7e6bdb0ad38452e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111922/config.json": "5ca6b08f32478a0cf53fbe57efd0eeb88365cee16c81f49d2985eec367cbe03d",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111922/H_k_wann.h5": "31db831ff999d1e9526aaf11c0e7f5aa5898eccb5a07b2274fd3103300a43f66",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111922/disentangle-report.json": "6dc8950baa5eb63f9a245e25cd589b328cd726e47ea41e1000746998d236bc78",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111922/receipt.json": "6e88db8f622ca107d479d6aaff32ea25a650406cd3c50347a9d7d45564dd8881",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111923/config.json": "41eee9a7da597e3e55251953f659d3b8939d88b23a53d263d5501b51d2d0e296",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111923/H_k_wann.h5": "4593aa4b5bbdfab43b000f9bf9c1860e1d4bec0a1189c3f8e161e5b720f79edf",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111923/disentangle-report.json": "f2f480b44c6bfe1d4a8239377722b7963b9e8bc0eef021277e0947ba126f91ba",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoTe2/16/A/2026111923/receipt.json": "ede9dc65ace16936b8c361f3b10c023e0ab8d19608588a0f9dbc0b3248021895",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111921/config.json": "623746d56f240e83d056ec50b9f02559c87fa540a94af0dc54f7bd39cbc70ac3",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111921/H_k_wann.h5": "a8ceb2a4e93cc8f09efb5b1bc5d785f91527a79ee744f04a25ae39689f6ac24a",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111921/disentangle-report.json": "a1fc06d5dd820207aa6103990fd7c7525a0ba3dbe548cd906413d3d0650aa09c",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111921/receipt.json": "20e00592ab9f60b3e3ce988932bc21ff35781fd4caf7dbb54bfaf481c3980fa8",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111922/config.json": "86ebf28c4ae4c8ee517d1b6b9ce193cecd276c823d77f0a04e91d98d11f55056",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111922/H_k_wann.h5": "fe2c101f37fe98d264d6f4fb434cfad524c4d87a0075f559cd994aa6dff4ffc2",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111922/disentangle-report.json": "1b30dcfb82f2c73d06843e6f61c0136414d67748897ce79fbc56cf8bb9f36b98",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111922/receipt.json": "aa00b83370031f6e70b43cd9de7d8066b839b25edbbdf0fe572b9c2d5f35fe43",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111923/config.json": "27a19e763e5c8de9b2348962a17ade587d62b45acf0426a0108421f2a20c7ac5",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111923/H_k_wann.h5": "f80903a1efcdd53a25e589d15c1f9ee3373976ea5e5e72e3300c632441cdb497",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111923/disentangle-report.json": "0fb3accc3ca403a149a52f8a3b4b7a1359f1c55aec856c4e5fa38dc6dfd1e6ba",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/12/A/2026111923/receipt.json": "d24c13928985f9f6280d71d287cdac87157650b5c89d57b2dcf3b426360deeae",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111921/config.json": "4491ecb6dd62b3cf6579ed0909b4b57e8efa1196a2ef3bd027fcdc0d1d7e4707",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111921/H_k_wann.h5": "8b48a7557bdf09efae4e73622d014ebc442779b31fbc881e8bd3d26e1a9fac3e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111921/disentangle-report.json": "daea646690eb47521a562b5b9f9f6c02de46a4d7147828ad50cc68dc2ad640d0",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111921/receipt.json": "3be801124fada3648fa3493017b7a4f2cb4c83d829ef455c9f0646e1d397df1c",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111922/config.json": "1a05cfb0e3e3eed7f56b2798bb77aba64c8dadb1cbf32c3a6b9c96b22238c5e8",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111922/H_k_wann.h5": "4a00faaaed2994d6b1a1e3e2bbb26b2142e934444742ce5621a784a907bcce51",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111922/disentangle-report.json": "acca9694efbe333c0fce22f4a5abea55124cc749ca5db2b7605a20034991cdac",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111922/receipt.json": "73ca47ce4f3be69fbdd1040026ec97fd522f63c17f764a5ac4cf7a1d1cd51245",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111923/config.json": "80780b06b1595ef503d4be8cd327dc0f5929b7c43f66566bd70fc6ff44068b76",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111923/H_k_wann.h5": "8ab4f12f0edb11b42d58a677cea8c57fe272d1b4968423c7669fffa42ee3803f",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111923/disentangle-report.json": "9b3902b26768955e0f467ffd0bbd7de05e9882d0d21b42ea4f54a59bc618ea90",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/MoS2/16/A/2026111923/receipt.json": "8ece1b39573a476a1b8b2ac12f05f7400d302fcdc57b138933fe42120b04557c",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111921/config.json": "8494a810d6909f8c8407d6133d89bfdfbf1ee2243e5ce423a1026a35d0851985",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111921/H_k_wann.h5": "1dc544be6a23a533165d4179917e910ed0908ecdcb0aeb048916c635972d55f5",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111921/disentangle-report.json": "f10c71d4499a9f8fda829ba71f1fbcbffbeb29ce69d127243963324ebbee5123",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111921/receipt.json": "2acaa5eb69ae2d960217d78ca3b1c14fef5c93938cd1f0ef7bedb25e7ff52f82",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111922/config.json": "376fddad54862976312a9edf6c109f3c0115b2fc850b7b9bf444db1bbcc1c6e8",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111922/H_k_wann.h5": "ffc9d9986c04d2ed81d98d07e101d652798c62d596f8ec339f7cf2af9a224d9b",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111922/disentangle-report.json": "ef7b2e312201b04ba12b80f46d59fb3c0bb9a56c616ac52b083cfe1d7c24191a",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111922/receipt.json": "b62695be3e3759a31ac3ec374d2a17083ab4e12b072f1e6e453d3cfd9b06f7b2",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111923/config.json": "f925e52432b81e1a6e87cdac08430af50ab61fe9ce96bcd7cd4521bdc92e41f2",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111923/H_k_wann.h5": "722abdafc8b8890b0c4f29afa842382d707c7d14f2e8e7008aaf291fb48c27f9",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111923/disentangle-report.json": "6d2450bdd4dc6497815da759bef77979ae71903723078045335f1c4c4437ab82",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/12/A/2026111923/receipt.json": "fa43ea8ae3d21dd5f8a7caa96622e3eeb8e27ebabb044d0c083f932460b7045e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111921/config.json": "f7cf2fa6788531b85ee8851dd37c679352774e1a6fe94225de29fc58fd09fb97",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111921/H_k_wann.h5": "490ce075bbb1c008366ab0e4bbf7ffd76a6b337add2fbb5709d276c7e0d69642",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111921/disentangle-report.json": "96ddd11b661faa6d69f3a3d8c73efc4e7eb360feded0f02353f65d618d6f65d9",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111921/receipt.json": "6e74199ca973af859ecc87c33f26d5d23ea73c5682ee9efc9a82faca8deda4e6",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111922/config.json": "52746cbaf8d735504c17dcc91ca42efd0381543b053f94fb65c6fe7ad37fc2ce",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111922/H_k_wann.h5": "47f795a11bc9eb114c0931d3f8bb4b846abbeeeeb8c11ba6f6147ac3818ad406",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111922/disentangle-report.json": "157ff6fd3b4dfa23968294534e90987a4a98c0e0d83a769c870dae4dfbe4e1b6",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111922/receipt.json": "6e766a15331f4c8fcd93b2fa5396ff1acc4f251740a8205c6c711447a6488339",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111923/config.json": "acc41b7c6e41cf2a3f0fcb9069a364fbda5052bb65314a74045e2ffb9b6e23c7",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111923/H_k_wann.h5": "ce029f3e8b59c26351197f629af5882e8ee5dd042eb12f213da0e163dbe24947",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111923/disentangle-report.json": "8f5055067576150afb72dc97f3bc75dfed4775a72fd2c9d42cf066847e15dc1f",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/auto-rule-dev-20261120/runs/SnSe2/16/A/2026111923/receipt.json": "23473e18b6d92cfb2aeec5a6332a8fd60589532cdb391e830794ca33d57aaecf"
+  },
+  "no_reoptimization": true,
+  "error_fraction_definition": "sum squared errors in highest 3 fixed target bands / sum squared errors in all targets over all 224 points; no sum of RMS",
+  "classification_definition": "Additional radial r>1, except transition metal physical 5s r2; chalcogen S/Se d r1 polarization; Te d r1 and Ga/Sn d r1 semicore excluded from polarization. Exact selected shell list provided. Classification is numerical basis function category, not unique atomic principal quantum number."
+}
