@@ -36,7 +36,7 @@ function main()
    V=[U[k]*gauge[k] for k in 1:nk];r=scan(K,V,ks)
    r["Omega_log"]=omega_log(KK,gauge);r["full_gradient"]=maximally_localized.projected_gradient(KK,gauge);r["log_gradient"]=maximally_localized.projected_gradient(KK,gauge;spread_form="log")
    abs(r["Omega_log"]-spread_functional.get_Omega(KK,gauge;spread_form="log"))<1e-8 || error("Integrated objective mismatch")
-   norm(cat(gradient_log(KK,gauge)...;dims=3)-cat(spread_functional.get_d_Omega_matrix(KK,gauge;spread_form="log")...;dims=3))<1e-8 || error("Integrated gradient mismatch")
+   isapprox(cat(gradient_log(KK,gauge)...;dims=3),cat(spread_functional.get_d_Omega_matrix(KK,gauge;spread_form="log")...;dims=3);atol=1e-8,rtol=1e-12) || error("Integrated gradient mismatch")
    r
   end
   report["initial"]=snapshot(gauge);writejson(joinpath(out,"start.json"),report)
