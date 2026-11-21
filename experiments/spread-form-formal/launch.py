@@ -2,8 +2,9 @@ from pathlib import Path
 import json,subprocess
 D=Path(__file__).resolve().parent;reg=json.loads((D/'registration.json').read_text());groups={}
 for key,j in reg['jobs'].items():groups.setdefault(j['group'],[]).append(key)
-ids={}
+ids=json.loads((D/"submission.json").read_text()) if (D/"submission.json").exists() else {}
 for i,(group,keys) in enumerate(sorted(groups.items(),key=lambda kv:(not kv[0].startswith('long'),kv[0]))):
+ if group in ids:continue
  root=reg['original_solver'];budget=2700
  commands=[]
  for key in keys:

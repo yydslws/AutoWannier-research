@@ -9,7 +9,7 @@ sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def dump(p,x):p.write_text(json.dumps(x,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
 def main():
  out=D/'formal-evaluation';assert not out.exists(),'Refuse reopening formal evaluation'
- assert len(reg['jobs'])==60
+ assert len(reg['jobs'])==120
  frozen={};pairs={}
  # No holdout coordinate/reference loading until all preflight checks finish.
  for key,j in reg['jobs'].items():
@@ -19,8 +19,8 @@ def main():
   if r['failed']:continue
   assert r['subspace_change']<1e-8 and r['frozen_projector_error']<1e-8 and r['final']['orthonormality_error']<1e-8
   with h5py.File(p/'initial-gauge.h5') as f:Q=read_complex(f['Q']).T
-  pair=(j['material'],j['arm'],j['seed']);pairs.setdefault(pair,[]).append((j['form'],Q,r['scdm']['selected']['columns'],r['scdm']['anchor_point']))
-  model=Model(p,mesh=12);ks=np.array(list(itertools.product(np.arange(12)/12,np.arange(12)/12,[0.])))
+  pair=(j['material'],j['arm'],j['seed'],j['mesh']);pairs.setdefault(pair,[]).append((j['form'],Q,r['scdm']['selected']['columns'],r['scdm']['anchor_point']))
+  mesh=j['mesh'];model=Model(p,mesh=mesh);ks=np.array(list(itertools.product(np.arange(mesh)/mesh,np.arange(mesh)/mesh,[0.])))
   with h5py.File(p/'H_k_wann.h5') as f:h=read_complex(f['H_k_wann']).transpose(0,2,1)
   delta=float(np.max(abs(model.bands(ks)-np.linalg.eigvalsh((h+h.conj().transpose(0,2,1))/2))));assert delta<1e-9
   frozen[key]['training_roundtrip_eV']=delta
@@ -37,15 +37,15 @@ def main():
   ao=AO(meta['inputs']);allref=ao.bands(q)
   for key,j in reg['jobs'].items():
    if j['material']!=m:continue
-   p=D/'runs'/key;r=json.loads((p/'report.json').read_text());row=dict(key=key,material=m,arm=j['arm'],form=j['form'],seed=j['seed'],failed=r['failed'],construction_success=r['construction_success'],error=r.get('error'))
+   p=D/'runs'/key;r=json.loads((p/'report.json').read_text());row=dict(key=key,material=m,mesh=j['mesh'],arm=j['arm'],form=j['form'],seed=j['seed'],failed=r['failed'],construction_success=r['construction_success'],error=r.get('error'))
    if not r['failed']:
-    cfg=j['config'];o=cfg['common_target_offset'];n=cfg['common_target_count'];a=r['final'];gradient=a['log_gradient'] if j['form']=='log' else a['full_gradient'];me=metrics(allref[:,o:o+n],Model(p,mesh=12).bands(q)[:,:n],ao.ef)
+    cfg=j['config'];o=cfg['common_target_offset'];n=cfg['common_target_count'];a=r['final'];gradient=a['log_gradient'] if j['form']=='log' else a['full_gradient'];me=metrics(allref[:,o:o+n],Model(p,mesh=j['mesh']).bands(q)[:,:n],ao.ef)
     row.update(metrics=me,gradient=gradient,converged=gradient<=1e-6,Omega=a['Omega'],Omega_log=a['Omega_log'],min_N=a['global_min_abs_Nnn'],small_N_count=a['total_count_below_1e_minus6'],seconds=r['seconds'],stop=r['stop'],iterations=r['iterations'],anchor=r['scdm']['anchor_point'],columns=r['scdm']['selected']['columns'])
    rows.append(row);dump(out/'results.json',dict(rows=rows,complete=False))
   print('scored',m,flush=True)
  for key,files in frozen.items():
   for fn,h in files.items():
    if fn!='training_roundtrip_eV':assert sha(D/'runs'/key/fn)==h
- dump(out/'results.json',dict(rows=rows,complete=True));dump(out/'complete.json',dict(run_count=60,point_count=1000,results_sha256=sha(out/'results.json'),original_endpoints_unchanged=True))
+ dump(out/'results.json',dict(rows=rows,complete=True));dump(out/'complete.json',dict(run_count=120,point_count=1000,results_sha256=sha(out/'results.json'),original_endpoints_unchanged=True))
  print('PASS one formal evaluation',len(rows),flush=True)
 if __name__=='__main__':main()
