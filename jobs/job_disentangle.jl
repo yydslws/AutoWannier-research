@@ -119,7 +119,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
   gauge=disentangle.spinor_rules.lifted_gauge([V[k]*U[k] for k in 1:nk],ss,w,counts)
   evaluation["initialization"]="nonSOC converged MLWF tensor spin, AO-metric projection and polar"
  end
- omega_initial=spread_functional.get_Omega(KK,gauge);optimizer_converged=nothing
+ omega_initial=spread_functional.get_Omega(KK,gauge;spread_form=get(config,"spread_form","standard"));optimizer_converged=nothing
  if get(config,"use_MLWF",true)
   backend_audit=Any[];res=nothing
   evaluation["backend_attempts"]=backend_audit
@@ -131,12 +131,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
   optimizer_converged=Optim.converged(res)
   # Optional continuation uses the same optimizer/objective and preserves its gauge.
   for restart in 1:(init_gauge=="single" && mlwf_options.backend=="native" ? get(config,"mlwf_restarts",0) : 0)
-   gg=spread_functional.get_d_Omega_matrix(KK,gauge)
+   gg=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=get(config,"spread_form","standard"))
    gn=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(gg,gauge))
    gn<=mlwf_options.g_tol && break
    remaining=mlwf_options.seconds-(time()-phase)
    remaining<=0 && break
-   gauge,res=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;iterations=mlwf_options.iterations,g_tol=mlwf_options.g_tol,f_tol=0.,seconds=remaining)
+   gauge,res=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;iterations=mlwf_options.iterations,g_tol=mlwf_options.g_tol,f_tol=0.,seconds=remaining,spread_form=mlwf_options.spread_form)
    optimizer_converged=Optim.converged(res)
   end
  end
@@ -149,7 +149,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
   end
  end
  final=[U[k]*gauge[k] for k in 1:nk];H=cat([final[k]'*Diagonal(E[:,k])*final[k] for k in 1:nk]...;dims=3)
- G=spread_functional.get_d_Omega_matrix(KK,gauge)
+ G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=get(config,"spread_form","standard"))
  gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
  freeze_error=maximum(norm((I-final[k]*final[k]')[:,findall(frozen[:,k])]) for k in 1:nk)
  evaluation["export_diagnostics_seconds"]=time()-phase;record_timing()
@@ -163,7 +163,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful)
  h5open(joinpath(out,"S_k_wann.h5"),"w") do f;f["S_k_wann"]=repeat(reshape(Matrix{ComplexF64}(I,nw,nw),nw,nw,1),1,1,nk);end
  h5open(joinpath(out,"W_AO.h5"),"w") do f;f["W_AO"]=cat([V[k]*final[k] for k in 1:nk]...;dims=3);end
  h5open(joinpath(out,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(final...;dims=3);end
- report=Dict("scdm_seed"=>seed_audit,"active_mask_sha256"=>bytes2hex(sha256(vec(UInt8.(active)))),"frozen_mask_sha256"=>bytes2hex(sha256(vec(UInt8.(frozen)))),"MLWF_performed"=>get(config,"use_MLWF",true),"init_gauge"=>init_gauge,"mlwf_backend"=>mlwf_options.backend,"MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>gradient<mlwf_options.g_tol,"optimizer_converged"=>optimizer_converged,"Omega_initial"=>omega_initial,"freeze_projector_error"=>freeze_error,"active_1based"=>[findall(active[:,k]) for k in 1:nk],"frozen_1based"=>[findall(frozen[:,k]) for k in 1:nk],"method"=>(get(get(config,"methods",Dict()),"project_to_reference",false) ? "P1" : "B2"),"window_search"=>mode,"window_search_result"=>search_report,"target_orbitals"=>target,"windows"=>windows,"disentangle"=>diagnostics,"Omega"=>spread_functional.get_Omega(KK,gauge),"overlap_mode"=>get(config,"overlap_mode","midpoint"))
+ report=Dict("scdm_seed"=>seed_audit,"active_mask_sha256"=>bytes2hex(sha256(vec(UInt8.(active)))),"frozen_mask_sha256"=>bytes2hex(sha256(vec(UInt8.(frozen)))),"MLWF_performed"=>get(config,"use_MLWF",true),"init_gauge"=>init_gauge,"mlwf_backend"=>mlwf_options.backend,"spread_form"=>mlwf_options.spread_form,"MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>gradient<mlwf_options.g_tol,"optimizer_converged"=>optimizer_converged,"Omega_initial"=>omega_initial,"freeze_projector_error"=>freeze_error,"active_1based"=>[findall(active[:,k]) for k in 1:nk],"frozen_1based"=>[findall(frozen[:,k]) for k in 1:nk],"method"=>(get(get(config,"methods",Dict()),"project_to_reference",false) ? "P1" : "B2"),"window_search"=>mode,"window_search_result"=>search_report,"target_orbitals"=>target,"windows"=>windows,"disentangle"=>diagnostics,"Omega"=>spread_functional.get_Omega(KK,gauge;spread_form=get(config,"spread_form","standard")),"overlap_mode"=>get(config,"overlap_mode","midpoint"))
  open(f->JSON.print(f,reference_transport.relative_window(windows,config["fermi_level"]),2),joinpath(out,"relative-window.json"),"w")
  open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
 end

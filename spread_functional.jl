@@ -27,7 +27,14 @@ function get_d_Omega_I_matrix(K::KPoints,U::Vector{Matrix{ComplexF64}})
     G
 end
 
-function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
+"""Validate the public spread discretization (standard preserves legacy behavior)."""
+function validate_spread_form(form)
+    form in ("standard", "log") || throw(ArgumentError("spread_form must be standard or log"))
+    form
+end
+
+function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}}; spread_form="standard")
+    validate_spread_form(spread_form)
     num_k = length(kpoints)
     num_wann = size(U_vec[1], 2)
 
@@ -53,7 +60,8 @@ function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
             for n in 1:num_wann
                 phase = angle(N[n, n])
 
-                r_square_mean += weight * (1 - abs2(N[n, n]) + phase^2) / num_k
+                radial = spread_form == "standard" ? 1 - abs2(N[n, n]) : -log(abs2(N[n, n]))
+                r_square_mean += weight * (radial + phase^2) / num_k
                 r_mean[n] .+= -weight * phase * b_vector / num_k
             end
         end
@@ -68,7 +76,8 @@ function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
     return Omega
 end
 
-function get_d_Omega_matrix(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
+function get_d_Omega_matrix(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}}; spread_form="standard")
+    validate_spread_form(spread_form)
     num_k = length(kpoints)
     num_band = size(U_vec[1], 1)
     num_wann = size(U_vec[1], 2)
@@ -109,7 +118,7 @@ function get_d_Omega_matrix(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}})
 
             for n in 1:num_wann
                 phase = angle(N[n, n])
-                coeff = weight * (
+                coeff = spread_form == "log" ? -weight * (1 + im * (phase + dot(r_mean[n], b_vector))) / N[n,n] : weight * (
                     -conj(N[n, n]) -
                     im * (phase + dot(r_mean[n], b_vector)) / N[n, n]
                 )

@@ -33,3 +33,9 @@ end
   @test (explicit.seconds,explicit.iterations,explicit.tol)==(123.,29,2e-8)
  end
 end
+
+@testset "Public spread_form configuration" begin
+ @test maximally_localized.configuration(Dict()).spread_form=="standard"
+ @test maximally_localized.configuration(Dict("spread_form"=>"log")).spread_form=="log"
+ @test_throws ArgumentError maximally_localized.configuration(Dict("spread_form"=>"LOG"))
+end

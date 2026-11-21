@@ -8,10 +8,11 @@ import Wannier
 Historical isolated and disentangled stopping defaults remain explicit.
 """
 function configuration(config;disentangled=false)
+ form=spread_functional.validate_spread_form(get(config,"spread_form","standard"))
  init=get(config,"init_gauge","single")
  iterations=get(config,"mlwf_iterations",disentangled ? 12000 : 500)
  seconds=get(config,"mlwf_seconds",Inf)
- (;init_gauge=init,gauge_seeds=get(config,"init_gauge_seeds",[202611091,202611092,202611093]),
+ (;spread_form=form,init_gauge=init,gauge_seeds=get(config,"init_gauge_seeds",[202611091,202611092,202611093]),
    backend=get(config,"mlwf_backend","native"),
    iterations,g_tol=get(config,"mlwf_g_tol",disentangled ? 1e-6 : 1e-5),
    f_tol=disentangled ? 0. : get(config,"mlwf_f_tol",1e-5),seconds,
@@ -28,12 +29,12 @@ function disentangle_configuration(config;reference=false)
    seconds=get(config,"disentangle_seconds",Inf))
 end
 
-function projected_gradient(K,U)
- G=get_d_Omega_matrix(K,U)
+function projected_gradient(K,U;spread_form="standard")
+ G=get_d_Omega_matrix(K,U;spread_form)
  maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,U))
 end
 
-function wannierjl_optimize(K,U0;iterations,g_tol,f_tol,seconds,reciprocal_lattice,kpoints)
+function wannierjl_optimize(K,U0;iterations,g_tol,f_tol,seconds,reciprocal_lattice,kpoints,spread_form="standard")
  nk=length(K);n=size(U0[1],1);nw=size(U0[1],2);nb=K[1].n_neighbors
  n>=nw || throw(ArgumentError("num_band must be >= num_wann"))
  b3(b)=length(b)==2 ? [b;0.] : collect(b)
@@ -56,8 +57,16 @@ function wannierjl_optimize(K,U0;iterations,g_tol,f_tol,seconds,reciprocal_latti
  bv=Wannier.BVectors(SMatrix{3,3}(B),ks,bs,weights,links,shifts)
  x=cat(U0...;dims=3)
  isapprox(Wannier.omega(bv,M,x).Ω,get_Omega(K,U0);atol=1e-8,rtol=1e-10) || error("Wannier/native spread mismatch at common input")
- f(x)=Wannier.omega(bv,M,x).Ω
- g!(g,x)=(g.=Wannier.omega_grad(bv,M,x);nothing)
+ unpack(x)=[Matrix(x[:,:,k]) for k in 1:nk]
+ f(x)=spread_form=="standard" ? Wannier.omega(bv,M,x).Ω : get_Omega(K,unpack(x);spread_form)
+ function g!(g,x)
+  if spread_form=="standard";g.=Wannier.omega_grad(bv,M,x)
+  else
+   G=get_d_Omega_matrix(K,unpack(x);spread_form)
+   for k in 1:nk;g[:,:,k]=G[k];end
+  end
+  nothing
+ end
  manifold=Optim.PowerManifold(Optim.Stiefel_SVD(),(n,nw),(nk,))
  result=Optim.optimize(f,g!,x,Optim.LBFGS(manifold=manifold,linesearch=Optim.HagerZhang(),m=3),
   Optim.Options(iterations=iterations,time_limit=seconds,g_tol=g_tol,f_tol=f_tol,allow_f_increases=true,show_trace=false))
@@ -70,27 +79,28 @@ All acceptance checks use the native projected gradient, including the 10x rule.
 `seconds` is per attempt; caller budgets must allow up to three attempts.
 """
 function single_gauge_optimize(K::KPoints,U0::Vector{Matrix{ComplexF64}};
- iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf,backend="native",wannier_iterations=iterations,wannier_seconds=seconds,audit=Any[],reciprocal_lattice=nothing,kpoints=nothing)
+ iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf,backend="native",wannier_iterations=iterations,wannier_seconds=seconds,audit=Any[],reciprocal_lattice=nothing,kpoints=nothing,spread_form="standard")
+ spread_functional.validate_spread_form(spread_form)
  backend in ("native","wannierjl","auto") || throw(ArgumentError("mlwf_backend must be native, wannierjl, or auto"))
  function attempt(which,start,label)
   ts=time()
-  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds) :
-   wannierjl_optimize(K,start;iterations=wannier_iterations,g_tol=g_tol,f_tol=f_tol,seconds=wannier_seconds,reciprocal_lattice=reciprocal_lattice,kpoints=kpoints)
-  grad=projected_gradient(K,u)
-  push!(audit,Dict("backend"=>which,"initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>get_Omega(K,u),"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
+  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form) :
+   wannierjl_optimize(K,start;iterations=wannier_iterations,g_tol=g_tol,f_tol=f_tol,seconds=wannier_seconds,reciprocal_lattice=reciprocal_lattice,kpoints=kpoints,spread_form=spread_form)
+  grad=projected_gradient(K,u;spread_form)
+  push!(audit,Dict("backend"=>which,"initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>get_Omega(K,u;spread_form),"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
   u,res
  end
  backend=="native" && return attempt("native",U0,"input")
  backend=="wannierjl" && return attempt("wannierjl",U0,"input")
  u,res=attempt("native",U0,"input")
- projected_gradient(K,u)<=10g_tol && return u,res
+ projected_gradient(K,u;spread_form)<=10g_tol && return u,res
  # Budget exhaustion and early optimizer termination are both recorded. An early
  # line-search stop is not evidence of projected-gradient convergence.
  candidates=Tuple{Vector{Matrix{ComplexF64}},Any}[(u,res)]
  for (start,label) in [(u,"native endpoint"),(U0,"original SMV/SCDM input")]
   try
    v,vr=attempt("wannierjl",start,label)
-   projected_gradient(K,v)<=10g_tol && return v,vr
+   projected_gradient(K,v;spread_form)<=10g_tol && return v,vr
    push!(candidates,(v,vr))
   catch ex
    ex isa InterruptException && rethrow()
@@ -98,7 +108,7 @@ function single_gauge_optimize(K::KPoints,U0::Vector{Matrix{ComplexF64}};
   end
  end
  # Preserve the lowest residual when all attempts fail, without using band errors.
- candidates[argmin([projected_gradient(K,x[1]) for x in candidates])]
+ candidates[argmin([projected_gradient(K,x[1];spread_form) for x in candidates])]
 end
 
 """One common unitary per seed preserves smoothness of the supplied subspace."""
@@ -115,7 +125,7 @@ end
 minimum_diagonal(K,U)=minimum(minimum(abs.(diag(U[i]'*nb.overlap*U[nb.k_index]))) for i in eachindex(K) for nb in K[i].neighbors)
 
 # The injected optimizer also permits deterministic failure/selection tests.
-function select_gauge_start(K,starts;g_tol,audit,optimizer)
+function select_gauge_start(K,starts;g_tol,audit,optimizer,spread_form="standard")
  best=nothing;bestomega=Inf;selected=nothing
  approximate=nothing;approxomega=Inf;approxrecord=nothing
  for (label,u0) in starts
@@ -127,7 +137,7 @@ function select_gauge_start(K,starts;g_tol,audit,optimizer)
   end
   attempts=Any[];record["backend_attempts"]=attempts
   try
-   u,res=optimizer(u0,attempts);g=projected_gradient(K,u);omega=get_Omega(K,u)
+   u,res=optimizer(u0,attempts);g=projected_gradient(K,u;spread_form);omega=get_Omega(K,u;spread_form)
    good=isfinite(g)&&isfinite(omega)&&g<=g_tol
    record["gradient_inf"]=g;record["Omega"]=omega
    record["state"]=good ? "converged" : "unconverged"
@@ -164,10 +174,11 @@ end
 Time limits apply to each backend attempt for each starting gauge.
 """
 function optimize_U_on_stiefel_manifold(K::KPoints,U0::Vector{Matrix{ComplexF64}};
- init_gauge="single",gauge_seeds=[202611091,202611092,202611093],g_tol=1e-5,audit=Any[],backend="native",kwargs...)
+ init_gauge="single",gauge_seeds=[202611091,202611092,202611093],g_tol=1e-5,audit=Any[],backend="native",spread_form="standard",kwargs...)
+ spread_functional.validate_spread_form(spread_form)
  init_gauge in ("single","multistart") || throw(ArgumentError("init_gauge must be single or multistart"))
  backend in ("native","wannierjl","auto") || throw(ArgumentError("mlwf_backend must be native, wannierjl, or auto"))
- init_gauge=="single" && return single_gauge_optimize(K,U0;g_tol=g_tol,audit=audit,backend=backend,kwargs...)
- select_gauge_start(K,gauge_starts(U0;seeds=gauge_seeds);g_tol=g_tol,audit=audit,
-  optimizer=(u,a)->single_gauge_optimize(K,u;g_tol=g_tol,audit=a,backend=backend,kwargs...))
+ init_gauge=="single" && return single_gauge_optimize(K,U0;g_tol=g_tol,audit=audit,backend=backend,spread_form=spread_form,kwargs...)
+ select_gauge_start(K,gauge_starts(U0;seeds=gauge_seeds);g_tol=g_tol,audit=audit,spread_form=spread_form,
+  optimizer=(u,a)->single_gauge_optimize(K,u;g_tol=g_tol,audit=a,backend=backend,spread_form=spread_form,kwargs...))
 end

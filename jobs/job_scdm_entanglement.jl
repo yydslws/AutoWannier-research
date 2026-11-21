@@ -35,7 +35,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  U,audit=scdm_entanglement.construct(E,C,config;overlaps=S)
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
  audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
- initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U)
+ initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","standard"))
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
  if mlwf
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf_setup")
@@ -51,7 +51,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
   mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
-  G=spread_functional.get_d_Omega_matrix(KK,gauge)
+  G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=get(config,"spread_form","standard"))
   gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
@@ -77,10 +77,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  target_count=get(config,"common_target_count",nw)
  1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
- report=Dict("method"=>"scdm_entanglement","scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
+ report=Dict("method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","standard"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,
   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
-  "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U),
+  "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","standard")),
   "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),
   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),

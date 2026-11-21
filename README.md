@@ -71,3 +71,7 @@ python3 autowannier.py evaluate --deeph_dir WORK/preprocessed --scdm_dir WORK/sc
 和Löwdin直接生成纠缠子空间，可选MLWF；没有冻结窗保护，实验结果另报。
 本分支dev-lws从研究仓库main `ec84e54`接续，后续开发位于RJ-Xue/AutoWannier，
 不包含暂停的meta-agent代码。
+
+### 展宽离散形式
+
+JSON字段 `spread_form` 可设为 `"standard"`（默认，沿用原Ω）或 `"log"`。后者将链接项 `1−|N_nn|²` 替换为 `−ln|N_nn|²`，相位/中心项不变；不钳制近零模长。目标、梯度、初始化选择和收敛判断使用所选形式。Wannier.jl后端在log时保留其LBFGS/流形算法，目标和梯度由本项目提供。两种形式的驻点一般不同；报告中的Ω与梯度对应所选形式。

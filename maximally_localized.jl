@@ -3,17 +3,19 @@ module maximally_localized
 using LinearAlgebra
 using Optim
 using ..kmesh:KPoints
+import ..spread_functional
 using ..spread_functional: get_Omega, get_d_Omega_matrix
 
 
-function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf)
+function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf,spread_form="standard")
+    spread_functional.validate_spread_form(spread_form)
     num_k = length(U_vec_0)
     num_band = size(U_vec_0[1], 1)
     num_wann = size(U_vec_0[1], 2)
 
     @info "Starting optimization on Stiefel manifold..."
     @info "Parameters: num_k = $num_k, num_band = $num_band, num_wann = $num_wann"
-    @info "Initial Omega value: ", get_Omega(kpoints, U_vec_0)
+    @info "Initial Omega value: ", get_Omega(kpoints, U_vec_0;spread_form)
 
     # 将U_vec转换为3D数组形式 [num_band, num_wann, num_k]
     function pack_U_to_array(U_vec::Vector{Matrix{ComplexF64}})
@@ -35,13 +37,13 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};i
     # 目标函数：最小化Omega
     @views function f(U_array)
         U_vec = unpack_array_to_U(U_array)
-        return get_Omega(kpoints, U_vec)
+        return get_Omega(kpoints, U_vec;spread_form)
     end
     
     # 梯度函数
     @views function g!(grad_storage, U_array)
         U_vec = unpack_array_to_U(U_array)
-        d_Omega = get_d_Omega_matrix(kpoints, U_vec)
+        d_Omega = get_d_Omega_matrix(kpoints, U_vec;spread_form)
         
         # 将梯度转换为3D数组形式
         for ik in 1:num_k
@@ -80,7 +82,7 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};i
     @info "Optimization complete!"
     @info "Converged: ", Optim.converged(result)
     @info "Iterations: ", Optim.iterations(result)
-    @info "Final Omega value: ", get_Omega(kpoints, optimized_U_vec)
+    @info "Final Omega value: ", get_Omega(kpoints, optimized_U_vec;spread_form)
     @info "Function calls: ", Optim.f_calls(result)
     @info "Gradient calls: ", Optim.g_calls(result)
     return optimized_U_vec, result
