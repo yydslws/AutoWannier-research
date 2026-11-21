@@ -157,3 +157,7 @@
 ## Wannier.jl优化器与对数离散形式对照
 
 [逐阶段指标与原单段配对](BACKEND-LOG-RESULTS.md) · [Excel](backend-log.xlsx) · [目标、梯度与失败口径](BACKEND-LOG-SUMMARY.md)。
+
+## 对数形式扩大验证
+
+[长时限、auto-rule与八锚点新旧配对](LOG-EXPANDED-RESULTS.md) · [Excel](log-expanded.xlsx) · [90次运行登记规则](LOG-EXPANDED-SUMMARY.md) · [逐种子JSON](log-expanded-results.json) · [逐WF审计与近零位置（gzip JSON）](log-expanded-endpoint-audits.json.gz)。

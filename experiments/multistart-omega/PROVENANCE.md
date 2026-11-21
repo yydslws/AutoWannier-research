@@ -43,3 +43,13 @@ source原env.sh后，Julia命令使用 `$AW_JULIA --project=<原计算目录>/co
 源目录 `/home/public/dftcourse3/liwensheng/autowannier-data/backend-log-dev-20261121` 保留原名 `solve.jl`、`log-objective.jl`、`launch.py`、`report.py`，入库副本分别以 `backend-log-` 为前缀，复现应恢复原名。Julia参数为 `solve.jl <材料> direct 0 <wannierjl或log>` / `solve.jl <材料> global <原种子> <wannierjl或log>`。预检查为 `solve.jl <材料> validate 0 check`，通过后用 `launch.py` 提交正式运行，结束后用Python `report.py` 生成表。环境及Julia project沿用原multistart-omega归档，求解器文件未编辑。
 
 `runs/<组>/<材料>/<起点>/` 保存初始Q、配置和最终U/W_AO/H_k；log组还保留 `log-end-` 前缀的阶段模型及 `log-end.json`。预检查任务2011715/2011716。首批2011717–2011720因实验封装中的Julia局部作用域错误，在优化器调用前全部终止，归档于 `setup-failed-runs/` 和 `setup-failed-logs/`，不计作科学终点；修正作用域后按完全相同参数重提，正式任务2011721–2011724。未对失败运行调整科学配置。
+
+## 对数形式扩大验证
+
+预先登记规则为 `LOG-EXPANDED-SUMMARY.md`，90个完整配置为 `log-expanded-registration.json`。结果为 `LOG-EXPANDED-RESULTS.md` / `log-expanded.xlsx`；`log-expanded-results.json` 保存逐种子新旧三项及逐带误差、两种Ω和梯度、近零计数、锚点均值与相关。全部新旧终点的逐WF最小值、近零位置和预检查保存在压缩的 `log-expanded-endpoint-audits.json.gz`，用Python标准库gzip即可读取。`log-expanded-validation.json` 保存原文件、新模型和输入哈希、同起点Q核对及傅里叶回代误差。
+
+源目录 `/home/public/dftcourse3/liwensheng/autowannier-data/log-expanded-dev-20261121` 保留90次运行的配置、初始Q、U/W_AO/H_k和日志。源脚本 `solve.jl`、`log-objective.jl`、`launch.py`、`evaluate.py`、`report.py`、`check-paired-gauges.jl` 入库时加 `log-expanded-` 前缀，复现需恢复原名，并将registration放回同目录。环境沿用前述env.sh；Julia project为registration中对应的原求解器归档。锚点组沿用原anchor-sensitivity归档中的固定锚点补丁，两份归档和原终点均只读核对，不修改公共求解器。
+
+入库压缩审计略去构造报告中的 `candidates`、全网格 `gram_eigenvalues` 和逐点 `frozen` 大数组，保留所有逐WF初始/终点/旧终点审计及近零位置、所选列和窗口。完整未删减的90个 `report.json` 保留于源运行目录，validation记录其SHA256。
+
+`launch.py` 提交30个PBS组，每组3个进程，任务2011883–2011912；也可执行Julia `solve.jl <registration中的运行键>`，拒绝覆盖已有目录。外层时限长组4500秒、其余2700秒，优化预算分别1800和600秒。完成后执行Julia `check-paired-gauges.jl`、Python `report.py`；`evaluate.py` 可增量评估已完成终点。报告生成前后校验原源文件哈希。所有新计算仅最小化对数目标，不追加原Ω阶段，不修补构造阶段的秩不足。图 `log-expanded-anchor.png` / `.pdf` 显示八锚点三种子误差均值和样本标准差。
