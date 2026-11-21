@@ -1,0 +1,455 @@
+{
+  "host": "w003",
+  "status": "insufficient_verified_new_materials",
+  "minimum_requested": 5,
+  "maximum_requested": 10,
+  "new_runs_started": 0,
+  "holdout_scoring_started": false,
+  "candidates": [
+    {
+      "material": "old-new-material-source",
+      "path": "/share/lws/projects/autowannier/pilots-20261105",
+      "exists": false,
+      "status": "unavailable_on_w003",
+      "eligible": false
+    },
+    {
+      "material": "C2DB",
+      "path": "/home/public1/databkp/taohg/data/C2DB",
+      "exists": true,
+      "status": "structures_only",
+      "eligible": false,
+      "missing_required": [
+        "lat.dat",
+        "rlat.dat",
+        "site_positions.dat",
+        "element.dat",
+        "orbital_types.dat",
+        "info.json",
+        "overlaps.h5"
+      ],
+      "hamiltonians": [],
+      "metadata_sha256": {}
+    },
+    {
+      "material": "GaN",
+      "path": "/home/public/dftcourse3/from_suzhou/LYJ/GaN",
+      "exists": true,
+      "status": "no_processed_HS",
+      "eligible": false,
+      "missing_required": [
+        "lat.dat",
+        "rlat.dat",
+        "site_positions.dat",
+        "element.dat",
+        "orbital_types.dat",
+        "info.json",
+        "overlaps.h5"
+      ],
+      "hamiltonians": [],
+      "metadata_sha256": {}
+    },
+    {
+      "material": "TiO2",
+      "path": "/home/public/dftcourse3/from_suzhou/LYJ/TIO2",
+      "exists": true,
+      "status": "three_dimensional_raw_DFT",
+      "eligible": false,
+      "missing_required": [
+        "lat.dat",
+        "rlat.dat",
+        "site_positions.dat",
+        "element.dat",
+        "orbital_types.dat",
+        "info.json",
+        "overlaps.h5"
+      ],
+      "hamiltonians": [],
+      "metadata_sha256": {}
+    },
+    {
+      "material": "CNT",
+      "path": "/home/public1/taohg/work/for-deeph-r/CNT/unitcell/openmx",
+      "exists": true,
+      "status": "one_dimensional_missing_Ef",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "6a5c154ecc81b57b66bf3f83d14f2df6cf2243eb914e0d9879f52aa52e92eda6",
+        "rlat.dat": "272ec773bf92d94f413f5548a58618f3c2fffe4286fa539e778f7d93e51639e2",
+        "site_positions.dat": "77a6c26210032070860a6682fc27d32d4fb32932da2a0e4ace648958db16646e",
+        "element.dat": "a6ea436dd22b46869dea7ad4a06c3288292f98019292db4684f55910ec0adf22",
+        "orbital_types.dat": "715d87edc8f28a68e9ba08344b5eae462a94c8bb0a9d5588c16bfeca53d815a0",
+        "info.json": "b08c3db104fa17e32df2ab3e5192c0d4533a514e547de41b50750bf249ce121d"
+      },
+      "info": {
+        "nsites": 48,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 4368
+      },
+      "element_counts": {
+        "6": 48
+      }
+    },
+    {
+      "material": "CrI3",
+      "path": "/home/public1/wangzx/EMC/00.dataset/xDeepH/monolayer-11-1-magonly-inference/H/dft/structures/1",
+      "exists": true,
+      "status": "spinful_magnetic",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians_pred.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "d16dcb710dd719f17153b3dd0e18b852e48214b77099b4637eb6ef43196fc41d",
+        "rlat.dat": "0127e48563389752e1518ae2115c9f2a460bfb31056dbd46615b1ffb5c185dcf",
+        "site_positions.dat": "00aaefc7fe328026cf6efa5debbc00f92fd5717b0102881555d3a5c78510dddd",
+        "element.dat": "a559159bc0bd5272bba0de4b8dc57a8eaf67b43f4401a21bd1b00fd804a2ad11",
+        "orbital_types.dat": "59dcdedc837a55d405bd4351cfefd80d6738b477ecec74fb059f2eaff8d3700d",
+        "info.json": "d32e7165a413cde47da39f63a8541ce32be638819324a00a40da8e806683d6bc"
+      },
+      "info": {
+        "isspinful": true
+      },
+      "element_counts": {
+        "24": 2,
+        "53": 6
+      }
+    },
+    {
+      "material": "graphene",
+      "path": "/home/public1/yuanzl/julia/AI2DFT.jl/test/_benchmark/2D_graphene/deeph",
+      "exists": true,
+      "status": "missing_physical_Ef",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "3467f705c2ac07f49e89cc43fa1a0409275bee7b94a4f1dffa494c8a5abe7990",
+        "rlat.dat": "21255a960d583327a25a4d4093771894f2b7f49c13a5020957afd5cb798b3027",
+        "site_positions.dat": "3c75ab3082a40a1a5422c2b331e18cd4ddb858510e22f262248d73d5548eb950",
+        "element.dat": "3275c31dd99be467469cb4b2308e6cdf1d88173b34e1f729620be77ee34993c5",
+        "orbital_types.dat": "cd60e8321170039d3ae366c4a0af5c921b1e2aeab4a8fa4423d4f565d0a0f9a1",
+        "info.json": "71427cd4cd742cb825453cc63a86c37e83625cebf591cbe98876a520bd483a38"
+      },
+      "info": {
+        "nsites": 2,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 650
+      },
+      "element_counts": {
+        "6": 2
+      }
+    },
+    {
+      "material": "graphene-alt",
+      "path": "/home/public1/yuanzl/julia/AI2DFT.jl/test/_benchmark/pseudo_dojo/deeph",
+      "exists": true,
+      "status": "target_not_registered_duplicate_material",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "52b4269bdecbe7efb4ff98033e7b803c75c37f19f0174a233a4a3887e2419e65",
+        "rlat.dat": "e5ee62e2717a689a323ddebfb986e701428c16cc436602120dbe37c7a3627ef3",
+        "site_positions.dat": "9d29d7eafc7a65bd30582dea0e99af3f2e1ec93bdb055248752803f2cbc1193b",
+        "element.dat": "3275c31dd99be467469cb4b2308e6cdf1d88173b34e1f729620be77ee34993c5",
+        "orbital_types.dat": "cd60e8321170039d3ae366c4a0af5c921b1e2aeab4a8fa4423d4f565d0a0f9a1",
+        "info.json": "bcc6792a0e2b4ffbf3a93e719a81eebe5ecdd10b933abdc2db311379bfb775ef"
+      },
+      "info": {
+        "nsites": 2,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 650,
+        "fermi_level": -3.54283389
+      },
+      "element_counts": {
+        "6": 2
+      }
+    },
+    {
+      "material": "SiC",
+      "path": "/home/public1/yuanzl/sic_integral_speed_test/sic_diff_test/1",
+      "exists": true,
+      "status": "target_dimensionality_and_prior_use_unregistered",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "2e431be95df9a98a7e7b00db285a162fb2e0625e1f8563e701877165cf1a7b98",
+        "rlat.dat": "25778308b229438f3e30b1fbc4df8cf1b3c0688859a84f3babc9676617110f92",
+        "site_positions.dat": "319dc14e7b74c0f5442211322de296d6a718937cd98a98b6b6bf89bf000c5a41",
+        "element.dat": "f08da48e07d77d590ad40c77c10420f2b2bb0cca87a2723579ba9b9380e1c03e",
+        "orbital_types.dat": "cd60e8321170039d3ae366c4a0af5c921b1e2aeab4a8fa4423d4f565d0a0f9a1",
+        "info.json": "ff8b8b0c21e7dac550cd0c07b808d23bb1c95b70eddda4796ebb0616a96781f7"
+      },
+      "info": {
+        "nsites": 2,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 8918,
+        "fermi_level": -5.42308232
+      },
+      "element_counts": {
+        "14": 1,
+        "6": 1
+      }
+    },
+    {
+      "material": "Si",
+      "path": "/home/public1/yuanzl/julia/AI2DFT.jl/test/_benchmark/3D_Si/deeph",
+      "exists": true,
+      "status": "three_dimensional_missing_Ef",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "baf92c66c0299cb699b57edbd485d23bd7114ad06671e122a9981b7c8b660220",
+        "rlat.dat": "aaa8e0af5305efde977e450f6b305fb9a888eda838fe848890077fe6ee4f3277",
+        "site_positions.dat": "3ac013fa74c48ec9718b8d75cedfe35718cc1ce4284d4f47b279c49c8afe32f5",
+        "element.dat": "a84d0ccad0b1fd0445f1d774c27f1448c92dcc54ec5707833af7a1d648f88144",
+        "orbital_types.dat": "cd60e8321170039d3ae366c4a0af5c921b1e2aeab4a8fa4423d4f565d0a0f9a1",
+        "info.json": "fa36cf716a6047b1de02950e9c426a59fe71350d89b30efdc903e6c0d531aa3a"
+      },
+      "info": {
+        "nsites": 2,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 3250
+      },
+      "element_counts": {
+        "14": 2
+      }
+    },
+    {
+      "material": "Al2O3",
+      "path": "/home/public1/yuanzl/julia/AI2DFT.jl/test/_benchmark/3D_Al2O3/deeph",
+      "exists": true,
+      "status": "three_dimensional_missing_Ef",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "e4ee16c7d8ffcfdb918a507a532f026ca787919b121fea81851851fca1b2f1d3",
+        "rlat.dat": "90f23ac85f1ccfb9d8d7fa8d217f646e4f82ca68a60eb93198d0f7664cd71368",
+        "site_positions.dat": "6ef91fe19bcc45779aa97a88f6df4c9cc12c024ba5e6cc20534f19d15ee2e586",
+        "element.dat": "71c513015b203fd9ed841583f46d5e58b0578376b6cf56dd917f8736cf29c7be",
+        "orbital_types.dat": "03d513da6d4f88ff85c5a3c41cad48d4d64122d0ae1066ae8977e1d5c52d324b",
+        "info.json": "beea923073132e47a3a0e90e1d06cdb9c0f249fb2c238ba37b0209eb92b8628a"
+      },
+      "info": {
+        "nsites": 10,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 16250
+      },
+      "element_counts": {
+        "13": 4,
+        "8": 6
+      }
+    },
+    {
+      "material": "CaTiO3",
+      "path": "/home/public1/yuanzl/julia/AI2DFT.jl/test/_benchmark/3D_CaTiO3/deeph",
+      "exists": true,
+      "status": "three_dimensional",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "e6ca8d3e18b5f5a88a9411753b4e70e919e6936dcb057380243e7334c65da419",
+        "rlat.dat": "deb9d313bdaa20cabf1193d920cecff463b3e3fdf1da6c0629b15cadd6e311ff",
+        "site_positions.dat": "535ad33ca157a431c2a629b3bb56b45eb35b9200370ba5e615bf829ed6d3a978",
+        "element.dat": "ed8ffd3d083e95ff84153034cdfda819b7c3f35deab2839e82ad88fed3eeb898",
+        "orbital_types.dat": "33709e7d183dbd610924587d6f367d6dd53db4f6fe0bcb0d1a004299b212e628",
+        "info.json": "e302192a39f03d64629454428db7c7e48e68b07a3ae1cd17f38a0c2de3f46f6f"
+      },
+      "info": {
+        "nsites": 5,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 7375,
+        "fermi_level": -4.961914
+      },
+      "element_counts": {
+        "20": 1,
+        "22": 1,
+        "8": 3
+      }
+    },
+    {
+      "material": "Na",
+      "path": "/home/public1/yuanzl/julia/AI2DFT.jl/test/_benchmark/3D_Na/deeph",
+      "exists": true,
+      "status": "three_dimensional_missing_Ef",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "12c0d26cf22ab91a39af29a1d08d733ed94a52a63032be7162ee58c4caff392a",
+        "rlat.dat": "0c94823848fd5a58849735cf23dccaae49cebbaffa9d5f9d692f59a481a1ba17",
+        "site_positions.dat": "dabc67acf001652640383e2b6dd48262aba61c5fc92ce30d4807f362425d2450",
+        "element.dat": "85796d03773c73e923df38859dbedc4d219f734a2888e47d601d25cd6131a849",
+        "orbital_types.dat": "ba8d09b50068d9049883cc7e03010585bc8a3b38bf7253c6090bacbba3c81f70",
+        "info.json": "8c0f23a777a5b7ecd2ced4629b2836155db5fc3cd2ebb50ce9da5aa7250d9506"
+      },
+      "info": {
+        "nsites": 2,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 1250
+      },
+      "element_counts": {
+        "11": 2
+      }
+    },
+    {
+      "material": "H2O",
+      "path": "/home/public1/yuanzl/julia/AI2DFT.jl/test/_benchmark/0D_H2O/deeph",
+      "exists": true,
+      "status": "molecule",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "a860b0bfffd054d2e2bbe9da61596df7daa7f0df59c2d713ffbac5878ab1cec4",
+        "rlat.dat": "a2f3f8ea70e423b18462fe1cd9cdb8290ee0c6f7cf99fac90e9e16321ff71df9",
+        "site_positions.dat": "f04fb901a9470ccc8631a9058651415f1f75fddd4683e97ef9f9711560afc4b9",
+        "element.dat": "aed047f535165f8425ce36053fd65244457408250d522ce3a804a3d977330728",
+        "orbital_types.dat": "bcd8cd2f8431c511b9d227ab08e0dbbe803658abddaa5449812c7976aa9e9359",
+        "info.json": "4870ae50c0a37c0cbe8c1726a7fffdc5ab1428701bc66b0d126cdbc00e672a6d"
+      },
+      "info": {
+        "nsites": 3,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 23,
+        "fermi_level": -0.417943169
+      },
+      "element_counts": {
+        "8": 1,
+        "1": 2
+      }
+    },
+    {
+      "material": "carbyne",
+      "path": "/home/public/databkp/lihe/share/to_zhaizh/carbyne/DeepH_finite_diff/inference_H_old/0",
+      "exists": true,
+      "status": "one_dimensional",
+      "eligible": false,
+      "missing_required": [
+        "rlat.dat"
+      ],
+      "hamiltonians": [
+        "hamiltonians_pred.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "7fef117ff97e8b41e559700256cd38a9b9f3cbdbbc207933b661b8fd6fae99f2",
+        "site_positions.dat": "da9bd0b26d9732561aa89eccbe46c0b31a88f3a6ebea91b90e5c1cb218c2bc15",
+        "element.dat": "a06e6e11e47b5f518169e73b7e34b9164f868a4e7d10842939c526360cd1d4e0",
+        "orbital_types.dat": "bf1bddda83cbfa2213997673d496fb996dbebcf232e88d47d52d89d37b11c7a3",
+        "info.json": "27cac192b453e2a31a313350a3823a7a655fafb12afaf1a95ab4390d41076d36"
+      },
+      "info": {
+        "isspinful": false
+      },
+      "element_counts": {
+        "6": 18
+      }
+    },
+    {
+      "material": "MoS2",
+      "path": "/home/public1/taohg/temp/gpaw/test_MoS2_inputs/test_deeph_out",
+      "exists": true,
+      "status": "previously_used_material",
+      "eligible": false,
+      "missing_required": [],
+      "hamiltonians": [
+        "hamiltonians.h5"
+      ],
+      "metadata_sha256": {
+        "lat.dat": "518cd9dbd78957b39e1eb68675771169f7b4f7ac435bc0e55c9aeb4d3ddf1718",
+        "rlat.dat": "1ca832b28ba3702a726465e0f11a2d89e13180e340301a31e1b3620270f3555c",
+        "site_positions.dat": "df93bc138241abe83282ec67d029c946b2724afb4ee6bfd09bf7b79c603f0569",
+        "element.dat": "355b87c1f91baa8c2ca890a5a9970bd0376280a69d63c09d11593e87a0c6cbcf",
+        "orbital_types.dat": "68444bfbb37c3df362a504a40b16e51ad6f970b6f18546f3ea81ce231c21ff94",
+        "info.json": "47843a27ba3f3db3c48212998f0045033945397b3af892a1cb08bdd6ef43576f"
+      },
+      "info": {
+        "nsites": 3,
+        "isorthogonal": false,
+        "isspinful": false,
+        "norbits": 55,
+        "fermi_level": -1.12908
+      },
+      "element_counts": {
+        "42": 1,
+        "16": 2
+      }
+    },
+    {
+      "material": "MoSe2-original",
+      "path": "/share/lws/projects/autowannier/pilots-20261105/trusted-five-20261109/MoSe2/preprocessed",
+      "exists": false,
+      "status": "unavailable_on_w003",
+      "eligible": false
+    },
+    {
+      "material": "SnS2-original",
+      "path": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/SnS2/preprocessed",
+      "exists": false,
+      "status": "unavailable_on_w003",
+      "eligible": false
+    },
+    {
+      "material": "InSe-original",
+      "path": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/InSe/preprocessed",
+      "exists": false,
+      "status": "unavailable_on_w003",
+      "eligible": false
+    },
+    {
+      "material": "hBN-original",
+      "path": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/crosscheck/hBN/preprocessed",
+      "exists": false,
+      "status": "unavailable_on_w003",
+      "eligible": false
+    },
+    {
+      "material": "WSe2-original",
+      "path": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/WSe2/preprocessed",
+      "exists": false,
+      "status": "unavailable_on_w003",
+      "eligible": false
+    }
+  ],
+  "search_scope": [
+    "rg --files /home/public/dftcourse3 /home/public/dftcourse4 /home/public/xuerj",
+    "rg --files /home/public /home/public1 (bounded scan; stopped in repeated QM9 molecular files)",
+    "targeted metadata checks listed in candidates"
+  ],
+  "limitation": "Not an exhaustive proof that no suitable data exist; inspected candidates do not provide five eligible new materials with registered targets. Need accessible source paths and physical band-target metadata."
+}
