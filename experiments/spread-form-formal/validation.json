@@ -1,0 +1,11 @@
+{
+  "endpoints_unchanged": true,
+  "solver_files_unchanged": true,
+  "input_files_verified": true,
+  "point_count": 1000,
+  "run_count": 120,
+  "success_count": 96,
+  "failure_count": 24,
+  "max_training_roundtrip_eV": 1.1723955140041653e-13,
+  "paired_initial_gauges": 48
+}

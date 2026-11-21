@@ -7,7 +7,7 @@ D=Path(__file__).resolve().parent;DEST=D.parent.parent/'AutoWannier/experiments/
 allsummary=[];allpairs=[];allaggregates=[]
 for mesh in [12,16]:
  rows=[r for r in allrows if r['mesh']==mesh]
- kinds=['all_target','Ef_pm2','outside_Ef_pm2'];lines=['# formal：standard / log配对确认','','预登记规则见[README.md](README.md)。使用固定1000个原formal留出点；600秒，每组3种子。梯度属于本次所选目标，≤1e-6才算收敛。Ω_standard/Ω_log均列出。近零为严格|N_nn|<1e-6的有向(k,b,n)记录，失败不填0。误差单位meV。'];tables=[]
+ kinds=['all_target','Ef_pm2','outside_Ef_pm2'];lines=[f'# formal：{mesh}×{mesh} standard / log配对确认','','预登记规则见[README.md](README.md)。使用固定1000个原formal留出点；600秒，每组3种子。梯度属于本次所选目标，≤1e-6才算收敛。Ω_standard/Ω_log均列出。近零为严格|N_nn|<1e-6的有向(k,b,n)记录，失败不填0。误差单位meV。'];tables=[]
  def val(x):
   if x is None:return '—'
   if isinstance(x,float):return f'{x:.10g}'
@@ -22,7 +22,7 @@ for mesh in [12,16]:
     rr=[r for r in rows if r['material']==m and r['arm']==arm and r['form']==form];good=[r for r in rr if not r['failed']];vv=np.array([[met(r,k) for k in kinds] for r in good]);summary.append([m,arm,form,len(good),sum(r['converged'] for r in good),sum(r['small_N_count']>0 for r in good)]+(vv.mean(axis=0).tolist()+vv.std(axis=0,ddof=1).tolist() if len(good) else [None]*6))
    for seed in [2026111921,2026111922,2026111923]:
     std=next(r for r in rows if (r['material'],r['arm'],r['seed'],r['form'])==(m,arm,seed,'standard'));log=next(r for r in rows if (r['material'],r['arm'],r['seed'],r['form'])==(m,arm,seed,'log'));ok=not std['failed'] and not log['failed'];pairs.append(dict(material=m,arm=arm,seed=seed,paired=ok,deltas={k:met(log,k)-met(std,k) for k in kinds} if ok else None))
- table('20组汇总：三种子均值与样本标准差',['材料','配置','形式','成功/3','收敛/成功','近零终点数','全目标均值','Ef±2均值','其余均值','全目标std','Ef±2std','其余std'],summary)
+ table('20组汇总：三种子均值与样本标准差',['材料','配置','形式','成功/3','收敛数','近零终点数','全目标均值','Ef±2均值','其余均值','全目标std','Ef±2std','其余std'],summary)
  table('60次逐种子终点',['材料','配置','形式','种子','成功','梯度','收敛','Ω_standard','Ω_log','最小|Nnn|','近零数','全目标RMS','Ef±2 RMS','其余RMS','实际秒','停止原因'],[[r['material'],r['arm'],r['form'],r['seed'],'否' if r['failed'] else '是',r.get('gradient'),('—' if r['failed'] else ('是' if r['converged'] else '否')),r.get('Omega'),r.get('Omega_log'),r.get('min_N'),r.get('small_N_count')]+[met(r,k) for k in kinds]+[r.get('seconds'),r.get('stop')] for r in rows])
  table('逐种子配对差：log−standard',['材料','配置','种子','配对成功','全目标差','Ef±2差','其余差'],[[r['material'],r['arm'],r['seed'],r['paired']]+[r['deltas'][k] if r['paired'] else None for k in kinds] for r in pairs])
  aggregates=[]
@@ -47,6 +47,8 @@ for mesh in [12,16]:
 def dump(p,x):p.write_text(json.dumps(x,ensure_ascii=False,indent=2,allow_nan=False)+'\n')
 dump(DEST/'results.json',dict(rows=allrows,summary=allsummary,pairs=allpairs,paired_summary=allaggregates))
 for fn in ['opened.json','complete.json']:shutil.copy2(D/'formal-evaluation'/fn,DEST/fn)
+shutil.copy2(D/'formal-evaluation/results.json',DEST/'formal-scoring-results.json')
+shutil.copy2(D/'config-pairing-check.json',DEST/'config-pairing-check.json')
 shutil.copy2(D/'source.json',DEST/'source.json');shutil.copy2(D/'submission.json',DEST/'submission.json')
 audits={k:json.loads((D/'runs'/k/'report.json').read_text()) for k in reg['jobs']}
 for r in audits.values():
