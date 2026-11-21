@@ -1,0 +1,242 @@
+[
+  {
+    "trial": 1,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 2,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 3,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 4,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 5,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 6,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 7,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 8,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 9,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 10,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 11,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 12,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 13,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 14,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 15,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 16,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 17,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 18,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 19,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 20,
+    "gradient_identical": true,
+    "nw": 2,
+    "Omega_identical": true
+  },
+  {
+    "trial": 1,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 2,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 3,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 4,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 5,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 6,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 7,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 8,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 9,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 10,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 11,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 12,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 13,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 14,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 15,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 16,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 17,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 18,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 19,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  },
+  {
+    "trial": 20,
+    "gradient_identical": true,
+    "nw": 3,
+    "Omega_identical": true
+  }
+]

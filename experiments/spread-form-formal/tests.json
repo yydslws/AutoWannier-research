@@ -13,5 +13,11 @@
     "file": "physical-regression.log",
     "sha256": "a0868282c63f8294e22e362af0fd52f5f0227b2624677ed7c739cb354f850aff",
     "passed": true
+  },
+  "bitwise-standard-compatibility": {
+    "file": "standard-unchanged.json",
+    "sha256": "6c866750db1a96908af40d2638c1ef972fb9485c7c99a9ffe269e21e96afadd5",
+    "passed": true,
+    "comparisons": 40
   }
 }
