@@ -1,0 +1,796 @@
+{
+  "material": "hBN",
+  "independent_holdout_checks": [
+    {
+      "index": 0,
+      "k": [
+        0.23208288719811687,
+        0.8936546646999332,
+        0.0
+      ],
+      "spectrum_eV": [
+        -23.043400374831755,
+        -10.29198829617339,
+        -10.070780216912743,
+        -8.94643267639662,
+        3.150472581796282,
+        3.5067020373565945,
+        5.729338540750802,
+        8.270813574208713,
+        8.845851309646909,
+        13.84961045234613,
+        22.44693462094136,
+        25.119473533444097,
+        26.34492219112054,
+        33.507402970795106,
+        37.932493863375655,
+        41.44578882134654,
+        42.84678395361036,
+        48.83770039051274,
+        49.750054028653715,
+        52.22628265246936,
+        61.983641086466,
+        67.43775243026302,
+        77.40718128552425,
+        92.12546884797037,
+        116.04536160916581,
+        159.95740699015204
+      ],
+      "reference_max_difference_eV": 4.218847493575595e-14,
+      "cache_max_difference_eV": 3.979039320256561e-13,
+      "H_hermiticity": 1.2749235688003283e-08,
+      "S_hermiticity": 1.508303226259638e-10
+    },
+    {
+      "index": 1,
+      "k": [
+        0.08789578222970951,
+        0.6333833087752289,
+        0.0
+      ],
+      "spectrum_eV": [
+        -21.89324779923375,
+        -12.8253224007405,
+        -10.10444940210138,
+        -8.695844740439842,
+        1.1792906226186965,
+        4.296639584492003,
+        7.382323659849775,
+        9.702451388743224,
+        11.681183749510613,
+        15.022049975906544,
+        19.03337039178602,
+        23.547780150781946,
+        24.453732490693177,
+        30.429568886339403,
+        37.549867142987516,
+        39.962030299344114,
+        42.02738546269801,
+        43.525862202963076,
+        52.2067947041023,
+        57.747198819039085,
+        60.11367458508914,
+        63.07766736758121,
+        79.91286528280393,
+        92.4227684925823,
+        106.0782376682228,
+        158.6314167207218
+      ],
+      "reference_max_difference_eV": 3.197442310920451e-14,
+      "cache_max_difference_eV": 7.688072400924284e-12,
+      "H_hermiticity": 1.274923605576462e-08,
+      "S_hermiticity": 1.507211882185328e-10
+    },
+    {
+      "index": 17,
+      "k": [
+        0.7743516261819545,
+        0.2692900913185644,
+        0.0
+      ],
+      "spectrum_eV": [
+        -22.654472073448716,
+        -11.247153131045447,
+        -9.759054219217838,
+        -9.229249347229047,
+        2.5573190274095565,
+        3.647149979344147,
+        6.24692657272223,
+        8.895600607509976,
+        9.815775042291882,
+        14.29736880791758,
+        21.95202585686252,
+        24.48557473435737,
+        24.61129769697303,
+        34.25917559947993,
+        37.926236456372614,
+        40.37631596639229,
+        42.6395203096193,
+        49.386526022459144,
+        52.1711910477796,
+        54.05181661782452,
+        58.59037365824905,
+        67.83916072331839,
+        77.02943394927254,
+        90.94093809664744,
+        115.11612793904955,
+        154.3779855028104
+      ],
+      "reference_max_difference_eV": 9.237055564881302e-14,
+      "cache_max_difference_eV": 9.094947017729282e-13,
+      "H_hermiticity": 1.2749236055764735e-08,
+      "S_hermiticity": 1.507716257024511e-10
+    },
+    {
+      "index": 123,
+      "k": [
+        0.05831492545039296,
+        0.6497159061997706,
+        0.0
+      ],
+      "spectrum_eV": [
+        -21.959379479972238,
+        -12.799493094739772,
+        -9.876575617833714,
+        -8.788965480512136,
+        1.2574220193792334,
+        3.9812265949151553,
+        7.385988492511087,
+        9.669770386200785,
+        11.87504174986168,
+        14.718232806519122,
+        19.890114113918216,
+        23.594615907128812,
+        24.099285875137312,
+        31.791760900011198,
+        37.71783546446635,
+        40.515060420097804,
+        42.0125304566972,
+        44.24618689899655,
+        53.157862953671355,
+        56.61112829377737,
+        58.95656284653247,
+        65.17754590430226,
+        78.21099842615811,
+        92.01181097706132,
+        108.4390865548465,
+        154.8822801395957
+      ],
+      "reference_max_difference_eV": 3.552713678800501e-14,
+      "cache_max_difference_eV": 1.1368683772161603e-13,
+      "H_hermiticity": 1.2749235792086644e-08,
+      "S_hermiticity": 1.5068685591642919e-10
+    },
+    {
+      "index": 999,
+      "k": [
+        0.8939427629496982,
+        0.4975476121668314,
+        0.0
+      ],
+      "spectrum_eV": [
+        -20.822318041559328,
+        -14.65735422568279,
+        -10.857182874439415,
+        -7.1115074071905555,
+        -0.9215434920448783,
+        4.681359651364136,
+        9.434298093692359,
+        12.25936600180924,
+        13.161882431532542,
+        15.666928988625033,
+        16.486160285338197,
+        22.21645420578745,
+        22.691929506587726,
+        28.821399488938518,
+        32.202893957213156,
+        36.750806496738186,
+        38.275101482624606,
+        51.96381883414797,
+        53.029479426884535,
+        56.293346425490405,
+        63.01359151915221,
+        66.32521570958595,
+        80.5038389415151,
+        91.88524046718491,
+        103.84976875698857,
+        157.68040805078618
+      ],
+      "reference_max_difference_eV": 8.526512829121202e-14,
+      "cache_max_difference_eV": 1.892885848064907e-11,
+      "H_hermiticity": 1.274923620842031e-08,
+      "S_hermiticity": 1.5077903101952553e-10
+    }
+  ],
+  "rows": [
+    {
+      "key": "hBN/A/2026111921",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 1132.6984687444153,
+          "max_meV": 5898.742698574182
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1132.6984687444153,
+          "max_meV": 5898.742698574182
+        },
+        "per_band_RMS_meV": [
+          1953.6051626201174,
+          368.8953858076946,
+          819.116630586042,
+          1142.1567569745073,
+          314.24291891788465,
+          850.6642552601144,
+          1421.9927111217332,
+          1221.259170661817
+        ]
+      },
+      "training_metrics": {
+        "all_target": {
+          "RMS_meV": 1101.2426576079051,
+          "max_meV": 5948.322511618837
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1101.2426576079051,
+          "max_meV": 5948.322511618837
+        },
+        "per_band_RMS_meV": [
+          1879.1445079226671,
+          383.33939913822815,
+          826.4299723635206,
+          1099.1368005508393,
+          293.9424923491285,
+          845.1288427884685,
+          1396.1588676027527,
+          1175.906974229635
+        ]
+      },
+      "projected_H_max_difference_eV": 1.4742424888189234e-09,
+      "W_SW_max_error": 6.662448372107611e-11,
+      "U_U_max_error": 4.440892098500626e-15,
+      "interpolation_training_roundtrip_eV": 1.6697754290362354e-13,
+      "diagnostic_best_constant_shift_eV": 0.7016410134411392,
+      "diagnostic_RMS_after_shift_eV": 0.8892163456399315,
+      "gamma_reference_eV": [
+        -23.784498836789727,
+        -11.30534235462954,
+        -7.567880489238707,
+        -7.566568681543613,
+        2.2354388799061113,
+        3.623862781999461,
+        5.392712923954786,
+        5.395807489443408
+      ],
+      "gamma_model_eV": [
+        -17.83617632517089,
+        -11.305342354629703,
+        -7.566897267879894,
+        -5.737360876294222,
+        3.6238627819995006,
+        4.854868389565808,
+        5.395034571931319,
+        9.96960473830273
+      ],
+      "gamma_target_projector_diagonal": [
+        0.8149241941390426,
+        1.0000000000000018,
+        0.8941476389169424,
+        0.9646452303790466,
+        0.7840192505718206,
+        1.0000000000000013,
+        0.35573849652916806,
+        0.7854686793609671
+      ],
+      "frozen_absolute_bounds_eV": [
+        -5.830240544807113,
+        -1.8302405448071135
+      ],
+      "frozen_count_min_max": [
+        0,
+        0
+      ],
+      "lowest_band_frozen_points": 0
+    },
+    {
+      "key": "hBN/A/2026111922",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 1132.6984671429182,
+          "max_meV": 5898.7434582481055
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1132.6984671429182,
+          "max_meV": 5898.7434582481055
+        },
+        "per_band_RMS_meV": [
+          1953.6051646066605,
+          368.89537978975864,
+          819.1166309839572,
+          1142.1567565466783,
+          314.2429175207694,
+          850.664255966774,
+          1421.9927099098209,
+          1221.259158830508
+        ]
+      },
+      "training_metrics": {
+        "all_target": {
+          "RMS_meV": 1101.2426576079054,
+          "max_meV": 5948.322511618862
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1101.2426576079054,
+          "max_meV": 5948.322511618862
+        },
+        "per_band_RMS_meV": [
+          1879.144507922668,
+          383.3393991382235,
+          826.4299723635182,
+          1099.1368005508384,
+          293.94249234912905,
+          845.1288427884697,
+          1396.1588676027527,
+          1175.9069742296385
+        ]
+      },
+      "projected_H_max_difference_eV": 1.473348930511691e-09,
+      "W_SW_max_error": 6.662531638094423e-11,
+      "U_U_max_error": 5.551115123125783e-15,
+      "interpolation_training_roundtrip_eV": 1.5987211554602254e-13,
+      "diagnostic_best_constant_shift_eV": 0.7016410134411388,
+      "diagnostic_RMS_after_shift_eV": 0.8892163435999183,
+      "gamma_reference_eV": [
+        -23.784498836789727,
+        -11.30534235462954,
+        -7.567880489238707,
+        -7.566568681543613,
+        2.2354388799061113,
+        3.623862781999461,
+        5.392712923954786,
+        5.395807489443408
+      ],
+      "gamma_model_eV": [
+        -17.836176325170864,
+        -11.305342354629701,
+        -7.566897267879904,
+        -5.737360876294208,
+        3.6238627819995006,
+        4.854868389565803,
+        5.3950345719313075,
+        9.969604738302735
+      ],
+      "gamma_target_projector_diagonal": [
+        0.8149241941390419,
+        1.0000000000000024,
+        0.894147638916941,
+        0.9646452303790471,
+        0.7840192505718206,
+        1.000000000000002,
+        0.35573849652916767,
+        0.7854686793609664
+      ],
+      "frozen_absolute_bounds_eV": [
+        -5.830240544807113,
+        -1.8302405448071135
+      ],
+      "frozen_count_min_max": [
+        0,
+        0
+      ],
+      "lowest_band_frozen_points": 0
+    },
+    {
+      "key": "hBN/A/2026111923",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 1132.698468452342,
+          "max_meV": 5898.743099254595
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1132.698468452342,
+          "max_meV": 5898.743099254595
+        },
+        "per_band_RMS_meV": [
+          1953.60516887118,
+          368.8953888840154,
+          819.1166272290282,
+          1142.1567597539342,
+          314.2429202936683,
+          850.6642503031662,
+          1421.9927099033769,
+          1221.2591617353874
+        ]
+      },
+      "training_metrics": {
+        "all_target": {
+          "RMS_meV": 1101.2426576079029,
+          "max_meV": 5948.322511618809
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1101.2426576079029,
+          "max_meV": 5948.322511618809
+        },
+        "per_band_RMS_meV": [
+          1879.1445079226603,
+          383.3393991382209,
+          826.4299723635153,
+          1099.1368005508368,
+          293.9424923491282,
+          845.1288427884707,
+          1396.1588676027527,
+          1175.9069742296351
+        ]
+      },
+      "projected_H_max_difference_eV": 1.4747430272242975e-09,
+      "W_SW_max_error": 6.66243449831595e-11,
+      "U_U_max_error": 4.6629367034256575e-15,
+      "interpolation_training_roundtrip_eV": 1.6342482922482304e-13,
+      "diagnostic_best_constant_shift_eV": 0.7016410134411366,
+      "diagnostic_RMS_after_shift_eV": 0.889216345267886,
+      "gamma_reference_eV": [
+        -23.784498836789727,
+        -11.30534235462954,
+        -7.567880489238707,
+        -7.566568681543613,
+        2.2354388799061113,
+        3.623862781999461,
+        5.392712923954786,
+        5.395807489443408
+      ],
+      "gamma_model_eV": [
+        -17.836176325170918,
+        -11.305342354629724,
+        -7.566897267879915,
+        -5.7373608762942325,
+        3.6238627819995024,
+        4.85486838956581,
+        5.395034571931337,
+        9.969604738302735
+      ],
+      "gamma_target_projector_diagonal": [
+        0.8149241941390438,
+        1.0000000000000042,
+        0.8941476389169435,
+        0.9646452303790496,
+        0.7840192505718215,
+        1.0000000000000024,
+        0.35573849652916856,
+        0.7854686793609689
+      ],
+      "frozen_absolute_bounds_eV": [
+        -5.830240544807113,
+        -1.8302405448071135
+      ],
+      "frozen_count_min_max": [
+        0,
+        0
+      ],
+      "lowest_band_frozen_points": 0
+    }
+  ],
+  "coordinate_conventions": {
+    "ZrSe2": {
+      "lattice_columns_A": [
+        [
+          3.7948378824135394,
+          -1.8974189412067697,
+          0.0
+        ],
+        [
+          0.0,
+          3.28642600941367,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "reciprocal_columns_invA": [
+        [
+          1.6557190325040814,
+          0.0,
+          0.0
+        ],
+        [
+          0.9559298291186182,
+          1.9118596582372365,
+          -0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          0.2617993877991493
+        ]
+      ],
+      "duality_max_error": 3.552713678800501e-15,
+      "fermi_eV": -5.283692088470576
+    },
+    "HfS2": {
+      "lattice_columns_A": [
+        [
+          3.65218163111859,
+          -1.82609081555929,
+          0.0
+        ],
+        [
+          -0.0,
+          3.16288207178359,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "reciprocal_columns_invA": [
+        [
+          1.7203923412908608,
+          0.0,
+          -0.0
+        ],
+        [
+          0.9932689813560454,
+          1.9865379627120956,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.0,
+          0.2617993877991494
+        ]
+      ],
+      "duality_max_error": 1.7763568394002505e-15,
+      "fermi_eV": -5.873296713262229
+    },
+    "GaSe": {
+      "lattice_columns_A": [
+        [
+          3.82443577699699,
+          -1.91221788849849,
+          0.0
+        ],
+        [
+          -0.0,
+          3.31205853802147,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.829700918426205
+        ]
+      ],
+      "reciprocal_columns_invA": [
+        [
+          1.6429051691680514,
+          0.0,
+          -0.0
+        ],
+        [
+          0.9485317416722,
+          1.897063483344405,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.0,
+          0.2530511876813149
+        ]
+      ],
+      "duality_max_error": 1.7763568394002505e-15,
+      "fermi_eV": -4.494718727056447
+    },
+    "InSe": {
+      "lattice_columns_A": [
+        [
+          4.07424481496877,
+          -2.03712240748439,
+          0.0
+        ],
+        [
+          -0.0,
+          3.52839951099999,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          25.36730618326877
+        ]
+      ],
+      "reciprocal_columns_invA": [
+        [
+          1.5421717625055742,
+          0.0,
+          -0.0
+        ],
+        [
+          0.8903732822192335,
+          1.780746564438463,
+          -0.0
+        ],
+        [
+          -0.0,
+          -0.0,
+          0.2476883143123693
+        ]
+      ],
+      "duality_max_error": 1.7763568394002505e-15,
+      "fermi_eV": -4.7183608970092035
+    },
+    "SnS2": {
+      "lattice_columns_A": [
+        [
+          3.69595604069712,
+          -1.84797802034856,
+          0.0
+        ],
+        [
+          0.0,
+          3.2007918225142595,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "reciprocal_columns_invA": [
+        [
+          1.7000162442393314,
+          0.0,
+          0.0
+        ],
+        [
+          0.9815048362383144,
+          1.9630096724766288,
+          -0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          0.2617993877991495
+        ]
+      ],
+      "duality_max_error": 2.6645352591003757e-15,
+      "fermi_eV": -5.661816271087378
+    },
+    "WSe2": {
+      "lattice_columns_A": [
+        [
+          3.31900662446794,
+          -1.65950331223397,
+          0.0
+        ],
+        [
+          0.0,
+          2.87434405211807,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "reciprocal_columns_invA": [
+        [
+          1.8930921260775806,
+          0.0,
+          0.0
+        ],
+        [
+          1.0929772485916538,
+          2.1859544971833076,
+          -0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          0.2617993877991495
+        ]
+      ],
+      "duality_max_error": 1.7763568394002505e-15,
+      "fermi_eV": -4.330826691395012
+    },
+    "hBN": {
+      "lattice_columns_A": [
+        [
+          2.51026699430909,
+          -1.25513349715455,
+          0.0
+        ],
+        [
+          0.0,
+          2.1739549873532797,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "reciprocal_columns_invA": [
+        [
+          2.5029948294041637,
+          0.0,
+          0.0
+        ],
+        [
+          1.4451047385367404,
+          2.8902094770734696,
+          -0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          0.2617993877991494
+        ]
+      ],
+      "duality_max_error": 2.6645352591003757e-15,
+      "fermi_eV": -3.8302405448071135
+    }
+  },
+  "energy_convention": "Absolute H eigenvalues in eV; no energy alignment. Ef only defines masks; different materials need not share numerical Ef.",
+  "conclusion": "Error is already present in the saved training subspace, not introduced by holdout scoring or Fourier interpolation. Lowest band is outside the A frozen window.",
+  "training_VBM_CBM_eV": [
+    -6.177455732983806,
+    -1.391276850538208
+  ],
+  "historical_files_unchanged": true,
+  "hashes": {
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/registration.json": "35983289a0c26958eda95393028e973d6feb1493eb059957210bdd412b00d06d",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/selection-before-scoring.json": "d8530c67573662a043366ba4bc267f3ae07ddcd341b979e02ad12d5b1343d40e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/holdout-evaluation/results.json": "1f7ac529f3fdf59ca6a39d24795434c516f42fa0533e4dec3d384205abefd3b1",
+    "/home/public/dftcourse3/liwensheng/AutoWannier/experiments/plus-six-gate/holdout-kpoints.json": "679ca0c54a1df4cd9076f418b0bb0e85a506f8b8a7e91c98390a955a53b342b3",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/hamiltonians_pred.h5": "9d1956405a5ef17178d4b8e36fab390beb7ba0972461c8e2e43ca4ca4ef989bc",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/overlaps.h5": "c2980cafea4e2458d0724ee665f3df76935b0adfd8d23d9c8cb8f34b66ceccb9",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/lat.dat": "1e1750796747c373936b5f4e4175ffffe6eab01cdf4c5150cd4a0f0a42844c1f",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/rlat.dat": "4f61f0ab662b5e1fa4d6750d658a714ab4704f7334993cf76d61eb4c6a370d3c",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/site_positions.dat": "08b05ee77d7e0f78f881b74a42d36ddb217f3260969a565f9c69d1496bb75813",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/orbital_types.dat": "980a9d54ab05ec4542a4b69814a457b53ff953f4872f1430a5f4bb97c91619df",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/element.dat": "356e704cfa78ef09630adf688579db932f95f9126e704255b1831b26831e5f9d",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/info.json": "f50aed8e109b4f87f0b43fb0c5d3c24dd201ba792d3ba76018bda4b9ddcfff21",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/sparse_matrix.jld": "119f00680315934aea0f066e048f4c2536782a2da88c499051de05216e3ebcd8",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed/cache-source.h5": "81b4752402394cff9681ab5fa1fcb7d095d63b7edc7a8d4ed2cb8b9aae2fca7b",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111921/report.json": "539d574b77cb0f24d34d76373b8e610a633a985212bd5f5347a02b60d70b1e95",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111921/config.json": "50818b7b1fb2682547d8c1d22bfcd32543b522940850ad6264e3b0be96f40b93",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111921/initial-gauge.h5": "99e4419e9f855a6bd02cc0bdb62d17b97cf0fdf8d1088d97e557685180992a3b",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111921/U_optimized.h5": "059c89c8cedefb12b639a82e003aedfddabe62d7a60645141aac91c6c6a8c2c1",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111921/H_k_wann.h5": "5164a59d2720a6fe2473069fe9a0bed50b593a8183d22fd0dcd241973851b66f",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111921/W_AO.h5": "b3968bc908eecdba30ca567693402387a61f5e7649680c1acebfe32c3c649b61",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111922/report.json": "7b904bd686897fbb659fc1fd4a0c8783e154dd2aed615bbe915e93acddbd2f25",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111922/config.json": "e5048942f528a8a0d1b31b50aacb27905488464212fc086290ebe12945bea4f6",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111922/initial-gauge.h5": "a48dd0213be19a4a6ad2eff8e524cf76b0f635be55ed1fee57b2c9251791e064",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111922/U_optimized.h5": "99dec99c8dbb3e5ba4ce710712970620fd7294fc19f60ff7fdbecb135a058b10",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111922/H_k_wann.h5": "89b81b6deb9aed6ed869c362071e2781a869deddc1f89821d7c835c2789c3d1e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111922/W_AO.h5": "baf25f93fca972ab749a41b3745300be14c9c72fcc451bfa93f8c1564949a768",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111923/report.json": "d9f524ecf47f93a969c1f5fb28903864dc06ed440b62fe4c5ef6ef42532da1fc",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111923/config.json": "ca736b6794127cafe3c4ec3ab73c721abe33611daee010dc19645830d29cb228",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111923/initial-gauge.h5": "4747e7c4da3a510cc8fbd9ae294f8ec10f557c2ab4da058dd4e3d8420ed1fb02",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111923/U_optimized.h5": "68bf246bd1ce4f786ed5f0ebed97b5a7b3bd40e3a64c0b3a76368432a29fc0fa",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111923/H_k_wann.h5": "b7e27477a03e3998da26bcc7ab01054fa145d960e50b17b5e088da4d8b5eac70",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/A/2026111923/W_AO.h5": "e5d8e49b8cd6ee3ab86034b93d51d4beae765bcbb1f81e84f7780e4fda8f177e",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/B/2026111921/report.json": "b06ee93ed25efe47c1745b88fc0d95e09938794ad962af54f7c979795cce7947",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/B/2026111921/config.json": "b18ac23ed5da0eb57b851711430417e3c72e5838799364087cccb0006255e18b",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/B/2026111922/report.json": "e905f6dad672cba0ca87d46763cf109648e0e794c957bee57b520776064ae7db",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/B/2026111922/config.json": "531e22f1a312276ec464d0012574851bc30602eac13a653a4943e1e45f07215a",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/B/2026111923/report.json": "0f73363294a01afb536cbe7fdfaa2ffaaf68088c7e1957a20e5397297a611014",
+    "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/runs/hBN/B/2026111923/config.json": "8e88f3fc98c41418cf18c1a77d77cdcb7972f5f417607ce7118130e2ed9bdd3c"
+  },
+  "diagnostic_script_sha256": "b68cd8e827fafc02c32624887abd79bc186229899f2453b823140a61f4d4e775",
+  "spectra_sha256": "d8fd465637f7c1d396c385bf7fccdf26fe72cade797945c3fc552978251e983d",
+  "other_materials_reevaluated": false,
+  "endpoints_retrained": false
+}
