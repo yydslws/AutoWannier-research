@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "search_attempts": 120,
+  "confirmations": 30,
+  "seven_endpoints": 21,
+  "proposals_replayed": true,
+  "source_hashes_verified": true,
+  "reused_test_set": true,
+  "paid_API_calls": 0
+}
