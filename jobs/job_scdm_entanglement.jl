@@ -36,6 +36,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
  audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
  initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","standard"))
+ backend_audit=Any[]
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
  if mlwf
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf_setup")
@@ -46,7 +47,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    f=svd(randn(MersenneTwister(config["mlwf_initial_global_seed"]),ComplexF64,nw,nw));gauge=[copy(f.U*f.Vt) for _ in 1:nk]
   end
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf")
-  t=time();gauge,mlwf_result=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;maximally_localized.configuration(config;disentangled=true)...)
+  t=time();gauge,mlwf_result=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;maximally_localized.configuration(config;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
   mlwf_seconds=time()-t
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
@@ -78,7 +79,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
  report=Dict("method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","standard"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
-  "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,
+  "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
   "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","standard")),
   "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),

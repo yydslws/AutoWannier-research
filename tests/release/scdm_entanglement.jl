@@ -36,6 +36,7 @@ end
 
 include("../../jobs/job_scdm_entanglement.jl")
 @testset "SCDM public export and MLWF preserves subspace" begin
+ for backend in ["native","wannierjl"]
  mktempdir() do out
   mesh=[2,2,1];ks=kmesh.constructmeshkpts(mesh);nk=4;n=3;nw=2
   C=[Matrix{ComplexF64}(I,n,n) for _ in 1:nk];E=[[-1.,0.,2.] for _ in 1:nk]
@@ -43,15 +44,19 @@ include("../../jobs/job_scdm_entanglement.jl")
   K=kmesh.get_kpoints(mesh,B,C,Dict([0,0,0]=>sparse(Matrix{ComplexF64}(I,n,n))),zeros(3,n);config=Dict("overlap_mode"=>"midpoint"))
   cfg=Dict{String,Any}("methods"=>Dict("scdm_entanglement"=>true),"num_wann"=>nw,"kmesh"=>mesh,
    "scdm_mu"=>.5,"scdm_sigma"=>1.,"fermi_level"=>0.,"use_MLWF"=>true,
-   "mlwf_seconds"=>1.,"mlwf_iterations"=>2,"mlwf_backend"=>"native","mlwf_f_tol"=>0.,
+   "mlwf_seconds"=>1.,"mlwf_iterations"=>2,"mlwf_backend"=>backend,"mlwf_f_tol"=>0.,"spread_form"=>"log",
    "scdm_entanglement"=>"mixture","scdm_weight_mix"=>.35)
   report=job_scdm_entanglement.run(cfg,Dict("scdm_dir"=>out,"deeph_dir"=>out),nothing,nothing,B,zeros(3,n),[3],3,false;
     prepared=(;E,C,S,K,ks,offset=0))
+  @test report["mlwf_backend"]==backend
+  @test report["backend_attempts"][1]["backend"]==backend
+  @test isfinite(report["backend_attempts"][1]["Omega"])
   @test report["MLWF_performed"]
   @test report["subspace_change_after_MLWF"]<1e-12
   @test report["orthonormality_error"]<1e-12
   @test report["has_frozen_window"]===false
   @test isfile(joinpath(out,"H_k_wann.h5"))
+ end
  end
 end
 
