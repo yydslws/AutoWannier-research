@@ -1,0 +1,38 @@
+{
+  "materials": {
+    "hBN": {
+      "receipts": 14,
+      "successful": 14,
+      "hashes_verified": true,
+      "paired_configs_verified": true
+    },
+    "HfS2": {
+      "receipts": 14,
+      "successful": 14,
+      "hashes_verified": true,
+      "paired_configs_verified": true
+    },
+    "SnS2": {
+      "receipts": 14,
+      "successful": 14,
+      "hashes_verified": true,
+      "paired_configs_verified": true
+    },
+    "GaS": {
+      "receipts": 14,
+      "successful": 14,
+      "hashes_verified": true,
+      "paired_configs_verified": true
+    },
+    "WSe2": {
+      "receipts": 14,
+      "successful": 14,
+      "hashes_verified": true,
+      "paired_configs_verified": true
+    }
+  },
+  "GaSe_rank_audit": true,
+  "holdout_accessed": false,
+  "source_commit": "d1e541f35f2605bb331a67bdb805f3167820992f",
+  "registration_sha256": "c308eaf5f762860dfd2fc2f2d0ab3487262d040242fc7b998abd2e30bd81e5bf"
+}
