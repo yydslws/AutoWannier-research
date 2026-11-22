@@ -6,8 +6,10 @@ def publish():
  def git(*args):return subprocess.check_output(['git',*args],cwd=repo,text=True).strip()
  assert git('branch','--show-current')=='dev-lws'
  files=[]
- for name in ['RESULTS.md','summary.json','receipts.json.gz','GaSe-diagnosis.json','audit.json','complete.json','source.json','submission.json','validation.log']:
-  dest=target/name;shutil.copyfile(BASE/name,dest);files.append(str(dest.relative_to(repo)))
+ for name in ['RESULTS.md','summary.json','receipts.json.gz','GaSe-diagnosis.json','audit.json','complete.json','source.json','submission.json','validation.log','FINDINGS.md','Omega-vs-development.png','endpoint-audit.json']:
+  if not (BASE/name).exists():
+   assert name in ['FINDINGS.md','Omega-vs-development.png','endpoint-audit.json'];continue
+  dest=target/('validation.txt' if name=='validation.log' else name);shutil.copyfile(BASE/name,dest);files.append(str(dest.relative_to(repo)))
  git('add','--',*files);git('-c','user.name=Codex','-c','user.email=codex@openai.com','commit','--only','-m','Report development convergence, eight-seed stability and GaSe rank diagnosis','--',*files)
  outcomes={};commit=git('rev-parse','HEAD')
  for name,url in [('main_repository','https://github.com/RJ-Xue/AutoWannier.git'),('research_repository','https://github.com/yydslws/AutoWannier-research.git')]:
