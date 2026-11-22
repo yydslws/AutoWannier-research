@@ -154,7 +154,13 @@ def score():
 def report():
     result=load(BASE/'holdout-evaluation/results.json');assert result['complete']
     reg=load(BASE/'registration.json');dft=load(BASE/'dft-registration.json')
-    def fmt(v):return '—' if v is None else (f'{v:.6g}' if isinstance(v,(int,float)) else str(v))
+    # Display a valid arm's mean Omega even when the other arm makes the gate unavailable.
+    for s in result['summaries'].values():
+        for arm in ['A','B']:
+            rr=s.get(arm,[])
+            if len(rr)==3 and all(r['success'] for r in rr):
+                s.setdefault('Omega_'+arm,float(np.mean([r['Omega_log'] for r in rr])))
+    def fmt(v):return '—' if v is None else (f'{v:.6g}' if isinstance(v,float) else str(v))
     lines=['# 固定七材料：VPS最小价基 + plus-six gate', '',
         'log，16×16×1，配对种子2026111921/22/23，各600秒；1000点留出集只在全部终点及Ω判据选择冻结后开启一次。', '',
         '## 输入与半芯间隙检查', '',

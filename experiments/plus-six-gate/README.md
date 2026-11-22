@@ -90,3 +90,5 @@ Hf/W 的4f为芯，不在该VPS价壳层中；W_PBE19的5s也不在价壳层中�
 沿用本README上文的新材料A/B、16网格、log、三个配对种子2026111921/22/23、MLWF600秒和固定gate；`overlap_mode=midpoint`，Löwdin/optimal/legacy。训练能量极值、投影删壳层及冻结上限下调仅用16网格。新A的冻结窗始终Ef±2，不因构造失败临时缩窗；B严格按既有规则。外层2700秒、PBS50分钟。无新求解器修改。
 
 全部七材料的状态和有效终点冻结后，先只根据Ω写入 `selection-before-scoring.json`，再一次性对之前登记的1000留出点评分；失败材料仍列出。报告三项及逐带误差、standard/log Ω、近零项、梯度/收敛、删壳层/最终冻结上限、gate比值、选择、平均全目标误差比较及遗憾。材料主判据仍用三种子算术平均，不因单种子误差选最优点。
+
+七材料本轮已完成：[全部表格](TABLES-SEVEN.md)、[Excel](seven-results.xlsx)、[JSON](seven-results.json)、[复现与一次性评分记录](SEVEN-PROVENANCE.md)。预先冻结的选择见 `seven-selection-before-scoring.json`，原始评分见 `seven-holdout-scoring-results.json`；没有根据结果改变以上规则、名单、结构或参数。

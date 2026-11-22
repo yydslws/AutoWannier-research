@@ -19,3 +19,9 @@ DFT任务 `2012831–2012837.w003`，各单MPI/4 OpenMP，七种均正常完成�
 复现顺序（先 `source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh`）：`new-materials.py preregister` → 提交规则和输入 → `submit-dft` → 等七份DFT结果 → 建立登记提交的求解器归档 `code/` → `prepare-models` → 核验缓存 → 提交配置 → `submit-models` → 等全部42份结果 → `seven-analysis.py freeze` → 提交选择 → `score` → `report`。脚本拒绝覆盖现有登记/缓存/运行/评分；另一次复现应设置新的 `AW_DATA` 根目录，不能覆盖本次数据。生成登记使用入库手册快照，不依赖临时下载文件。
 
 报告只读一次性评分产物；`TABLES-SEVEN.md`和`seven-results.json`可重复格式化，不重新打开评分。材料平均误差只在三个有效种子齐全时给出；A失败则gate不可用，B失败回退A只记可用性回退。逐种子gate为辅助记录，不改变材料级三种子均值规则。所有七材料及失败情况均保留。
+
+本轮已完成。42份结果中36份有效，14份达到log梯度1e-6，22份在600秒预算结束时未达到该阈值（逐次实际墙钟和停止原因见表）。GaSe/A三个种子均在冻结规范对齐时秩不足；hBN/B三个种子均在冻结约束/正交性检查失败；均原样保留，没有重试。36个有效终点的近零项计数均为0。
+
+全部终点核验、输入哈希和训练回代通过后，选择文件以 `8105925` 提交并同步两仓库，之后才执行一次 `score`。原始评分保留在运行根 `holdout-evaluation/results.json`；`opened.json`记录预先冻结选择的SHA256，`complete.json`记录原始评分SHA256及终点文件未变。对应文件入库为 `seven-opened.json`、`seven-complete.json`，原始逐行评分另保留为 `seven-holdout-scoring-results.json`。格式化版JSON只增加可用一组的描述性平均Ω（即使另一组失败也展示），不改已冻结选择和任何误差数值。
+
+`seven-endpoint-audits.json.gz`保留各有效终点初始/最终逐WF最小链接、近零位置、standard/log Ω和梯度，附原report SHA256。完整选列候选审计、U/W_AO/H(k)及优化日志保留在运行根。Excel分为gate、逐终点、逐带和DFT页；所有数字由同一原始评分格式化，没有第二次参考谱计算。
