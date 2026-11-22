@@ -1,0 +1,14 @@
+{
+  "hamiltonians.h5": {
+    "blocks": 212,
+    "sum_abs": 10088.802248838252,
+    "gamma_hermiticity_eV_if_H": 3.3890280261490192e-09,
+    "gamma_min_eigenvalue": -87.40527821486806
+  },
+  "overlaps.h5": {
+    "blocks": 212,
+    "sum_abs": 840.7390922877922,
+    "gamma_hermiticity_eV_if_H": 1.0445775649500568e-10,
+    "gamma_min_eigenvalue": 0.019864792289395482
+  }
+}
