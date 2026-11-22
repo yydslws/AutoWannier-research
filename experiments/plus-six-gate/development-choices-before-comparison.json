@@ -1,0 +1,1917 @@
+{
+  "groups": [
+    {
+      "source": "existing",
+      "material": "GaS",
+      "mesh": 12,
+      "form": "log",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 17.089219181206886,
+          "Ef_pm2": 2.235972308934944,
+          "outside_Ef_pm2": 17.975164031361533
+        },
+        "B": {
+          "all_target": 13.568747542680613,
+          "Ef_pm2": 5.383249459676563,
+          "outside_Ef_pm2": 14.173911009962874
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 17.110547476806975,
+              "Ef_pm2": 2.249311120703182,
+              "outside_Ef_pm2": 17.997456378215137
+            },
+            "B": {
+              "all_target": 13.654092175560782,
+              "Ef_pm2": 5.3464848921849315,
+              "outside_Ef_pm2": 14.265955776774826
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 17.109891924914013,
+              "Ef_pm2": 2.2493649994877414,
+              "outside_Ef_pm2": 17.996764951971034
+            },
+            "B": {
+              "all_target": 13.549757977549524,
+              "Ef_pm2": 5.399136908269493,
+              "outside_Ef_pm2": 14.15311967142612
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 17.047218141899666,
+              "Ef_pm2": 2.2092408066139093,
+              "outside_Ef_pm2": 17.931270763898436
+            },
+            "B": {
+              "all_target": 13.502392474931536,
+              "Ef_pm2": 5.404126578575265,
+              "outside_Ef_pm2": 14.102657581687673
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "GaS",
+      "mesh": 12,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 19.842011145669172,
+          "Ef_pm2": 3.7844872302906682,
+          "outside_Ef_pm2": 20.850137913938866
+        },
+        "B": {
+          "all_target": 13.879536562676337,
+          "Ef_pm2": 4.028591433141851,
+          "outside_Ef_pm2": 14.549387330663853
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 19.661713690931457,
+              "Ef_pm2": 3.1426624104691445,
+              "outside_Ef_pm2": 20.672496320500013
+            },
+            "B": {
+              "all_target": 11.701265782700712,
+              "Ef_pm2": 4.299973857822691,
+              "outside_Ef_pm2": 12.236694970033238
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 20.216959358364132,
+              "Ef_pm2": 4.632062578622799,
+              "outside_Ef_pm2": 21.228229388404895
+            },
+            "B": {
+              "all_target": 14.968990963885764,
+              "Ef_pm2": 3.892754502538577,
+              "outside_Ef_pm2": 15.706074364882951
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 19.64736038771193,
+              "Ef_pm2": 3.578736701780061,
+              "outside_Ef_pm2": 20.649688032911687
+            },
+            "B": {
+              "all_target": 14.96835294144254,
+              "Ef_pm2": 3.893045939064282,
+              "outside_Ef_pm2": 15.705392657075368
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "GaS",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 17.510406081938342,
+          "Ef_pm2": 1.1213968185870553,
+          "outside_Ef_pm2": 18.42990964418995
+        },
+        "B": {
+          "all_target": 10.055652954633862,
+          "Ef_pm2": 2.9451906161146097,
+          "outside_Ef_pm2": 10.540488203340344
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 17.919769098832326,
+              "Ef_pm2": 1.1278896551840472,
+              "outside_Ef_pm2": 18.860898477602678
+            },
+            "B": {
+              "all_target": 10.849926374250288,
+              "Ef_pm2": 3.536250230672718,
+              "outside_Ef_pm2": 11.362565627235044
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 17.199850400963417,
+              "Ef_pm2": 1.1054348433119183,
+              "outside_Ef_pm2": 18.103020833510055
+            },
+            "B": {
+              "all_target": 10.729520942336935,
+              "Ef_pm2": 2.5469341936149434,
+              "outside_Ef_pm2": 11.26409050946634
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 17.411598746019276,
+              "Ef_pm2": 1.1308659572652004,
+              "outside_Ef_pm2": 18.32580962145713
+            },
+            "B": {
+              "all_target": 8.587511547314364,
+              "Ef_pm2": 2.752387424056166,
+              "outside_Ef_pm2": 8.994808473319646
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "GaS",
+      "mesh": 16,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 17.92904109465569,
+          "Ef_pm2": 4.003127683708152,
+          "outside_Ef_pm2": 18.8272645740165
+        },
+        "B": {
+          "all_target": 8.908570400370603,
+          "Ef_pm2": 2.6354212930241645,
+          "outside_Ef_pm2": 9.337682965439823
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 14.456450617633045,
+              "Ef_pm2": 3.5492551378767865,
+              "outside_Ef_pm2": 15.173776165507379
+            },
+            "B": {
+              "all_target": 7.873345249579164,
+              "Ef_pm2": 2.5766218971262926,
+              "outside_Ef_pm2": 8.244991720614491
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 17.273709542820576,
+              "Ef_pm2": 4.416769832765349,
+              "outside_Ef_pm2": 18.12628263224144
+            },
+            "B": {
+              "all_target": 8.504095391584949,
+              "Ef_pm2": 2.6468069048742677,
+              "outside_Ef_pm2": 8.910008907754449
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 22.056963123513448,
+              "Ef_pm2": 4.043358080482323,
+              "outside_Ef_pm2": 23.181734924300677
+            },
+            "B": {
+              "all_target": 10.348270559947697,
+              "Ef_pm2": 2.682835077071933,
+              "outside_Ef_pm2": 10.858048267950531
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoS2",
+      "mesh": 12,
+      "form": "log",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.3221509679753149,
+          "Ef_pm2": 0.2762376588918647,
+          "outside_Ef_pm2": 0.33884303787290265
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.32212378277541276,
+              "Ef_pm2": 0.2762407033132718,
+              "outside_Ef_pm2": 0.33880581654467673
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.32210965973206046,
+              "Ef_pm2": 0.27623858159174813,
+              "outside_Ef_pm2": 0.3387876910860146
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.3222194614184716,
+              "Ef_pm2": 0.2762336917705741,
+              "outside_Ef_pm2": 0.33893560598801675
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoS2",
+      "mesh": 12,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.3222415532665916,
+          "Ef_pm2": 0.277232619539971,
+          "outside_Ef_pm2": 0.33863737276465083
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.3222197099199266,
+              "Ef_pm2": 0.2772145959955759,
+              "outside_Ef_pm2": 0.3386141652423881
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.32224750553954795,
+              "Ef_pm2": 0.27723743507805215,
+              "outside_Ef_pm2": 0.3386437282844921
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.32225744434030024,
+              "Ef_pm2": 0.2772458275462851,
+              "outside_Ef_pm2": 0.33865422476707235
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoS2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.03818539734211989,
+          "Ef_pm2": 0.03481382882451819,
+          "outside_Ef_pm2": 0.03945839990791378
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.03818449638383144,
+              "Ef_pm2": 0.034815459023186966,
+              "outside_Ef_pm2": 0.03945660030413786
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.03817882302273025,
+              "Ef_pm2": 0.034810534616975065,
+              "outside_Ef_pm2": 0.03945064991779561
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.03819287261979798,
+              "Ef_pm2": 0.03481549283339252,
+              "outside_Ef_pm2": 0.039467949501807854
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoS2",
+      "mesh": 16,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.038217956399489404,
+          "Ef_pm2": 0.03492595191455591,
+          "outside_Ef_pm2": 0.039462789159551585
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.03821920512635922,
+              "Ef_pm2": 0.034924111464771215,
+              "outside_Ef_pm2": 0.03946513828365413
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.03821458878825426,
+              "Ef_pm2": 0.03492633628722942,
+              "outside_Ef_pm2": 0.039458081382430774
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.03822007528385472,
+              "Ef_pm2": 0.03492740799166708,
+              "outside_Ef_pm2": 0.03946514781256986
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoTe2",
+      "mesh": 12,
+      "form": "log",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 1.2649342980606981,
+          "Ef_pm2": 1.379518874529544,
+          "outside_Ef_pm2": 1.185742315732897
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1.265149856373598,
+              "Ef_pm2": 1.3795894316737514,
+              "outside_Ef_pm2": 1.1860669695200097
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1.26484639401967,
+              "Ef_pm2": 1.3794919050011922,
+              "outside_Ef_pm2": 1.1856085807645858
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1.2648066437888266,
+              "Ef_pm2": 1.3794752869136884,
+              "outside_Ef_pm2": 1.1855513969140954
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoTe2",
+      "mesh": 12,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 1.2643279960510216,
+          "Ef_pm2": 1.3794704511915266,
+          "outside_Ef_pm2": 1.1847169822897454
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1.2647929210597697,
+              "Ef_pm2": 1.3791595222914355,
+              "outside_Ef_pm2": 1.1857626562887391
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1.2638447573989715,
+              "Ef_pm2": 1.379529110979771,
+              "outside_Ef_pm2": 1.1838272278777744
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1.264346309694323,
+              "Ef_pm2": 1.3797227203033735,
+              "outside_Ef_pm2": 1.1845610627027223
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoTe2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.32372336574632476,
+          "Ef_pm2": 0.27210226284134764,
+          "outside_Ef_pm2": 0.3528401245834412
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.32375220896535467,
+              "Ef_pm2": 0.2721118177163563,
+              "outside_Ef_pm2": 0.3528788177205423
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.3237316374268662,
+              "Ef_pm2": 0.2720905051346047,
+              "outside_Ef_pm2": 0.35285838199920927
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.3236862508467534,
+              "Ef_pm2": 0.27210446567308194,
+              "outside_Ef_pm2": 0.35278317403057213
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "MoTe2",
+      "mesh": 16,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.3232116152508983,
+          "Ef_pm2": 0.27195297276837677,
+          "outside_Ef_pm2": 0.35214352476278526
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.3231694157832647,
+              "Ef_pm2": 0.2719555237337141,
+              "outside_Ef_pm2": 0.3520787224437579
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.3232763777749092,
+              "Ef_pm2": 0.27198089208085413,
+              "outside_Ef_pm2": 0.3522272279787545
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.32318905219452093,
+              "Ef_pm2": 0.27192250249056205,
+              "outside_Ef_pm2": 0.3521246238658433
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "SnSe2",
+      "mesh": 12,
+      "form": "log",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.720368920827899,
+          "Ef_pm2": 0.24431141718576568,
+          "outside_Ef_pm2": 0.847176685832332
+        },
+        "B": {
+          "all_target": 23.924960035954353,
+          "Ef_pm2": 5.123517189994977,
+          "outside_Ef_pm2": 28.435410477937555
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.7204055491385658,
+              "Ef_pm2": 0.2443668633891578,
+              "outside_Ef_pm2": 0.8472143920483499
+            },
+            "B": {
+              "all_target": 23.4476580009033,
+              "Ef_pm2": 5.75887057071676,
+              "outside_Ef_pm2": 27.810210406865142
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.7204061419524248,
+              "Ef_pm2": 0.24436753363264874,
+              "outside_Ef_pm2": 0.8472150306397594
+            },
+            "B": {
+              "all_target": 26.519489868000313,
+              "Ef_pm2": 4.6741596964979255,
+              "outside_Ef_pm2": 31.59482661630867
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.7202950713927064,
+              "Ef_pm2": 0.2441998545354905,
+              "outside_Ef_pm2": 0.8471006348088864
+            },
+            "B": {
+              "all_target": 21.80773223895945,
+              "Ef_pm2": 4.937521302770245,
+              "outside_Ef_pm2": 25.901194410638855
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "SnSe2",
+      "mesh": 12,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.7216192834344474,
+          "Ef_pm2": 0.23917772443293647,
+          "outside_Ef_pm2": 0.8493327312326486
+        },
+        "B": {
+          "all_target": 28.28978952841004,
+          "Ef_pm2": 10.251410228219955,
+          "outside_Ef_pm2": 33.16749092425446
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.7218239261903393,
+              "Ef_pm2": 0.2392349716209715,
+              "outside_Ef_pm2": 0.8495748817738652
+            },
+            "B": {
+              "all_target": 28.073979951683132,
+              "Ef_pm2": 8.615038726370562,
+              "outside_Ef_pm2": 33.12344476912098
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.7218206857060497,
+              "Ef_pm2": 0.23922879844005082,
+              "outside_Ef_pm2": 0.8495716892784773
+            },
+            "B": {
+              "all_target": 30.71735994413795,
+              "Ef_pm2": 10.571828085273648,
+              "outside_Ef_pm2": 36.10520540945508
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.7212132384069527,
+              "Ef_pm2": 0.23906940323778705,
+              "outside_Ef_pm2": 0.8488516226456034
+            },
+            "B": {
+              "all_target": 26.078028689409045,
+              "Ef_pm2": 11.567363873015656,
+              "outside_Ef_pm2": 30.273822594187315
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "SnSe2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.1542677753373388,
+          "Ef_pm2": 0.04465218471138701,
+          "outside_Ef_pm2": 0.18230856681167576
+        },
+        "B": {
+          "all_target": 12.588085097544612,
+          "Ef_pm2": 2.289542366938151,
+          "outside_Ef_pm2": 14.990749090309409
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.1542351920534305,
+              "Ef_pm2": 0.044699329499925715,
+              "outside_Ef_pm2": 0.18226406123633473
+            },
+            "B": {
+              "all_target": 13.29102922948791,
+              "Ef_pm2": 2.170644155518771,
+              "outside_Ef_pm2": 15.845287816203092
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.15428264435469666,
+              "Ef_pm2": 0.044627548289288596,
+              "outside_Ef_pm2": 0.18232920749102283
+            },
+            "B": {
+              "all_target": 11.933422561385507,
+              "Ef_pm2": 1.9144888913364506,
+              "outside_Ef_pm2": 14.228801117413944
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.15428548960388921,
+              "Ef_pm2": 0.044629676344946724,
+              "outside_Ef_pm2": 0.18233243170766975
+            },
+            "B": {
+              "all_target": 12.539803501760415,
+              "Ef_pm2": 2.783494053959231,
+              "outside_Ef_pm2": 14.898158337311193
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "SnSe2",
+      "mesh": 16,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 0.1543916174312945,
+          "Ef_pm2": 0.04440596242463892,
+          "outside_Ef_pm2": 0.1824847264056474
+        },
+        "B": {
+          "all_target": 13.129801911451212,
+          "Ef_pm2": 3.861850556837077,
+          "outside_Ef_pm2": 15.503979988818974
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.15440103212063042,
+              "Ef_pm2": 0.04437037017203438,
+              "outside_Ef_pm2": 0.18249988731891975
+            },
+            "B": {
+              "all_target": 11.577147620843084,
+              "Ef_pm2": 4.092675084037626,
+              "outside_Ef_pm2": 13.593876817561016
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.15438783068243642,
+              "Ef_pm2": 0.04442479198179544,
+              "outside_Ef_pm2": 0.1824781530614213
+            },
+            "B": {
+              "all_target": 11.617711907971332,
+              "Ef_pm2": 3.6157820598055355,
+              "outside_Ef_pm2": 13.701560843943463
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 0.15438598949081672,
+              "Ef_pm2": 0.04442272512008695,
+              "outside_Ef_pm2": 0.18247613883660116
+            },
+            "B": {
+              "all_target": 16.194546205539222,
+              "Ef_pm2": 3.8770945266680705,
+              "outside_Ef_pm2": 19.21650230495244
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "ZrS2",
+      "mesh": 12,
+      "form": "log",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 14.16522928647452,
+          "Ef_pm2": 2.2834972054694944,
+          "outside_Ef_pm2": 15.879118931526458
+        },
+        "B": {
+          "all_target": 2.8510955551827912,
+          "Ef_pm2": 1.3688340647062398,
+          "outside_Ef_pm2": 3.126772353436328
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 14.66702375276153,
+              "Ef_pm2": 2.337477569589288,
+              "outside_Ef_pm2": 16.44280452501725
+            },
+            "B": {
+              "all_target": 2.7502547820569556,
+              "Ef_pm2": 1.3604141156596161,
+              "outside_Ef_pm2": 3.0115289826202947
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 13.844837877845723,
+              "Ef_pm2": 2.410792097136955,
+              "outside_Ef_pm2": 15.513063167093131
+            },
+            "B": {
+              "all_target": 2.895893469676559,
+              "Ef_pm2": 1.370436296916737,
+              "outside_Ef_pm2": 3.1782174035085506
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 13.983826228816307,
+              "Ef_pm2": 2.10222194968224,
+              "outside_Ef_pm2": 15.681489102468998
+            },
+            "B": {
+              "all_target": 2.9071384138148604,
+              "Ef_pm2": 1.3756517815423663,
+              "outside_Ef_pm2": 3.190570674180138
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "ZrS2",
+      "mesh": 12,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 20.89618972054464,
+          "Ef_pm2": 4.825889227533614,
+          "outside_Ef_pm2": 23.349987277804402
+        },
+        "B": {
+          "all_target": 3.4267215645934797,
+          "Ef_pm2": 1.5890105758610946,
+          "outside_Ef_pm2": 3.7644650292361383
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 19.21471650038421,
+              "Ef_pm2": 3.8018420793912444,
+              "outside_Ef_pm2": 21.51002799499707
+            },
+            "B": {
+              "all_target": 3.4268918853139576,
+              "Ef_pm2": 1.589203120622976,
+              "outside_Ef_pm2": 3.7646395105134243
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 20.335776374437554,
+              "Ef_pm2": 6.29747303998608,
+              "outside_Ef_pm2": 22.628778377421046
+            },
+            "B": {
+              "all_target": 3.426487394677396,
+              "Ef_pm2": 1.5892923701505173,
+              "outside_Ef_pm2": 3.7641643587725198
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 23.138076286812154,
+              "Ef_pm2": 4.378352563223517,
+              "outside_Ef_pm2": 25.911155460995086
+            },
+            "B": {
+              "all_target": 3.426785413789086,
+              "Ef_pm2": 1.5885362368097904,
+              "outside_Ef_pm2": 3.764591218422471
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "ZrS2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 11.157850831210418,
+          "Ef_pm2": 1.3706228298693055,
+          "outside_Ef_pm2": 12.522198772433436
+        },
+        "B": {
+          "all_target": 1.9237646159034878,
+          "Ef_pm2": 2.1687458674728752,
+          "outside_Ef_pm2": 1.853831439527584
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 10.862608660896093,
+              "Ef_pm2": 1.422166550607386,
+              "outside_Ef_pm2": 12.18831457661102
+            },
+            "B": {
+              "all_target": 1.924033640325176,
+              "Ef_pm2": 2.168340101833239,
+              "outside_Ef_pm2": 1.8543092303059834
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 11.805541837671207,
+              "Ef_pm2": 1.3321440239167048,
+              "outside_Ef_pm2": 13.252434925432905
+            },
+            "B": {
+              "all_target": 1.9235470597846942,
+              "Ef_pm2": 2.168788759403226,
+              "outside_Ef_pm2": 1.853532983246553
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 10.805401995063951,
+              "Ef_pm2": 1.357557915083826,
+              "outside_Ef_pm2": 12.125846815256383
+            },
+            "B": {
+              "all_target": 1.923713147600593,
+              "Ef_pm2": 2.16910874118216,
+              "outside_Ef_pm2": 1.8536521050302157
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "existing",
+      "material": "ZrS2",
+      "mesh": 16,
+      "form": "standard",
+      "main": false,
+      "development_means_meV": {
+        "A": {
+          "all_target": 68.16148694201074,
+          "Ef_pm2": 11.628387002215817,
+          "outside_Ef_pm2": 76.37791260168905
+        },
+        "B": {
+          "all_target": 39.42309219390343,
+          "Ef_pm2": 21.295652842610753,
+          "outside_Ef_pm2": 42.92335786108897
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 57.337489088206375,
+              "Ef_pm2": 12.252241696206848,
+              "outside_Ef_pm2": 64.14282665649951
+            },
+            "B": {
+              "all_target": 59.452454597894906,
+              "Ef_pm2": 34.47803824846803,
+              "outside_Ef_pm2": 64.44161427544921
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 69.81988308624942,
+              "Ef_pm2": 10.015380355580362,
+              "outside_Ef_pm2": 78.3127417943076
+            },
+            "B": {
+              "all_target": 56.99437324583321,
+              "Ef_pm2": 27.787274541117924,
+              "outside_Ef_pm2": 62.456682085918004
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 77.32708865157642,
+              "Ef_pm2": 12.617538954860242,
+              "outside_Ef_pm2": 86.67816935426005
+            },
+            "B": {
+              "all_target": 1.8224487379821697,
+              "Ef_pm2": 1.6216457382463028,
+              "outside_Ef_pm2": 1.8717772218996969
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "seven",
+      "material": "GaSe",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "B": {
+          "all_target": 2.6810008371764567,
+          "Ef_pm2": 2.141602830978651,
+          "outside_Ef_pm2": 2.7573134738777
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "B": {
+              "all_target": 2.7454847403337186,
+              "Ef_pm2": 2.309261841251984,
+              "outside_Ef_pm2": 2.8093924341203556
+            }
+          },
+          "selected": "B",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "B": {
+              "all_target": 2.751173052353122,
+              "Ef_pm2": 2.285863089117251,
+              "outside_Ef_pm2": 2.8189176874615796
+            }
+          },
+          "selected": "B",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "B": {
+              "all_target": 2.546344718842529,
+              "Ef_pm2": 1.8296835625667187,
+              "outside_Ef_pm2": 2.643630300051166
+            }
+          },
+          "selected": "B",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "availability fallback",
+      "development_tie": false
+    },
+    {
+      "source": "seven",
+      "material": "HfS2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 33.5793984429453,
+          "Ef_pm2": 3.8485232429698715,
+          "outside_Ef_pm2": 37.26501644979994
+        },
+        "B": {
+          "all_target": 6.879289327658849,
+          "Ef_pm2": 1.67595106460926,
+          "outside_Ef_pm2": 7.593418807686763
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 33.55719492435346,
+              "Ef_pm2": 3.849630969073873,
+              "outside_Ef_pm2": 37.24028744111849
+            },
+            "B": {
+              "all_target": 3.9689325626380207,
+              "Ef_pm2": 1.4220469928984707,
+              "outside_Ef_pm2": 4.355933831116185
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 33.60755964914875,
+              "Ef_pm2": 3.8445172671205707,
+              "outside_Ef_pm2": 37.296443789186654
+            },
+            "B": {
+              "all_target": 12.657095990048171,
+              "Ef_pm2": 2.0916234388811814,
+              "outside_Ef_pm2": 14.02733952896859
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 33.57344075533369,
+              "Ef_pm2": 3.8514214927151706,
+              "outside_Ef_pm2": 37.258318119094675
+            },
+            "B": {
+              "all_target": 4.0118394302903555,
+              "Ef_pm2": 1.5141827620481279,
+              "outside_Ef_pm2": 4.39698306297551
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "seven",
+      "material": "InSe",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 24.72712779762176,
+          "Ef_pm2": 1.0823807421706573,
+          "outside_Ef_pm2": 27.366434690447516
+        },
+        "B": {
+          "all_target": 2.334122929721128,
+          "Ef_pm2": 1.8698401915125353,
+          "outside_Ef_pm2": 2.425601497442989
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 24.72568206765863,
+              "Ef_pm2": 1.08417386846942,
+              "outside_Ef_pm2": 27.364818097834245
+            },
+            "B": {
+              "all_target": 2.321338063974579,
+              "Ef_pm2": 1.7775223270130394,
+              "outside_Ef_pm2": 2.4270986354069524
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 24.72815159452038,
+              "Ef_pm2": 1.0816181232525273,
+              "outside_Ef_pm2": 27.367574964072652
+            },
+            "B": {
+              "all_target": 2.3546539342944475,
+              "Ef_pm2": 2.0699206923934463,
+              "outside_Ef_pm2": 2.414173213130027
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 24.72754973068626,
+              "Ef_pm2": 1.0813502347900246,
+              "outside_Ef_pm2": 27.366911009435647
+            },
+            "B": {
+              "all_target": 2.3263767908943582,
+              "Ef_pm2": 1.7620775551311203,
+              "outside_Ef_pm2": 2.4355326437919875
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "seven",
+      "material": "SnS2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 16.318389568044662,
+          "Ef_pm2": 14.990253390824066,
+          "outside_Ef_pm2": 16.814914111893547
+        },
+        "B": {
+          "all_target": 64.00209214130777,
+          "Ef_pm2": 4.900977284502821,
+          "outside_Ef_pm2": 75.547372589795
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 16.31788018449347,
+              "Ef_pm2": 14.991469273434317,
+              "outside_Ef_pm2": 16.813795382751444
+            },
+            "B": {
+              "all_target": 60.781070943642696,
+              "Ef_pm2": 4.661040131943359,
+              "outside_Ef_pm2": 71.7451480797002
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 16.31787952468441,
+              "Ef_pm2": 14.991452103490518,
+              "outside_Ef_pm2": 16.813800545891016
+            },
+            "B": {
+              "all_target": 70.69803935112989,
+              "Ef_pm2": 5.348374184449688,
+              "outside_Ef_pm2": 83.4528701210242
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 16.319408994956095,
+              "Ef_pm2": 14.987838795547358,
+              "outside_Ef_pm2": 16.817146407038177
+            },
+            "B": {
+              "all_target": 60.52716612915071,
+              "Ef_pm2": 4.693517537115414,
+              "outside_Ef_pm2": 71.44409956866062
+            }
+          },
+          "selected": "A",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "seven",
+      "material": "WSe2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 16.266020907919394,
+          "Ef_pm2": 0.3698108172128842,
+          "outside_Ef_pm2": 18.40561654613484
+        },
+        "B": {
+          "all_target": 4.182440748228468,
+          "Ef_pm2": 1.8804427105403219,
+          "outside_Ef_pm2": 4.626681311322738
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 16.26594620757499,
+              "Ef_pm2": 0.36822588407225365,
+              "outside_Ef_pm2": 18.405540961437815
+            },
+            "B": {
+              "all_target": 4.220853249136115,
+              "Ef_pm2": 1.8648793958379144,
+              "outside_Ef_pm2": 4.673081162322817
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 16.26618953605639,
+              "Ef_pm2": 0.3729312155145879,
+              "outside_Ef_pm2": 18.405789752209078
+            },
+            "B": {
+              "all_target": 4.0699292338124256,
+              "Ef_pm2": 1.937623189087006,
+              "outside_Ef_pm2": 4.4897441506133156
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 16.2659269801268,
+              "Ef_pm2": 0.36827535205181106,
+              "outside_Ef_pm2": 18.405518924757626
+            },
+            "B": {
+              "all_target": 4.256539761736866,
+              "Ef_pm2": 1.8388255466960448,
+              "outside_Ef_pm2": 4.717218621032082
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "seven",
+      "material": "ZrSe2",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 46.19150080373174,
+          "Ef_pm2": 2.50823099885498,
+          "outside_Ef_pm2": 52.95944012955034
+        },
+        "B": {
+          "all_target": 4.717892346747004,
+          "Ef_pm2": 4.073520098359679,
+          "outside_Ef_pm2": 4.855390127684809
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 46.366142961289945,
+              "Ef_pm2": 2.521399418828403,
+              "outside_Ef_pm2": 53.15961563170949
+            },
+            "B": {
+              "all_target": 5.230413547007443,
+              "Ef_pm2": 3.4111213731829566,
+              "outside_Ef_pm2": 5.684747086977159
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 46.10394916867731,
+              "Ef_pm2": 2.501659474844446,
+              "outside_Ef_pm2": 52.85908766500873
+            },
+            "B": {
+              "all_target": 4.165483616712404,
+              "Ef_pm2": 5.020548967599519,
+              "outside_Ef_pm2": 3.856631938265744
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 46.10441028122797,
+              "Ef_pm2": 2.50163410289209,
+              "outside_Ef_pm2": 52.8596170919328
+            },
+            "B": {
+              "all_target": 4.757779876521165,
+              "Ef_pm2": 3.7888899542965606,
+              "outside_Ef_pm2": 5.024791357811524
+            }
+          },
+          "selected": "B",
+          "status": "comparable",
+          "development_tie": false
+        }
+      ],
+      "selected": "B",
+      "status": "comparable",
+      "development_tie": false
+    },
+    {
+      "source": "seven",
+      "material": "hBN",
+      "mesh": 16,
+      "form": "log",
+      "main": true,
+      "development_means_meV": {
+        "A": {
+          "all_target": 1227.8739983876123,
+          "Ef_pm2": null,
+          "outside_Ef_pm2": 1227.8739983876123
+        }
+      },
+      "per_seed": [
+        {
+          "seed": 2026111921,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1227.873998679072,
+              "Ef_pm2": null,
+              "outside_Ef_pm2": 1227.873998679072
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111922,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1227.8739991809377,
+              "Ef_pm2": null,
+              "outside_Ef_pm2": 1227.8739991809377
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        },
+        {
+          "seed": 2026111923,
+          "development_means_meV": {
+            "A": {
+              "all_target": 1227.873997302828,
+              "Ef_pm2": null,
+              "outside_Ef_pm2": 1227.873997302828
+            }
+          },
+          "selected": "A",
+          "status": "availability fallback",
+          "development_tie": false
+        }
+      ],
+      "selected": "A",
+      "status": "availability fallback",
+      "development_tie": false
+    }
+  ],
+  "choice_metric": "development all-target RMS; arithmetic mean of 3 seed RMS values",
+  "tie_policy": "A on exact development tie; report ties separately",
+  "incomplete_arm_policy": "require all 3 successes; single valid arm is availability fallback",
+  "endpoint_freeze_sha256": "91a86695ffbe251a4c8916708d3319bce3e89b8aacfac529e816642d849810d9",
+  "development_results_sha256": "59cc347ab81b1a4b2f74d5ecbe1ffd3a0096ff13207f1414748e67af53a78d65",
+  "historical_scores_read": false,
+  "formal_points_read": false
+}

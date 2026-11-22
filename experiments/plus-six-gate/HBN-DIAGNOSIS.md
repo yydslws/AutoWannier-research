@@ -43,6 +43,8 @@ A 的冻结窗口为 Ef±2 eV，即 **[−5.830240545, −1.830240545] eV**，`s
 
 若后续要求提高 hBN 的最低八带精度，需要另立构造实验，使所需目标态得到更充分的子空间覆盖，并事先登记冻结/选带规则；这属于模型构造变更，不能作为数据或评分修复静默替换本轮结果。
 
+后续用户已单独授权只将 A 的冻结窗下限改为 L−0.1、保持上限不变，重跑三个种子且只检查训练/开发集。该独立实验记录于 [hBN 改窗报告](HBN-WINDOW-CHECK.md)，开发集平均 RMS 降至 28.819 meV；本诊断及原留出评分保持原样。
+
 ## 复现与回执
 
 脚本 `diagnose-hbn.py BASE OUTPUT` 拒绝覆盖输出，核对输入及冻结终点哈希，独立求解五点，检查训练投影，重评 hBN/A 三种子，并在结束时核对所有受审计历史文件未变。逐点及逐带 JSON 回执入库为 `hbn-diagnosis-results.json`；Julia 核对为 `hbn-julia-cache-validation.json`。完整数组在 `/home/public/dftcourse3/liwensheng/autowannier-data/hbn-audit-20261122-final/spectra.npz`，回执含其 SHA256。

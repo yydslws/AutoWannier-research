@@ -92,3 +92,9 @@ Hf/W 的4f为芯，不在该VPS价壳层中；W_PBE19的5s也不在价壳层中�
 全部七材料的状态和有效终点冻结后，先只根据Ω写入 `selection-before-scoring.json`，再一次性对之前登记的1000留出点评分；失败材料仍列出。报告三项及逐带误差、standard/log Ω、近零项、梯度/收敛、删壳层/最终冻结上限、gate比值、选择、平均全目标误差比较及遗憾。材料主判据仍用三种子算术平均，不因单种子误差选最优点。
 
 七材料本轮已完成：[全部表格](TABLES-SEVEN.md)、[Excel](seven-results.xlsx)、[JSON](seven-results.json)、[复现与一次性评分记录](SEVEN-PROVENANCE.md)。预先冻结的选择见 `seven-selection-before-scoring.json`，原始评分见 `seven-holdout-scoring-results.json`；没有根据结果改变以上规则、名单、结构或参数。
+
+### 后续开发集分析与 hBN 单参数实验（2026-11-22）
+
+按后续用户指令，使用固定 224 点开发集评分全部 162 个已存 A/B 终点，按开发集全目标 RMS 冻结选择后，只读取已有留出评分汇总作比较。12 材料统一 log/16 网格的可比较材料，全目标更好方一致 8/8，Ef±2 更好方一致 3/8；四种可用性回退不计命中。三项误差、其他网格/standard 附表、逐种子结果见 [开发集选择报告](DEVELOPMENT-SELECTION.md) 和 [Excel](development-selection.xlsx)。不读取 formal 坐标、不重新计算 formal 谱，也不重跑这些终点。
+
+另按用户授权，将 hBN/A 冻结窗下限单独改为 L−0.1，上限及其余配置不变，三个种子各重跑一次。三个新模型均收敛；开发集全目标 RMS 均值 1227.874→28.819 meV，训练点冻结态数由零变为每点四条。新模型只检查训练和开发集，不替换原 gate/留出结果，不混入上面的原终点 A/B 比较。详见 [hBN 改窗报告](HBN-WINDOW-CHECK.md)、[Excel](hbn-window-check.xlsx) 及 [此前原因诊断](HBN-DIAGNOSIS.md)。
