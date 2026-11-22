@@ -81,7 +81,7 @@ def preregister():
     assert not BASE.exists(), 'Refuse replacing registration'
     BASE.mkdir()
     rules = {el:vps_rule(el) for el in sorted(set(STANDARD)|{'Mo','Te'})}
-    manual = Path('/tmp/openmx-standard.html')
+    manual = HERE/'openmx-standard-source.html'
     text = re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', ' ', manual.read_text())))
     for el,basis in STANDARD.items():
         match=re.search(el+r'_PBE19\s+[\d.]+\s+(\S+)\s+(\S+)\s+(\S+)', text)

@@ -1,6 +1,7 @@
 """Freeze label-free choices, then open the registered holdout exactly once."""
 from pathlib import Path
 import hashlib
+import gzip
 import itertools
 import json
 import os
@@ -24,6 +25,9 @@ def load(p):return json.loads(Path(p).read_text())
 
 def freeze():
     reg=load(BASE/'registration.json');assert not (BASE/'selection-before-scoring.json').exists()
+    source=load(BASE/'source.json')
+    for f,h in source['solver_wrapper_sha256'].items():assert sha(BASE/f)==h
+    for f,h in source['file_sha256'].items():assert sha(f)==h
     files={};choices={};q=np.array(list(itertools.product(np.arange(16)/16,np.arange(16)/16,[0.])))
     for m,meta in reg['materials'].items():
         if not meta['eligible']:
@@ -31,7 +35,7 @@ def freeze():
         pre=Path(meta['inputs'])
         for f,h in meta['input_sha256'].items():assert sha(pre/f)==h
         assert sha(pre/'sparse_matrix.jld')==meta['cache_sha256']
-        arms={'A':[],'B':[]}
+        arms={'A':[],'B':[]};constructions={}
         for key,j in reg['jobs'].items():
             if j['material']!=m:continue
             p=BASE/'runs'/key;r=load(p/'report.json')
@@ -42,6 +46,9 @@ def freeze():
                 assert r['subspace_change']<1e-8 and r['frozen_projector_error']<1e-8
                 assert r['final']['orthonormality_error']<1e-8
                 assert np.isfinite(r['final']['Omega_log']) and np.isfinite(r['final']['log_gradient'])
+                con=(r['scdm']['anchor_point'],r['scdm']['selected']['columns'])
+                if j['arm'] in constructions:assert con==constructions[j['arm']]
+                else:constructions[j['arm']]=con
                 names+=['initial-gauge.h5','U_optimized.h5','H_k_wann.h5','W_AO.h5']
                 model=Model(p,mesh=16)
                 with h5py.File(p/'H_k_wann.h5') as f:h=read_complex(f['H_k_wann']).transpose(0,2,1)
@@ -63,7 +70,8 @@ def freeze():
                 d=(ob-oa)/6;ratio=d/a
                 row.update(Omega_B=ob,d=d,r=ratio,threshold_3a=3*a,
                     selected='B' if d<=3*a else 'A',status='comparable')
-            else:row.update(selected='A',status='B unavailable: availability fallback')
+            else:row.update(selected='A',status='B unavailable: availability fallback'
+                            if not Bok else 'Nonpositive Omega_A: gate fallback')
         row['per_seed']=[]
         for seed in reg['seeds']:
             aa=next(x for x in arms['A'] if x['seed']==seed)
@@ -203,6 +211,46 @@ def report():
         lines.append('')
     (HERE/'TABLES-SEVEN.md').write_text('\n'.join(lines)+'\n')
     dump(HERE/'seven-results.json',result)
+    audits={key:dict(report_sha256=frozen['files']['report.json'],
+                    initial=load(BASE/'runs'/key/'report.json').get('initial'),
+                    final=load(BASE/'runs'/key/'report.json').get('final'))
+            for key,frozen in load(BASE/'selection-before-scoring.json')['endpoints'].items()}
+    (HERE/'seven-endpoint-audits.json.gz').write_bytes(gzip.compress(
+        json.dumps(audits,ensure_ascii=False,allow_nan=False).encode(),mtime=0))
+    from openpyxl import Workbook
+    from openpyxl.styles import Font,PatternFill
+    wb=Workbook();wb.remove(wb.active)
+    def sheet(name,header,rows):
+        ws=wb.create_sheet(name);ws.append(header)
+        for row in rows:ws.append(row)
+        ws.freeze_panes='A2';ws.auto_filter.ref=ws.dimensions
+        for cell in ws[1]:
+            cell.font=Font(color='FFFFFF',bold=True);cell.fill=PatternFill('solid',fgColor='305080')
+        for row in ws.iter_rows(min_row=2):
+            for cell in row:
+                if isinstance(cell.value,float):cell.number_format='0.000000'
+        for col in ws.columns:ws.column_dimensions[col[0].column_letter].width=22
+    gate=[]
+    for m,s in result['summaries'].items():
+        a=s['mean_all_target_RMS_meV'];gate.append([m,s.get('Omega_A'),s.get('Omega_B'),s.get('r'),
+            s['selected'],a.get('A'),a.get('B'),s.get('selected_minus_other_meV'),s.get('regret_meV'),s['status']])
+    sheet('gate',['material','Omega_A_log','Omega_B_log','ratio','selected','A_RMS_meV','B_RMS_meV',
+                  'selected_minus_other_meV','regret_meV','status'],gate)
+    rows=[];bands=[]
+    for r in result['rows']:
+        me=r.get('metrics',{});rows.append([r['material'],r['arm'],r['seed'],r['failed']]+
+            [(me.get(k) or {}).get('RMS_meV') for k in ['all_target','Ef_pm2','outside_Ef_pm2']]+
+            [r.get(k) for k in ['Omega_log','Omega_standard','gradient_log','min_abs_Nnn','near_zero_count',
+                               'converged','seconds','stop','error']])
+        bands.extend([r['material'],r['arm'],r['seed'],i,v] for i,v in enumerate(me.get('per_band_RMS_meV',[]),1))
+    sheet('endpoints',['material','arm','seed','failed','all_RMS_meV','Ef_pm2_RMS_meV','outside_RMS_meV',
+        'Omega_log','Omega_standard','gradient_log','min_abs_Nnn','near_zero_count','converged','seconds','stop','error'],rows)
+    sheet('bands',['material','arm','seed','target_band_1based','RMS_meV'],bands)
+    sheet('DFT',['material','C2DB_ID','excluded','N','SCF_steps','SCF_normRD','semicore_global_gap_eV','S_min_eigenvalue'],
+        [[m,dft['materials'][m]['chosen']['id'],x['excluded_bands'],x['target_bands'],x['dft'].get('scf_iterations'),
+          x['dft'].get('scf_last_normRD'),x.get('semicore_boundary',{}).get('global_gap_eV'),
+          x.get('input_validation',{}).get('S_min_eigenvalue')] for m,x in reg['materials'].items()])
+    wb.save(HERE/'seven-results.xlsx')
     for src,dest in [('registration.json','seven-model-registration.json'),
          ('selection-before-scoring.json','seven-selection-before-scoring.json'),
          ('dft-submission.json','seven-dft-submission.json'),('submission.json','seven-submission.json')]:
