@@ -1,5 +1,0 @@
-{"gradient_norm":3.976634804892447e-7,"Omega":12.81322785963755,"expected_meV":0.9705378738109552,"RMS_meV":0.970537872955775,"id":"nosoc12","overlap_reverse_norm":7.541449225588422e-11,"overlap_mode":"midpoint","mode":"archived canonical gauge, recomputed geometry/gradient/interpolation"}
-{"gradient_norm":6.563290265676992e-7,"Omega":26.088412214802403,"expected_meV":0.7865113979943877,"RMS_meV":0.7865113894189543,"id":"soc12","overlap_reverse_norm":1.0203190266660995e-10,"overlap_mode":"midpoint","mode":"archived canonical gauge, recomputed geometry/gradient/interpolation"}
-{"gradient_norm":9.346618207354082e-7,"Omega":26.502375524101787,"expected_meV":0.14,"RMS_meV":0.14354049616450823,"id":"soc16_c2","overlap_reverse_norm":1.0237732027585821e-10,"overlap_mode":"midpoint","mode":"archived canonical gauge, recomputed geometry/gradient/interpolation"}
-Test Summary:                                  | Pass  Total   Time
-MoTe2 archived stationary-solution regressions |   12     12  49.3s

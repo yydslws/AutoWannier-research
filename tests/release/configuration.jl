@@ -21,21 +21,8 @@ end
  end
 end
 
-@testset "SMV and P1 missing budgets use their defaults; explicit budgets win" begin
- smv=maximally_localized.disentangle_configuration(Dict())
- p1=maximally_localized.disentangle_configuration(Dict();reference=true)
- @test (smv.seconds,smv.iterations,smv.tol)==(Inf,3000,1e-7)
- @test (p1.seconds,p1.iterations,p1.tol)==(Inf,3000,1e-7)
- for reference in (false,true)
-  explicit=maximally_localized.disentangle_configuration(Dict(
-   "disentangle_seconds"=>123.,"disentangle_iterations"=>29,
-   "disentangle_tol"=>2e-8);reference)
-  @test (explicit.seconds,explicit.iterations,explicit.tol)==(123.,29,2e-8)
- end
-end
-
 @testset "Public spread_form configuration" begin
- @test maximally_localized.configuration(Dict()).spread_form=="standard"
+ @test maximally_localized.configuration(Dict()).spread_form=="log"
  @test maximally_localized.configuration(Dict("spread_form"=>"log")).spread_form=="log"
  @test_throws ArgumentError maximally_localized.configuration(Dict("spread_form"=>"LOG"))
 end

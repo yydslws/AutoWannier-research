@@ -8,7 +8,7 @@ import Wannier
 Historical isolated and disentangled stopping defaults remain explicit.
 """
 function configuration(config;disentangled=false)
- form=spread_functional.validate_spread_form(get(config,"spread_form","standard"))
+ form=spread_functional.validate_spread_form(get(config,"spread_form","log"))
  init=get(config,"init_gauge","single")
  iterations=get(config,"mlwf_iterations",disentangled ? 12000 : 500)
  seconds=get(config,"mlwf_seconds",Inf)
@@ -18,15 +18,6 @@ function configuration(config;disentangled=false)
    f_tol=disentangled ? 0. : get(config,"mlwf_f_tol",1e-5),seconds,
    wannier_iterations=get(config,"mlwf_wannier_iterations",iterations),
    wannier_seconds=get(config,"mlwf_wannier_seconds",seconds))
-end
-
-"""SMV/P1 budgets resolved in one place; explicit JSON fields take precedence.
-P1 retains its fixed 50-step reference method; missing time budgets are unlimited.
-"""
-function disentangle_configuration(config;reference=false)
- (;iterations=get(config,"disentangle_iterations",3000),
-   tol=get(config,"disentangle_tol",1e-7),
-   seconds=get(config,"disentangle_seconds",Inf))
 end
 
 function projected_gradient(K,U;spread_form="standard")

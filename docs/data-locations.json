@@ -1,10 +1,18 @@
 {
-  "MoS2": "/share/lws/projects/autowannier/pilots-20261105/full-valence-five-materials-20261108/MoS2/preprocessed",
-  "MoSe2": "/share/lws/projects/autowannier/pilots-20261105/trusted-five-20261109/MoSe2/preprocessed",
-  "SnS2": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/SnS2/preprocessed",
-  "SnSe2": "/share/lws/projects/autowannier/pilots-20261105/trusted-five-20261109/SnSe2/preprocessed",
-  "ZrS2": "/share/lws/projects/autowannier/pilots-20261105/trusted-five-20261109/ZrS2/preprocessed",
-  "InSe": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/InSe/preprocessed",
-  "hBN": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/crosscheck/hBN/preprocessed",
-  "WSe2": "/share/lws/projects/autowannier/pilots-20261105/independent-holdout-20261108/WSe2/preprocessed"
+  "ZrS2": "/home/public/dftcourse3/liwensheng/autowannier-data/scdm-entanglement/inputs/ZrS2",
+  "MoTe2": "/home/public/dftcourse3/liwensheng/autowannier-data/scdm-entanglement/inputs/MoTe2",
+  "MoS2": "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/MoS2",
+  "SnSe2": "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/SnSe2",
+  "GaS": "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/GaS",
+  "hBN": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed",
+  "HfS2": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/HfS2/preprocessed",
+  "SnS2": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/SnS2/preprocessed",
+  "WSe2": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/WSe2/preprocessed",
+  "ZrSe2": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/ZrSe2/preprocessed",
+  "InSe": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/InSe/preprocessed",
+  "GaSe": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/GaSe/preprocessed",
+  "MoSe2": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/MoSe2/preprocessed",
+  "HfSe2": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/HfSe2/preprocessed",
+  "GaTe": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/GaTe/preprocessed",
+  "PtSe2": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/PtSe2/preprocessed"
 }

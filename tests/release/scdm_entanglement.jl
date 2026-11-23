@@ -47,7 +47,7 @@ include("../../jobs/job_scdm_entanglement.jl")
    "mlwf_seconds"=>1.,"mlwf_iterations"=>2,"mlwf_backend"=>backend,"mlwf_f_tol"=>0.,"spread_form"=>"log",
    "scdm_entanglement"=>"mixture","scdm_weight_mix"=>.35)
   report=job_scdm_entanglement.run(cfg,Dict("scdm_dir"=>out,"deeph_dir"=>out),nothing,nothing,B,zeros(3,n),[3],3,false;
-    prepared=(;E,C,S,K,ks,offset=0))
+    prepared=(;E,C,S,K,ks,offset=0,full_E=E))
   @test report["mlwf_backend"]==backend
   @test report["backend_attempts"][1]["backend"]==backend
   @test isfinite(report["backend_attempts"][1]["Omega"])
@@ -159,4 +159,17 @@ end
  @test !b["alignment_unitary_completion_used"]
  @test_throws ErrorException scdm_entanglement.frozen_complete(U0,A,E,0.,10.,w;allow_rank_deficient_alignment=true)
  @test_throws ArgumentError scdm_entanglement.frozen_complete(U0,A,E,0.,1.,w;allow_rank_deficient_alignment="yes")
+end
+
+@testset "Final-method default frozen window and explicit historical overrides" begin
+ E=[[-20.,-4.,-1.,3.],[-19.,-5.,-.8,2.]]
+ c=Dict{String,Any}("scdm_frozen"=>true,"num_wann"=>2,"common_target_offset"=>1,"common_target_count"=>2,"fermi_level"=>0.)
+ job_scdm_entanglement.resolve_frozen_bounds!(c,E)
+ @test c["scdm_frozen_bounds"]==[-5.1,2.]
+ old=merge(c,Dict("scdm_frozen_bounds"=>[-2.,2.]))
+ job_scdm_entanglement.resolve_frozen_bounds!(old,E)
+ @test old["scdm_frozen_bounds"]==[-2.,2.]
+ half=Dict{String,Any}("scdm_frozen"=>true,"num_wann"=>2,"scdm_frozen_halfwidth"=>1.)
+ job_scdm_entanglement.resolve_frozen_bounds!(half,E)
+ @test scdm_entanglement.frozen_bounds(half)==[-1.,1.]
 end

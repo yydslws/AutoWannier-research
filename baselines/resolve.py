@@ -28,7 +28,7 @@ def baseline_source(out,layer,harness=False):
 if __name__=='__main__':
  cfg=Path(sys.argv[1]);out=Path(sys.argv[2]);out.mkdir(parents=True,exist_ok=True);c,active=normalize(json.loads(cfg.read_text()));target=out/'structured-config.json';target.write_text(json.dumps(c,indent=2)+'\n')
  entry=None;environment={}
- if not active:
+ if not active and "baseline" in c:
   layer=baseline_name(c.get('baseline',DEFAULT_BASELINE))
   environment={env:str(c[key]) for key,env in BUDGET_ENV.items() if key in c}
   source=baseline_source(out,layer,bool(environment))

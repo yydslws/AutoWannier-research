@@ -7,12 +7,13 @@
 `calc_job` each time:
 
     isolated bands   diag_all_k -> find_valid_anchors -> anchor -> mlwf
-    entangled bands  disentangle   (any switch that implies SMV, see methods/README.md)
+    entangled bands  scdm_entanglement
 
-Each stage still goes through sparse_calc_scdm_frozen_band.jl, so the switch
-resolution (all off = pinned "fixed" baseline, see baselines/) is exactly the same as
-calling that script by hand. The user's config file is never modified; the
-per-stage configs and a run manifest are written under <scdm_dir>/stages/.
+`select` runs the final development-only method: 14 candidates (native 600 s),
+independent all-target / Ef+-2 configuration choices, then fresh four-seed
+confirmation (native 3600 s) and minimum log Omega within each chosen config.
+Pass 224 development coordinates explicitly. No holdout data is loaded.
+Explicit baseline=original/fixed exports pinned historical source.
 
 `bands` runs wannier_interp.py on the finished model.
 
@@ -30,13 +31,13 @@ sys.path.insert(0, str(ROOT / 'methods'))
 from switches import normalize
 
 ISOLATED = ['diag_all_k', 'find_valid_anchors', 'anchor', 'mlwf']
-ENTANGLED = ['disentangle']
+ENTANGLED = ['scdm_entanglement']
 
 
 def stages_for(config):
     """Stage list implied by the config after switch normalization."""
     c, _ = normalize(config)
-    return ([c['calc_job']] if c.get('calc_job') in ('disentangle','scdm_entanglement') else ISOLATED), c
+    return ([c['calc_job']] if c.get('calc_job') == 'scdm_entanglement' else ISOLATED), c
 
 
 def best_anchor(scdm_dir):
@@ -75,7 +76,7 @@ def run(args):
         manifest['chosen_orbitals'] = columns
     write = lambda: (work / 'run-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     for stage in stages:
-        cfg = dict(config, calc_job=stage)
+        cfg = dict(normalized, calc_job=stage)
         if stage == 'anchor' and args.anchor == 'search' and normalized['selection_rule'] != 'c2' and 'anchor_point' not in config:
             # Without this the anchor job silently falls back to Gamma and the
             # find_valid_anchors result is unused. c2 reads selection.json itself.
@@ -154,6 +155,13 @@ def main(argv=None):
     r.add_argument('--anchor', choices=['search', 'gamma'], default='search',
                    help='min_eig rule without anchor_point in config: use best_anchor.dat (search) or Gamma (old default)')
     r.add_argument('--stage-seconds', type=float, default=None, help='wall-clock limit per stage')
+    sel = sub.add_parser('select', help='14 candidates, development selection, four seeds, minimum log Omega')
+    sel.add_argument('--config', required=True, help='target_offset/count and optional historical A/B JSON')
+    sel.add_argument('--deeph_dir', required=True)
+    sel.add_argument('--scdm_dir', required=True, help='new output directory; existing paths are refused')
+    sel.add_argument('--development-kpoints', required=True, help='JSON array of 224 development coordinates')
+    sel.add_argument('--julia')
+    sel.add_argument('--workers', type=int, choices=range(1,9), default=4)
     b = sub.add_parser('bands', help='interpolate bands from a finished model')
     b.add_argument('--deeph_dir', required=True)
     b.add_argument('--scdm_dir', required=True)
@@ -167,6 +175,9 @@ def main(argv=None):
     e.add_argument('--seed', type=int, default=20261112)
     e.add_argument('--output', help='default: <scdm_dir>/evaluation.json')
     a = p.parse_args(argv)
+    if a.command == 'select':
+        from workflow.run import run as select_run
+        return select_run(a)
     return {'run': run, 'bands': bands, 'evaluate': evaluate}[a.command](a)
 
 

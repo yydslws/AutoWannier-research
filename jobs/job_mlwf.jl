@@ -14,8 +14,6 @@ using ..spread_functional: gen_initial_guess_U, get_Omega
 using ..maximally_localized: optimize_U_on_stiefel_manifold, projected_gradient
 import ..maximally_localized
 include("../spinor_rules.jl")
-using ..disentangle
-include("../reference_transport.jl")
 include("../methods/reference_io.jl")
 
 function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
@@ -58,7 +56,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
         ss=precompute_S_k(S_R,ks)
         U_vec=spinor_rules.lifted_gauge(egvec_vec,[Matrix(ss[k]) for k in 1:num_k],w,Int.(site_norbits).÷2)
     end
-    Omega_init = get_Omega(kpoints,U_vec;spread_form=get(config,"spread_form","standard"))
+    Omega_init = get_Omega(kpoints,U_vec;spread_form=get(config,"spread_form","log"))
     @info "Initial Omega: $Omega_init"
     
     backend_audit=Any[]
@@ -69,7 +67,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
         finally
             open(f->JSON.print(f,backend_audit,2),joinpath(eig_folder,"mlwf-initialization-audit.json"),"w")
         end
-        Omega_final = get_Omega(kpoints,U_vec;spread_form=get(config,"spread_form","standard"))
+        Omega_final = get_Omega(kpoints,U_vec;spread_form=get(config,"spread_form","log"))
         @info "Final Omega: $Omega_final (reduced by $(Omega_init - Omega_final))"
     else
         @info "Skipping MLWF optimization (use_MLWF=false)"
@@ -83,7 +81,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             f=svd(reference[k]'*cross[k]*target[k]);U_vec[k]=U_vec[k]*(f.U*f.Vt)'
         end
     end
-    mlwf_report=Dict("spread_form"=>get(config,"spread_form","standard"),"init_gauge"=>init_gauge,"mlwf_backend"=>maximally_localized.configuration(config).backend,"Omega"=>get_Omega(kpoints,U_vec;spread_form=get(config,"spread_form","standard")),"Omega_initial"=>Omega_init,"projected_gradient_inf"=>projected_gradient(kpoints,U_vec;spread_form=get(config,"spread_form","standard")),"within_10x"=>projected_gradient(kpoints,U_vec;spread_form=get(config,"spread_form","standard"))<=10get(config,"mlwf_g_tol",1e-5),"backend_attempts"=>backend_audit)
+    mlwf_report=Dict("spread_form"=>get(config,"spread_form","log"),"init_gauge"=>init_gauge,"mlwf_backend"=>maximally_localized.configuration(config).backend,"Omega"=>get_Omega(kpoints,U_vec;spread_form=get(config,"spread_form","log")),"Omega_initial"=>Omega_init,"projected_gradient_inf"=>projected_gradient(kpoints,U_vec;spread_form=get(config,"spread_form","log")),"within_10x"=>projected_gradient(kpoints,U_vec;spread_form=get(config,"spread_form","log"))<=10get(config,"mlwf_g_tol",1e-5),"backend_attempts"=>backend_audit)
     open(f->JSON.print(f,mlwf_report,2),joinpath(eig_folder,"mlwf-report.json"),"w")
 
     S_k_dict = precompute_S_k(S_R, ks)

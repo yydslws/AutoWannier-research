@@ -86,6 +86,19 @@ class Baselines(unittest.TestCase):
    self.assertIn('F_polar',(src/'spread_functional.jl').read_text())
    self.assertEqual(json.loads((src/'source-manifest.json').read_text())['layer'],'fixed')
 
+ def test_missing_baseline_uses_current_log_defaults(self):
+  with tempfile.TemporaryDirectory() as t:
+   out=Path(t);cfg=out/'input.json';cfg.write_text(json.dumps(dict(calc_job='mlwf')))
+   result=json.loads(subprocess.check_output([sys.executable,str(ROOT/'baselines/resolve.py'),str(cfg),str(out)],text=True))
+   self.assertIsNone(result['entry'])
+   self.assertFalse((out/'.baseline-source').exists())
+   current=json.loads(Path(result['config']).read_text())
+   self.assertEqual(current['spread_form'],'log')
+   cfg.write_text(json.dumps(dict(baseline='original')))
+   historical=json.loads(subprocess.check_output([sys.executable,str(ROOT/'baselines/resolve.py'),str(cfg),str(out)],text=True))
+   self.assertIsNotNone(historical['entry'])
+   self.assertNotIn('spread_form',json.loads(Path(historical['config']).read_text()))
+
  def test_explicit_cli_budgets_use_harness_and_cached_defaults_are_restored(self):
   with tempfile.TemporaryDirectory() as t:
    out=Path(t);cfg=out/'input.json'

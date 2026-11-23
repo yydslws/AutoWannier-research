@@ -49,9 +49,12 @@ class Run(unittest.TestCase):
  def test_c2_reads_its_own_selection(self):
   _,calls,_=self.go(dict(calc_job='mlwf',methods=dict(c2=True)));self.assertNotIn('anchor_point',calls[2])
 
- def test_entangled_switch_runs_disentangle_only(self):
-  rc,calls,_=self.go(dict(calc_job='mlwf',methods=dict(auto_window=True)))
-  self.assertEqual(rc,0);self.assertEqual([c['calc_job'] for c in calls],['disentangle'])
+ def test_entangled_switch_runs_scdm_only_with_final_defaults(self):
+  rc,calls,_=self.go(dict(methods=dict(scdm_entanglement=True),scdm_mu=0.,scdm_sigma=1.))
+  self.assertEqual(rc,0);self.assertEqual([c['calc_job'] for c in calls],['scdm_entanglement'])
+  self.assertEqual(calls[0]['spread_form'],'log')
+  self.assertTrue(calls[0]['scdm_frozen_allow_rank_deficient_alignment'])
+  self.assertTrue(calls[0]['scdm_frozen'])
 
  def test_failure_stops_chain_and_keeps_user_config(self):
   cfg=dict(calc_job='mlwf',fail_at='find_valid_anchors');rc,calls,out=self.go(cfg)

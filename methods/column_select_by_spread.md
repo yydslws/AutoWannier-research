@@ -6,4 +6,4 @@ SCDM 需要从原子轨道里选出 num_wann 列作初猜。默认规则（`min_
 
 - 配置：`"methods": {"column_select_by_spread": true}`。归一化后内部写成 `selection_rule = "c2"`。
 - 实现：`selection_rules.jl`、`jobs/job_find_valid_anchors.jl`、`jobs/job_anchor.jl`。只用于孤立能带；`find_valid_anchors` 必须先跑。
-- **证据：有潜力，但没有与修正基线直接对照；独立难例不够。** 见 [experiments/column-selection](../experiments/column-selection/)。
+- **证据：有潜力，但没有与修正基线直接对照；独立难例不够。** 见 [experiments/column-selection](../experiments/capacity-selection/)。

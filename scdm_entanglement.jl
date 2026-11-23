@@ -107,7 +107,7 @@ end
 
 function construct(E,C,config;overlaps=nothing)
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
- allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",false)
+ allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",true)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  kind=get(config,"scdm_entanglement","erfc");basis=get(config,"scdm_basis","pao")
  mu=config["scdm_mu"];sigma=config["scdm_sigma"];nw=config["num_wann"]

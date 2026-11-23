@@ -1,0 +1,17 @@
+material,group,method,candidate/seed,all_RMS_meV,near_RMS_meV,outside_RMS_meV,converged,failed
+ZrS2,原12,最终主指标,grid-extra9-mu1/2026112314,1.213688,0.6344924,1.319837,True,False
+MoTe2,原12,最终主指标,grid-extra0-mu1/2026112314,0.3543856,0.2769237,0.3992256,True,False
+MoS2,原12,最终主指标,grid-extra0-mu1/2026112212,0.03819325,0.03232862,0.04035715,True,False
+SnSe2,原12,最终主指标,grid-extra0-mu0/2026112314,0.1721573,0.04880852,0.2016063,True,False
+GaS,原12,最终主指标,grid-extra2-mu0/2026112314,3.827712,1.949717,3.957491,True,False
+hBN,原12,最终主指标,grid-extra1-mu0/2026112212,14.34442,NA,14.34442,True,False
+HfS2,原12,最终主指标,grid-extra9-mu1/2026112314,4.38211,2.284334,4.732695,True,False
+SnS2,原12,最终主指标,new-A/2026112212,1.641038,0.4216187,1.902259,True,False
+WSe2,原12,最终主指标,grid-extra0-mu1/2026112212,1.010159,0.2193043,1.141414,True,False
+ZrSe2,原12,最终主指标,grid-extra9-mu0/2026112314,1.047033,1.162568,1.008982,True,False
+InSe,原12,最终主指标,grid-extra6-mu0/2026112314,2.127384,1.708092,2.205702,False,False
+GaSe,原12,最终主指标,grid-extra4-mu0/2026112212,2.459906,1.289382,2.595535,True,False
+MoSe2,新增4,最终主指标,grid-extra6-mu1/2026112211,2.534106,1.373426,2.848794,True,False
+HfSe2,新增4,最终主指标,grid-extra6-mu0/2026112211,1.703136,1.095434,1.826564,True,False
+GaTe,新增4,最终主指标,grid-extra4-mu0/2026112314,2.208823,1.099414,2.395789,True,False
+PtSe2,新增4,最终主指标,grid-extra6-mu0/2026112213,0.5951222,0.5010834,0.6287205,True,False

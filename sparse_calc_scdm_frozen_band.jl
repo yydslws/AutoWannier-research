@@ -8,10 +8,7 @@ include("jobs/job_anchor.jl")
 include("jobs/job_find_valid_anchors.jl")
 include("jobs/job_anchor_k.jl")
 include("jobs/job_diag_all_k.jl")
-include("disentangle.jl")
 include("jobs/job_mlwf.jl")
-include("window_search.jl")
-include("jobs/job_disentangle.jl")
 include("scdm_entanglement.jl")
 include("jobs/job_scdm_entanglement.jl")
 
@@ -132,8 +129,6 @@ end
 if calc_job == "scdm_entanglement"
     isdefined(Main,:RunTiming) && Main.RunTiming.phase!("preparation")
     job_scdm_entanglement.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,site_norbits,norbits,spinful)
-elseif calc_job == "disentangle"
-    job_disentangle.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,site_norbits,norbits,spinful)
 elseif calc_job == "anchor"
     job_anchor.run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
                    site_norbits, norbits, spinful)

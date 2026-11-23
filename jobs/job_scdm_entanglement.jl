@@ -6,24 +6,30 @@ using ..kmesh
 using ..spread_functional
 using ..maximally_localized
 
+function resolve_frozen_bounds!(config, full_E)
+ if get(config,"scdm_frozen",false) && !haskey(config,"scdm_frozen_bounds") && !haskey(config,"scdm_frozen_halfwidth")
+  o=get(config,"common_target_offset",get(config,"scdm_exclude_bands",0))
+  n=get(config,"common_target_count",config["num_wann"])
+  L=minimum(minimum(e[o+1:o+n]) for e in full_E)
+  config["scdm_frozen_bounds"]=[L-.1-config["fermi_level"],2.]
+ end
+end
+
 function prepare(config,H_R,S_R,B,pos,deeph)
  mesh=Int.(config["kmesh"]);ks=kmesh.constructmeshkpts(mesh)
  offset=get(config,"scdm_exclude_bands",0);n=size(first(values(H_R)),1)
  lastband=get(config,"scdm_last_band",n)
  0<=offset<lastband<=n || throw(ArgumentError("Invalid SCDM input band manifold"))
- E=Vector{Float64}[];C=Matrix{ComplexF64}[];S=Matrix{ComplexF64}[]
+ full_E=Vector{Float64}[];E=Vector{Float64}[];C=Matrix{ComplexF64}[];S=Matrix{ComplexF64}[]
  for k in axes(ks,2)
   h=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in H_R)
   s=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in S_R)
   f=eigen(Hermitian((h+h')/2),Hermitian((s+s')/2))
-  if get(config,"scdm_frozen",false)
-   ids=scdm_entanglement.frozen_indices(f.values,config["fermi_level"],scdm_entanglement.frozen_bounds(config))
-   all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
-  end
+  push!(full_E,f.values)
   push!(E,f.values[offset+1:lastband]);push!(C,f.vectors[:,offset+1:lastband]);push!(S,s)
  end
  K=kmesh.get_kpoints(mesh,B,C,S_R,pos;config=config,deeph_dir=deeph)
- return (;E,C,S,K,ks,offset)
+ return (;E,C,S,K,ks,offset,full_E)
 end
 
 function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=nothing)
@@ -31,11 +37,19 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  get(get(config,"methods",Dict()),"scdm_entanglement",false) || error("Explicit SCDM method switch required")
  data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
  (;E,C,S,K,ks,offset)=data
+ resolve_frozen_bounds!(config,data.full_E)
+ if get(config,"scdm_frozen",false)
+  lastband=get(config,"scdm_last_band",length(data.full_E[1]))
+  for k in eachindex(E)
+   ids=scdm_entanglement.frozen_indices(data.full_E[k],config["fermi_level"],scdm_entanglement.frozen_bounds(config))
+   all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
+  end
+ end
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
  U,audit=scdm_entanglement.construct(E,C,config;overlaps=S)
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
  audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
- initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","standard"))
+ initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log"))
  backend_audit=Any[]
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
  if mlwf
@@ -52,7 +66,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
   mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
-  G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=get(config,"spread_form","standard"))
+  G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=get(config,"spread_form","log"))
   gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
@@ -78,10 +92,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  target_count=get(config,"common_target_count",nw)
  1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
- report=Dict("method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","standard"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
+ report=Dict("method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
-  "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","standard")),
+  "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log")),
   "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),
   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),

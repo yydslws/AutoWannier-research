@@ -43,6 +43,17 @@ class Evaluate(unittest.TestCase):
    self.assertEqual(r['configuration']['ks'],points)
    self.assertEqual(r['all_target']['count'],4)
 
+ def test_fixed_target_excludes_extra_model_bands(self):
+  with tempfile.TemporaryDirectory() as t:
+   pre,out=write_case(Path(t),shift=.01)
+   (out/'scdm_config.json').write_text(json.dumps(dict(kmesh=[8,8,1],common_target_count=1,common_target_offset=0)))
+   autowannier.main(['evaluate','--deeph_dir',str(pre),'--scdm_dir',str(out),'--offset','0','--occupied','1','--points','20'])
+   r=json.loads((out/'evaluation.json').read_text())
+   self.assertEqual((r['nw'],r['model_nw']),(1,2))
+   self.assertEqual(r['all_target']['count'],20)
+   self.assertAlmostEqual(r['all_target']['RMS_meV'],10.,places=6)
+   self.assertEqual(r['Ef_pm2']['count']+r['outside_Ef_pm2']['count'],20)
+
  def test_rejects_non_square_mesh(self):
   with tempfile.TemporaryDirectory() as t:
    pre,out=write_case(Path(t));(out/'scdm_config.json').write_text(json.dumps(dict(kmesh=[8,6,1])))

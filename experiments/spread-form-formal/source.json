@@ -1,9 +1,0 @@
-{
-  "commit": "fd5e884eda74d6500def22110093b5fc3433290c",
-  "solver_sha256": {
-    "spread_functional.jl": "ef2ff52cead216c4e19712bc6200a1fdd6cc1c03d6656251d4ec30aa00b9647b",
-    "maximally_localized.jl": "165c0da22b48fb87e7d89c29ed08ba3d1a87469f2e2cc94631f0da67c54f663c",
-    "mlwf_backend.jl": "e2bdbdf11ab6d7c3628f48603bce66161cdf13ba9bdf1a4e8e0aae4523ddf1d8",
-    "jobs/job_scdm_entanglement.jl": "59e886b78c8ca932be5d1b273f33be11b55b941736bbb428e71cc4e393c5cae2"
-  }
-}

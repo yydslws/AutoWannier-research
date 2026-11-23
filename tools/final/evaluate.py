@@ -32,10 +32,13 @@ def evaluate(c):
   from evaluate import Exported
   model=Exported(out/filename)
  else:model=Model(out,filename=filename,key=key,mesh=mesh)
- offset=c['offset'];nw=model.h.shape[-1];occupied=c['occupied'];ks=np.array(c['ks']);ref=ao.bands(ks)[:,offset:offset+nw];pred=model.bands(ks)
+ offset=c['offset'];model_nw=model.h.shape[-1];nw=config.get('common_target_count',model_nw)
+ if type(nw) is not int or not 0<nw<=model_nw:raise ValueError('Invalid fixed target count')
+ if 'common_target_offset' in config and offset!=config['common_target_offset']:raise ValueError('Offset differs from fixed target')
+ occupied=c['occupied'];ks=np.array(c['ks']);ref=ao.bands(ks)[:,offset:offset+nw];pred=model.bands(ks)[:,:nw]
  if ref.shape!=pred.shape:raise ValueError(f'target shape {ref.shape} != model {pred.shape}')
  re=extrema(ao,occupied-1,occupied);cut=re[0]['energy_eV']+2
- error=1000*(pred-ref);r=dict(all_target=stats(error),Ef_pm2=stats(error,abs(ref-ao.ef)<=2),eta2_meV=eta(ref,pred,cut),energy_reference_eV=cut-2,physical_Ef_eV=ao.ef,eta2_cut_eV=cut,eta2_at_physical_Ef_meV=eta(ref,pred,ao.ef+2),reference_extrema=re,reference_gap_eV=re[1]['energy_eV']-re[0]['energy_eV'],convergence=convergence(report,config),Omega=report.get('Omega'),mesh=mesh,offset=offset,nw=nw)
+ error=1000*(pred-ref);r=dict(all_target=stats(error),Ef_pm2=stats(error,abs(ref-ao.ef)<=2),outside_Ef_pm2=stats(error,abs(ref-ao.ef)>2),eta2_meV=eta(ref,pred,cut),energy_reference_eV=cut-2,physical_Ef_eV=ao.ef,eta2_cut_eV=cut,eta2_at_physical_Ef_meV=eta(ref,pred,ao.ef+2),reference_extrema=re,reference_gap_eV=re[1]['energy_eV']-re[0]['energy_eV'],convergence=convergence(report,config),Omega=report.get('Omega'),mesh=mesh,offset=offset,nw=nw,model_nw=model_nw)
  wr=report.get('windows',{}).get('energy_reference_eV')
  if wr is not None:r['eta2_at_legacy_window_reference_meV']=eta(ref,pred,wr+2)
  iv=occupied-offset-1

@@ -1,3 +1,5 @@
+> 本文件记录 2026-11-18 的历史整理，不描述当前默认流程。当前工作分支为 dev-lws，SMV 与 agent 框架已移除；固定基线只通过显式 baseline 导出。最新目录映射与服务器路径见 experiments/reproduction/directory-map.csv 和 docs/findings.md。
+
 # 旧仓库去向表
 
 旧仓库：[yydslws/AutoWannier-lws](https://github.com/yydslws/AutoWannier-lws)（整理时 43 个分支，约 100 MB）。本仓库于 2026-11-18 从中整理出来。旧仓库只读归档，下表的提交 SHA 是永久链接，即使旧分支以后被删除，按 SHA 仍然能找到。

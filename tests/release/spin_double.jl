@@ -1,5 +1,5 @@
 @testset "Spin doubling respects atom-local spin blocks" begin
- s=disentangle.spinor_rules
+ s=spinor_rules
  w=reshape(ComplexF64.(1:12),3,2,2)
  lifted=s.spin_double(w,[1,2])
  @test lifted[[1,3,4],1:2,:]==w

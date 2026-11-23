@@ -6,12 +6,11 @@
 # Julia 单元测试和物理回归
 julia --project=. tests/release/runtests.jl
 julia --project=. tests/release/physical_regression.jl
-julia --project=. tests/structured/reference_methods.jl
 
 # Python
 python -m unittest discover tests/structured   # 开关解析、基线导出（需要完整 git 历史）
 python -m unittest discover tests/cli          # autowannier.py 入口
-for f in tests/release/test_*.py; do python "$f"; done   # 评价器
+python -m unittest discover tests/release     # 评价器
 ```
 
 - `tests/structured/test_baselines.py` 用 `git show` 导出 `original`、`fixed` 两个固定提交，所以必须在有完整历史的克隆里跑（浅克隆会提示要 fetch 的提交）。
@@ -27,3 +26,11 @@ SCDM纠缠实现的单位权重精确退化、核函数、全网格锚点、相�
 w003继续复用用户环境：`source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh`，
 代码仓库改为 `/home/public/dftcourse3/liwensheng/AutoWannier` 的 `dev-lws`；
 旧环境路径只是解释器/依赖位置，不再作为开发仓库。
+
+## 本次整理验证
+
+新选择流程的测试覆盖：14 候选顺序/容量失败、空 Ef±2、同分规则、有限未收敛端点参与 Ω 选择、600/3600预算、四个全新种子、两指标同配置共享确认、禁止覆盖输出、固定目标与额外模型带分离。
+SMV/窗口搜索及依赖它们的 P1 专用测试随源码退役；其原件在服务器 retired-source/ 和整理前 d1f420c 快照，未将删除算法的用例继续计入通过数。
+当前保留梯度、重叠、Nyquist、Gram、几何、后端、SOC 初猜、参考对齐、本征配对、SCDM/冻结补全、物理回归、CLI 与评价器测试。
+
+ZrS2 从头复现命令、结果比较和本轮测试摘要见 experiments/reproduction/README.md。完整日志放 `$AW_DATA/dev-lws-cleanup-20261123/`。
