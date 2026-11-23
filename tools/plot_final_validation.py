@@ -2,6 +2,7 @@
 """Plot frozen endpoints; never fit/select models or reopen holdout coordinates."""
 from pathlib import Path
 import argparse
+import csv
 import hashlib
 import json
 import sys
@@ -123,7 +124,120 @@ ERROR_FLOOR = 1e-6  # meV; log plots cannot show exact zero.
 COMPARISON = ['hBN', 'ZrS2', 'ZrSe2', 'GaSe', 'MoSe2', 'GaTe']
 
 
-def read_cache(cache, record, pao_cache=None):
+def supplement_wannier(base, cache, output):
+    """Interpolate every band of frozen models on the original path only."""
+    from evaluation import Model
+    provenance = load(cache / 'provenance.json')
+    registration = base / 'registration.json'
+    if sha(registration) != provenance['registration_sha256']:
+        raise ValueError('Registration differs from the frozen cache')
+    output.mkdir(parents=True, exist_ok=True)
+    checks = []
+    for record in provenance['materials']:
+        name = record['material']
+        endpoint = Path(record['final_output'])
+        # The archived selection receipt is authoritative for model/config hashes.
+        selected = load(base / 'complete' / f'{name}.json')['selected']['all_target']
+        receipt = selected['receipt']
+        if Path(receipt['output']) != endpoint or selected['selected_seed'] != record['seed']:
+            raise ValueError(f'Frozen endpoint changed: {name}')
+        config = load(endpoint / 'config.json')
+        digest = hashlib.sha256(json.dumps(config, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        if digest != receipt['config_sha256']:
+            raise ValueError(f'Frozen config changed: {name}')
+        for filename, digest in receipt['endpoint_sha256'].items():
+            if sha(endpoint / 'model' / filename) != digest:
+                raise ValueError(f'Frozen model changed: {name}/{filename}')
+        if sha(endpoint / 'model/H_k_wann.h5') != record['H_sha256']:
+            raise ValueError(f'Model differs from original path cache: {name}')
+        with np.load(cache / f'{name}-bands.npz') as original:
+            ks = original['k_fractional']
+            model = Model(endpoint / 'model', mesh=config['kmesh'][0])
+            full = model.bands(ks) - record['physical_Ef_eV']
+            count = record['target_count']
+            if full.shape != (len(ks), record['nw']) or not np.isfinite(full).all():
+                raise ValueError(f'Invalid full Wannier spectrum: {name}')
+            difference = float(np.max(np.abs(full[:, :count] - original['final_eV'])))
+            if not np.allclose(full[:, :count], original['final_eV'], atol=1e-9, rtol=0):
+                raise ValueError(f'Wannier target mismatch: {name}: {difference} eV')
+            np.savez_compressed(output / f'{name}-wannier.npz', k_fractional=ks, final_all_eV=full)
+        checks.append(dict(material=name, nw=record['nw'], target_max_difference_eV=difference,
+                           original_npz_sha256=sha(cache / f'{name}-bands.npz'),
+                           supplementary_npz_sha256=sha(output / f'{name}-wannier.npz'),
+                           config_sha256=receipt['config_sha256'], model_sha256=receipt['endpoint_sha256']))
+        print(f'{name}: {record["nw"]} Wannier bands; target max difference {difference:.3g} eV', flush=True)
+    (output / 'wannier-checks.json').write_text(json.dumps(dict(
+        frozen_model_interpolation_only=True, fitting_or_selection=False, holdout_read=False,
+        target_tolerance_eV=1e-9, materials=checks), indent=2)+'\n')
+
+
+def crossing_statistics(data, record, threshold_meV=50, top_fraction=.1):
+    """Mask whole k points using reference PAO bands, independent of W errors."""
+    full = data['pao_all_eV']
+    target = data['pao_eV']
+    offset, count = record['target_offset'], record['target_count']
+    other = np.concatenate([full[:, :offset], full[:, offset+count:]], axis=1)
+    if other.shape[1]:
+        gap = 1000 * np.min(np.abs(target[:, :, None] - other[:, None, :]), axis=(1, 2))
+    else:
+        gap = np.full(len(target), np.inf)
+    crossing = gap < threshold_meV
+    squared_error = (1000 * (data['final_eV'] - target))**2
+    point_mse = np.mean(squared_error, axis=1)
+    n_top = max(1, int(np.ceil(len(target) * top_fraction)))
+    # Stable sort makes ties deterministic in original path order.
+    worst = np.argsort(-point_mse, kind='stable')[:n_top]
+    top_crossing = int(crossing[worst].sum())
+    n_crossing = int(crossing.sum())
+    sse = float(squared_error.sum())
+    kept_sse = float(squared_error[~crossing].sum())
+    kept_values = int((~crossing).sum()) * count
+    row = dict(material=record['material'], path_points=len(target), target_count=count,
+               crossing_points=n_crossing, crossing_fraction=float(crossing.mean()),
+               top_error_points=n_top, top_error_crossing_points=top_crossing,
+               top_error_crossing_fraction=top_crossing/n_top,
+               top_error_enrichment=(top_crossing/n_top)/(n_crossing/len(target)) if n_crossing else None,
+               crossing_squared_error_fraction=float(squared_error[crossing].sum())/sse if sse else None,
+               path_RMS_meV=float(np.sqrt(point_mse.mean())),
+               retained_points=int((~crossing).sum()),
+               path_RMS_without_crossings_meV=float(np.sqrt(kept_sse/kept_values)) if kept_values else None)
+    details = [dict(path_index=i, distance_inv_A=float(data['distance_inv_A'][i]),
+                    k_fractional=data['k_fractional'][i].tolist(),
+                    nearest_target_nontarget_gap_meV=float(gap[i]) if np.isfinite(gap[i]) else None,
+                    crossing=bool(crossing[i]), point_RMS_meV=float(np.sqrt(point_mse[i])),
+                    top_error_point=bool(i in worst)) for i in range(len(target))]
+    return row, details, (sse, squared_error.size, kept_sse, kept_values)
+
+
+def write_crossing_statistics(loaded, records):
+    rows, details, totals = [], {}, np.zeros(4)
+    for record in records:
+        row, points, sums = crossing_statistics(loaded[record['material']], record)
+        rows.append(row)
+        details[record['material']] = points
+        totals += sums
+    with (HERE / 'path-crossing-summary.csv').open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator='\n')
+        writer.writeheader()
+        writer.writerows(rows)
+    summary = dict(scope='Original 481-point Gamma-M-K-Gamma paths only; not the 1000-point holdout',
+                   crossing_definition='Any target/non-target PAO pair at the same k separated by < 50 meV; remove the entire k point',
+                   top_error_definition='Top ceil(0.10 * N) points per material ranked by all-target point RMS; stable path-order ties',
+                   threshold_meV=50, top_fraction=.1,
+                   total_path_points=sum(r['path_points'] for r in rows),
+                   total_crossing_points=sum(r['crossing_points'] for r in rows),
+                   total_top_error_points=sum(r['top_error_points'] for r in rows),
+                   total_top_error_crossing_points=sum(r['top_error_crossing_points'] for r in rows),
+                   pooled_path_RMS_meV=float(np.sqrt(totals[0]/totals[1])),
+                   pooled_path_RMS_without_crossings_meV=float(np.sqrt(totals[2]/totals[3])) if totals[3] else None,
+                   equal_material_mean_path_RMS_meV=float(np.mean([r['path_RMS_meV'] for r in rows])),
+                   equal_material_mean_path_RMS_without_crossings_meV=float(np.mean([
+                       r['path_RMS_without_crossings_meV'] for r in rows if r['retained_points']])),
+                   materials=rows, path_points=details)
+    (HERE / 'path-crossing-analysis.json').write_text(json.dumps(summary, indent=2, allow_nan=False)+'\n')
+
+
+def read_cache(cache, record, pao_cache=None, wannier_cache=None):
     with np.load(cache / f'{record["material"]}-bands.npz') as stored:
         data = {key: stored[key] for key in stored.files}
     shape = (len(data['distance_inv_A']), record['target_count'])
@@ -138,11 +252,22 @@ def read_cache(cache, record, pao_cache=None):
         offset = record['target_offset']
         if not np.allclose(data['pao_all_eV'][:, offset:offset+shape[1]], data['pao_eV'], atol=1e-9, rtol=0):
             raise ValueError('Full PAO disagrees with the original target cache')
+        if not np.isfinite(data['pao_all_eV']).all():
+            raise ValueError('Nonfinite full PAO spectrum')
+    if wannier_cache is not None:
+        with np.load(wannier_cache / f'{record["material"]}-wannier.npz') as full:
+            if not np.array_equal(full['k_fractional'], data['k_fractional']):
+                raise ValueError('Full Wannier and target paths differ')
+            data['final_all_eV'] = full['final_all_eV']
+        if data['final_all_eV'].shape != (shape[0], record['nw']) or not np.isfinite(data['final_all_eV']).all():
+            raise ValueError('Invalid full Wannier spectrum')
+        if not np.allclose(data['final_all_eV'][:, :shape[1]], data['final_eV'], atol=1e-9, rtol=0):
+            raise ValueError('Full Wannier disagrees with the original target cache')
     return data
 
 
 def energy_limits(data, record):
-    arrays = [data[key] for key in ['pao_eV', 'final_eV', 'start_eV'] if key in data]
+    arrays = [data[key] for key in ['pao_eV', 'final_eV', 'final_all_eV', 'start_eV'] if key in data]
     low = min(*(float(a.min()) for a in arrays), *record['frozen_relative_eV'], 0)
     high = max(*(float(a.max()) for a in arrays), *record['frozen_relative_eV'], 0)
     pad = .035 * (high - low)
@@ -160,6 +285,9 @@ def draw_panels(ax, error_ax, data, record, compact=False):
         # Clip complete bands at the displayed energy window, including crossings.
         visible = np.any((data['pao_all_eV'] >= low) & (data['pao_all_eV'] <= high), axis=0)
         ax.plot(x, data['pao_all_eV'][:, visible], color='.68', lw=.55, zorder=1)
+    if 'final_all_eV' in data:
+        ax.plot(x, data['final_all_eV'][:, record['target_count']:], color='#ee9a9a',
+                lw=.55, ls='--', dashes=(4, 3), zorder=1.5)
     ax.plot(x, data['pao_eV'], color='black', lw=.95 if compact else 1.2, zorder=2)
     ax.plot(x, data['final_eV'], color='#d62728', lw=.9 if compact else 1.1, ls='--', dashes=(5,3), zorder=3)
     if 'start_eV' in data:
@@ -191,12 +319,14 @@ def draw_panels(ax, error_ax, data, record, compact=False):
     ax.tick_params(labelbottom=False)
 
 
-def legend_handles(start=False, all_pao=False):
+def legend_handles(start=False, all_pao=False, all_wannier=False):
     handles = []
     if all_pao:
         handles.append(Line2D([], [], color='.68', lw=.7, label='All PAO in view'))
     handles += [Line2D([], [], color='k', lw=1.2, label='Target PAO'),
-                Line2D([], [], color='#d62728', ls='--', label='Final Wannier')]
+                Line2D([], [], color='#d62728', ls='--', label='Final target Wannier')]
+    if all_wannier:
+        handles.append(Line2D([], [], color='#ee9a9a', lw=.55, ls='--', label='Final extra Wannier'))
     if start:
         handles.append(Line2D([], [], color='#215dcc', ls=':', label='Start A (seed 2026112211)'))
     handles.append(Patch(facecolor='#43a684', alpha=.2, label='Frozen window'))
@@ -209,10 +339,12 @@ def save_figure(fig, name):
     plt.close(fig)
 
 
-def render(cache, pao_cache=None):
+def render(cache, pao_cache=None, wannier_cache=None):
     records = load(cache/'provenance.json')['materials']
     plt.rcParams.update({'font.size': 10, 'axes.spines.top': False, 'axes.spines.right': False, 'pdf.fonttype':42})
-    loaded = {r['material']: read_cache(cache, r, pao_cache) for r in records}
+    loaded = {r['material']: read_cache(cache, r, pao_cache, wannier_cache) for r in records}
+    if pao_cache is not None:
+        write_crossing_statistics(loaded, records)
     for record in records:
         name = record['material']
         data = loaded[name]
@@ -223,7 +355,7 @@ def render(cache, pao_cache=None):
         title = name + (' (finite, unconverged endpoint)' if not record['converged'] else '')
         offset = record['target_offset']
         ax.set_title(f'{title}  |  target bands {offset+1}–{offset+record["target_count"]}', pad=12)
-        fig.legend(handles=legend_handles('start_eV' in data, 'pao_all_eV' in data),
+        fig.legend(handles=legend_handles('start_eV' in data, 'pao_all_eV' in data, record['nw'] > record['target_count'] and 'final_all_eV' in data),
                    loc='upper center', bbox_to_anchor=(.51,.995), ncol=3, frameon=False, fontsize=9)
         near = 'N/A (no target states)' if record['final_near_RMS_meV'] is None else f'{record["final_near_RMS_meV"]:.4f}'
         fig.text(.5, .085, f'{name}  |  nw = {record["nw"]}  |  All-target / $E_f\\pm2$ RMS = {record["final_RMS_meV"]:.4f} / {near} meV', ha='center', fontsize=10)
@@ -241,7 +373,7 @@ def render(cache, pao_cache=None):
         ax.set_title(f'{name}  |  nw = {indexed[name]["nw"]}', fontsize=12)
         ax.tick_params(labelsize=8);error_ax.tick_params(labelsize=8)
     fig.suptitle('Start vs frozen final Wannier · six materials', y=.985, fontsize=16)
-    fig.legend(handles=legend_handles(True, pao_cache is not None), loc='upper center', bbox_to_anchor=(.5,.96), ncol=5, frameon=False, fontsize=10)
+    fig.legend(handles=legend_handles(True, pao_cache is not None, wannier_cache is not None), loc='upper center', bbox_to_anchor=(.5,.96), ncol=3, frameon=False, fontsize=10)
     fig.text(.5,.025,r'Each error curve is one target band; final red, start blue. Log floor: $10^{-6}$ meV. Start seed: 2026112211.',ha='center',fontsize=10,color='.4')
     save_figure(fig, 'start-vs-final-2x3')
     # Preserve the original 16-material holdout overview and its three-seed baseline.
@@ -257,10 +389,14 @@ def render(cache, pao_cache=None):
     inputs = [cache/'provenance.json'] + sorted(cache.glob('*-bands.npz'))
     if pao_cache is not None:
         inputs += sorted(pao_cache.glob('*-pao.npz'))
+    if wannier_cache is not None:
+        inputs += sorted(wannier_cache.glob('*-wannier.npz')) + [wannier_cache/'wannier-checks.json']
     manifest = dict(cache_directory=str(cache), full_pao_cache=str(pao_cache) if pao_cache else None,
                     input_sha256={str(p):sha(p) for p in inputs}, error_floor_meV=ERROR_FLOOR,
-                    model_recalculated=False, comparison_order=COMPARISON,
-                    output_sha256={p.name:sha(p) for p in sorted(HERE.glob('*')) if p.suffix in ['.png','.pdf']})
+                    full_wannier_cache=str(wannier_cache) if wannier_cache else None,
+                    frozen_model_path_interpolated=wannier_cache is not None,
+                    model_fitted_or_selected=False, holdout_read=False, comparison_order=COMPARISON,
+                    output_sha256={p.name:sha(p) for p in sorted(HERE.glob('*')) if p.suffix in ['.png','.pdf','.csv'] or p.name == 'path-crossing-analysis.json'})
     (HERE/'render-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 
@@ -270,6 +406,8 @@ if __name__=='__main__':
     parser.add_argument('--supplement-pao',type=Path,help='Frozen data root: compute full PAO only; requires --pao-cache-dir')
     parser.add_argument('--cache-dir',type=Path,help='Read-only original NPZ/provenance directory; defaults to output-dir')
     parser.add_argument('--pao-cache-dir',type=Path,help='Optional full PAO spectrum cache on the identical path')
+    parser.add_argument('--supplement-wannier',type=Path,help='Frozen data root: interpolate every Wannier band on original path')
+    parser.add_argument('--wannier-cache-dir',type=Path,help='Full frozen Wannier spectrum cache on the identical path')
     parser.add_argument('--output-dir',type=Path,required=True,help='Figure directory')
     args=parser.parse_args()
     HERE=args.output_dir.resolve();HERE.mkdir(parents=True,exist_ok=True)
@@ -279,4 +417,9 @@ if __name__=='__main__':
         if args.pao_cache_dir is None:
             parser.error('--supplement-pao requires --pao-cache-dir')
         supplement_pao(args.supplement_pao.resolve(), cache, args.pao_cache_dir.resolve())
-    render(cache, args.pao_cache_dir.resolve() if args.pao_cache_dir else None)
+    if args.supplement_wannier:
+        if args.wannier_cache_dir is None:
+            parser.error('--supplement-wannier requires --wannier-cache-dir')
+        supplement_wannier(args.supplement_wannier.resolve(), cache, args.wannier_cache_dir.resolve())
+    render(cache, args.pao_cache_dir.resolve() if args.pao_cache_dir else None,
+           args.wannier_cache_dir.resolve() if args.wannier_cache_dir else None)

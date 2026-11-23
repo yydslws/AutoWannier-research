@@ -175,13 +175,14 @@ python autowannier.py select \
 
 绘图代码已与正式方法整理合并在 `tools/plot_final_validation.py`。能带图是最终验证结果的一部分：18 张 PNG 保存在本目录 `figures/` 并在下方直接展示；PDF 与 NPZ 缓存继续只放服务器。
 
-仓库 PNG 与服务器绘图输出逐文件一致。16 张能带/误差图、六材料 2×3 对照、16 材料 RMS 总览的服务器原件（各 PNG/PDF）：
-`/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/merged-band-plots/`。
+仓库 PNG 与服务器绘图输出逐文件一致。当前包含全部 `nw` 条最终 Wannier 带的 16 张能带/误差图、六材料 2×3 对照、16 材料 RMS 总览的服务器原件（各 PNG/PDF）及路径统计：
+`/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/all-nw-crossing-plots/`。
+前一版仅目标 Wannier 带的图仍保存在服务器 `dev-lws-cleanup-20261123/merged-band-plots/`。
 合并前图及说明原样归档到同级 `figures-before-plot-integration/`；`plot-integration-archive.json` 记录逐文件哈希。
 
 ### 图与误差口径
 
-- `*-bands.png/.pdf`：16 个材料，每张上方能带、下方逐目标带绝对误差。灰色细线画显示能量窗口内的全部 PAO 带（包括穿过窗口的非目标带）；目标 PAO 黑实线，最终 Wannier 红虚线，起点蓝点线仅在 hBN、ZrS2、ZrSe2、GaSe、MoSe2、GaTe 显示。
+- `*-bands.png/.pdf`：16 个材料，每张上方能带、下方逐目标带绝对误差。灰色细线画显示能量窗口内的全部 PAO 带（包括穿过窗口的非目标带）；目标 PAO 黑实线，最终模型前 `target_count` 条 Wannier 带用红虚线，其余 `nw - target_count` 条用浅红细虚线；按每个 k 的能量排序划分，不作轨道性或连续带身份追踪。全部 `nw` 条都绘制，显示能量范围随全部 Wannier 带扩展；灰色 PAO 也随该窗口扩展，便于检查额外带是否跟随参考谱。起点蓝点线仅在 hBN、ZrS2、ZrSe2、GaSe、MoSe2、GaTe 显示。
 - `start-vs-final-2x3.png/.pdf`：上述六个材料按此顺序排成 2 行 × 3 列，每格含能带和误差面板。
 - `RMS-overview.png/.pdf`：原 16 材料的留出 RMS 总览；起点是原报告的三种子均值。
 
@@ -235,17 +236,54 @@ python autowannier.py select \
 
 ![PtSe2 能带与逐目标带绝对误差](figures/PtSe2-bands.png)
 
+### 近交叉区域与路径 RMS
+
+仅统计原 Γ–M–K–Γ 路径的 481 个采样点（包含重复的首尾 Γ）；**本节 RMS 是路径指标，不是上文 1000 点留出 RMS**。全部点、全部目标带等权，按能量排序逐带匹配，`RMS = sqrt(mean((1000*(E_W-E_PAO))²))`，不使用对数显示下限。
+
+近交叉点：同一 k 上，任意目标 PAO 带与任意非目标 PAO 带（目标索引段下方和上方均纳入）的最小能量距离 **严格 < 50 meV**。这是按能量间距定义的邻近区域，不要求精确简并，也不把目标带之间的交叉算入。去除时删除整个 k 点的全部目标带误差，保留原目标索引和模型。误差最大点固定取每材料逐点全目标 RMS 最高的 `ceil(481×10%) = 49` 个；并列时按原路径顺序取点。所有判据均基于同一路径的缓存，不重新选择模型。
+
+16 材料共有 305/7696 个近交叉点（3.96%），每材料前 49 个最大误差点中共 43/784 个落入其中（5.48%，相对占比为 1.38 倍）。关联并不普遍：GaS、SnS2、InSe、PtSe2 的最大误差点富集较明显，SnSe2 也有一定富集；ZrS2、hBN、HfS2、ZrSe2、HfSe2、GaTe 的前 49 个最大误差点均不在近交叉区域。仅凭此统计不能作误差因果归因。
+
+将所有材料的目标带—k 点误差项合并后，RMS **3.803014 → 3.699440 meV**；逐材料 RMS 的等权均值为 **2.569880 → 2.523179 meV**。SnS2 的变化最明显：仅去除 37/481 点（7.69%），即去除了 54.24% 的平方误差，RMS **2.100804 → 1.479199 meV**。有些材料删除后 RMS 略升，说明其近交叉点的误差低于其余点；表中如实保留。
+
+|材料|近交叉点 / 481|最大误差点中近交叉点 / 49|富集倍数|路径全目标 RMS (meV)|去除近交叉点后 RMS (meV)|
+|---|---:|---:|---:|---:|---:|
+|ZrS2|56|0|0.00|1.518060|1.578784|
+|MoTe2|0|0|—|0.236990|0.236990|
+|MoS2|0|0|—|0.036931|0.036931|
+|SnSe2|20|4|1.96|0.118139|0.117921|
+|GaS|16|9|5.52|2.580008|2.496550|
+|hBN|42|0|0.00|17.093988|17.006244|
+|HfS2|20|0|0.00|3.341517|3.359122|
+|SnS2|37|15|3.98|2.100804|1.479199|
+|WSe2|0|0|—|0.913650|0.913650|
+|ZrSe2|20|0|0.00|1.176914|1.193955|
+|InSe|26|9|3.40|1.833554|1.767427|
+|GaSe|22|1|0.45|1.699292|1.711027|
+|MoSe2|0|0|—|3.219762|3.219762|
+|HfSe2|9|0|0.00|2.129351|2.145381|
+|GaTe|19|0|0.00|2.371738|2.373383|
+|PtSe2|18|5|2.73|0.747379|0.734546|
+
+富集倍数 = 最大误差点中的近交叉占比 / 全路径近交叉占比；无近交叉点时为“—”。机器可读汇总：[path-crossing-summary.csv](path-crossing-summary.csv)。逐点 k 坐标、最小带间距、逐点 RMS、近交叉/最大误差标记仅存服务器上述输出目录的 `path-crossing-analysis.json`。
+
 ### 缓存与核对
 
 原始 `*-bands.npz` 和 `provenance.json` 保存在：
 
 `/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/figures-from-5de7882/`
 
-原 NPZ 只含目标 PAO 带；本次经用户授权，仅在其 `k_fractional` 原路径上补算全部 PAO 广义本征值，存入服务器：
+原 NPZ 只含目标 PAO 带；此前已在其 `k_fractional` 原路径上补算全部 PAO 广义本征值，存入服务器：
 
 `/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/plot-pao-cache/`
 
-不计算任何 Wannier 模型，不改选端点，不读取留出坐标、不重新评分。补算前检查原登记与 PAO 输入哈希；补算后将目标带与原 NPZ 逐点核对，绝对容差 1e-9 eV。[pao-checks.json](/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/plot-pao-cache/pao-checks.json) 记录实际最大差值及原/补充 NPZ 哈希。[render-manifest.json](/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/merged-band-plots/render-manifest.json) 记录绘图读取的输入哈希及输出哈希。原 NPZ 保持原样。
+此前 PAO 补算不计算 Wannier 谱。PAO 补算前检查原登记与 PAO 输入哈希；补算后将目标带与原 NPZ 逐点核对，绝对容差 1e-9 eV。[pao-checks.json](/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/plot-pao-cache/pao-checks.json) 记录实际最大差值及原/补充 NPZ 哈希。[render-manifest.json](/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/merged-band-plots/render-manifest.json) 记录绘图读取的输入哈希及输出哈希。原 NPZ 保持原样。
+
+本次在同一 `k_fractional` 路径上从已冻结最终模型插值全部 `nw` 条 Wannier 带，不拟合、不换端点、不读取留出坐标、不重评留出集。补算前核对原登记、配置、全部端点模型文件和原缓存记录的 H 哈希，全部 16 个材料的前 `target_count` 条与原缓存逐点最大差值均为 **0 eV**（校验容差 1e-9 eV）。补充 NPZ 与 `wannier-checks.json` 只存服务器：
+
+`/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/plot-wannier-cache/`
+
+当前绘图输入与 PNG/PDF/统计文件哈希见服务器 `all-nw-crossing-plots/render-manifest.json`。
 
 仅用已有缓存重新画图：
 
@@ -254,7 +292,8 @@ source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
 "$AW_PYTHON" tools/plot_final_validation.py \
   --cache-dir "$AW_DATA/dev-lws-cleanup-20261123/figures-from-5de7882" \
   --pao-cache-dir "$AW_DATA/final-validation-20261123/plot-pao-cache" \
-  --output-dir "$AW_DATA/dev-lws-cleanup-20261123/merged-band-plots"
+  --wannier-cache-dir "$AW_DATA/final-validation-20261123/plot-wannier-cache" \
+  --output-dir "$AW_DATA/final-validation-20261123/all-nw-crossing-plots"
 ```
 
-若需复现本次仅 PAO 补算，在上述命令增加 `--supplement-pao "$AW_DATA/final-validation-20261123"`。本次未使用 `--extract`；该旧选项会重建模型路径缓存，不是本次重画流程。
+若需复现此前的 PAO 补算，在上述命令增加 `--supplement-pao "$AW_DATA/final-validation-20261123"`。若需复现全部 Wannier 带补算，在上述命令增加 `--supplement-wannier "$AW_DATA/final-validation-20261123"`。本次未使用 `--extract`，原始路径缓存保持原样。
