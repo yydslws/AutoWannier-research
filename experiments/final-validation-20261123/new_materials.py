@@ -90,7 +90,7 @@ def preregister():
                    ['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip())
     with zipfile.ZipFile(ZIP) as z:
         for m,formula in MATS.items():
-            candidates=[];excluded=[]
+            candidates=[];excluded_candidates=[]
             for entry in sorted(n for n in z.namelist() if n.startswith('poscardata/POSCAR_'+formula+'-')):
                 ident=entry.split('POSCAR_')[1]
                 meta=json.loads(z.read('poscardata/structurejson/structure_'+ident+'.json'))
@@ -100,7 +100,7 @@ def preregister():
                 assert np.max(abs(cell[:2,2]))<1e-8 and np.linalg.det(cell)>0
                 # ASE omits this array when all initial moments use its zero default.
                 if 'initial_magmoms' in data and np.max(abs(decode(data['initial_magmoms'])))>=1e-8:
-                    excluded.append(dict(id=ident,reason='nonzero initial magnetic moments'));continue
+                    excluded_candidates.append(dict(id=ident,reason='nonzero initial magnetic moments'));continue
                 candidates.append(dict(entry=entry, id=ident, energy_per_atom=float(data['energy']/len(nums)),
                                        sha256=hashlib.sha256(z.read(entry)).hexdigest()))
             choice=min(candidates, key=lambda x:(x['energy_per_atom'],x['id']))
@@ -138,7 +138,7 @@ def preregister():
                 pao=OMX/'DFT_DATA19/PAO'/(STANDARD[e].split('-')[0]+'.pao')
                 assert pao.exists()
                 library[e]=dict(basis=STANDARD[e],pao=str(pao),pao_sha256=sha(pao),**rules[e])
-            out['materials'][m]=dict(candidates=candidates,excluded_candidates=excluded,chosen=choice,elements=elements,
+            out['materials'][m]=dict(candidates=candidates,excluded_candidates=excluded_candidates,chosen=choice,elements=elements,
                 cell_A=cell.tolist(),positions_A=pos.tolist(),vacuum_A=float(cell[2,2]-thickness),
                 species=library,excluded_bands=excluded,target_bands=target,
                 raw_input=str(raw/'openmx.dat'),raw_input_sha256=sha(raw/'openmx.dat'))
