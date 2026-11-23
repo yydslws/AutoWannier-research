@@ -300,3 +300,5 @@ source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
 
 
 开发集代码规范与逐项简化实验见 [development-ablation](development-ablation.md)，不重复使用留出点。
+
+本轮 16 材料单种子开发集简化试验已完成，见 [完整表及结论](development-ablation-results.md)：冻结按 k 的两档阈值保留为选项；逐 k μ、直接模板、容量早停放弃；MoSe2 11 带重选保留。默认历史流程不变。
