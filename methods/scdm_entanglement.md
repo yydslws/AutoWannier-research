@@ -1,6 +1,6 @@
 # SCDM 解纠缠（默认关闭）
 
-`methods.scdm_entanglement=true` 直接构造子空间和规范，不做SMV或冻结窗。
+`methods.scdm_entanglement=true` 直接构造子空间和规范，不做 SMV；冻结态包含需显式开启 `scdm_frozen`。
 参数 `scdm_entanglement=erfc|gaussian|isolated`，`scdm_mu`、`scdm_sigma>0` 单位eV，
 mu使用与输入本征值相同的绝对能量零点；`num_wann` 是Wannier数。
 
@@ -26,8 +26,8 @@ mu使用与输入本征值相同的绝对能量零点；`num_wann` 是Wannier数
 
 使用原 `autowannier.py run --config ... --deeph_dir ... --scdm_dir ...`，或显式
 `calc_job=scdm_entanglement`调用Julia入口。输出H、AO函数、规范及诊断报告。
-近费米带**没有冻结精确保留保证**；报告近费米训练态的投影覆盖（min/mean），
-并另外评价训练网格、开发点与留出点上的近费米/全目标带误差。
+不开 `scdm_frozen` 时，近费米带没有冻结精确保留保证；报告近费米训练态的投影覆盖（min/mean）。
+评估范围由实验登记决定；本轮只用开发集，不访问任何留出点。
 
 依据：Damle & Lin 2018 *Disentanglement via entanglement*，
 [arXiv:1703.06958v2](https://arxiv.org/abs/1703.06958)，式(19)、(23)；权重直接乘f，
@@ -39,7 +39,7 @@ mu使用与输入本征值相同的绝对能量零点；`num_wann` 是Wannier数
 可选 `scdm_frozen=true`（默认false）、`scdm_frozen_halfwidth=2.0`：直接SCDM后强制
 包含Ef±halfwidth所有态，按原SCDM权重在去冻结投影后的SCDM空间中补足自由维数，
 再以原选列矩阵极分解定规范。无SMV/变分迭代；冻结超容量、输入排除冻结态或规范
-秩不足均失败，绝不删除冻结态。公式与新留出登记见experiments/frozen-scdm/PLAN.md。
+秩不足默认失败，绝不删除冻结态。只有下述显式开关能放行冻结对齐矩阵的秩不足。公式与新留出登记见experiments/frozen-scdm/PLAN.md。
 
 ## 冻结对齐秩不足的可选处理
 
