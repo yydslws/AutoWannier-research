@@ -139,3 +139,24 @@ end
  @test norm((I-v*v')[:,1:4])<1e-10
  @test_throws ErrorException scdm_entanglement.frozen_complete(u,u,e,0.,2.,ones(6);align=false,prefix=5)
 end
+
+@testset "Opt-in unitary completion of singular frozen alignment" begin
+ # Projected completion keeps e2 while the selected column lives in e3.
+ U0=ComplexF64[1 0;0 1;0 0];X=ComplexF64[1 0;0 0;0 1]
+ E=[0.,3.,4.];w=[1.,.8,.2]
+ @test_throws ErrorException scdm_entanglement.frozen_complete(U0,X,E,0.,1.,w)
+ U,a=scdm_entanglement.frozen_complete(U0,X,E,0.,1.,w;allow_rank_deficient_alignment=true)
+ @test U'*U≈Matrix{ComplexF64}(I,2,2)
+ @test U*U'≈U0*U0'
+ @test a["alignment_rank"]==1
+ @test a["alignment_unitary_completion_used"]
+ @test a["freeze_projector_error"]<1e-12
+ # Full-rank polar alignment must be bit-for-bit unchanged.
+ A=copy(U0)
+ off,_=scdm_entanglement.frozen_complete(U0,A,E,0.,1.,w)
+ on,b=scdm_entanglement.frozen_complete(U0,A,E,0.,1.,w;allow_rank_deficient_alignment=true)
+ @test off==on
+ @test !b["alignment_unitary_completion_used"]
+ @test_throws ErrorException scdm_entanglement.frozen_complete(U0,A,E,0.,10.,w;allow_rank_deficient_alignment=true)
+ @test_throws ArgumentError scdm_entanglement.frozen_complete(U0,A,E,0.,1.,w;allow_rank_deficient_alignment="yes")
+end

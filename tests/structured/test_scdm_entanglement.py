@@ -8,6 +8,14 @@ class ScdmSwitchTests(unittest.TestCase):
         self.assertEqual(stages,['scdm_entanglement'])
         self.assertFalse(c['use_MLWF'])
         self.assertFalse(normalize({})[1])
+    def test_rank_completion_is_explicit_boolean_and_scdm_scoped(self):
+        key='scdm_frozen_allow_rank_deficient_alignment'
+        base=dict(methods={'scdm_entanglement':True},scdm_mu=0.,scdm_sigma=1.)
+        self.assertFalse(normalize(base)[0].get(key,False))
+        self.assertTrue(normalize(dict(base,**{key:True}))[0][key])
+        self.assertNotIn(key,normalize({key:True})[0])
+        for bad in [1,'true',None]:
+            with self.assertRaises(ValueError):normalize(dict(base,**{key:bad}))
     def test_incompatible_and_invalid(self):
         base=dict(methods={'scdm_entanglement':True},scdm_mu=0.,scdm_sigma=1.)
         for change in ({'scdm_sigma':0},{'scdm_mu':float('nan')},{'scdm_basis':'unknown'},

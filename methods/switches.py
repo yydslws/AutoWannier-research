@@ -15,7 +15,7 @@ LEGACY={'smv_window_search':'auto_window','c2':'column_select_by_spread','multis
         'formal_grid':None,'target_energy':None}
 FIELDS={
  'scdm_seed_smv':('scdm_seed_ao_path','scdm_seed_ao_sha256'),
- 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge','scdm_frozen_bounds','scdm_column_pool'),
+ 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge','scdm_frozen_allow_rank_deficient_alignment','scdm_frozen_bounds','scdm_column_pool'),
  'column_select_by_spread':('selection_rule',),
  'multi_start':('init_gauge','init_gauge_seeds'),
  'auto_window':('window_search','window_parameters'),
@@ -92,6 +92,7 @@ def normalize(original):
   if c.get('scdm_basis','pao') not in ('pao','lowdin'):raise ValueError('Invalid SCDM basis')
   if c.get('scdm_anchor','optimal') not in ('optimal','gamma'):raise ValueError('Invalid SCDM anchor')
   if type(c.get('scdm_frozen',False)) is not bool:raise ValueError('scdm_frozen must be a JSON boolean')
+  if type(c.get('scdm_frozen_allow_rank_deficient_alignment',False)) is not bool:raise ValueError('scdm_frozen_allow_rank_deficient_alignment must be a JSON boolean')
   if c.get('scdm_frozen_gauge','legacy') not in ('legacy','reselect'):raise ValueError('Invalid frozen gauge')
   if c.get('scdm_frozen_gauge')=='reselect' and not c.get('scdm_frozen',False):raise ValueError('Gauge reselection requires frozen SCDM')
   half=c.get('scdm_frozen_halfwidth',2.)

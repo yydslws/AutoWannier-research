@@ -55,7 +55,8 @@ function frozen_bounds(config)
 end
 frozen_indices(e,ef,b)=findall((ef+b[1] .<= e) .& (e .<= ef+b[2]))
 
-function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing,prefix=0)
+function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing,prefix=0,allow_rank_deficient_alignment=false)
+ allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  nw=size(U0,2);nb=size(U0,1)
  0<=prefix<=nb || throw(ArgumentError("Invalid mandatory semicore prefix"))
  frozen=sort!(union(collect(1:prefix),frozen_indices(energies,fermi,bounds===nothing ? [-halfwidth,halfwidth] : bounds)));nf=length(frozen)
@@ -74,13 +75,17 @@ function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothi
   Q=F
  end
  polar=svd(Q'*X)
- (!align || minimum(polar.S)>1e-12*max(1.,maximum(polar.S))) || error("Frozen SCDM gauge alignment is rank deficient")
+ tolerance=1e-12*max(1.,maximum(polar.S));alignment_rank=count(>(tolerance),polar.S)
+ # Full square SVD U*V' is unitary even for a singular Q'*X: the SVD
+ # supplies an arbitrary orthonormal completion in its null directions.
+ # Never form an inverse singular value or change the completed subspace Q.
+ (!align || alignment_rank==nw || allow_rank_deficient_alignment) || error("Frozen SCDM gauge alignment is rank deficient")
  U=align ? Q*(polar.U*polar.Vt) : Q
  freeze_error=norm((I-U*U')*F);orth=norm(U'*U-I)
  freeze_error<=1e-8 && orth<=1e-8 || error("Frozen SCDM constraint/orthogonality failure")
  return U,Dict("frozen_count"=>nf,"freeze_projector_error"=>freeze_error,
   "complement_rank"=>length(keep),"weight_cutoff_gap"=>gap,
-  "gauge_min_singular"=>minimum(polar.S),"projector_distance"=>norm(U*U'-U0*U0'))
+  "gauge_min_singular"=>minimum(polar.S),"alignment_rank"=>alignment_rank,"alignment_rank_threshold"=>tolerance,"alignment_unitary_completion_used"=>(align && alignment_rank<nw),"projector_distance"=>norm(U*U'-U0*U0'))
 end
 
 """Choose common AO columns of the completed subspace, changing only its gauge."""
@@ -102,6 +107,8 @@ end
 
 function construct(E,C,config;overlaps=nothing)
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
+ allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",false)
+ allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  kind=get(config,"scdm_entanglement","erfc");basis=get(config,"scdm_basis","pao")
  mu=config["scdm_mu"];sigma=config["scdm_sigma"];nw=config["num_wann"]
  basis=="lowdin" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
@@ -132,7 +139,7 @@ function construct(E,C,config;overlaps=nothing)
   frozen_audit=Any[]
   for k in eachindex(U)
    U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
-      weights(E[k],kind,mu,sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix);push!(frozen_audit,audit)
+      weights(E[k],kind,mu,sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix,allow_rank_deficient_alignment=allow_rank_deficient_alignment);push!(frozen_audit,audit)
   end
   gauge_min=minimum(a["gauge_min_singular"] for a in frozen_audit)
   if gauge=="legacy" && gauge_min<1e-8
@@ -143,7 +150,7 @@ function construct(E,C,config;overlaps=nothing)
    U,gauge_audit=reselect_frozen_gauge(U,C;overlaps=overlaps,anchor=get(config,"scdm_anchor","optimal"))
   end
  end
- return U,Dict("frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
+ return U,Dict("frozen_allow_rank_deficient_alignment"=>allow_rank_deficient_alignment,"frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
   "column_pool"=>collect(pool),"frozen_bounds_relative_eV"=>get(config,"scdm_frozen",false) ? frozen_bounds(config) : nothing,
   "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"sigma_eV"=>sigma,
   "has_frozen_window"=>get(config,"scdm_frozen",false),"anchor_rule"=>get(config,"scdm_anchor","optimal"))

@@ -53,3 +53,14 @@
 固定窗口通过 `window_search=default`、`window_parameters`指定。
 当前仅非SOC；来源AO基底/网格/维数须一致，度量/映射检查失败即退出。
 比较登记见 `experiments/scdm-smv/PLAN.md`。
+
+## 当前 SCDM 配置的四种子规则
+
+2026-11-23 起，每个配置跑 4 个独立全局随机规范种子，在所有有效有限终点中
+挑最终 Ω_log 最小者，不按开发误差或收敛标记先筛选；精确同分按登记种子顺序。
+4 个全部失败则配置失败，选中未收敛终点必须标明。该规则在实验驱动层执行，
+不改写历史结果，也不同于 `multi_start` 的起点/筛选规则。固定种子及详细口径见
+[scdm_entanglement.md](scdm_entanglement.md#当前配置评价与种子选择规则2026-11-23-起)。
+
+冻结对齐的 SVD 幺正补全开关 `scdm_frozen_allow_rank_deficient_alignment`
+默认关闭，仅作用于冻结完成后 `Q′X` 的秩不足；不放宽冻结容量和原始选列秩检查。
