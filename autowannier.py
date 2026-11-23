@@ -156,7 +156,7 @@ def main(argv=None):
                    help='min_eig rule without anchor_point in config: use best_anchor.dat (search) or Gamma (old default)')
     r.add_argument('--stage-seconds', type=float, default=None, help='wall-clock limit per stage')
     sel = sub.add_parser('select', help='14 candidates, development selection, four seeds, minimum log Omega')
-    sel.add_argument('--config', required=True, help='target_offset/count and optional historical A/B JSON')
+    sel.add_argument('--config', required=True, help='target (offset/count, orbitals or energy) and optional reference/expanded presets')
     sel.add_argument('--deeph_dir', required=True)
     sel.add_argument('--scdm_dir', required=True, help='new output directory; existing paths are refused')
     sel.add_argument('--development-kpoints', required=True, help='JSON array of 224 development coordinates')

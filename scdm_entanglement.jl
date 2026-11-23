@@ -55,11 +55,37 @@ function frozen_bounds(config)
 end
 frozen_indices(e,ef,b)=findall((ef+b[1] .<= e) .& (e .<= ef+b[2]))
 
-function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing,prefix=0,allow_rank_deficient_alignment=false)
+"""Use a fixed window by default, or freeze each target separated from the first upper nontarget."""
+function frozen_indices(e, config; offset=get(config,"scdm_exclude_bands",0))
+ if get(config,"scdm_frozen_policy","window")=="window"
+  return frozen_indices(e,config["fermi_level"],frozen_bounds(config))
+ end
+ get(config,"scdm_frozen_policy",nothing)=="target_gap" || throw(ArgumentError("Unknown frozen policy"))
+ delta=config["scdm_frozen_gap_delta"]
+ delta isa Real && !(delta isa Bool) && isfinite(delta) && delta>=0 || throw(ArgumentError("Invalid target gap delta"))
+ first=get(config,"common_target_offset",offset)-offset+1
+ last=first+config["common_target_count"]-1
+ 1<=first<=last<length(e) || throw(ArgumentError("Target gap requires an upper nontarget band"))
+ return [i for i in first:last if e[last+1]-e[i]>delta]
+end
+
+"""Resolve the weight center independently at every k point when requested."""
+function weight_centers(E, config)
+ mode=get(config,"scdm_mu_policy","constant")
+ mode=="constant" && return fill(config["scdm_mu"],length(E))
+ mode=="target_top" || throw(ArgumentError("Unknown mu policy"))
+ last=config["common_target_offset"]-get(config,"scdm_exclude_bands",0)+config["common_target_count"]
+ all(e->1<=last<=length(e),E) || throw(ArgumentError("Target outside input manifold"))
+ return [e[last] for e in E]
+end
+
+function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing,prefix=0,allow_rank_deficient_alignment=false,indices=nothing)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  nw=size(U0,2);nb=size(U0,1)
  0<=prefix<=nb || throw(ArgumentError("Invalid mandatory semicore prefix"))
- frozen=sort!(union(collect(1:prefix),frozen_indices(energies,fermi,bounds===nothing ? [-halfwidth,halfwidth] : bounds)));nf=length(frozen)
+ window=bounds===nothing ? [-halfwidth,halfwidth] : bounds
+ selected=indices===nothing ? frozen_indices(energies,fermi,window) : indices
+ frozen=sort!(union(collect(1:prefix),selected));nf=length(frozen)
  nf<=nw || error("Frozen count $nf exceeds num_wann=$nw")
  nf==0 && return copy(U0),Dict("frozen_count"=>0,"freeze_projector_error"=>0.,"complement_rank"=>nw,
    "weight_cutoff_gap"=>nothing,"gauge_min_singular"=>minimum(svdvals(X)),"projector_distance"=>0.)
@@ -110,9 +136,9 @@ function construct(E,C,config;overlaps=nothing)
  allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",true)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  kind=get(config,"scdm_entanglement","erfc");basis=get(config,"scdm_basis","pao")
- mu=config["scdm_mu"];sigma=config["scdm_sigma"];nw=config["num_wann"]
+ mu=config["scdm_mu"];centers=weight_centers(E,config);sigma=config["scdm_sigma"];nw=config["num_wann"]
  basis=="lowdin" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
- X=[weighted_adjoint(C[k],weights(E[k],kind,mu,sigma;mix=get(config,"scdm_weight_mix",0.5));basis=basis,
+ X=[weighted_adjoint(C[k],weights(E[k],kind,centers[k],sigma;mix=get(config,"scdm_weight_mix",0.5));basis=basis,
       overlap=overlaps===nothing ? nothing : overlaps[k]) for k in eachindex(C)]
  pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
  pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&
@@ -133,13 +159,13 @@ function construct(E,C,config;overlaps=nothing)
  if get(config,"scdm_frozen",false)
   bounds=frozen_bounds(config);halfwidth=2.
   prefix=get(config,"scdm_frozen_prefix",0)
-  counts=[length(union(collect(1:prefix),frozen_indices(e,config["fermi_level"],bounds))) for e in E]
+  counts=[length(union(collect(1:prefix),frozen_indices(e,config))) for e in E]
   excessive=findall(counts.>nw)
   isempty(excessive) || error("Frozen count exceeds num_wann at k indices $(excessive), counts $(counts[excessive]), num_wann=$nw")
   frozen_audit=Any[]
   for k in eachindex(U)
    U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
-      weights(E[k],kind,mu,sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix,allow_rank_deficient_alignment=allow_rank_deficient_alignment);push!(frozen_audit,audit)
+      weights(E[k],kind,centers[k],sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix,allow_rank_deficient_alignment=allow_rank_deficient_alignment,indices=frozen_indices(E[k],config));push!(frozen_audit,audit)
   end
   gauge_min=minimum(a["gauge_min_singular"] for a in frozen_audit)
   if gauge=="legacy" && gauge_min<1e-8
@@ -152,7 +178,7 @@ function construct(E,C,config;overlaps=nothing)
  end
  return U,Dict("frozen_allow_rank_deficient_alignment"=>allow_rank_deficient_alignment,"frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
   "column_pool"=>collect(pool),"frozen_bounds_relative_eV"=>get(config,"scdm_frozen",false) ? frozen_bounds(config) : nothing,
-  "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"sigma_eV"=>sigma,
+  "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"mu_policy"=>get(config,"scdm_mu_policy","constant"),"mu_per_k_eV"=>centers,"sigma_eV"=>sigma,
   "has_frozen_window"=>get(config,"scdm_frozen",false),"anchor_rule"=>get(config,"scdm_anchor","optimal"))
 end
 end

@@ -297,3 +297,6 @@ source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
 ```
 
 若需复现此前的 PAO 补算，在上述命令增加 `--supplement-pao "$AW_DATA/final-validation-20261123"`。若需复现全部 Wannier 带补算，在上述命令增加 `--supplement-wannier "$AW_DATA/final-validation-20261123"`。本次未使用 `--extract`，原始路径缓存保持原样。
+
+
+开发集代码规范与逐项简化实验见 [development-ablation](development-ablation.md)，不重复使用留出点。

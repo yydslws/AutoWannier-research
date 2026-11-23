@@ -173,3 +173,17 @@ end
  job_scdm_entanglement.resolve_frozen_bounds!(half,E)
  @test scdm_entanglement.frozen_bounds(half)==[-1.,1.]
 end
+
+@testset "Per-k target policies" begin
+ c=Dict("fermi_level"=>0.,"scdm_frozen_bounds"=>[-2.,2.],"scdm_exclude_bands"=>1,
+        "common_target_offset"=>1,"common_target_count"=>2,"scdm_mu"=>4.)
+ @test scdm_entanglement.frozen_indices([-1.,1.,3.],c)==[1,2]
+ c["scdm_frozen_policy"]="target_gap";c["scdm_frozen_gap_delta"]=.3
+ @test scdm_entanglement.frozen_indices([-1.,1.,1.2],c)==[1]
+ @test scdm_entanglement.frozen_indices([-5.,-1.,1.,1.2],c;offset=0)==[2]
+ c["scdm_frozen_gap_delta"]=.1
+ @test scdm_entanglement.frozen_indices([-1.,1.,1.2],c)==[1,2]
+ c["scdm_mu_policy"]="target_top"
+ @test scdm_entanglement.weight_centers([[-1.,1.,3.],[-2.,2.,4.]],c)==[1.,2.]
+ @test_throws ArgumentError scdm_entanglement.frozen_indices([-1.,1.],c)
+end

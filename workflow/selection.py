@@ -3,11 +3,11 @@
 Only development coordinates enter this module. Confirmation starts are fresh;
 Omega is compared within one configuration, never across Wannier dimensions.
 """
-import copy
 import hashlib
 import json
 import math
 from pathlib import Path
+from .configuration import active_config
 
 SEARCH_SEED = 2026111921
 SEEDS = [2026112211, 2026112212, 2026112213, 2026112314]
@@ -36,16 +36,19 @@ def valid(row):
 
 
 def choose_error(rows, metric):
+    """Choose finite endpoints by development error, breaking ties by input order."""
     eligible = [i for i, r in enumerate(rows) if valid(r) and r['development'][metric] is not None]
     return min(eligible, key=lambda i: (rows[i]['development'][metric]['RMS_meV'], i)) if eligible else None
 
 
 def choose_omega(rows):
+    """Compare Omega only among fresh starts of the same configuration."""
     eligible = [i for i, r in enumerate(rows) if valid(r)]
     return min(eligible, key=lambda i: (rows[i]['Omega'], i)) if eligible else None
 
 
 def metrics(reference, predicted, ef):
+    """Score a fixed target; the physical reference alone defines the Ef mask."""
     import numpy as np
     if reference.shape != predicted.shape or not np.isfinite(predicted).all():
         raise ValueError('Invalid prediction')
@@ -72,13 +75,13 @@ def candidates(a, b, energies, lower, upper, ef, count, offset):
     width = upper - lower
     if width <= 0:
         raise ValueError('Target bandwidth must be positive')
-    a, b = copy.deepcopy(a), copy.deepcopy(b)
+    a, b = active_config(a), active_config(b)
     for cfg in (a, b):
         cfg.pop('mlwf_initial_global_seed', None)
         cfg.update(calc_job='scdm_entanglement', methods={'scdm_entanglement': True},
                    kmesh=[16,16,1], use_MLWF=True, mlwf_backend='native', spread_form='log',
                    mlwf_seconds=600., mlwf_iterations=10000000, mlwf_g_tol=1e-6,
-                   mlwf_f_tol=0., mlwf_restarts=0, scdm_frozen=True,
+                   mlwf_f_tol=0., scdm_frozen=True,
                    scdm_frozen_gauge='legacy', scdm_frozen_prefix=0,
                    scdm_frozen_allow_rank_deficient_alignment=True,
                    common_target_offset=offset, common_target_count=count,

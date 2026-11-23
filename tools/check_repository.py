@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 ROOT=Path(__file__).resolve().parents[1]
-GROUPS={'reproduction','disentanglement','log-spread','capacity-selection','agent','final-validation'}
+GROUPS={'reproduction','disentanglement','log-spread','capacity-selection','agent','final-validation','gap-capacity-audit','ao-target-coverage','training-band-overlap'}
 
 def check():
     errors=[]
@@ -11,7 +11,7 @@ def check():
     if actual!=GROUPS:errors.append(f'Unexpected experiment groups: {actual^GROUPS}')
     for p in (ROOT/'experiments').rglob('*'):
         if p.is_file():
-            if p.suffix not in ('.md','.csv','.json'):
+            if p.suffix not in ('.md','.csv','.json') and not (p.suffix=='.png' and p.parent==ROOT/'experiments/final-validation/figures'):
                 errors.append(f'Raw artifact in experiments: {p.relative_to(ROOT)}')
             if p.suffix=='.json' and 'configs' not in p.parts:
                 errors.append(f'JSON outside configs: {p.relative_to(ROOT)}')
@@ -24,6 +24,6 @@ def check():
                 errors.append(f'Broken link: {p.relative_to(ROOT)}: {target}')
     for error in errors:print(error)
     if errors:raise SystemExit(1)
-    print(f'Repository check passed: six groups, {len(docs)} documents, no raw experiment outputs')
+    print(f'Repository check passed: {len(GROUPS)} groups, {len(docs)} documents, only documented PNG figures')
 
 if __name__=='__main__':check()

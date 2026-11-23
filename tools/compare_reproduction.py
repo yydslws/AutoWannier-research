@@ -7,6 +7,10 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from workflow.configuration import active_config
+from workflow.selection import digest
 
 
 def compare(fresh, historical, tolerance_meV=1e-6):
@@ -19,7 +23,17 @@ def compare(fresh, historical, tolerance_meV=1e-6):
         if a['label']!=b['label'] or a['failed']!=b['failed']:
             raise ValueError('Candidate identity or construction status changed')
         if a.get('config_sha256')!=b.get('config_sha256'):
-            raise ValueError('Candidate effective config changed')
+            # Schema cleanup may remove ignored historical fields. Verify each
+            # receipt hash against its original config before comparing active inputs.
+            configs=[]
+            for row in (a,b):
+                path=Path(row['output'])/'config.json'
+                cfg=json.loads(path.read_text())
+                if digest(cfg)!=row['config_sha256']:
+                    raise ValueError('Receipt configuration hash mismatch')
+                configs.append(active_config(cfg))
+            if configs[0]!=configs[1]:
+                raise ValueError('Candidate effective config changed')
     table=[]
     for metric,selected in new['selected'].items():
         previous=old['selected'][metric]

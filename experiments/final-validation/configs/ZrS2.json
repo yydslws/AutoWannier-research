@@ -1,7 +1,9 @@
 {
-  "target_offset": 4,
-  "target_count": 14,
-  "A": {
+  "target": {
+    "offset": 4,
+    "count": 14
+  },
+  "reference": {
     "calc_job": "scdm_entanglement",
     "kmesh": [
       16,
@@ -9,44 +11,17 @@
       1
     ],
     "num_wann": 14,
-    "target_orbitals": [
-      2,
-      10,
-      11,
-      12,
-      13,
-      14,
-      20,
-      22,
-      23,
-      24,
-      33,
-      35,
-      36,
-      37
-    ],
     "fermi_level": -5.643869859136422,
-    "semicore_min_bands": 4,
     "overlap_mode": "midpoint",
     "use_MLWF": true,
-    "init_gauge": "single",
     "mlwf_backend": "native",
-    "disentangle_iterations": 10000000,
-    "disentangle_tol": 1e-07,
-    "disentangle_seconds": 40,
     "mlwf_iterations": 10000000,
     "mlwf_g_tol": 1e-06,
     "mlwf_seconds": 600.0,
-    "mlwf_wannier_seconds": 10.0,
-    "mlwf_wannier_iterations": 100000,
-    "window_search": "random",
-    "mlwf_restarts": 0,
     "mlwf_f_tol": 0.0,
-    "baseline": "fixed",
     "methods": {
       "scdm_entanglement": true
     },
-    "window_search_seed": 202611111,
     "common_target_offset": 4,
     "common_target_count": 14,
     "scdm_entanglement": "erfc",
@@ -56,7 +31,6 @@
     "scdm_sigma": 1.1080172410015436,
     "scdm_exclude_bands": 4,
     "scdm_frozen": true,
-    "scdm_frozen_halfwidth": 2.0,
     "scdm_frozen_gauge": "legacy",
     "scdm_frozen_prefix": 0,
     "scdm_column_pool": [
@@ -111,9 +85,10 @@
       2.0
     ],
     "spread_form": "log",
-    "scdm_frozen_allow_rank_deficient_alignment": true
+    "scdm_frozen_allow_rank_deficient_alignment": true,
+    "init_gauge": "single"
   },
-  "B": {
+  "expanded": {
     "calc_job": "scdm_entanglement",
     "kmesh": [
       16,
@@ -121,71 +96,17 @@
       1
     ],
     "num_wann": 20,
-    "target_orbitals": [
-      2,
-      3,
-      7,
-      8,
-      9,
-      10,
-      11,
-      12,
-      13,
-      14,
-      15,
-      16,
-      17,
-      18,
-      19,
-      20,
-      21,
-      22,
-      23,
-      24,
-      25,
-      26,
-      27,
-      28,
-      29,
-      30,
-      31,
-      32,
-      33,
-      34,
-      35,
-      36,
-      37,
-      38,
-      39,
-      40,
-      41,
-      42,
-      43,
-      44,
-      45
-    ],
     "fermi_level": -5.643869859136422,
-    "semicore_min_bands": 4,
     "overlap_mode": "midpoint",
     "use_MLWF": true,
-    "init_gauge": "single",
     "mlwf_backend": "native",
-    "disentangle_iterations": 10000000,
-    "disentangle_tol": 1e-07,
-    "disentangle_seconds": 40,
     "mlwf_iterations": 10000000,
     "mlwf_g_tol": 1e-06,
     "mlwf_seconds": 600.0,
-    "mlwf_wannier_seconds": 10.0,
-    "mlwf_wannier_iterations": 100000,
-    "window_search": "random",
-    "mlwf_restarts": 0,
     "mlwf_f_tol": 0.0,
-    "baseline": "fixed",
     "methods": {
       "scdm_entanglement": true
     },
-    "window_search_seed": 202611111,
     "common_target_offset": 4,
     "common_target_count": 14,
     "scdm_entanglement": "erfc",
@@ -195,7 +116,6 @@
     "scdm_sigma": 4.42736004987285,
     "scdm_exclude_bands": 4,
     "scdm_frozen": true,
-    "scdm_frozen_halfwidth": 2.0,
     "scdm_frozen_gauge": "legacy",
     "scdm_frozen_prefix": 0,
     "scdm_column_pool": [
@@ -246,6 +166,7 @@
       3.6
     ],
     "spread_form": "log",
-    "scdm_frozen_allow_rank_deficient_alignment": true
+    "scdm_frozen_allow_rank_deficient_alignment": true,
+    "init_gauge": "single"
   }
 }

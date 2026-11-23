@@ -38,10 +38,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
  (;E,C,S,K,ks,offset)=data
  resolve_frozen_bounds!(config,data.full_E)
- if get(config,"scdm_frozen",false)
+ if get(config,"scdm_frozen",false) && !get(config,"scdm_frozen_clip_to_manifold",false)
   lastband=get(config,"scdm_last_band",length(data.full_E[1]))
   for k in eachindex(E)
-   ids=scdm_entanglement.frozen_indices(data.full_E[k],config["fermi_level"],scdm_entanglement.frozen_bounds(config))
+   ids=scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0)
    all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
   end
  end
@@ -73,7 +73,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  final_frozen_error=0.
  if get(config,"scdm_frozen",false)
   for k in 1:nk
-   ids=sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),scdm_entanglement.frozen_indices(E[k],config["fermi_level"],scdm_entanglement.frozen_bounds(config))))
+   ids=sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),scdm_entanglement.frozen_indices(E[k],config)))
    F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
    final_frozen_error=max(final_frozen_error,norm(F-U[k]*(U[k]'*F)))
   end

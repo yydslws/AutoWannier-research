@@ -24,6 +24,7 @@ CONSTRAINTS = ('orthonormality_error', 'final_frozen_projector_error', 'subspace
 
 
 class Server:
+    """Reuse AO geometry while constructing every trial from a fresh SCDM gauge."""
     def __init__(self, pre, config, julia, log):
         self.log = Path(log).open('w')
         self.p = subprocess.Popen([julia, '--project='+str(ROOT), str(ROOT/'workflow/solver.jl'),
@@ -62,6 +63,7 @@ class Server:
 
 
 def run(args):
+    """Freeze development choices before independent four-start confirmation."""
     config = load(args.config)
     pre = Path(args.deeph_dir).resolve()
     out = Path(args.scdm_dir).resolve()
@@ -103,7 +105,7 @@ def run(args):
                     raise ValueError('Invalid endpoint constraints')
                 if not np.isfinite(r['Omega']) or not np.isfinite(r['MLWF_projected_gradient_inf']):
                     raise ValueError('Nonfinite objective or gradient')
-                pred = Model(folder/'model',mesh=16).bands(q)[:,:config['target_count']]
+                pred = Model(folder/'model',mesh=16).bands(q)[:,:ref.shape[1]]
                 row.update(failed=False,converged=r['MLWF_converged'],Omega=r['Omega'],
                     gradient=r['MLWF_projected_gradient_inf'],mlwf_seconds=r['MLWF_seconds'],
                     iterations=r['MLWF_iterations_actual'],stop=r['MLWF_stop_reason'],

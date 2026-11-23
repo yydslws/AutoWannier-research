@@ -13,7 +13,7 @@ LEGACY={'c2':'column_select_by_spread','multistart':'multi_start',
         'spin_double':'soc_init_from_nonsoc','gauge_transport':'align_to_reference_gauge',
         'formal_grid':None,'target_energy':None}
 FIELDS={
- 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge','scdm_frozen_allow_rank_deficient_alignment','scdm_frozen_bounds','scdm_column_pool'),
+ 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge','scdm_frozen_allow_rank_deficient_alignment','scdm_frozen_bounds','scdm_column_pool','scdm_frozen_policy','scdm_frozen_gap_delta','scdm_mu_policy','scdm_frozen_clip_to_manifold'),
  'column_select_by_spread':('selection_rule',),
  'multi_start':('init_gauge','init_gauge_seeds'),
  'soc_init_from_nonsoc':('mlwf_initial_ao_path',),
@@ -59,7 +59,6 @@ def normalize(original):
   c.setdefault('spread_form','log')
  if c.get('spread_form','log') not in ('standard','log'):
   raise ValueError('spread_form must be standard or log')
- if 'window_search_mesh' in c:raise ValueError('window_search_mesh (coarse-grid window search) was removed; the search always runs on kmesh. See experiments/window-search.')
  m=_methods(c.get('methods',{}))
  enabled={k:bool(m.get(k,False)) for k in NAMES};c['methods']=enabled
  for flag,fields in FIELDS.items():
@@ -88,6 +87,12 @@ def normalize(original):
    if type(mix) not in (int,float) or not math.isfinite(mix) or not 0<=mix<=1:raise ValueError('Invalid SCDM mixture coefficient')
   if c.get('scdm_basis','pao') not in ('pao','lowdin'):raise ValueError('Invalid SCDM basis')
   if c.get('scdm_anchor','optimal') not in ('optimal','gamma'):raise ValueError('Invalid SCDM anchor')
+  if type(c.get('scdm_frozen_clip_to_manifold',False)) is not bool:raise ValueError('scdm_frozen_clip_to_manifold must be boolean')
+  if c.get('scdm_mu_policy','constant') not in ('constant','target_top'):raise ValueError('Invalid SCDM mu policy')
+  if c.get('scdm_frozen_policy','window') not in ('window','target_gap'):raise ValueError('Invalid frozen policy')
+  if c.get('scdm_frozen_policy')=='target_gap':
+   delta=c.get('scdm_frozen_gap_delta')
+   if type(delta) not in (int,float) or not math.isfinite(delta) or delta<0:raise ValueError('Invalid target gap delta')
   if type(c.get('scdm_frozen',False)) is not bool:raise ValueError('scdm_frozen must be a JSON boolean')
   if type(c.get('scdm_frozen_allow_rank_deficient_alignment',False)) is not bool:raise ValueError('scdm_frozen_allow_rank_deficient_alignment must be a JSON boolean')
   if c.get('scdm_frozen_gauge','legacy') not in ('legacy','reselect'):raise ValueError('Invalid frozen gauge')
