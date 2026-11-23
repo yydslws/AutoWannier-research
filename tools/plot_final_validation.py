@@ -12,8 +12,8 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = Path(__file__).resolve().parents[1]
+HERE = None  # Set to explicit server output/cache directory by the CLI.
 sys.path.insert(0, str(ROOT / 'tools'))
 from evaluation import AO, Model
 
@@ -136,6 +136,9 @@ def render():
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--extract',type=Path,help='Frozen final-validation data root; omit to render cached path data only')
+    parser.add_argument('--output-dir',type=Path,required=True,help='Server cache/figure directory')
     args=parser.parse_args()
+    HERE=args.output_dir.resolve()
+    HERE.mkdir(parents=True,exist_ok=True)
     if args.extract: extract(args.extract)
     render()

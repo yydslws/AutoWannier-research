@@ -33,4 +33,4 @@ w003继续复用用户环境：`source /home/public/dftcourse3/liwensheng/softwa
 SMV/窗口搜索及依赖它们的 P1 专用测试随源码退役；其原件在服务器 retired-source/ 和整理前 d1f420c 快照，未将删除算法的用例继续计入通过数。
 当前保留梯度、重叠、Nyquist、Gram、几何、后端、SOC 初猜、参考对齐、本征配对、SCDM/冻结补全、物理回归、CLI 与评价器测试。
 
-ZrS2 从头复现命令、结果比较和本轮测试摘要见 experiments/reproduction/README.md。完整日志放 `$AW_DATA/dev-lws-cleanup-20261123/`。
+MoS2 从头复现命令、结果比较和本轮测试摘要见 experiments/reproduction/README.md。完整日志放 `$AW_DATA/dev-lws-cleanup-20261123/`。

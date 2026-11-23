@@ -74,8 +74,14 @@ S_k_wann_path = os.path.join(args.scdm_dir, "S_k_wann.h5")
 with h5py.File(H_k_wann_path, "r") as f:
     H_k_wann = f["H_k_wann"][:]
 
-with h5py.File(S_k_wann_path, "r") as f:
-    S_k_wann = f["S_k_wann"][:]
+if os.path.exists(S_k_wann_path):
+    with h5py.File(S_k_wann_path, "r") as f:
+        S_k_wann = f["S_k_wann"][:]
+elif config.get("methods", {}).get("scdm_entanglement", False):
+    # SCDM exports an orthonormal Wannier model; its metric is exactly I.
+    S_k_wann = np.broadcast_to(np.eye(H_k_wann.shape[-1], dtype=complex), H_k_wann.shape)
+else:
+    raise FileNotFoundError(S_k_wann_path)
 
 print("H_k_wann shape:", np.shape(H_k_wann))
 print("S_k_wann shape:", np.shape(S_k_wann))

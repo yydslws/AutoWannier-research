@@ -66,3 +66,5 @@ python autowannier.py select \
 [六组实验](experiments/README.md) 只保存结论、关键表和配置；全部原件/回执/JSON/gz/模型/Excel 在服务器 `/home/public/dftcourse3/liwensheng/autowannier-data/`，各组 README 记录精确路径与版本。新 1000 留出点已在全部选择冻结后打开一次；本次整理与复现只用开发集，不重复开封。
 
 [历史结论与更正](docs/findings.md) · [测试](docs/testing.md) · [指标定义](docs/evaluation.md) · [基线](baselines/README.md)
+
+本次整理验收：MoS2 从 AO 输入完整重跑14候选与四种子确认；配置/失败状态、两项选择及最终种子均相同，三项开发误差逐值一致。Julia233+物理回归12断言、Python52项全部通过，详见 [验收记录](experiments/reproduction/README.md)。

@@ -170,3 +170,15 @@ python autowannier.py select \
 最终原始结果/模型/日志：`/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123`；报告/Excel/回执副本在 experiments-before/final-validation-20261123。新留出已经开封，禁止再次运行历史 score.py；当前 select 入口只接收开发坐标。
 
 `configs/*-registered.json` 是从原登记中提取、去重的配置列表（`ids` 保留原登记键），不含原始结果/回执。历史复现先按所选条目的 `config` 导出单个 JSON，再用所登记版本运行；其运行种子和预算以原协议为准，不拿当前默认值覆盖历史。
+
+## 能带图与绘图代码
+
+`5de7882` 中的16材料能带图、路径缓存和 provenance 共7.8 MB已逐文件校验并原样归档到 `/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/figures-from-5de7882/`；校验清单为同级 figure-archive-manifest.json。原图说明在该目录 README.md。未重画、重评留出或改选端点。
+
+绘图功能保留为正式工具，仅从已有缓存重画：
+
+```bash
+python tools/plot_final_validation.py --output-dir "$AW_DATA/dev-lws-cleanup-20261123/figures-from-5de7882"
+```
+
+`--extract` 只生成已冻结模型的高对称路径数据，并读取已发表的留出汇总标签，不读取留出坐标、不重评分；当前整理不执行该步骤。输出目录必须显式给在服务器，图和 NPZ 不再进仓库。

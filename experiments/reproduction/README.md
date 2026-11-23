@@ -88,3 +88,39 @@ git archive d1f420c | tar -x -C "$AW_DATA/replay/d1f420c"
 留存的单模型配置放在本目录 `configs/`；用其显式历史字段和对应版本运行 `autowannier.py run --config CONFIG --deeph_dir INPUT --scdm_dir NEW_OUTPUT`。固定基线须显式写 `baseline=original/fixed`；更早 fixed 表须导出对应提交。已开封留出结果仅从归档表读，不重新开封或据此调整任何配置。
 
 `configs/*-registered.json` 是从原登记中提取、去重的配置列表（`ids` 保留原登记键），不含原始结果/回执。历史复现先按所选条目的 `config` 导出单个 JSON，再用所登记版本运行；其运行种子和预算以原协议为准，不拿当前默认值覆盖历史。
+
+## 当前正式入口从头验收（MoS2）
+
+本次用允许的任一材料 MoS2 完整验收。由原始 AO H/S 重新对角化训练谱、生成全部14候选、224开发点参考、600秒筛选、配置冻结、全新四种子3600秒确认。两指标同选 `grid-extra0-mu1`，共享四次确认，4/4梯度收敛；均按最小 Ω 选择种子2026112212。
+
+|核对项|结果|
+|---|---|
+|14候选配置/有效配置哈希|全部与原登记一致|
+|14候选成功/构造失败状态|全部一致（8有效、6失败；失败不补跑）|
+|两指标配置与最终种子|全部一致|
+|全目标开发 RMS|0.038187492561180196 meV，差0|
+|Ef±2开发 RMS|0.03482158976806813 meV，差0|
+|其余开发 RMS|0.03945849179680695 meV，差0|
+
+开发复现与留出性能是不同数字；以上只比较原 development 回执，不再打开/评分任何留出点。逐项比较见 MoS2-development-reproduction.csv，四种子见 MoS2-four-seeds.csv。核对器事先使用1e−6 meV容差，本次实际差均为0；相同候选与种子不是通过改阈值获得。
+
+```bash
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+python autowannier.py select \
+  --config experiments/final-validation/configs/MoS2.json \
+  --deeph_dir "$AW_DATA/frozen-scdm-extension-20261119/incoming/MoS2" \
+  --development-kpoints experiments/final-validation/configs/development-old224.json \
+  --scdm_dir "$AW_DATA/replay/MoS2-final" --workers 8
+python tools/compare_reproduction.py \
+  "$AW_DATA/replay/MoS2-final/result.json" \
+  "$AW_DATA/final-validation-20261123/complete/MoS2.json" \
+  "$AW_DATA/replay/MoS2-comparison.csv"
+```
+
+本轮完整输出/配置/输入和求解代码哈希/逐种子回执：`/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/MoS2-reproduction/`。日志在同级 MoS2-reproduction.log。原 ZrS2 只完成部分筛选后主动停止，以 MoS2 作为完整验收；ZrS2-reproduction/STOPPED.json 如实记录，未记为通过。
+
+### 测试
+
+Julia单元233断言、物理回归12断言；Python structured26、CLI17、release评价器9项，全部通过。CLI包含真实bands插值验证：SCDM正交模型缺省单位度量可直接导出能带；模型多出的容量带不混入固定目标误差。另通过主Julia入口加载、绘图工具help、仓库六目录/相对链接/无原始实验输出检查与git diff --check。
+
+完整测试日志与 test-summary.json 放服务器 `$AW_DATA/dev-lws-cleanup-20261123/`，不入仓库。退役SMV专用测试保留在服务器源归档，不算当前通过数。
