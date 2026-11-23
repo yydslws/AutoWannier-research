@@ -33,12 +33,14 @@ def report(base, output, partial=False):
     ready={m:load(output/m/'result.json') for m in materials if (output/m/'result.json').exists()}
     if not partial and len(ready)!=len(materials):
         raise ValueError(f'Only {len(ready)}/{len(materials)} materials complete')
-    rows=[];pairs={};historical={}
+    rows=[];pairs={};historical={};historical_cost={}
     for m,result in ready.items():
         pairs[m]={r['label']:r for r in result['paired']}
         old=load(base/'complete'/f'{m}.json')
         if old['holdout_accessed']:raise ValueError('Expected development-only historical completion')
         historical[m]=old['selected']['all_target']['receipt']
+        key=old['selected']['all_target']['confirmation_key']
+        historical_cost[m]=sum(r['total_seconds'] for r in old['confirmations'][key])
         for row in [*result['paired'],*result['fixed']['rows'],*result['adaptive']['rows'],*result.get('MoSe2_11',{}).get('rows',[])]:
             rows.append(dict(material=m,label=row['label'],extra=row.get('extra'),failed=row['failed'],
                   all_target_RMS_meV=rms(row,'all_target'),Ef_pm2_RMS_meV=rms(row,'Ef_pm2'),
@@ -60,7 +62,8 @@ def report(base, output, partial=False):
             total_seconds=sum(r['total_seconds'] for r in rr),unconverged=sum(not r['failed'] and not r['converged'] for r in rr))
         aggregates[label]=aggregate
         lines.append(f"|{label}|{aggregate['valid']}/{len(ready)}|{fmt(aggregate['all_target'])}|{fmt(aggregate['Ef_pm2'])}|{aggregate['total_seconds']:.1f}|")
-    complete=len(ready)==16 and aggregates['baseline']['valid']==16
+    finished=len(ready)==16
+    complete=finished and aggregates['baseline']['valid']==16
     for label in ('gap-0.1','gap-0.3','mu-target-top','template'):
         a=aggregates[label]
         good=complete and a['valid']==16 and acceptable(a['Ef_pm2'],baseline['Ef_pm2'])
@@ -68,8 +71,9 @@ def report(base, output, partial=False):
         if label=='template':
             h_all=mean([rms(r,'all_target') for r in historical.values()]);h_near=mean([rms(r,'Ef_pm2') for r in historical.values()])
             good=good and acceptable(a['all_target'],h_all) and acceptable(a['Ef_pm2'],h_near)
-            aggregates['historical_four_seed']=dict(all_target=h_all,Ef_pm2=h_near)
-        conclusions.append(dict(item=label,decision=('保留' if good else '放弃') if complete else '待齐全',
+            aggregates['historical_four_seed']=dict(all_target=h_all,Ef_pm2=h_near,total_seconds=sum(historical_cost.values()))
+            good=good and a['total_seconds']<sum(historical_cost.values())
+        conclusions.append(dict(item=label,decision=('保留' if good else '放弃') if finished else '待齐全',
             reason=f"全目标 {fmt(a['all_target'])}（基准 {fmt(baseline['all_target'])}），Ef±2 {fmt(a['Ef_pm2'])}（基准 {fmt(baseline['Ef_pm2'])}），有效 {a['valid']}/16。"))
     lines+=['','逐材料配对（每格为全目标 RMS / Ef±2 RMS / 总秒数）：','',
             '|材料|baseline|δ=0.1|δ=0.3|μ=目标顶|模板|','|---|---:|---:|---:|---:|---:|']
@@ -89,8 +93,8 @@ def report(base, output, partial=False):
     fa,aa=mean([rms(r,'all_target') for r in fixed]),mean([rms(r,'all_target') for r in adaptive])
     fn,an=mean([rms(r,'Ef_pm2') for r in fixed]),mean([rms(r,'Ef_pm2') for r in adaptive])
     ft=sum(r['fixed']['total_seconds'] for r in ready.values());at=sum(r['adaptive']['total_seconds'] for r in ready.values())
-    good=complete and all(r is not None for r in adaptive) and acceptable(aa,fa) and acceptable(an,fn) and at<ft
-    conclusions.append(dict(item='adaptive-extra',decision=('保留' if good else '放弃') if complete else '待齐全',
+    good=complete and all(r is not None for r in [*fixed,*adaptive]) and acceptable(aa,fa) and acceptable(an,fn) and at<ft
+    conclusions.append(dict(item='adaptive-extra',decision=('保留' if good else '放弃') if finished else '待齐全',
         reason=f'全目标 {fmt(aa)} 对 {fmt(fa)}，Ef±2 {fmt(an)} 对 {fmt(fn)}，累计 {at:.1f} 对 {ft:.1f} 秒。'))
     if 'MoSe2' in ready:
         r=ready['MoSe2'];new=r['MoSe2_11']['selected'];old=r.get('MoSe2_baseline_on_11')
@@ -98,8 +102,16 @@ def report(base, output, partial=False):
         conclusions.append(dict(item='MoSe2-11',decision='保留' if good else '放弃',
             reason=f"共同11带目标的全目标 RMS {fmt(rms(new,'all_target'))} 对 {fmt(None if old is None else old['all_target']['RMS_meV'])}。"))
         lines+=['',f"MoSe2 11 带选择：{None if new is None else new['label']}；14 候选累计 {r['MoSe2_11']['total_seconds']:.1f} 秒。"]
+        old_run=pairs['MoSe2']['baseline']
+        lines+=['','MoSe2 共同 11 带区间（offset=6）：','','|模型|nw|全目标 RMS|Ef±2 RMS|所选单次总秒|14候选累计秒|','|---|---:|---:|---:|---:|---:|',
+                f"|原14带目标模型截取11带|{14+old_run['extra']}|{fmt(None if old is None else old['all_target']['RMS_meV'])}|{fmt(None if old is None or old['Ef_pm2'] is None else old['Ef_pm2']['RMS_meV'])}|{old_run['total_seconds']:.1f}|NA|",
+                f"|11带目标重选|{None if new is None else 11+new['extra']}|{fmt(rms(new,'all_target'))}|{fmt(rms(new,'Ef_pm2'))}|{fmt(None if new is None else new['total_seconds'])}|{r['MoSe2_11']['total_seconds']:.1f}|"]
+
     if 'historical_four_seed' in aggregates:
-        h=aggregates['historical_four_seed'];lines+=['',f"历史四种子最小 Ω 端点的开发宏平均：全目标 {fmt(h['all_target'])}，Ef±2 {fmt(h['Ef_pm2'])}；模板简化须同时满足这组误差容差。单种子不证明跨种子稳定。"]
+        h=aggregates['historical_four_seed'];lines+=['',f"历史四种子最小 Ω 端点的开发宏平均：全目标 {fmt(h['all_target'])}，Ef±2 {fmt(h['Ef_pm2'])}，四起点累计 {h['total_seconds']:.1f} 秒（历史实际耗时，硬件和并行度可能不同）；模板简化须同时满足这组误差容差。单种子不证明跨种子稳定。"]
+    lines+=['','模板与历史四种子逐材料比较：','','|材料|历史四种子选中全目标|历史Ef±2|历史四起点总秒|模板总秒|','|---|---:|---:|---:|---:|']
+    for m,old in historical.items():
+        lines.append(f"|{m}|{fmt(rms(old,'all_target'))}|{fmt(rms(old,'Ef_pm2'))}|{historical_cost[m]:.1f}|{pairs[m]['template']['total_seconds']:.1f}|")
     lines+=['','每项结论：','']+[f"- {c['item']}：{c['decision']}。{c['reason']}" for c in conclusions]
     dump(output/'development-summary.json',dict(completed=len(ready),aggregates=aggregates,conclusions=conclusions,development_only=True))
     (output/'DEVELOPMENT-RESULTS.md').write_text('\n'.join(lines)+'\n')

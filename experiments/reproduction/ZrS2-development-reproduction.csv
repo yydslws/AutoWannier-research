@@ -1,0 +1,7 @@
+path,candidate,seed,metric,historical_dev_RMS_meV,reproduced_dev_RMS_meV,delta_meV,converged
+all_target,grid-extra9-mu1,2026112314,all_target,1.3569434213717606,1.3569434213717606,0.0,True
+all_target,grid-extra9-mu1,2026112314,Ef_pm2,0.7273241225780446,0.7273241225780446,0.0,True
+all_target,grid-extra9-mu1,2026112314,outside_Ef_pm2,1.4788784596946225,1.4788784596946225,0.0,True
+Ef_pm2,grid-extra9-mu0,2026112212,all_target,1.3565527774929949,1.3565527774929949,0.0,True
+Ef_pm2,grid-extra9-mu0,2026112212,Ef_pm2,0.7853229168333511,0.7853229168333511,0.0,True
+Ef_pm2,grid-extra9-mu0,2026112212,outside_Ef_pm2,1.4705866589084813,1.4705866589084813,0.0,True

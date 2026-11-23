@@ -124,3 +124,16 @@ python tools/compare_reproduction.py \
 Julia单元233断言、物理回归12断言；Python structured26、CLI17、release评价器9项，全部通过。CLI包含真实bands插值验证：SCDM正交模型缺省单位度量可直接导出能带；模型多出的容量带不混入固定目标误差。另通过主Julia入口加载、绘图工具help、仓库六目录/相对链接/无原始实验输出检查与git diff --check。
 
 完整测试日志与 test-summary.json 放服务器 `$AW_DATA/dev-lws-cleanup-20261123/`，不入仓库。退役SMV专用测试保留在服务器源归档，不算当前通过数。
+
+## ZrS2 完整开发集复现（2026-11-24）
+
+从 AO 输入重新运行 14 候选筛选及两条路径各四个独立种子的确认，预算仍为 600/3600 s，只使用 old224 开发点。候选配置哈希/失败状态、两条路径所选配置/种子/收敛状态和全部六项开发误差均与 final-validation 一致，六项差值全部为 0（检查容差 1e−6 meV）。此前 11-23 中途停止的 ZrS2 尝试不计入本次结果。
+
+|路径|候选|种子|全目标 RMS (meV)|Ef±2 RMS (meV)|
+|---|---|---:|---:|---:|
+|all_target|grid-extra9-mu1|2026112314|1.3569434213717606|0.7273241225780446|
+|Ef_pm2|grid-extra9-mu0|2026112212|1.3565527774929949|0.7853229168333511|
+
+逐项对照见 [CSV](ZrS2-development-reproduction.csv)。完整配置、模型、回执、日志和比较结果在服务器 `$AW_DATA/development-ablation-20261124/ZrS2-reproduction/` 及同级 `ZrS2-reproduction.csv`。收尾比较脚本曾因相对路径在快照目录失效退出；修正为绝对路径后仅重跑比较并通过，未重算模型，原退出日志及 `ZrS2-reproduction-comparison-retry.json` 均保留。
+
+配置改为 `target`、`reference`、`expanded`，兼容旧 offset/count、A/B；删去退役阶段及固定 native 流程不生效的字段。训练数据上逐个核对 16 材料的 224 个候选：所有有效配置、候选顺序及容量失败状态与原登记相同。证据在同级 `checks/config-equivalence-final.json`。

@@ -15,7 +15,7 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--base',type=Path,required=True)
     p.add_argument('--env',type=Path,required=True)
-    a=p.parse_args();out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
+    a=p.parse_args();a.base=a.base.resolve();out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
     snapshot=out/'source';snapshot.mkdir(exist_ok=False)
     files=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z'],cwd=ROOT).decode().split('\0')
     hashes={}

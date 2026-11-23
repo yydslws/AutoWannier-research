@@ -42,7 +42,7 @@ function select_columns(X,nw;anchor="optimal")
  return best,rows
 end
 
-"""One-shot frozen-state inclusion with weighted completion inside projected SCDM."""
+"""Resolve the explicit relative window or the symmetric halfwidth fallback."""
 function frozen_bounds(config)
  b=get(config,"scdm_frozen_bounds",nothing)
  if b===nothing
@@ -79,6 +79,7 @@ function weight_centers(E, config)
  return [e[last] for e in E]
 end
 
+"""Keep specified eigenstates exact and complete the remaining weighted subspace."""
 function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothing,prefix=0,allow_rank_deficient_alignment=false,indices=nothing)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  nw=size(U0,2);nb=size(U0,1)
@@ -177,6 +178,8 @@ function construct(E,C,config;overlaps=nothing)
   end
  end
  return U,Dict("frozen_allow_rank_deficient_alignment"=>allow_rank_deficient_alignment,"frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
+  "frozen_policy"=>get(config,"scdm_frozen_policy","window"),"frozen_gap_delta_eV"=>get(config,"scdm_frozen_gap_delta",nothing),
+  "frozen_clipped_to_manifold"=>get(config,"scdm_frozen_clip_to_manifold",false),
   "column_pool"=>collect(pool),"frozen_bounds_relative_eV"=>get(config,"scdm_frozen",false) ? frozen_bounds(config) : nothing,
   "basis"=>basis,"kernel"=>kind,"mu_eV"=>mu,"mu_policy"=>get(config,"scdm_mu_policy","constant"),"mu_per_k_eV"=>centers,"sigma_eV"=>sigma,
   "has_frozen_window"=>get(config,"scdm_frozen",false),"anchor_rule"=>get(config,"scdm_anchor","optimal"))
