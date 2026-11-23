@@ -63,7 +63,7 @@ python autowannier.py select \
 
 本次新材料沿用七材料流程：C2DB 非磁性二维候选按每原子总能量、ID 选结构；PBE19/无 SOC/不弛豫，OpenMX Standard 基组；12×12×1 SCF、400 Ry、300 K、NormRD<1e−8，转换到 AO H/S。最小价基由 VPS 占据壳层与 pseudo.NandL 交集定义；主族最外 ns+np，过渡金属 (n−1)d+ns，其他全满价壳排为半芯；训练网格须有全局半芯间隙。完整 DFT 参数和生成脚本归档在服务器。老材料沿用原 224 开发点（包含原路径端点）；新四材料共用另一个种子产生的 224 离网格点，不改写旧点。
 
-[六组实验](experiments/README.md) 只保存结论、关键表和配置；全部原件/回执/JSON/gz/模型/Excel 在服务器 `/home/public/dftcourse3/liwensheng/autowannier-data/`，各组 README 记录精确路径与版本。新 1000 留出点已在全部选择冻结后打开一次；本次整理与复现只用开发集，不重复开封。
+[六组实验](experiments/README.md) 保存结论、关键表和配置，以及[最终验证的 18 张 PNG 结果图](experiments/final-validation/README.md#能带图与绘图代码)；PDF、NPZ 缓存和全部原件/回执/JSON/gz/模型/Excel 在服务器 `/home/public/dftcourse3/liwensheng/autowannier-data/`，各组 README 记录精确路径与版本。新 1000 留出点已在全部选择冻结后打开一次；本次整理与复现只用开发集，不重复开封。
 
 [历史结论与更正](docs/findings.md) · [测试](docs/testing.md) · [指标定义](docs/evaluation.md) · [基线](baselines/README.md)
 

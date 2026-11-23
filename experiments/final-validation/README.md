@@ -173,9 +173,9 @@ python autowannier.py select \
 
 ## 能带图与绘图代码
 
-绘图代码已与正式方法整理合并在 `tools/plot_final_validation.py`。图和缓存只放服务器，实验目录继续保留本说明、配置与小表。
+绘图代码已与正式方法整理合并在 `tools/plot_final_validation.py`。能带图是最终验证结果的一部分：18 张 PNG 保存在本目录 `figures/` 并在下方直接展示；PDF 与 NPZ 缓存继续只放服务器。
 
-合并后的 16 张能带/误差图、六材料 2×3 对照、16 材料 RMS 总览（各 PNG/PDF）：
+仓库 PNG 与服务器绘图输出逐文件一致。16 张能带/误差图、六材料 2×3 对照、16 材料 RMS 总览的服务器原件（各 PNG/PDF）：
 `/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/merged-band-plots/`。
 合并前图及说明原样归档到同级 `figures-before-plot-integration/`；`plot-integration-archive.json` 记录逐文件哈希。
 
@@ -188,6 +188,52 @@ python autowannier.py select \
 去除目标带包络填充，仅保留绿色冻结窗横条及其边界、Ef 点划线。16 个输入结构均为六角晶格，路径 Γ–M–K–Γ，481 点。每张独立图标出从 1 开始的目标带索引，图下一行保留材料、模型 nw、最终端点全目标 / Ef±2 RMS（meV）。这些 RMS 是已发表 1000 点留出集指标，与下方高对称路径的逐带误差区分。hBN 的 Ef±2 无目标态，显示 N/A；InSe 保留有限未收敛端点并标注。
 
 误差面板按每个 k 的能量排序逐目标带计算 `1000 * abs(E_W - E_PAO)`（meV），每条线对应一条目标带。最终红实线、起点蓝点线，采用相同对数纵轴；精确零和小于 1e-6 meV 的值只在显示时抬至 1e-6 meV，不修改缓存。不同材料的误差纵轴上限独立设置，单格的起点和最终共用纵轴。起点固定使用原种子 2026112211。
+
+### RMS 总览
+
+![16 材料留出 RMS 总览](figures/RMS-overview.png)
+
+### 六材料起点与最终结果对比（2×3）
+
+![hBN、ZrS2、ZrSe2、GaSe、MoSe2、GaTe 起点与最终能带及误差对比](figures/start-vs-final-2x3.png)
+
+### 16 材料能带与误差
+
+#### 原 12 材料
+
+![ZrS2 能带与逐目标带绝对误差](figures/ZrS2-bands.png)
+
+![MoTe2 能带与逐目标带绝对误差](figures/MoTe2-bands.png)
+
+![MoS2 能带与逐目标带绝对误差](figures/MoS2-bands.png)
+
+![SnSe2 能带与逐目标带绝对误差](figures/SnSe2-bands.png)
+
+![GaS 能带与逐目标带绝对误差](figures/GaS-bands.png)
+
+![hBN 能带与逐目标带绝对误差](figures/hBN-bands.png)
+
+![HfS2 能带与逐目标带绝对误差](figures/HfS2-bands.png)
+
+![SnS2 能带与逐目标带绝对误差](figures/SnS2-bands.png)
+
+![WSe2 能带与逐目标带绝对误差](figures/WSe2-bands.png)
+
+![ZrSe2 能带与逐目标带绝对误差](figures/ZrSe2-bands.png)
+
+![InSe 能带与逐目标带绝对误差](figures/InSe-bands.png)
+
+![GaSe 能带与逐目标带绝对误差](figures/GaSe-bands.png)
+
+#### 新增 4 材料
+
+![MoSe2 能带与逐目标带绝对误差](figures/MoSe2-bands.png)
+
+![HfSe2 能带与逐目标带绝对误差](figures/HfSe2-bands.png)
+
+![GaTe 能带与逐目标带绝对误差](figures/GaTe-bands.png)
+
+![PtSe2 能带与逐目标带绝对误差](figures/PtSe2-bands.png)
 
 ### 缓存与核对
 
