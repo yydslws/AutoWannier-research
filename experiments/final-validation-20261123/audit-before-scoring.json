@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "counts": {
+    "failed_materials": 0,
+    "screen_attempts": 224,
+    "endpoint_attempts": 432,
+    "valid_endpoints": 414
+  },
+  "holdout_accessed": false,
+  "materials": [
+    "ZrS2",
+    "MoTe2",
+    "MoS2",
+    "SnSe2",
+    "GaS",
+    "hBN",
+    "HfS2",
+    "SnS2",
+    "WSe2",
+    "ZrSe2",
+    "InSe",
+    "GaSe",
+    "MoSe2",
+    "HfSe2",
+    "GaTe",
+    "PtSe2"
+  ],
+  "all_choices_recomputed": true,
+  "all_input_config_endpoint_hashes_verified": true
+}

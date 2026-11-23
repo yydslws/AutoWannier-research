@@ -1,0 +1,52 @@
+Test Summary:                                                  | Pass  Total  Time
+Spread forms: gradients, legacy default, near-unit equivalence |   18     18  1.4s
+Test Summary:                                               | Pass  Total   Time
+Wannier backend supports rectangular band-to-Wannier gauges |    4      4  12.9s
+Iter     Function value   Gradient norm 
+     0     1.710105e-01     8.026375e+00
+ * time: 0.015546083450317383
+Test Summary:                                     | Pass  Total  Time
+Both backends optimize the selected log objective |    8      8  1.6s
+Test Summary:                                                    | Pass  Total  Time
+SCDM entanglement: kernels, anchors and exact isolated reduction |   20     20  3.7s
+Iter     Function value   Gradient norm 
+     0     0.000000e+00     0.000000e+00
+ * time: 5.0067901611328125e-6
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 9, num_band = 3, num_wann = 2
+[ Info: ("Initial Omega value: ", 0.1710105212134467)
+[ Info: Optimization complete!
+[ Info: ("Converged: ", true)
+[ Info: ("Iterations: ", 6)
+[ Info: ("Final Omega value: ", 1.61808404362461e-14)
+[ Info: ("Function calls: ", 13)
+[ Info: ("Gradient calls: ", 9)
+[ Info: using smearing: Gaussian
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 4, num_band = 2, num_wann = 2
+[ Info: ("Initial Omega value: ", 0.0)
+[ Info: Optimization complete!
+[ Info: ("Converged: ", true)
+[ Info: ("Iterations: ", 0)
+[ Info: ("Final Omega value: ", 0.0)
+[ Info: ("Function calls: ", 1)
+[ Info: ("Gradient calls: ", 1)
+[ Info: using smearing: Gaussian
+┌ Warning: Ksi'*Ksi has very small eigenvalue at ik=1: min_eig=0.0
+└ @ Main.spread_functional /home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/code/f31a6534c63c9faefa81ac8e9242fe54724fb562/spread_functional.jl:206
+Test Summary:                                  | Pass  Total  Time
+SCDM public export and MLWF preserves subspace |   16     16  4.0s
+Test Summary:                       | Pass  Total  Time
+Noniterative frozen SCDM completion |   10     10  1.5s
+Test Summary:                                                    | Pass  Total  Time
+Completed-subspace common AO gauge is independent of input gauge |    8      8  0.9s
+Test Summary:                                                                      | Pass  Total  Time
+Gauge remedy handles a rank-deficient legacy reference without changing completion |    3      3  0.0s
+Test Summary:                                        | Pass  Total  Time
+Explicit AO column pool and asymmetric frozen bounds |    9      9  0.8s
+Test Summary:                                    | Pass  Total  Time
+Mixture weights and mandatory semicore retention |    5      5  0.0s
+Test Summary:                                          | Pass  Total  Time
+Opt-in unitary completion of singular frozen alignment |   10     10  0.0s
+Test Summary:                                    | Pass  Total  Time
+Gram roundoff tolerance and polar initialization |    6      6  0.2s

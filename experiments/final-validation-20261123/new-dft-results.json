@@ -1,0 +1,102 @@
+{
+  "MoSe2": {
+    "material": "MoSe2",
+    "failed": false,
+    "phase": "preprocess",
+    "returncode": 0,
+    "scf_last_normRD": 3.101e-09,
+    "scf_iterations": 20,
+    "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/MoSe2/preprocessed",
+    "input_sha256": {
+      "hamiltonians_pred.h5": "bfe9d58c5d16706d9ea4a25515e4f82c383b28aa3cae195be2562aa0fa00c7a2",
+      "overlaps.h5": "7e3ae378a6a17ed2280b51571887103693d27694e65bddf6dc150fec8b45918c",
+      "lat.dat": "4cac077c809204f24e2781f3c3865a1f81296528c05dbdc0eba8faad0251bd04",
+      "rlat.dat": "2e162b97e523a82d085519570cb67dc245a1b5d6adaa5b0e033f793415f544b9",
+      "site_positions.dat": "ac4ac930a392357d520c2c28af9ea7db0acbda14615e5ebdf31bc6c8dad4d838",
+      "orbital_types.dat": "895edb29e46645590b5e67ec62c1f5803baab59824f285508cec74db6b2529a6",
+      "element.dat": "88d3dc564c1878a16558a55b4d787e3f2847836e8f046997713dff262a909fe9",
+      "info.json": "a5c050079505f357798a3a779b9dd177fa159f4c291236ec4839e4c366c67cb6"
+    },
+    "raw_output_sha256": {
+      "openmx.out": "c52df467c8096db9a81ba78681dd9097f80ba051c925271da42cf65d4add76a6",
+      "openmx.scfout": "0821af5e85b97782853958035865027a0ffb660192bc4a9e8272abc89d09b722",
+      "scf.log": "7291ffa4f24031f7e3852ece4713e1426ee34def4b7497723d131c381690b333"
+    },
+    "seconds": 59.8535395078361
+  },
+  "HfSe2": {
+    "material": "HfSe2",
+    "failed": false,
+    "phase": "preprocess",
+    "returncode": 0,
+    "scf_last_normRD": 2.022e-09,
+    "scf_iterations": 20,
+    "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/HfSe2/preprocessed",
+    "input_sha256": {
+      "hamiltonians_pred.h5": "abb501017c383451fea479b55c6743ed624b7de0cbd8dc7c74f04484eb8be340",
+      "overlaps.h5": "21d2ce4f6d43940a574cdcc0a31fa454ce471458c920ba59f97f680c33a81645",
+      "lat.dat": "4265b919d8b4afcfff1ca30cfa531b7cb08e94c6d44046063d839ea4f94be04d",
+      "rlat.dat": "512467d8605d131591e41714b9f9d7ed6bebd81bc23ed79ed8992e00c969fd3f",
+      "site_positions.dat": "da1eb4ce4e5b4723bc05baf98de424e4b0d28dbafc82b697c0c79bd2f95344eb",
+      "orbital_types.dat": "567fe72b251a92340a72927504bd0d80877e9f70e30b612c763b188a892dd1e6",
+      "element.dat": "9009f830132badacf3656f844549e33f9fd34c53658d8f5df440461f01ae5201",
+      "info.json": "8671552502234c1862b5294a57bbf0b353c9367aa53ec1cf1507986b5c77d035"
+    },
+    "raw_output_sha256": {
+      "openmx.out": "fb987a8a6c6988f591b0f63bef95f3ce1cc0c09148c53034e7cb07942bf40c93",
+      "openmx.scfout": "3deb3925dbc980a82854c3d995df325c11801b2ca9724f6d4c872064b2d51db9",
+      "scf.log": "b2c6cce800ebcaba0ecd5488c8a5893d06b1272219c89b692097b741cbd480a1"
+    },
+    "seconds": 83.92688248679042
+  },
+  "GaTe": {
+    "material": "GaTe",
+    "failed": false,
+    "phase": "preprocess",
+    "returncode": 0,
+    "scf_last_normRD": 1.394e-09,
+    "scf_iterations": 20,
+    "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/GaTe/preprocessed",
+    "input_sha256": {
+      "hamiltonians_pred.h5": "00517d97ff942cd10e3d473c45e135cd0bab8848028901dcab1e6188eb85b26c",
+      "overlaps.h5": "e18d0896da08eab4f50b5d0c295524f5e4b87e076c27487830f98280da582fd6",
+      "lat.dat": "e00e44fd58d6c37cec62143a854ebb3d8ca0929e595be8a05333dc3a847d5a26",
+      "rlat.dat": "934cf03d699dce078345d04cb068a7846193612042a93fac0bc739c599a2f079",
+      "site_positions.dat": "adb90ae1e60f4acd3238b3c7f09d0a9dca277477a7d15ce1f901d7a1691e3301",
+      "orbital_types.dat": "4f6642b702294fbe785745ce168169de2d9acfa36aa5f2d00e91bc67959fdc38",
+      "element.dat": "65a9b2395193851d1e14b8d900a30859a15bfac634c4edc503cc410b17935120",
+      "info.json": "032d822e9ceca54d88fd2f1dca2e7c34e541bd612b8f9a38d86ffb1e6e852443"
+    },
+    "raw_output_sha256": {
+      "openmx.out": "260fe33100f97cdc01fb938a04aae23bc06500fca1c071cd1cf91a969eb11c21",
+      "openmx.scfout": "b0057a3be510ff6421c32a26ee7992d1f2658235b0b01c62430fff1b08c03dc0",
+      "scf.log": "0c8fa0eb5d7b9c17fdd359e6e67519bad5583ab1c9a634cb1009402d258fbbc3"
+    },
+    "seconds": 83.73336921259761
+  },
+  "PtSe2": {
+    "material": "PtSe2",
+    "failed": false,
+    "phase": "preprocess",
+    "returncode": 0,
+    "scf_last_normRD": 8.67e-09,
+    "scf_iterations": 19,
+    "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/PtSe2/preprocessed",
+    "input_sha256": {
+      "hamiltonians_pred.h5": "3c8f4ddc93ca1206de0c6402db4b36a9a4b77e50cd3da16e6cc14ceddc8bd529",
+      "overlaps.h5": "d2e6385a09c513e6e2d2ea20bea902c9c80fa7594fbcf2ef039da2671c272375",
+      "lat.dat": "833005c8ac24d48a2330f16ee5f800ded66fe3c78d96ac484306ed0f8a53ce73",
+      "rlat.dat": "602b5e14916742a034c8252ecd0bfa623c07a5fd96652b522dda7dfaf51b7758",
+      "site_positions.dat": "a1b17b7fac6a8ed9d36a6ef7aacd6239320a6a7f11e03f26dd4637561a745d89",
+      "orbital_types.dat": "567fe72b251a92340a72927504bd0d80877e9f70e30b612c763b188a892dd1e6",
+      "element.dat": "c1448d29ffbbb796130505a36cfe257030a0c456d77689660d555242c8e3a9e9",
+      "info.json": "4203469a72fc2f94de88b03b672dcf7f0fa683f57333997e5ad45a2c0767d0b6"
+    },
+    "raw_output_sha256": {
+      "openmx.out": "5b11181335f74ac32b2303083edf76b3c6c87fec05fdc5c8fc48899be1a60c28",
+      "openmx.scfout": "2b2966777f0d876d4c756d88ad508130dc1d0c0b2ebf1f9f1f8cb35b4f569485",
+      "scf.log": "d7673773fc65c4c137f6ad6b01e6e0c3aeeb613bafa30aba2b0b737b95d382c5"
+    },
+    "seconds": 59.86739071086049
+  }
+}
