@@ -47,6 +47,8 @@ class Targets(unittest.TestCase):
                 cs,_,ref,info=module.prepare({'target':{'energy':[1.5,2.5],'reference':'absolute'}},pre,np.zeros((224,3)))
                 self.assertEqual((info['target_offset'],info['target_count']),(2,1))
                 self.assertEqual(ref.shape,(224,1))
+                self.assertEqual(cs[2]['capacity_steps'],0)
+                self.assertEqual(cs[2]['config']['scdm_frozen_bounds'],[-.1,3.6])
                 self.assertTrue(all(c['config']['scdm_frozen_clip_to_manifold'] for c in cs))
                 with self.assertRaisesRegex(ValueError,'global semicore'):
                     module.prepare({'target_offset':2,'target_count':1},pre,np.zeros((224,3)))

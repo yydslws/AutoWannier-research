@@ -3,7 +3,7 @@ import numpy as np
 import scipy.linalg as la
 from pathlib import Path
 from tools.evaluation import AO
-from .selection import candidates, digest
+from .selection import candidates
 from .targets import resolve_target
 from .configuration import preset
 
@@ -57,7 +57,7 @@ def prepare(config, pre, points):
     L,U = float(en[:,o:o+n].min()),float(en[:,o:o+n].max())
     ef = float(ao.ef); W = U-L; full = list(range(1,en.shape[1]+1))
     has_lower_gap = not o or en[:,o].min()-en[:,o-1].max() > 1e-6
-    projected_target = bool(set(config.get('target', {})) & {'orbitals', 'energy'})
+    projected_target = bool(set(config.get('target') or {}) & {'orbitals', 'energy'})
     if not has_lower_gap and not projected_target:
         raise ValueError('No global semicore/target gap')
     a = preset(config, 'reference') or dict(num_wann=n, target_orbitals=full, scdm_column_pool=full,
@@ -69,11 +69,7 @@ def prepare(config, pre, points):
     q = np.asarray(points, dtype=float)
     if q.shape != (224,3) or not np.isfinite(q).all() or np.any(q[:,2] != 0):
         raise ValueError('Development coordinates must be 224 finite 2D points')
-    cs = candidates(a,b,en,L,U,ef,n,o)
-    if not has_lower_gap:
-        # A target inside valence bands need not be a semicore boundary.
-        # Keep the requested input manifold explicit instead of freezing omitted states.
-        for candidate in cs:
-            candidate['config']['scdm_frozen_clip_to_manifold'] = True
-            candidate['config_sha256'] = digest(candidate['config'])
+    # Projection/energy targets may cut through valence bands. Capacity and
+    # freezing must both use the chosen input manifold, including near its edge.
+    cs = candidates(a,b,en,L,U,ef,n,o,clip_to_manifold=projected_target and o>0)
     return cs, q, ao.bands(q)[:,o:o+n], dict(L=L,U=U,fermi_level=ef,target_offset=o,target_count=n)

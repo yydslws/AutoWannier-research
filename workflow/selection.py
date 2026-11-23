@@ -70,11 +70,12 @@ def capacity(energies, lower, ef, nw):
     return None, 2000, 'Capacity iteration bound'
 
 
-def candidates(a, b, energies, lower, upper, ef, count, offset):
+def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manifold=False):
     """A/B retain explicit historical pools/weights; grid always uses fixed N."""
     width = upper - lower
     if width <= 0:
         raise ValueError('Target bandwidth must be positive')
+    frozen_energies = energies[:,offset:] if clip_to_manifold else energies
     a, b = active_config(a), active_config(b)
     for cfg in (a, b):
         cfg.pop('mlwf_initial_global_seed', None)
@@ -87,12 +88,12 @@ def candidates(a, b, energies, lower, upper, ef, count, offset):
                    common_target_offset=offset, common_target_count=count,
                    scdm_exclude_bands=offset, fermi_level=ef)
     a['scdm_frozen_bounds'] = [lower-.1-ef, 2.]
-    u, steps, error = capacity(energies, lower-.1, ef, b['num_wann'])
+    u, steps, error = capacity(frozen_energies, lower-.1, ef, b['num_wann'])
     b['scdm_frozen_bounds'] = [lower-.1-ef, u if u is not None else 3.6]
     result = [dict(id='new-A', config=a, error=None), dict(id='B', config=b, error=error, capacity_steps=steps)]
     for extra in EXTRAS:
         for mi, mu in enumerate((upper-.1*width, upper+.05*width)):
-            u, steps, error = capacity(energies, lower-.1, ef, count+extra)
+            u, steps, error = capacity(frozen_energies, lower-.1, ef, count+extra)
             cfg = dict(b, num_wann=count+extra, scdm_mu=mu, scdm_sigma=.2*width,
                        scdm_frozen_bounds=[lower-.1-ef, u if u is not None else 3.6])
             result.append(dict(id=f'grid-extra{extra}-mu{mi}', config=cfg, error=error, capacity_steps=steps))
@@ -102,5 +103,7 @@ def candidates(a, b, energies, lower, upper, ef, count, offset):
             c['error'] = 'Column pool smaller than num_wann'
         if cfg['num_wann'] > energies.shape[1]-offset:
             c['error'] = 'Wannier dimension exceeds input manifold'
+        if clip_to_manifold:
+            cfg['scdm_frozen_clip_to_manifold'] = True
         c['config_sha256'] = digest(cfg)
     return result

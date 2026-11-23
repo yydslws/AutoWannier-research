@@ -25,7 +25,9 @@ def verify(base, output):
                          active_configs_sha256=digest([active_config(c['config']) for c in current]),
                          target_offset=info['target_offset'],target_count=info['target_count']))
         print(material,'PASS',flush=True)
-    dump(output,dict(registration_sha256=sha(base/'registration.json'),materials=rows,development_only=True))
+    sources=[*(ROOT/'workflow').glob('*.py'),*ROOT.glob('*.jl'),ROOT/'jobs/job_scdm_entanglement.jl',Path(__file__).resolve()]
+    dump(output,dict(passed=True,registration_sha256=sha(base/'registration.json'),materials=rows,development_only=True,
+                     source_sha256={str(path.relative_to(ROOT)):sha(path) for path in sources}))
 
 
 if __name__=='__main__':
