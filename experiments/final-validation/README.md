@@ -173,12 +173,42 @@ python autowannier.py select \
 
 ## 能带图与绘图代码
 
-`5de7882` 中的16材料能带图、路径缓存和 provenance 共7.8 MB已逐文件校验并原样归档到 `/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/figures-from-5de7882/`；校验清单为同级 figure-archive-manifest.json。原图说明在该目录 README.md。未重画、重评留出或改选端点。
+绘图代码已与正式方法整理合并在 `tools/plot_final_validation.py`。图和缓存只放服务器，实验目录继续保留本说明、配置与小表。
 
-绘图功能保留为正式工具，仅从已有缓存重画：
+合并后的 16 张能带/误差图、六材料 2×3 对照、16 材料 RMS 总览（各 PNG/PDF）：
+`/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/merged-band-plots/`。
+合并前图及说明原样归档到同级 `figures-before-plot-integration/`；`plot-integration-archive.json` 记录逐文件哈希。
+
+### 图与误差口径
+
+- `*-bands.png/.pdf`：16 个材料，每张上方能带、下方逐目标带绝对误差。灰色细线画显示能量窗口内的全部 PAO 带（包括穿过窗口的非目标带）；目标 PAO 黑实线，最终 Wannier 红虚线，起点蓝点线仅在 hBN、ZrS2、ZrSe2、GaSe、MoSe2、GaTe 显示。
+- `start-vs-final-2x3.png/.pdf`：上述六个材料按此顺序排成 2 行 × 3 列，每格含能带和误差面板。
+- `RMS-overview.png/.pdf`：原 16 材料的留出 RMS 总览；起点是原报告的三种子均值。
+
+去除目标带包络填充，仅保留绿色冻结窗横条及其边界、Ef 点划线。16 个输入结构均为六角晶格，路径 Γ–M–K–Γ，481 点。每张独立图标出从 1 开始的目标带索引，图下一行保留材料、模型 nw、最终端点全目标 / Ef±2 RMS（meV）。这些 RMS 是已发表 1000 点留出集指标，与下方高对称路径的逐带误差区分。hBN 的 Ef±2 无目标态，显示 N/A；InSe 保留有限未收敛端点并标注。
+
+误差面板按每个 k 的能量排序逐目标带计算 `1000 * abs(E_W - E_PAO)`（meV），每条线对应一条目标带。最终红实线、起点蓝点线，采用相同对数纵轴；精确零和小于 1e-6 meV 的值只在显示时抬至 1e-6 meV，不修改缓存。不同材料的误差纵轴上限独立设置，单格的起点和最终共用纵轴。起点固定使用原种子 2026112211。
+
+### 缓存与核对
+
+原始 `*-bands.npz` 和 `provenance.json` 保存在：
+
+`/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/figures-from-5de7882/`
+
+原 NPZ 只含目标 PAO 带；本次经用户授权，仅在其 `k_fractional` 原路径上补算全部 PAO 广义本征值，存入服务器：
+
+`/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/plot-pao-cache/`
+
+不计算任何 Wannier 模型，不改选端点，不读取留出坐标、不重新评分。补算前检查原登记与 PAO 输入哈希；补算后将目标带与原 NPZ 逐点核对，绝对容差 1e-9 eV。[pao-checks.json](/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/plot-pao-cache/pao-checks.json) 记录实际最大差值及原/补充 NPZ 哈希。[render-manifest.json](/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/merged-band-plots/render-manifest.json) 记录绘图读取的输入哈希及输出哈希。原 NPZ 保持原样。
+
+仅用已有缓存重新画图：
 
 ```bash
-python tools/plot_final_validation.py --output-dir "$AW_DATA/dev-lws-cleanup-20261123/figures-from-5de7882"
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+"$AW_PYTHON" tools/plot_final_validation.py \
+  --cache-dir "$AW_DATA/dev-lws-cleanup-20261123/figures-from-5de7882" \
+  --pao-cache-dir "$AW_DATA/final-validation-20261123/plot-pao-cache" \
+  --output-dir "$AW_DATA/dev-lws-cleanup-20261123/merged-band-plots"
 ```
 
-`--extract` 只生成已冻结模型的高对称路径数据，并读取已发表的留出汇总标签，不读取留出坐标、不重评分；当前整理不执行该步骤。输出目录必须显式给在服务器，图和 NPZ 不再进仓库。
+若需复现本次仅 PAO 补算，在上述命令增加 `--supplement-pao "$AW_DATA/final-validation-20261123"`。本次未使用 `--extract`；该旧选项会重建模型路径缓存，不是本次重画流程。
