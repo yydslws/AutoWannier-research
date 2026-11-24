@@ -1,0 +1,53 @@
+{
+  "L": -18.894944849694397,
+  "U": 5.578811968628546,
+  "fermi_level": -4.728649478004861,
+  "target_offset": 0,
+  "target_count": 8,
+  "capacity_rule": {
+    "projection_orbitals": "B:s,B:p,P:s,P:p",
+    "AO_indices_0based": [
+      0,
+      2,
+      3,
+      4,
+      13,
+      15,
+      16,
+      17
+    ],
+    "definition": "sum_I |S^(1/2) C_N|^2, equal-k training mean",
+    "training_mesh": [
+      16,
+      16,
+      1
+    ],
+    "training_points": 256,
+    "threshold": 0.25,
+    "highest_target_band_mean": 0.11948845275170783,
+    "requested_policy": "auto",
+    "predicted_policy": "scan",
+    "effective_policy": "scan"
+  },
+  "config_sha256": "c2c82821ec7c2232129480a4e064bd7f840c31dfa191f129cd48ded41d35d983",
+  "development_read": false,
+  "input_sha256": {
+    "hamiltonians_pred.h5": "9b00402ca41928639653f8d1f13d784ecd20d7ff9f4b42b709f9cfaad38ee03e",
+    "overlaps.h5": "46cf5358c6bc9214761e19791604f95d90c5e4fa7821246ce52ce4d73e892724",
+    "info.json": "872e1c1144d30edb3ae868129ad657b00848a08032e2efbc9cb1ed8c4d4e0597",
+    "lat.dat": "7db95df2c5d4458fe93daa9731eafc80041393c1c6aa86707a34747acef9e80a",
+    "rlat.dat": "8aa81bfaea033b18a2ab5034deedc38ab3c321baef53fe8f056acb4f71c900d4",
+    "site_positions.dat": "e96fc58afebb3e37fa848c619d470f17ae0d50af31687dff0b2acdc006e59674",
+    "orbital_types.dat": "679fedcab80a0b5560886f7c48b8b0238df47496461a8bc85d18ea67076fdecc",
+    "element.dat": "1f69cdc3bca5b8687df61e771ebe41c94c82f13930823331672d177f79939b2c"
+  },
+  "candidate_ids": [
+    "grid-extra0-mu0",
+    "grid-extra1-mu0",
+    "grid-extra2-mu0",
+    "grid-extra4-mu0",
+    "grid-extra6-mu0",
+    "grid-extra9-mu0"
+  ],
+  "candidates_sha256": "c2e67047581c839c82938356e9216915aa9aceb27ead343a76a166b9f699de20"
+}

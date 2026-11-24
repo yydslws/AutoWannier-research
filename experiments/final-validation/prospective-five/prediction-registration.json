@@ -1,0 +1,36 @@
+{
+  "available": [
+    "BP",
+    "AlN",
+    "InTe",
+    "TiS2"
+  ],
+  "training_only": true,
+  "SiC": "structure source pending",
+  "predictions": {
+    "BP": {
+      "mean": 0.11948845275170783,
+      "prediction": "scan",
+      "offset": 0,
+      "count": 8
+    },
+    "AlN": {
+      "mean": 0.09915782253277511,
+      "prediction": "scan",
+      "offset": 0,
+      "count": 8
+    },
+    "InTe": {
+      "mean": 0.12628403112848463,
+      "prediction": "scan",
+      "offset": 20,
+      "count": 16
+    },
+    "TiS2": {
+      "mean": 0.859909680891171,
+      "prediction": "none",
+      "offset": 4,
+      "count": 13
+    }
+  }
+}
