@@ -1,0 +1,68 @@
+{
+  "protocol_commit": "ec20fca",
+  "source_commit": "181da48",
+  "developer_scores_read": false,
+  "model_optimization_started": false,
+  "materials": [
+    {
+      "material": "WS2",
+      "structure": "WS2-64090c9845f8",
+      "target_offset": 3,
+      "target_count": 13,
+      "highest_band_mean": 0.7157261552491895,
+      "prediction": "none",
+      "prediction_sha256": "970b15a13fc522e2d6a296e30aa9a6eb0e21459c29ed39d6f07e33d45ca564ec"
+    },
+    {
+      "material": "PtS2",
+      "structure": "PtS2-77caffd1d3ed",
+      "target_offset": 3,
+      "target_count": 13,
+      "highest_band_mean": 0.738650853420843,
+      "prediction": "none",
+      "prediction_sha256": "c96c18c1b0dc1552e20616621ae3daf58f88fd2591a30d18ee606f49c22a906c"
+    },
+    {
+      "material": "ZrTe2",
+      "structure": "ZrTe2-877de4ecd1bb",
+      "target_offset": 14,
+      "target_count": 13,
+      "highest_band_mean": 0.5633442209596959,
+      "prediction": "none",
+      "prediction_sha256": "cdc378837148b1e9e0b9896143e82a9e4f7013ec4fb34793a9a20a2d9a863d9c"
+    },
+    {
+      "material": "NbSe2",
+      "structure": "NbSe2-819522d655f2",
+      "prediction": "unavailable_SCF_acceptance_failed",
+      "SCF_result": {
+        "material": "NbSe2",
+        "failed": true,
+        "phase": "scf",
+        "returncode": 0,
+        "scf_last_normRD": 1.7145e-08,
+        "scf_iterations": 20,
+        "error": "SCF did not converge; no parameter retry",
+        "seconds": 50.534363865852356
+      }
+    },
+    {
+      "material": "InS",
+      "structure": "In2S2-172ef584c4a6",
+      "target_offset": 10,
+      "target_count": 16,
+      "highest_band_mean": 0.21107460601540595,
+      "prediction": "scan",
+      "prediction_sha256": "1f13ceb63039dae43919f0f7d2913d8b5e93cf2250d1ba3704b0da746e798ae7"
+    },
+    {
+      "material": "GaN",
+      "structure": "GaN-c973e283b023",
+      "target_offset": 5,
+      "target_count": 8,
+      "highest_band_mean": 0.1470555054841672,
+      "prediction": "scan",
+      "prediction_sha256": "6f9deffb724257e0d8ad2c01286d2d713a92f97296e176af8bb530b032391e25"
+    }
+  ]
+}
