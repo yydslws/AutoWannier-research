@@ -1,0 +1,25 @@
+{
+  "material": "PtS2",
+  "failed": false,
+  "phase": "preprocess",
+  "returncode": 0,
+  "scf_last_normRD": 1.502e-09,
+  "scf_iterations": 20,
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/PtS2/preprocessed",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "f49edcbaccf0d27eb558268678ae2285e08b9e38082e0a67ad2469eda5a216de",
+    "overlaps.h5": "247ec2052e0cf7db9116348ec9101de8db0fe97996104e853a4674c698f5cded",
+    "lat.dat": "3d250f1f464af4e162e15eee9d5476934a65639dae91e43a920cc8d2841db005",
+    "rlat.dat": "4f72caa615490b63d45ff267afbd8ce802fcd716cf7b9ec6bd3c08982dd404b8",
+    "site_positions.dat": "c3bf877f98adb2289b2e181516e7c05903d224efd50019b5fcd5bab6ad72fe63",
+    "orbital_types.dat": "6e0a38aa158b668e821262fc7e2985885170d97ff2330a0ab5f647ae322d8a2a",
+    "element.dat": "c75bb724127fed9bf0e8eb5b5fea03a6d5dfdb491b04e3e483b6c75c6f651f39",
+    "info.json": "130ae7073ba11808212fca843a6a8b5a51fedf91c6a5f867a3e5ac8c9d6b8ba7"
+  },
+  "raw_output_sha256": {
+    "openmx.out": "f5d3e5afcb5fb629835d63d79141e5f98107261ac50c40a2ad8f74eb3882d34d",
+    "openmx.scfout": "29ecb1612e8bd1530987af0d5cebc2d7bde6865fbdc738fe51122ea427097c6b",
+    "scf.log": "68cd1d47b96607000a013bb0236163a0ad445c6a64f77a69c863636c81585c7b"
+  },
+  "seconds": 65.3829603381455
+}

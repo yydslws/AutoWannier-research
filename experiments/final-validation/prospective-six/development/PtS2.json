@@ -1,0 +1,12 @@
+{
+  "material": "PtS2",
+  "prediction": "none",
+  "highest_band_mean": 0.738650853420843,
+  "development_no_scan_RMS_meV": 0.032766381650910954,
+  "development_scan_RMS_meV": 0.032766381650910954,
+  "rule_correct": true,
+  "scan_result_sha256": "0665a2fce04093c3364e3b90175ad65854e69a1c92a5e9e2bd75292b89497902",
+  "none_result_sha256": "5f5d094d9f984d3570734fff4cc4264f7968f93d15d53f70939824dd815fc2f0",
+  "prediction_commit": "bcf2b8d826c15b6d4db85ea1def4e67b42fcb759",
+  "holdout_read": false
+}

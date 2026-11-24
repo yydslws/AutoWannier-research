@@ -1,0 +1,12 @@
+{
+  "material": "GaN",
+  "prediction": "scan",
+  "highest_band_mean": 0.1470555054841672,
+  "development_no_scan_RMS_meV": 149.21704869323523,
+  "development_scan_RMS_meV": 4.941578789766437,
+  "rule_correct": true,
+  "scan_result_sha256": "4a8cc9b75bcaba33ab8c7679f8b77c8faf1cde1836972a7cc9c14e52c6658d57",
+  "none_result_sha256": "a11910cf764cb8fd7f51a5b8e8194f0c86d5609026fc14f6727066212983f0a9",
+  "prediction_commit": "bcf2b8d826c15b6d4db85ea1def4e67b42fcb759",
+  "holdout_read": false
+}

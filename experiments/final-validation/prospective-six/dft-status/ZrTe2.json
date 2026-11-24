@@ -1,0 +1,25 @@
+{
+  "material": "ZrTe2",
+  "failed": false,
+  "phase": "preprocess",
+  "returncode": 0,
+  "scf_last_normRD": 4.39e-10,
+  "scf_iterations": 21,
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/ZrTe2/preprocessed",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "9028bd394fc4f4452ceeab58535dce1a6d050b5093d85d0f4af18679c6555c51",
+    "overlaps.h5": "74eece80cbc0d13205f8b586f6b371af59230fa90b681595d5e4c2bf8c418593",
+    "lat.dat": "7138523c51f28d1161806d1698b0bb02779e286a57e5c4615b7b61ce5086b9c5",
+    "rlat.dat": "bcde8c5ad029f24d545548a527bbffd129a40f750e62405a4188a8d803099723",
+    "site_positions.dat": "6b4a5e87deddea6ff4d638e1499537274aef02ff236988676ee546266e7d33a4",
+    "orbital_types.dat": "82795d9c363a3aa9c2dcde05de3676352d885c0c33c47d49fd92f4d9e414e3b4",
+    "element.dat": "98ac90c49dfe4a109b37efec8707e0426aceeae98f0b32fe07749c971398fa8a",
+    "info.json": "38d8d40a2ff786a8f763f9f126fca66e92a3c0b4c44be9a2e792e04bc05efba6"
+  },
+  "raw_output_sha256": {
+    "openmx.out": "df252462607da9d4dfd3124aeb9099ad22f18b8b1fe6be4511278be9af8cddbb",
+    "openmx.scfout": "6dc6a0848d2e64d4a7b553d01d9bec24041118d1a7b974e3a369ea3d80b83992",
+    "scf.log": "3356fa0e6ca65412fefeea4603fa453ec9e6b7b807b567e2ca95dc3fa3cda6a2"
+  },
+  "seconds": 65.36024877312593
+}

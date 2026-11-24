@@ -1,0 +1,9 @@
+{
+  "development_seed": 2026112406,
+  "development_count": 224,
+  "holdout_seed": 202611241006,
+  "holdout_count": 1000,
+  "holdout_generation": "after all model endpoints and development verdicts freeze",
+  "holdout_used_for_selection": false,
+  "protocol_commit": "ec20fca"
+}

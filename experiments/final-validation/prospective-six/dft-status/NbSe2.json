@@ -1,0 +1,10 @@
+{
+  "material": "NbSe2",
+  "failed": true,
+  "phase": "scf",
+  "returncode": 0,
+  "scf_last_normRD": 1.7145e-08,
+  "scf_iterations": 20,
+  "error": "SCF did not converge; no parameter retry",
+  "seconds": 50.534363865852356
+}

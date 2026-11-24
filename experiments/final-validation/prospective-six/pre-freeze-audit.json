@@ -1,0 +1,25 @@
+{
+  "checked_utc": "2026-11-24T13:15:36.194473+00:00",
+  "verified_files": 174,
+  "eligible": [
+    "WS2",
+    "PtS2",
+    "ZrTe2",
+    "InS",
+    "GaN"
+  ],
+  "audited_complete": [
+    "WS2",
+    "PtS2",
+    "ZrTe2",
+    "GaN"
+  ],
+  "incomplete": [
+    "InS"
+  ],
+  "failures": [
+    "NbSe2"
+  ],
+  "pending_NbSe2_decision": true,
+  "holdout_generated": false
+}

@@ -1,0 +1,12 @@
+{
+  "material": "ZrTe2",
+  "prediction": "none",
+  "highest_band_mean": 0.5633442209596959,
+  "development_no_scan_RMS_meV": 0.3624058843438655,
+  "development_scan_RMS_meV": 0.3624058843438655,
+  "rule_correct": true,
+  "scan_result_sha256": "8d0a80e9aaaa07b2513eb523102d826380e387d0d743d16b4482f22b80405d2b",
+  "none_result_sha256": "7d6a8bbc34320e0879509f7bde9f731d938f2eb4c6efe71aabf0f6d44c83adef",
+  "prediction_commit": "bcf2b8d826c15b6d4db85ea1def4e67b42fcb759",
+  "holdout_read": false
+}

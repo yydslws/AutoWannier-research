@@ -1,0 +1,14 @@
+{
+  "commit": "bcf2b8d826c15b6d4db85ea1def4e67b42fcb759",
+  "available": [
+    "WS2",
+    "PtS2",
+    "ZrTe2",
+    "InS",
+    "GaN"
+  ],
+  "unavailable": [
+    "NbSe2"
+  ],
+  "optimization_started": false
+}
