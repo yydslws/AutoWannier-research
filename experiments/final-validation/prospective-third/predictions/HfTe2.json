@@ -1,0 +1,74 @@
+{
+  "L": -16.58780570085343,
+  "U": -0.06842820935615158,
+  "fermi_level": -4.601802883049527,
+  "target_offset": 14,
+  "target_count": 13,
+  "capacity_rule": {
+    "projection_orbitals": "Hf:d,Te:s,Te:p",
+    "AO_indices_0based": [
+      9,
+      10,
+      11,
+      12,
+      13,
+      26,
+      29,
+      30,
+      31,
+      52,
+      55,
+      56,
+      57
+    ],
+    "definition": "sum_I |S^(1/2) C_N|^2, equal-k training mean",
+    "training_mesh": [
+      16,
+      16,
+      1
+    ],
+    "training_points": 256,
+    "threshold": 0.25,
+    "highest_target_band_mean": 0.5444808152259509,
+    "requested_policy": "auto",
+    "predicted_policy": "none",
+    "effective_policy": "none"
+  },
+  "rules": {
+    "rule1": {
+      "statistic": "mean",
+      "value": 0.544480815225951,
+      "threshold": 0.25,
+      "predicted_policy": "none"
+    },
+    "rule2": {
+      "statistic": "mesh minimum",
+      "value": 0.26969471512032633,
+      "threshold": 0.1,
+      "predicted_policy": "none"
+    }
+  },
+  "highest_target_band_min": 0.26969471512032633,
+  "config_sha256": "43ca99df555517c483144c7cc07d99a4d0763c60b00de89a98c4eb9a7a976ff0",
+  "development_read": false,
+  "holdout_read": false,
+  "input_sha256": {
+    "hamiltonians_pred.h5": "1319fe2342038b7205ba3c70060237dd6f894ff6aa8b1bd7b487bed2f8565c04",
+    "overlaps.h5": "d8446d987695bcb11fbf9bb6bcdbc7839380d8b613fc3858abbab6216f739ad5",
+    "lat.dat": "ab32b4e9ac51ef1976f68bf3e1fbfcd524888cbccd6b32aa6865db883860eb5b",
+    "rlat.dat": "5d237c8c9f9602ba2db17c26b55691d8b6927fedb2fa61a6c041ba284a3cdc40",
+    "site_positions.dat": "d17ee3f4fdd53917969a06fb2a7aaf5556d5a2083f15739f7e65b08f190b7994",
+    "orbital_types.dat": "9e842d62a980c0503ae60fb16961e898876537de4d9f7b41533f62b08af6f076",
+    "element.dat": "65e6b4de3a9e93b3c5557cd878c4bcb5f10b4f5ecc6464abcdf4b854a22f9746",
+    "info.json": "7a56e378ed37812ba9aae8b77882bfb2912ec11e62ebf40d4a33a1069ecc62a9"
+  },
+  "candidate_ids": [
+    "grid-extra0-mu0"
+  ],
+  "candidates_sha256": "a40ef155156db5ef69a2b30494fdc20d1f1433becbe21246a152293b0b32d955",
+  "checks": {
+    "lowdin_normalization_max": 2.1316282072803006e-14,
+    "eigen_residual_max": 1.9776746130461158e-14,
+    "mean_reproduction_abs": 1.1102230246251565e-16
+  }
+}

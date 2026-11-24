@@ -1,0 +1,73 @@
+{
+  "available": [
+    "HfTe2",
+    "TiSe2",
+    "TaS2",
+    "PtTe2"
+  ],
+  "rules": {
+    "rule1": "mean < 0.25",
+    "rule2": "minimum < 0.1"
+  },
+  "training_only": true,
+  "development_read": false,
+  "holdout_read": false,
+  "predictions": {
+    "HfTe2": {
+      "rule1": {
+        "statistic": "mean",
+        "value": 0.544480815225951,
+        "threshold": 0.25,
+        "predicted_policy": "none"
+      },
+      "rule2": {
+        "statistic": "mesh minimum",
+        "value": 0.26969471512032633,
+        "threshold": 0.1,
+        "predicted_policy": "none"
+      }
+    },
+    "TiSe2": {
+      "rule1": {
+        "statistic": "mean",
+        "value": 0.8314739914769436,
+        "threshold": 0.25,
+        "predicted_policy": "none"
+      },
+      "rule2": {
+        "statistic": "mesh minimum",
+        "value": 0.7778882055553689,
+        "threshold": 0.1,
+        "predicted_policy": "none"
+      }
+    },
+    "TaS2": {
+      "rule1": {
+        "statistic": "mean",
+        "value": 0.7241280981818592,
+        "threshold": 0.25,
+        "predicted_policy": "none"
+      },
+      "rule2": {
+        "statistic": "mesh minimum",
+        "value": 0.6325390636779866,
+        "threshold": 0.1,
+        "predicted_policy": "none"
+      }
+    },
+    "PtTe2": {
+      "rule1": {
+        "statistic": "mean",
+        "value": 0.6179784215891151,
+        "threshold": 0.25,
+        "predicted_policy": "none"
+      },
+      "rule2": {
+        "statistic": "mesh minimum",
+        "value": 0.5474360050380696,
+        "threshold": 0.1,
+        "predicted_policy": "none"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "development_seed": 2026112503,
+  "development_count": 224,
+  "holdout_seed": 202611251003,
+  "holdout_count": 1000,
+  "holdout_generation": "only after all two-arm endpoints and both rule verdicts frozen",
+  "holdout_used_for_selection": false
+}
