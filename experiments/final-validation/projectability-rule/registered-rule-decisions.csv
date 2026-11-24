@@ -1,0 +1,17 @@
+material,highest_target_band,highest_band_mean,action
+ZrS2,13,0.7249352917740539,num_wann_equals_target_count_no_scan
+MoTe2,13,0.7755179009186204,num_wann_equals_target_count_no_scan
+MoS2,13,0.8478716918654647,num_wann_equals_target_count_no_scan
+SnSe2,12,0.35016020554774774,num_wann_equals_target_count_no_scan
+GaS,16,0.10198944073922536,scan_num_wann
+hBN,8,0.056095672074023224,scan_num_wann
+HfS2,13,0.607597592002883,num_wann_equals_target_count_no_scan
+SnS2,12,0.32403076626949934,num_wann_equals_target_count_no_scan
+WSe2,13,0.6715358173235575,num_wann_equals_target_count_no_scan
+ZrSe2,13,0.6739026735545601,num_wann_equals_target_count_no_scan
+InSe,16,0.20211572358154378,scan_num_wann
+GaSe,16,0.15150143762609172,scan_num_wann
+MoSe2,13,0.7522843877915466,num_wann_equals_target_count_no_scan
+HfSe2,13,0.5697531899799768,num_wann_equals_target_count_no_scan
+GaTe,16,0.11052093314132197,scan_num_wann
+PtSe2,13,0.6884239709746067,num_wann_equals_target_count_no_scan

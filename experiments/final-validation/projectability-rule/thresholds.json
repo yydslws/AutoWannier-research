@@ -1,0 +1,128 @@
+[
+  {
+    "top_bands_per_material": 1,
+    "metric": "BZ_mean",
+    "low_group_count": 5,
+    "control_count": 141,
+    "low_group_max": 0.20211572358154378,
+    "low_group_max_band": [
+      "InSe",
+      16
+    ],
+    "control_min": 0.32403076626949934,
+    "control_min_band": [
+      "SnS2",
+      12
+    ],
+    "separation_gap": 0.12191504268795555,
+    "strict_scalar_threshold_exists": true,
+    "threshold_midpoint": 0.26307324492552153,
+    "decision": "flag if projectability < threshold",
+    "complete_control_target_coverage": true
+  },
+  {
+    "top_bands_per_material": 1,
+    "metric": "BZ_mesh_min",
+    "low_group_count": 5,
+    "control_count": 141,
+    "low_group_max": 0.046276739318281114,
+    "low_group_max_band": [
+      "InSe",
+      16
+    ],
+    "control_min": 0.08799923464094613,
+    "control_min_band": [
+      "HfS2",
+      13
+    ],
+    "separation_gap": 0.04172249532266501,
+    "strict_scalar_threshold_exists": true,
+    "threshold_midpoint": 0.06713798697961362,
+    "decision": "flag if projectability < threshold",
+    "complete_control_target_coverage": true
+  },
+  {
+    "top_bands_per_material": 2,
+    "metric": "BZ_mean",
+    "low_group_count": 10,
+    "control_count": 141,
+    "low_group_max": 0.3265654553437625,
+    "low_group_max_band": [
+      "GaSe",
+      15
+    ],
+    "control_min": 0.32403076626949934,
+    "control_min_band": [
+      "SnS2",
+      12
+    ],
+    "separation_gap": -0.0025346890742631856,
+    "strict_scalar_threshold_exists": false,
+    "threshold_midpoint": null,
+    "decision": "flag if projectability < threshold",
+    "complete_control_target_coverage": true
+  },
+  {
+    "top_bands_per_material": 2,
+    "metric": "BZ_mesh_min",
+    "low_group_count": 10,
+    "control_count": 141,
+    "low_group_max": 0.25383769314206783,
+    "low_group_max_band": [
+      "GaSe",
+      15
+    ],
+    "control_min": 0.08799923464094613,
+    "control_min_band": [
+      "HfS2",
+      13
+    ],
+    "separation_gap": -0.16583845850112172,
+    "strict_scalar_threshold_exists": false,
+    "threshold_midpoint": null,
+    "decision": "flag if projectability < threshold",
+    "complete_control_target_coverage": true
+  },
+  {
+    "top_bands_per_material": 3,
+    "metric": "BZ_mean",
+    "low_group_count": 15,
+    "control_count": 141,
+    "low_group_max": 0.3910146590760206,
+    "low_group_max_band": [
+      "InSe",
+      14
+    ],
+    "control_min": 0.32403076626949934,
+    "control_min_band": [
+      "SnS2",
+      12
+    ],
+    "separation_gap": -0.06698389280652128,
+    "strict_scalar_threshold_exists": false,
+    "threshold_midpoint": null,
+    "decision": "flag if projectability < threshold",
+    "complete_control_target_coverage": true
+  },
+  {
+    "top_bands_per_material": 3,
+    "metric": "BZ_mesh_min",
+    "low_group_count": 15,
+    "control_count": 141,
+    "low_group_max": 0.2647709928535859,
+    "low_group_max_band": [
+      "GaSe",
+      14
+    ],
+    "control_min": 0.08799923464094613,
+    "control_min_band": [
+      "HfS2",
+      13
+    ],
+    "separation_gap": -0.1767717582126398,
+    "strict_scalar_threshold_exists": false,
+    "threshold_midpoint": null,
+    "decision": "flag if projectability < threshold",
+    "complete_control_target_coverage": true
+  }
+]

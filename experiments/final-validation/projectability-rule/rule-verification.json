@@ -1,0 +1,108 @@
+{
+  "threshold": 0.25,
+  "registration_commit": "becac3f78256bbd65a602874cd80f3de7f6a5c97",
+  "control_bands_available": 141,
+  "control_bands_expected": 141,
+  "all_control_band_means_strictly_above_threshold": true,
+  "minimum_control_band_mean": 0.32403076626949934,
+  "all_control_mesh_minima_strictly_above_006": true,
+  "complete": true,
+  "decisions": [
+    {
+      "material": "ZrS2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.7249352917740539,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "MoTe2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.7755179009186204,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "MoS2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.8478716918654647,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "SnSe2",
+      "highest_target_band": 12,
+      "highest_band_mean": 0.35016020554774774,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "GaS",
+      "highest_target_band": 16,
+      "highest_band_mean": 0.10198944073922536,
+      "action": "scan_num_wann"
+    },
+    {
+      "material": "hBN",
+      "highest_target_band": 8,
+      "highest_band_mean": 0.056095672074023224,
+      "action": "scan_num_wann"
+    },
+    {
+      "material": "HfS2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.607597592002883,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "SnS2",
+      "highest_target_band": 12,
+      "highest_band_mean": 0.32403076626949934,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "WSe2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.6715358173235575,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "ZrSe2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.6739026735545601,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "InSe",
+      "highest_target_band": 16,
+      "highest_band_mean": 0.20211572358154378,
+      "action": "scan_num_wann"
+    },
+    {
+      "material": "GaSe",
+      "highest_target_band": 16,
+      "highest_band_mean": 0.15150143762609172,
+      "action": "scan_num_wann"
+    },
+    {
+      "material": "MoSe2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.7522843877915466,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "HfSe2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.5697531899799768,
+      "action": "num_wann_equals_target_count_no_scan"
+    },
+    {
+      "material": "GaTe",
+      "highest_target_band": 16,
+      "highest_band_mean": 0.11052093314132197,
+      "action": "scan_num_wann"
+    },
+    {
+      "material": "PtSe2",
+      "highest_target_band": 13,
+      "highest_band_mean": 0.6884239709746067,
+      "action": "num_wann_equals_target_count_no_scan"
+    }
+  ]
+}

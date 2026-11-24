@@ -18,7 +18,9 @@
 
 两分支均固定 `scdm_mu=U−0.1W`、`scdm_sigma=0.2W`，冻结窗口规则、log MLWF 和四种子取最小 Ω 保持本轮设置；扫描分支仅扫描容量。此处先登记开发规则，尚未接入 `select` 的自动分支；上文历史 14 候选流程继续保留。
 
-本规则在补齐 MoS2/MoTe2 各两条缺失训练投影之前登记，阈值不随补齐结果调整。补齐仅允许对这两个材料已有训练 H/S 做本征分解，不新增 k 点，不运行 DFT、SCDM、MLWF 或参数扫描。登记时缓存覆盖 209/213 条目标带、137/141 条对照带；完整核验结果待补齐后记录。服务器记录：`/home/public/dftcourse3/liwensheng/autowannier-data/no-scan-dev-20261124/projectability-training/`。
+本规则在补齐 MoS2/MoTe2 各两条缺失训练投影之前登记（提交 `becac3f`），阈值未随补齐结果调整。仅对这两个材料已有训练 H/S 各做 256 个两带本征求解后，覆盖已达 213/213 条目标带、141/141 条对照带。**141 条对照带的逐带平均投影度全部 >0.25，最低为 SnS2 第 12 条目标带的 0.324031；五个损失较大主族材料最高目标带的均值均 <0.25，最大为 InSe 的 0.202116。** 因此本组训练数据对应 GaS/GaSe/GaTe/InSe/hBN 扫描容量，其余 11 材料不扫描。未新增 k 点，未运行 DFT、SCDM、MLWF 或参数扫描；本次仅核验判据，未执行新的分支实验。
+
+完整逐带数据、补齐检查与分支判定见 [投影度规则核验](experiments/final-validation/projectability-rule/README.md)。服务器原始记录：`/home/public/dftcourse3/liwensheng/autowannier-data/no-scan-dev-20261124/projectability-training/`。判据只针对最高目标带；最高两三条带整体与对照组存在投影度重叠。
 
 ## 16 材料最终检验
 
