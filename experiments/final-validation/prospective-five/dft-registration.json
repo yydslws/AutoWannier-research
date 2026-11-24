@@ -1,0 +1,644 @@
+{
+  "materials": {
+    "BP": {
+      "candidates": [
+        {
+          "entry": "poscardata/POSCAR_BP-0a5e44762c75",
+          "id": "BP-0a5e44762c75",
+          "energy_per_atom": -6.064008384999088,
+          "sha256": "ae5bbd7ae4f547aa4efb27620eda6bafa342a01dbf17c355963106a752048c5e"
+        }
+      ],
+      "excluded_candidates": [],
+      "chosen": {
+        "entry": "poscardata/POSCAR_BP-0a5e44762c75",
+        "id": "BP-0a5e44762c75",
+        "energy_per_atom": -6.064008384999088,
+        "sha256": "ae5bbd7ae4f547aa4efb27620eda6bafa342a01dbf17c355963106a752048c5e"
+      },
+      "elements": [
+        "B",
+        "P"
+      ],
+      "cell_A": [
+        [
+          3.215823803012487,
+          0.0,
+          0.0
+        ],
+        [
+          -1.6079119015062435,
+          2.7849851075034984,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "positions_A": [
+        [
+          0.0,
+          1.8566567383356654,
+          12.0
+        ],
+        [
+          1.6079119015062442,
+          0.9283283691678327,
+          12.0
+        ]
+      ],
+      "vacuum_A": 24.0,
+      "species": {
+        "B": {
+          "basis": "B7.0-s2p2d1",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/B7.0.pao",
+          "pao_sha256": "be54b87052bf5e94f9878a92e2f66692af13168bdbd83f3d4afd1bf1a9c19db7",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/B_PBE19.vps",
+          "sha256": "ceda8e581a2bc1d9eae39d7c7af8a23bb2d40009a14e4a8b0c0c8924e1900fde",
+          "valence_electrons": 3.0,
+          "valence_occupation": {
+            "2s": 2.0,
+            "2p": 1.0
+          },
+          "minimal_shells": [
+            "2s",
+            "2p"
+          ],
+          "semicore_shells": [],
+          "excluded_bands": 0,
+          "target_bands": 4
+        },
+        "P": {
+          "basis": "P7.0-s2p2d1f1",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/P7.0.pao",
+          "pao_sha256": "9ae4ec8e1cddf035464c2b9cb7d0fccbffb40f118114b225e3106ac5cc8f1314",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/P_PBE19.vps",
+          "sha256": "91a543cf3f29b743133c80ff6442851a9be8adfb215fd571d56a169cf2f740b6",
+          "valence_electrons": 5.0,
+          "valence_occupation": {
+            "3s": 2.0,
+            "3p": 3.0
+          },
+          "minimal_shells": [
+            "3s",
+            "3p"
+          ],
+          "semicore_shells": [],
+          "excluded_bands": 0,
+          "target_bands": 4
+        }
+      },
+      "excluded_bands": 0,
+      "target_bands": 8,
+      "raw_input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/BP/raw/openmx.dat",
+      "raw_input_sha256": "f210f8e725e54c6684245d97a0378f2df21a9aee7002bd11ffa865a0f3302da4"
+    },
+    "SiC": {
+      "failed": true,
+      "reason": "No eligible structure in registered C2DB archive",
+      "excluded_candidates": [],
+      "candidates": []
+    },
+    "AlN": {
+      "candidates": [
+        {
+          "entry": "poscardata/POSCAR_AlN-4fcd8dcb9c90",
+          "id": "AlN-4fcd8dcb9c90",
+          "energy_per_atom": -6.910649549560182,
+          "sha256": "39256e274452d8ca19f2ee9670d3abad4f6f41e82284d52ae2a98fd61eda11b7"
+        }
+      ],
+      "excluded_candidates": [],
+      "chosen": {
+        "entry": "poscardata/POSCAR_AlN-4fcd8dcb9c90",
+        "id": "AlN-4fcd8dcb9c90",
+        "energy_per_atom": -6.910649549560182,
+        "sha256": "39256e274452d8ca19f2ee9670d3abad4f6f41e82284d52ae2a98fd61eda11b7"
+      },
+      "elements": [
+        "Al",
+        "N"
+      ],
+      "cell_A": [
+        [
+          3.134590397173437,
+          0.0,
+          0.0
+        ],
+        [
+          -1.5672951985867185,
+          2.7146349144109494,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "positions_A": [
+        [
+          -2.2202318781564647e-16,
+          1.8097566096072997,
+          12.0
+        ],
+        [
+          1.5672951985867183,
+          0.9048783048036498,
+          12.0
+        ]
+      ],
+      "vacuum_A": 24.0,
+      "species": {
+        "Al": {
+          "basis": "Al7.0-s2p2d1",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/Al7.0.pao",
+          "pao_sha256": "1ec14c2db55d1921a5b3bb6735324dd02bd374413af32ee208a96f31302244f3",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Al_PBE19.vps",
+          "sha256": "ce8b9706cece01f7f35577ab982a861522afbbe35e83027a442e7f0d4895c690",
+          "valence_electrons": 3.0,
+          "valence_occupation": {
+            "3s": 2.0,
+            "3p": 1.0
+          },
+          "minimal_shells": [
+            "3s",
+            "3p"
+          ],
+          "semicore_shells": [],
+          "excluded_bands": 0,
+          "target_bands": 4
+        },
+        "N": {
+          "basis": "N6.0-s2p2d1",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/N6.0.pao",
+          "pao_sha256": "063efc7ac0674c36e2ccb2c2ba0bc3aa953c94f39046b0c2acc4cf514c048ff7",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/N_PBE19.vps",
+          "sha256": "904c1c6e59a86448830178681a39cd3c4d14fb2daf9be8f4742673ddfc8e3466",
+          "valence_electrons": 5.0,
+          "valence_occupation": {
+            "2s": 2.0,
+            "2p": 3.0
+          },
+          "minimal_shells": [
+            "2s",
+            "2p"
+          ],
+          "semicore_shells": [],
+          "excluded_bands": 0,
+          "target_bands": 4
+        }
+      },
+      "excluded_bands": 0,
+      "target_bands": 8,
+      "raw_input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/AlN/raw/openmx.dat",
+      "raw_input_sha256": "718254b69efe7ae50c6fecd8270996bedd9ff72cfa09ebc46509f1430baf134c"
+    },
+    "InTe": {
+      "candidates": [
+        {
+          "entry": "poscardata/POSCAR_In2Te2-3cf9ea4cebc4",
+          "id": "In2Te2-3cf9ea4cebc4",
+          "energy_per_atom": -3.3307704992420026,
+          "sha256": "ee591f7ab39f32a9c763908ab950e716942620dd525311413f13ede91ea920fe"
+        },
+        {
+          "entry": "poscardata/POSCAR_In2Te2-fcd97ff5abcd",
+          "id": "In2Te2-fcd97ff5abcd",
+          "energy_per_atom": -3.3341477289385413,
+          "sha256": "c86adc1ff583531ed14c208627ba78f3568e698f38d5919b3ca4ae0c89d93856"
+        }
+      ],
+      "excluded_candidates": [
+        {
+          "id": "In2Te2-3cc7cb1be6dc",
+          "reason": "not hexagonal primitive cell"
+        },
+        {
+          "id": "In2Te2-49131827d51a",
+          "reason": "not hexagonal primitive cell"
+        },
+        {
+          "id": "In2Te2-7a39daebe4e8",
+          "reason": "not hexagonal primitive cell"
+        },
+        {
+          "id": "In2Te2-b47732066f83",
+          "reason": "not hexagonal primitive cell"
+        }
+      ],
+      "chosen": {
+        "entry": "poscardata/POSCAR_In2Te2-fcd97ff5abcd",
+        "id": "In2Te2-fcd97ff5abcd",
+        "energy_per_atom": -3.3341477289385413,
+        "sha256": "c86adc1ff583531ed14c208627ba78f3568e698f38d5919b3ca4ae0c89d93856"
+      },
+      "elements": [
+        "In",
+        "In",
+        "Te",
+        "Te"
+      ],
+      "cell_A": [
+        [
+          4.3698638740596465,
+          1.5587432611764252e-17,
+          0.0
+        ],
+        [
+          -2.1849319370298232,
+          3.7844131260155356,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          25.57409642730853
+        ]
+      ],
+      "positions_A": [
+        [
+          2.1849319370298232,
+          1.2614710420051782,
+          11.380954338202256
+        ],
+        [
+          2.1849319370298232,
+          1.2614710420051782,
+          14.193142089120544
+        ],
+        [
+          4.698421037545961e-17,
+          2.5229420840103565,
+          10.0
+        ],
+        [
+          -2.263581581628622e-17,
+          2.5229420840103565,
+          15.574096427308529
+        ]
+      ],
+      "vacuum_A": 20.0,
+      "species": {
+        "In": {
+          "basis": "In7.0-s3p2d2",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/In7.0.pao",
+          "pao_sha256": "ffc0f6affc8efe7173ecf450d2196b1fdc7974e4c4b77ac38bc37affb81c5a25",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/In_PBE19.vps",
+          "sha256": "729d84188b063f40c381735e44d2cec9b759c21c69d6473123b322d865fb5830",
+          "valence_electrons": 13.0,
+          "valence_occupation": {
+            "4d": 10.0,
+            "5s": 2.0,
+            "5p": 1.0
+          },
+          "minimal_shells": [
+            "5s",
+            "5p"
+          ],
+          "semicore_shells": [
+            "4d"
+          ],
+          "excluded_bands": 5,
+          "target_bands": 4
+        },
+        "Te": {
+          "basis": "Te7.0-s3p2d2f1",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/Te7.0.pao",
+          "pao_sha256": "5fb794a4cf91c3550b6f65d50133c09454ce39a2b66fb7e5b61ee499e0da1a9d",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Te_PBE19.vps",
+          "sha256": "cd30d994d27eafe8328891489d34bae027ad5fa9f73c26d9f69d3b445e05d9c7",
+          "valence_electrons": 16.0,
+          "valence_occupation": {
+            "4d": 10.0,
+            "5s": 2.0,
+            "5p": 4.0
+          },
+          "minimal_shells": [
+            "5s",
+            "5p"
+          ],
+          "semicore_shells": [
+            "4d"
+          ],
+          "excluded_bands": 5,
+          "target_bands": 4
+        }
+      },
+      "excluded_bands": 20,
+      "target_bands": 16,
+      "raw_input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/InTe/raw/openmx.dat",
+      "raw_input_sha256": "d2374ee4d0279d037caac65d60faea710b841fce9494271a8300ac4d042cb04e"
+    },
+    "TiS2": {
+      "candidates": [
+        {
+          "entry": "poscardata/POSCAR_TiS2-65d41aaec667",
+          "id": "TiS2-65d41aaec667",
+          "energy_per_atom": -6.113047380894504,
+          "sha256": "ad44a5f574105f719e8e613950aa244f598eee86743477ad0a6c4372ccacbb3c"
+        },
+        {
+          "entry": "poscardata/POSCAR_TiS2-69e1739b4521",
+          "id": "TiS2-69e1739b4521",
+          "energy_per_atom": -6.25768770319188,
+          "sha256": "b31c5bbb476515808c134f2c081e6a6f36e7f108e2fb0fb3ea635287e6569098"
+        }
+      ],
+      "excluded_candidates": [
+        {
+          "id": "TiS2-0428a52595e8",
+          "reason": "not hexagonal primitive cell"
+        }
+      ],
+      "chosen": {
+        "entry": "poscardata/POSCAR_TiS2-69e1739b4521",
+        "id": "TiS2-69e1739b4521",
+        "energy_per_atom": -6.25768770319188,
+        "sha256": "b31c5bbb476515808c134f2c081e6a6f36e7f108e2fb0fb3ea635287e6569098"
+      },
+      "elements": [
+        "Ti",
+        "S",
+        "S"
+      ],
+      "cell_A": [
+        [
+          3.414379821522676,
+          -1.1885829625858329e-21,
+          0.0
+        ],
+        [
+          -1.707189910761338,
+          2.9569396636076153,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          24.0
+        ]
+      ],
+      "positions_A": [
+        [
+          7.05280048251018e-21,
+          -1.703417444674437e-19,
+          11.99999999999999
+        ],
+        [
+          1.7071899107613377,
+          0.9856465545358717,
+          13.42277804651806
+        ],
+        [
+          -3.072921478214648e-19,
+          1.9712931090717434,
+          10.577221953481938
+        ]
+      ],
+      "vacuum_A": 21.15444390696388,
+      "species": {
+        "Ti": {
+          "basis": "Ti7.0-s3p2d1",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/Ti7.0.pao",
+          "pao_sha256": "5ed62c2e31bc8409dd6fdce207698bd90fa492abf719bb415e4ca0b39c23feca",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Ti_PBE19.vps",
+          "sha256": "12a68ec05dbae219e99178514311f2bce6fcff6e42eb9b38b1ce6cd2e2b5c570",
+          "valence_electrons": 12.0,
+          "valence_occupation": {
+            "3s": 2.0,
+            "3p": 6.0,
+            "3d": 2.0,
+            "4s": 2.0
+          },
+          "minimal_shells": [
+            "3d",
+            "4s"
+          ],
+          "semicore_shells": [
+            "3s",
+            "3p"
+          ],
+          "excluded_bands": 4,
+          "target_bands": 6
+        },
+        "S": {
+          "basis": "S7.0-s2p2d1f1",
+          "pao": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/S7.0.pao",
+          "pao_sha256": "494033a0631b2e072fea8a9df165ab1e01f352f7418853f81a3a3af26164b5eb",
+          "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/S_PBE19.vps",
+          "sha256": "07a7a505d6a273e52cdcd59ce47cf4f4cdbb1fe29f27ab92fa983120d259df36",
+          "valence_electrons": 6.0,
+          "valence_occupation": {
+            "3s": 2.0,
+            "3p": 4.0
+          },
+          "minimal_shells": [
+            "3s",
+            "3p"
+          ],
+          "semicore_shells": [],
+          "excluded_bands": 0,
+          "target_bands": 4
+        }
+      },
+      "excluded_bands": 4,
+      "target_bands": 14,
+      "raw_input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/TiS2/raw/openmx.dat",
+      "raw_input_sha256": "373c66207e3ddaa2a6cd3e5a086d74be8d87b8dae0f8c8df38e9dc1fadb20656"
+    }
+  },
+  "rules": {
+    "Al": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Al_PBE19.vps",
+      "sha256": "ce8b9706cece01f7f35577ab982a861522afbbe35e83027a442e7f0d4895c690",
+      "valence_electrons": 3.0,
+      "valence_occupation": {
+        "3s": 2.0,
+        "3p": 1.0
+      },
+      "minimal_shells": [
+        "3s",
+        "3p"
+      ],
+      "semicore_shells": [],
+      "excluded_bands": 0,
+      "target_bands": 4
+    },
+    "B": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/B_PBE19.vps",
+      "sha256": "ceda8e581a2bc1d9eae39d7c7af8a23bb2d40009a14e4a8b0c0c8924e1900fde",
+      "valence_electrons": 3.0,
+      "valence_occupation": {
+        "2s": 2.0,
+        "2p": 1.0
+      },
+      "minimal_shells": [
+        "2s",
+        "2p"
+      ],
+      "semicore_shells": [],
+      "excluded_bands": 0,
+      "target_bands": 4
+    },
+    "C": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/C_PBE19.vps",
+      "sha256": "4b9c78eb72be25ca46366b8fd39c74ae7172d7db9e77b29782a42f71901b38a7",
+      "valence_electrons": 4.0,
+      "valence_occupation": {
+        "2s": 2.0,
+        "2p": 2.0
+      },
+      "minimal_shells": [
+        "2s",
+        "2p"
+      ],
+      "semicore_shells": [],
+      "excluded_bands": 0,
+      "target_bands": 4
+    },
+    "In": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/In_PBE19.vps",
+      "sha256": "729d84188b063f40c381735e44d2cec9b759c21c69d6473123b322d865fb5830",
+      "valence_electrons": 13.0,
+      "valence_occupation": {
+        "4d": 10.0,
+        "5s": 2.0,
+        "5p": 1.0
+      },
+      "minimal_shells": [
+        "5s",
+        "5p"
+      ],
+      "semicore_shells": [
+        "4d"
+      ],
+      "excluded_bands": 5,
+      "target_bands": 4
+    },
+    "N": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/N_PBE19.vps",
+      "sha256": "904c1c6e59a86448830178681a39cd3c4d14fb2daf9be8f4742673ddfc8e3466",
+      "valence_electrons": 5.0,
+      "valence_occupation": {
+        "2s": 2.0,
+        "2p": 3.0
+      },
+      "minimal_shells": [
+        "2s",
+        "2p"
+      ],
+      "semicore_shells": [],
+      "excluded_bands": 0,
+      "target_bands": 4
+    },
+    "P": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/P_PBE19.vps",
+      "sha256": "91a543cf3f29b743133c80ff6442851a9be8adfb215fd571d56a169cf2f740b6",
+      "valence_electrons": 5.0,
+      "valence_occupation": {
+        "3s": 2.0,
+        "3p": 3.0
+      },
+      "minimal_shells": [
+        "3s",
+        "3p"
+      ],
+      "semicore_shells": [],
+      "excluded_bands": 0,
+      "target_bands": 4
+    },
+    "S": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/S_PBE19.vps",
+      "sha256": "07a7a505d6a273e52cdcd59ce47cf4f4cdbb1fe29f27ab92fa983120d259df36",
+      "valence_electrons": 6.0,
+      "valence_occupation": {
+        "3s": 2.0,
+        "3p": 4.0
+      },
+      "minimal_shells": [
+        "3s",
+        "3p"
+      ],
+      "semicore_shells": [],
+      "excluded_bands": 0,
+      "target_bands": 4
+    },
+    "Si": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Si_PBE19.vps",
+      "sha256": "9a274b3f50cd247d53e735b8ad1669d491286934b61c295bcd6e8b6ba555d80a",
+      "valence_electrons": 4.0,
+      "valence_occupation": {
+        "3s": 2.0,
+        "3p": 2.0
+      },
+      "minimal_shells": [
+        "3s",
+        "3p"
+      ],
+      "semicore_shells": [],
+      "excluded_bands": 0,
+      "target_bands": 4
+    },
+    "Te": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Te_PBE19.vps",
+      "sha256": "cd30d994d27eafe8328891489d34bae027ad5fa9f73c26d9f69d3b445e05d9c7",
+      "valence_electrons": 16.0,
+      "valence_occupation": {
+        "4d": 10.0,
+        "5s": 2.0,
+        "5p": 4.0
+      },
+      "minimal_shells": [
+        "5s",
+        "5p"
+      ],
+      "semicore_shells": [
+        "4d"
+      ],
+      "excluded_bands": 5,
+      "target_bands": 4
+    },
+    "Ti": {
+      "vps": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Ti_PBE19.vps",
+      "sha256": "12a68ec05dbae219e99178514311f2bce6fcff6e42eb9b38b1ce6cd2e2b5c570",
+      "valence_electrons": 12.0,
+      "valence_occupation": {
+        "3s": 2.0,
+        "3p": 6.0,
+        "3d": 2.0,
+        "4s": 2.0
+      },
+      "minimal_shells": [
+        "3d",
+        "4s"
+      ],
+      "semicore_shells": [
+        "3s",
+        "3p"
+      ],
+      "excluded_bands": 4,
+      "target_bands": 6
+    }
+  },
+  "fixed_materials": [
+    "BP",
+    "SiC",
+    "AlN",
+    "InTe",
+    "TiS2"
+  ],
+  "seeds": [
+    2026111921,
+    2026111922,
+    2026111923
+  ],
+  "c2db_zip": "/home/public1/databkp/taohg/data/C2DB/poscardata.zip",
+  "c2db_sha256": "a73ff6e356f9e242d799f16bec7a6918784b1d59072932abf9626d1bdcf2c4fa",
+  "standard_source": "https://www.openmx-square.org/openmx_man3.9/node27.html",
+  "standard_source_sha256": "2590ffc81b8cf25609e724fef271125a9d7785fc88eae59fbc5389c4e199c286",
+  "solver_base_commit": "39b4002ae14a09e67ddd4e81d40f21dc848c7ecb",
+  "preregistration_commit": "39b4002"
+}

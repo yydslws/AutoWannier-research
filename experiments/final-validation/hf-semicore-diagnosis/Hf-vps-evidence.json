@@ -1,0 +1,16 @@
+{
+  "path": "/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/VPS/Hf_PBE19.vps",
+  "sha256": "6f6973bd0c5aa21f3abe9303b24bb0324ff5f89be8eaf2f8fd532aa67958fa26",
+  "valence_electrons": 12,
+  "explicit_occupied_valence_shells": [
+    "5s2",
+    "5p6",
+    "5d2",
+    "6s2"
+  ],
+  "4f_in_core": true,
+  "semicore": [
+    "5s",
+    "5p"
+  ]
+}

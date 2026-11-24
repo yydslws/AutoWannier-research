@@ -1,0 +1,9 @@
+{
+  "development_seed": 2026112407,
+  "development_count": 224,
+  "holdout_seed": 202611241007,
+  "holdout_count": 1000,
+  "holdout_generation": "after all five material endpoints and verdicts freeze",
+  "holdout_used_for_selection": false,
+  "protocol_commit": "39b4002ae14a09e67ddd4e81d40f21dc848c7ecb"
+}
