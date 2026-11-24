@@ -1,0 +1,10 @@
+{
+  "job": "2013846.w003",
+  "afterok": {
+    "HfTe2": "2013841.w003",
+    "TiSe2": "2013842.w003",
+    "TaS2": "2013843.w003",
+    "PtTe2": "2013844.w003"
+  },
+  "guard": "audit and freeze all endpoints and both rule verdicts before generating new holdout"
+}

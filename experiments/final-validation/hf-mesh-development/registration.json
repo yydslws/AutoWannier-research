@@ -1,0 +1,26 @@
+{
+  "protocol_commit": "23b591a20cb60abe465ceab68977faa696427057",
+  "materials": [
+    "HfS2",
+    "HfSe2",
+    "ZrS2"
+  ],
+  "meshes": [
+    16,
+    20,
+    24
+  ],
+  "fixed_parameters": "All 16 mesh config fields except kmesh unchanged",
+  "four_seeds": [
+    2026112211,
+    2026112212,
+    2026112213,
+    2026112314
+  ],
+  "seconds_per_seed": 3600,
+  "selection": "min finite Omega",
+  "reuse_16": true,
+  "no_DFT": true,
+  "development_only": true,
+  "solver_mesh_guard_change": true
+}

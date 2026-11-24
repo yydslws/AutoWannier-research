@@ -1,0 +1,10 @@
+{
+  "commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+  "available": [
+    "HfTe2",
+    "TiSe2",
+    "TaS2",
+    "PtTe2"
+  ],
+  "both_rules": true
+}
