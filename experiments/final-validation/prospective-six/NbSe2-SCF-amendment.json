@@ -1,0 +1,19 @@
+{
+  "registered_utc": "2026-11-24T13:19:38.165780+00:00",
+  "material": "NbSe2",
+  "reason": "Convergence repair within authorized six-material H/S generation; no model error observed for NbSe2",
+  "changed": {
+    "scf.criterion": [
+      "1e-8",
+      "1e-10"
+    ]
+  },
+  "acceptance": "last printed NormRD <1e-8 unchanged",
+  "all_other_parameters_unchanged": true,
+  "maximum_additional_attempts": 1,
+  "original_result": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/NbSe2/result.json",
+  "original_result_sha256": "95532d320274b70a9cb7a90d462869d2ddaaed4a77865c13c646479ae07e9758",
+  "retry_registration": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/retries/NbSe2-criterion-1e10/dft-registration.json",
+  "retry_input_sha256": "d66a4cbd3aaf5cb8b50fcccaf6880a0fa0cd4c7f9ae2615663d5825864d23705",
+  "prediction_must_be_committed_before_model_optimization": true
+}

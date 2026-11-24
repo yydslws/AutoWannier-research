@@ -94,3 +94,7 @@ python autowannier.py select \
 [历史结论与更正](docs/findings.md) · [测试](docs/testing.md) · [指标定义](docs/evaluation.md) · [基线](baselines/README.md)
 
 本次整理验收：MoS2 从 AO 输入完整重跑14候选与四种子确认；配置/失败状态、两项选择及最终种子均相同，三项开发误差逐值一致。Julia233+物理回归12断言、Python52项全部通过，详见 [验收记录](experiments/reproduction/README.md)。
+
+### NbSe2 SCF 收敛修复登记（模型优化前）
+
+首次正常退出但末次 NormRD=1.7145e−8，原始失败及输出完整保留。仅允许再做一次相同结构、基组和其他参数的 SCF，停止阈值由 `scf.criterion=1e−8` 收紧为 `1e−10`；验收线仍为末次 NormRD<1e−8。该修复属于已授权的六材料 H/S 生成工作，先前的额外确认请求撤回；未改变投影度规则、开发判据或留出协议。新输入独立存放于 `retries/NbSe2-criterion-1e10/`，若再次不合格照实报失败；若合格，训练预测须另行提交后才优化该材料。
