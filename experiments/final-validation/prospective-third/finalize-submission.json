@@ -6,5 +6,6 @@
     "TaS2": "2013843.w003",
     "PtTe2": "2013844.w003"
   },
-  "guard": "audit and freeze all endpoints and both rule verdicts before generating new holdout"
+  "guard": "Complete both tasks and audit/freeze all third-batch endpoints and both rule verdicts before generating new holdout",
+  "after_mesh_development_report": "2013845.w003"
 }
