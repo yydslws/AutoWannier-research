@@ -9,7 +9,9 @@ load=lambda p:json.loads(Path(p).read_text())
 sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()
 rows=[];summary=[];hashes={}
 for m in ['HfS2','HfSe2','ZrS2','ZrSe2']:
- run=load(R/m/'run.json');res=load(R/m/'result.json');fixed=res['selected'];n=run['target_count'];o=run['target_offset'];ef=run['fermi_level']
+ for path in [R/m/'run.json',R/m/'result.json',R/m/'development-reference.npz',C/f'{m}.json',C/f'{m}-weights.npz',R/'projectability-training'/f'{m}-projectability.npz',D/'metal-d-chalcogen-sp-dev-20261124'/m/'result.json']:
+  hashes[str(path)]=sha(path)
+ run=load(R/m/'run.json');assert load(C/f'{m}.json')['input_sha256']==run['input_sha256'];res=load(R/m/'result.json');fixed=res['selected'];n=run['target_count'];o=run['target_offset'];ef=run['fermi_level']
  for f,h in run['input_sha256'].items():
   p=Path(run['inputs'])/f;assert sha(p)==h;hashes[str(p)]=h
  refdata=np.load(R/m/'development-reference.npz');q=refdata['k'];ref=refdata['reference'];assert len(q)==224

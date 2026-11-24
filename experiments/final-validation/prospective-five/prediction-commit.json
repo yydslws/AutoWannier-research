@@ -1,0 +1,10 @@
+{
+  "commit": "32345094df665e7d961431f35d9da7c487f09b6f",
+  "available": [
+    "BP",
+    "AlN",
+    "InTe",
+    "TiS2"
+  ],
+  "SiC": "pending structure source"
+}
