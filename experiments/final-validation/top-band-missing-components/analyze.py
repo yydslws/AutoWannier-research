@@ -9,7 +9,7 @@ def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def dump(p,x):Path(p).write_text(json.dumps(x,indent=2,ensure_ascii=False,allow_nan=False)+'\n')
 def csvwrite(p,rows):
  with Path(p).open('w',newline='') as f:
-  w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
+  w=csv.DictWriter(f,fieldnames=list(rows[0]),lineterminator="\n");w.writeheader();w.writerows(rows)
 meta_by={x['material']:x for x in load(P/'projection-orbitals.json')}
 materials=load(R/'protocol.json')['materials'];rows=[];aorows=[];summaries=[];hashes={};checks=[];mins=[]
 for m in materials:
