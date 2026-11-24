@@ -68,13 +68,14 @@ def main():
    xx=[x['R_distance_A'] for x in shellrows if x['R_distance_A']>0];yy=[x['max_element_eV'] for x in shellrows if x['R_distance_A']>0];ax.semilogy(xx,yy,label=f'{mesh} x {mesh}')
   ax.set_title(m);ax.set_xlabel('|R| (Angstrom)');ax.grid(alpha=.25);ax.legend()
  axes[0].set_ylabel('max |H_W(R)| (eV)');fig.tight_layout();fig.savefig(B/'hopping-decay.png',dpi=180);fig.savefig(B/'hopping-decay.pdf');plt.close(fig)
- fig2,ax2=plt.subplots(1,2,figsize=(9,3.6))
+ fig2,ax2=plt.subplots(1,2,figsize=(10.5,3.6))
  for m in ['HfS2','HfSe2','ZrS2']:
   rr=[r for r in rows if r['material']==m and not r.get('failed')]
   xx=[r['mesh'] for r in rr]
   ax2[0].semilogy(xx,[r['target_RMS_meV'] for r in rr],marker='o',label=m)
   ax2[1].plot(xx,[r['mean_log_A2'] for r in rr],marker='o',label=m)
  for ax in ax2:ax.set_xlabel('Training mesh side');ax.set_xticks([16,20,24]);ax.grid(alpha=.25);ax.legend()
+ ax2[1].legend(loc='center left',bbox_to_anchor=(1.02,.5))
  ax2[0].set_ylabel('Development target RMS (meV)');ax2[1].set_ylabel('Mean in-plane log spread (Angstrom$^2$)')
  fig2.tight_layout();fig2.savefig(B/'mesh-convergence.png',dpi=180);fig2.savefig(B/'mesh-convergence.pdf');plt.close(fig2)
  csvwrite(B/'per-band-errors.csv',bandrows);csvwrite(B/'mesh-comparison.csv',rows);csvwrite(B/'hopping-decay.csv',decay);csvwrite(B/'per-wannier-spreads.csv',spreadrows)
