@@ -1,0 +1,277 @@
+{
+  "development_only": true,
+  "screen_performed": false,
+  "selected_index": 0,
+  "selected": {
+    "material": "HfS2",
+    "seed": 2026112211,
+    "failed": false,
+    "converged": true,
+    "output": "/home/public/dftcourse3/liwensheng/autowannier-data/hf-mesh-development-20261125/HfS2/24/seeds/2026112211",
+    "config_sha256": "718e863c10af7acf06daee265bb46addc404971a08a3130d8bd5882ef6152b68",
+    "Omega": 28.77341546491217,
+    "gradient": 9.870820342289764e-07,
+    "iterations": 11958,
+    "mlwf_seconds": 2128.4664199352264,
+    "stop": "optimizer_criterion",
+    "constraints": {
+      "orthonormality_error": 2.5769551993439532e-14,
+      "final_frozen_projector_error": 1.8927942029584823e-14,
+      "subspace_change_after_MLWF": 1.113144198731008e-14
+    },
+    "development": {
+      "all_target": {
+        "RMS_meV": 1.778655343856451,
+        "max_meV": 54.53391938337304
+      },
+      "Ef_pm2": {
+        "RMS_meV": 0.31918497496589776,
+        "max_meV": 2.6664152010367204
+      },
+      "outside_Ef_pm2": {
+        "RMS_meV": 1.9878437210193165,
+        "max_meV": 54.53391938337304
+      }
+    },
+    "per_band_RMS_meV": [
+      0.6636163342873432,
+      1.1144895364986183,
+      0.13589776597199546,
+      0.23758929366713388,
+      0.2612114434662075,
+      0.20495079752169396,
+      0.39070877489386496,
+      0.28994020697835937,
+      0.19104541922656149,
+      0.13802094102066675,
+      0.4046574388796206,
+      1.8946741192260173,
+      5.934101588812055
+    ],
+    "endpoint_sha256": {
+      "H_k_wann.h5": "07aedf1d9b3043dd46c1877415fc0fbbbf27ee455c502e54aea1065c776fbe83",
+      "U_optimized.h5": "a20eaad8adf530409dd92dcaefab4d637c803f9bf1273442eb0e447382252fca",
+      "W_AO.h5": "272a23e8e48412e3a0cba0e458a7d948be919e12ef4e25f312f396a58bb4611d",
+      "disentangle-report.json": "d75d09b87fb3e5b76b09d65832fc6d0d7a8947bb33f3a0044bdcc5f0aacdb511"
+    },
+    "total_seconds": 2200.451154347509
+  },
+  "seeds": [
+    {
+      "material": "HfS2",
+      "seed": 2026112211,
+      "failed": false,
+      "converged": true,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/hf-mesh-development-20261125/HfS2/24/seeds/2026112211",
+      "config_sha256": "718e863c10af7acf06daee265bb46addc404971a08a3130d8bd5882ef6152b68",
+      "Omega": 28.77341546491217,
+      "gradient": 9.870820342289764e-07,
+      "iterations": 11958,
+      "mlwf_seconds": 2128.4664199352264,
+      "stop": "optimizer_criterion",
+      "constraints": {
+        "orthonormality_error": 2.5769551993439532e-14,
+        "final_frozen_projector_error": 1.8927942029584823e-14,
+        "subspace_change_after_MLWF": 1.113144198731008e-14
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.778655343856451,
+          "max_meV": 54.53391938337304
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.31918497496589776,
+          "max_meV": 2.6664152010367204
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.9878437210193165,
+          "max_meV": 54.53391938337304
+        }
+      },
+      "per_band_RMS_meV": [
+        0.6636163342873432,
+        1.1144895364986183,
+        0.13589776597199546,
+        0.23758929366713388,
+        0.2612114434662075,
+        0.20495079752169396,
+        0.39070877489386496,
+        0.28994020697835937,
+        0.19104541922656149,
+        0.13802094102066675,
+        0.4046574388796206,
+        1.8946741192260173,
+        5.934101588812055
+      ],
+      "endpoint_sha256": {
+        "H_k_wann.h5": "07aedf1d9b3043dd46c1877415fc0fbbbf27ee455c502e54aea1065c776fbe83",
+        "U_optimized.h5": "a20eaad8adf530409dd92dcaefab4d637c803f9bf1273442eb0e447382252fca",
+        "W_AO.h5": "272a23e8e48412e3a0cba0e458a7d948be919e12ef4e25f312f396a58bb4611d",
+        "disentangle-report.json": "d75d09b87fb3e5b76b09d65832fc6d0d7a8947bb33f3a0044bdcc5f0aacdb511"
+      },
+      "total_seconds": 2200.451154347509
+    },
+    {
+      "material": "HfS2",
+      "seed": 2026112212,
+      "failed": false,
+      "converged": true,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/hf-mesh-development-20261125/HfS2/24/seeds/2026112212",
+      "config_sha256": "98e13a19c98cf26440f5995b0b240de1f083b9a2b063db7ffb421286ba12d662",
+      "Omega": 28.773415784208744,
+      "gradient": 9.870363536315582e-07,
+      "iterations": 12175,
+      "mlwf_seconds": 2153.6000781059265,
+      "stop": "optimizer_criterion",
+      "constraints": {
+        "orthonormality_error": 2.7244320247792413e-14,
+        "final_frozen_projector_error": 2.0287756547947087e-14,
+        "subspace_change_after_MLWF": 1.0612821832045318e-14
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.7785160684310088,
+          "max_meV": 54.527518967361715
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.319316016737605,
+          "max_meV": 2.668932132225521
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.9876816162824857,
+          "max_meV": 54.527518967361715
+        }
+      },
+      "per_band_RMS_meV": [
+        0.6644214514021575,
+        1.1154499097907125,
+        0.13587820272124132,
+        0.23763499840013697,
+        0.2610456458908653,
+        0.20483433032421974,
+        0.390947715956487,
+        0.2899878938629923,
+        0.19102180227415833,
+        0.13814752586328072,
+        0.40452878080195476,
+        1.8950042282313464,
+        5.93318135355943
+      ],
+      "endpoint_sha256": {
+        "H_k_wann.h5": "a7dcb9868b51b060887a1436887ac1433229f541a183027c48731b915740f678",
+        "U_optimized.h5": "4253c95c243315f30ee0ddb87e5aa4a9d996c4c147bdf517ada00920cd954c57",
+        "W_AO.h5": "2f3c671910e684a3b71cc6b123599df6a974a85d591ac4e5b29d34a1d29f6cf7",
+        "disentangle-report.json": "18e2f289625b0deb4bf764a4110c1d42fe4dbfe119916a57924faf1fb075dc6c"
+      },
+      "total_seconds": 2226.9087759777904
+    },
+    {
+      "material": "HfS2",
+      "seed": 2026112213,
+      "failed": false,
+      "converged": true,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/hf-mesh-development-20261125/HfS2/24/seeds/2026112213",
+      "config_sha256": "2657d5145f77d8a31dd28e113890ebc74631dc1e74f91bd54d39bbd625ada740",
+      "Omega": 28.773661131283696,
+      "gradient": 9.639601865312663e-07,
+      "iterations": 3696,
+      "mlwf_seconds": 680.3021440505981,
+      "stop": "optimizer_criterion",
+      "constraints": {
+        "orthonormality_error": 2.6919524217327315e-14,
+        "final_frozen_projector_error": 2.002635788252022e-14,
+        "subspace_change_after_MLWF": 1.2344750713377168e-14
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.7790191857669615,
+          "max_meV": 54.570911711251085
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3190644711883444,
+          "max_meV": 2.669753228295768
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.988258029512659,
+          "max_meV": 54.570911711251085
+        }
+      },
+      "per_band_RMS_meV": [
+        0.6643719754639954,
+        1.1128533909308747,
+        0.13426805664565744,
+        0.23735574515668248,
+        0.25830001240144157,
+        0.20468963228678963,
+        0.39037923422865234,
+        0.28970235351229,
+        0.1910228604687838,
+        0.14250269674949206,
+        0.4004653396261575,
+        1.8946848458519374,
+        5.936133583714442
+      ],
+      "endpoint_sha256": {
+        "H_k_wann.h5": "fdb91f9a7e1c8cfc42e0d11293a84b3e7fd59c7ffd717f276dfbb0de08dd2157",
+        "U_optimized.h5": "36f370e999479ce6167b3f25105779de00110282d883105d372e74ba235de383",
+        "W_AO.h5": "78f9bd5e0b85ceb68b9f83e86506be1119dc27f03f0d0bc6505137f9f5b1cd45",
+        "disentangle-report.json": "394995de4a9d9cb9095230af4166c09189aed4589e410200fc6bb0eaa20710dd"
+      },
+      "total_seconds": 753.4452096447349
+    },
+    {
+      "material": "HfS2",
+      "seed": 2026112314,
+      "failed": false,
+      "converged": true,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/hf-mesh-development-20261125/HfS2/24/seeds/2026112314",
+      "config_sha256": "1d66714a46012566d130db1ca31d59d013bb9c72a5a3a452130cf045280c1e5c",
+      "Omega": 28.773717611935353,
+      "gradient": 9.533863060602179e-07,
+      "iterations": 6802,
+      "mlwf_seconds": 1220.345223903656,
+      "stop": "optimizer_criterion",
+      "constraints": {
+        "orthonormality_error": 2.654821162000613e-14,
+        "final_frozen_projector_error": 1.970918321347733e-14,
+        "subspace_change_after_MLWF": 1.093276535651816e-14
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.779961160039795,
+          "max_meV": 54.62180415458106
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3196552225078491,
+          "max_meV": 2.6698409534420264
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.9892933629739684,
+          "max_meV": 54.62180415458106
+        }
+      },
+      "per_band_RMS_meV": [
+        0.6619583317525213,
+        1.1112233698661054,
+        0.1337912156448526,
+        0.2371223691172852,
+        0.255943043686911,
+        0.2026296923518458,
+        0.3903931781013504,
+        0.2904177528415979,
+        0.19244007586489503,
+        0.13961284723763756,
+        0.3984140307376333,
+        1.8932570156251953,
+        5.941150852545053
+      ],
+      "endpoint_sha256": {
+        "H_k_wann.h5": "308dc720d4b079d013b3d2d9d404bcc8354a89a83c068fe910573b50902cd00c",
+        "U_optimized.h5": "fb9ef34fe71c272236c26f1f50fbff76b3d5f9d029e5a3bea9daaf92ebea0f1c",
+        "W_AO.h5": "2304aef384d1c4a22619fd801701aacb75aac1e8d3f965494b44399c5634c670",
+        "disentangle-report.json": "c694f5b6e6388d4472ede50e27c99e06b246e70f7697d6021e0af51295495c34"
+      },
+      "total_seconds": 1293.1448479145765
+    }
+  ]
+}

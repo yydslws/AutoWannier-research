@@ -1,0 +1,29 @@
+{
+  "material": "HfSe2",
+  "mesh": 24,
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/HfSe2/preprocessed",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "abb501017c383451fea479b55c6743ed624b7de0cbd8dc7c74f04484eb8be340",
+    "overlaps.h5": "21d2ce4f6d43940a574cdcc0a31fa454ce471458c920ba59f97f680c33a81645",
+    "lat.dat": "4265b919d8b4afcfff1ca30cfa531b7cb08e94c6d44046063d839ea4f94be04d",
+    "rlat.dat": "512467d8605d131591e41714b9f9d7ed6bebd81bc23ed79ed8992e00c969fd3f",
+    "site_positions.dat": "da1eb4ce4e5b4723bc05baf98de424e4b0d28dbafc82b697c0c79bd2f95344eb",
+    "orbital_types.dat": "567fe72b251a92340a72927504bd0d80877e9f70e30b612c763b188a892dd1e6",
+    "element.dat": "9009f830132badacf3656f844549e33f9fd34c53658d8f5df440461f01ae5201",
+    "info.json": "8671552502234c1862b5294a57bbf0b353c9367aa53ec1cf1507986b5c77d035"
+  },
+  "L": -18.787310383752416,
+  "U": 0.06002104495818313,
+  "fermi_level": -5.34147888751926,
+  "target_offset": 4,
+  "target_count": 13,
+  "seeds": [
+    2026112211,
+    2026112212,
+    2026112213,
+    2026112314
+  ],
+  "development_only": true,
+  "fixed_16mesh_parameters": true,
+  "DFT_rerun": false
+}

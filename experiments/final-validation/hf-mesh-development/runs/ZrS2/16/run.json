@@ -1,0 +1,32 @@
+{
+  "material": "ZrS2",
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/scdm-entanglement/inputs/ZrS2",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "090099bac7a5c83b454df6c7ea55315c4fa91d59e61c0b12d53e411f020db37d",
+    "overlaps.h5": "8b6137278219fb37869813d1dc857f817d851818bdd1c83d591e3b0d88ee3ee8",
+    "lat.dat": "68b7a11c7fca5a5ec24e1f0c3d24c61ac7efd947d4572f42a4b92feee1341792",
+    "rlat.dat": "3acff8a5a6b68112037f9bf09729bf5f8f7aecb511e47041ad30fff1f546dbc3",
+    "site_positions.dat": "9d260454e765190ab4b3ac7c80ca71524dba8c6fd0ec4e15c923f1caf38899cf",
+    "orbital_types.dat": "ec1385b449fb3449494f5e6e0b723a1c2b1c62dcb9d117c1f0b4361995512850",
+    "element.dat": "07ee9bfa13061527ccd995ecfbd4ba7c6a51b239fa7956a0a8d4ae58404a2441",
+    "info.json": "e87b2da587da3a58964c7d2e314122bd741ed2739171950d53f9888bce957a43"
+  },
+  "target": {
+    "orbitals": "Zr:d,S:s,S:p"
+  },
+  "L": -18.788863317204488,
+  "U": 0.5401270609508064,
+  "fermi_level": -5.643869859136422,
+  "target_offset": 4,
+  "target_count": 13,
+  "config_sha256": "947323b2c9135e12d5bf2957a6e51bcc8ddb95f2e7a76f3e9b417e99570698cd",
+  "seeds": [
+    2026112211,
+    2026112212,
+    2026112213,
+    2026112314
+  ],
+  "tested_configurations": 1,
+  "development_only": true,
+  "development_sha256": "b7090696801b03f746d208cb8853a0f8d4145d5a37c74e2e7cdacee58a758af0"
+}

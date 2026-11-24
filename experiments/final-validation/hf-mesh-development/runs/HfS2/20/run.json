@@ -1,0 +1,29 @@
+{
+  "material": "HfS2",
+  "mesh": 20,
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/HfS2/preprocessed",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "519e70da1ff48968e997bea9ee7952e222d98303d6124b36e385653907179d02",
+    "overlaps.h5": "6ef8e8d16fa568afc0bb9bed79514f0b1bf1b86779e46d0cf0613e8c500ba9d9",
+    "lat.dat": "6bbe8b93ffc2a1de053d2be4bab039cbc8344d5ded51c8629d0dc688e92fc0d6",
+    "rlat.dat": "2a30ce38104761c0644b1ef0a08ffb757e72e5404665dda7286705294e5114f6",
+    "site_positions.dat": "3dcdbe54f073fa6c4971ca202a2b20f9b2055fd3af1606539920b9a32a21a114",
+    "orbital_types.dat": "6e0a38aa158b668e821262fc7e2985885170d97ff2330a0ab5f647ae322d8a2a",
+    "element.dat": "6ab4c6a3b2531301764faf2ce1fe9c3ef213753f94dea9404f6fd91977c945a0",
+    "info.json": "b2cb65eca44f94070d64dc2aad312c12b39b6ad9ec3d3246af1bd6d596706227"
+  },
+  "L": -19.209656031535474,
+  "U": 0.31359604102340866,
+  "fermi_level": -5.873296713262229,
+  "target_offset": 4,
+  "target_count": 13,
+  "seeds": [
+    2026112211,
+    2026112212,
+    2026112213,
+    2026112314
+  ],
+  "development_only": true,
+  "fixed_16mesh_parameters": true,
+  "DFT_rerun": false
+}

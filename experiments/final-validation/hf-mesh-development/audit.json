@@ -1,0 +1,161 @@
+{
+  "endpoints": [
+    {
+      "material": "HfS2",
+      "mesh": 16,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 1.4921397450962104e-13,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "519e70da1ff48968e997bea9ee7952e222d98303d6124b36e385653907179d02",
+        "overlaps.h5": "6ef8e8d16fa568afc0bb9bed79514f0b1bf1b86779e46d0cf0613e8c500ba9d9",
+        "lat.dat": "6bbe8b93ffc2a1de053d2be4bab039cbc8344d5ded51c8629d0dc688e92fc0d6",
+        "rlat.dat": "2a30ce38104761c0644b1ef0a08ffb757e72e5404665dda7286705294e5114f6",
+        "site_positions.dat": "3dcdbe54f073fa6c4971ca202a2b20f9b2055fd3af1606539920b9a32a21a114",
+        "orbital_types.dat": "6e0a38aa158b668e821262fc7e2985885170d97ff2330a0ab5f647ae322d8a2a",
+        "element.dat": "6ab4c6a3b2531301764faf2ce1fe9c3ef213753f94dea9404f6fd91977c945a0",
+        "info.json": "b2cb65eca44f94070d64dc2aad312c12b39b6ad9ec3d3246af1bd6d596706227"
+      }
+    },
+    {
+      "material": "HfS2",
+      "mesh": 20,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 4.440892098500626e-13,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "519e70da1ff48968e997bea9ee7952e222d98303d6124b36e385653907179d02",
+        "overlaps.h5": "6ef8e8d16fa568afc0bb9bed79514f0b1bf1b86779e46d0cf0613e8c500ba9d9",
+        "lat.dat": "6bbe8b93ffc2a1de053d2be4bab039cbc8344d5ded51c8629d0dc688e92fc0d6",
+        "rlat.dat": "2a30ce38104761c0644b1ef0a08ffb757e72e5404665dda7286705294e5114f6",
+        "site_positions.dat": "3dcdbe54f073fa6c4971ca202a2b20f9b2055fd3af1606539920b9a32a21a114",
+        "orbital_types.dat": "6e0a38aa158b668e821262fc7e2985885170d97ff2330a0ab5f647ae322d8a2a",
+        "element.dat": "6ab4c6a3b2531301764faf2ce1fe9c3ef213753f94dea9404f6fd91977c945a0",
+        "info.json": "b2cb65eca44f94070d64dc2aad312c12b39b6ad9ec3d3246af1bd6d596706227"
+      }
+    },
+    {
+      "material": "HfS2",
+      "mesh": 24,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 7.105427357601002e-15,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "519e70da1ff48968e997bea9ee7952e222d98303d6124b36e385653907179d02",
+        "overlaps.h5": "6ef8e8d16fa568afc0bb9bed79514f0b1bf1b86779e46d0cf0613e8c500ba9d9",
+        "lat.dat": "6bbe8b93ffc2a1de053d2be4bab039cbc8344d5ded51c8629d0dc688e92fc0d6",
+        "rlat.dat": "2a30ce38104761c0644b1ef0a08ffb757e72e5404665dda7286705294e5114f6",
+        "site_positions.dat": "3dcdbe54f073fa6c4971ca202a2b20f9b2055fd3af1606539920b9a32a21a114",
+        "orbital_types.dat": "6e0a38aa158b668e821262fc7e2985885170d97ff2330a0ab5f647ae322d8a2a",
+        "element.dat": "6ab4c6a3b2531301764faf2ce1fe9c3ef213753f94dea9404f6fd91977c945a0",
+        "info.json": "b2cb65eca44f94070d64dc2aad312c12b39b6ad9ec3d3246af1bd6d596706227"
+      }
+    },
+    {
+      "material": "HfSe2",
+      "mesh": 16,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 6.394884621840902e-14,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "abb501017c383451fea479b55c6743ed624b7de0cbd8dc7c74f04484eb8be340",
+        "overlaps.h5": "21d2ce4f6d43940a574cdcc0a31fa454ce471458c920ba59f97f680c33a81645",
+        "lat.dat": "4265b919d8b4afcfff1ca30cfa531b7cb08e94c6d44046063d839ea4f94be04d",
+        "rlat.dat": "512467d8605d131591e41714b9f9d7ed6bebd81bc23ed79ed8992e00c969fd3f",
+        "site_positions.dat": "da1eb4ce4e5b4723bc05baf98de424e4b0d28dbafc82b697c0c79bd2f95344eb",
+        "orbital_types.dat": "567fe72b251a92340a72927504bd0d80877e9f70e30b612c763b188a892dd1e6",
+        "element.dat": "9009f830132badacf3656f844549e33f9fd34c53658d8f5df440461f01ae5201",
+        "info.json": "8671552502234c1862b5294a57bbf0b353c9367aa53ec1cf1507986b5c77d035"
+      }
+    },
+    {
+      "material": "HfSe2",
+      "mesh": 20,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 2.0605739337042905e-13,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "abb501017c383451fea479b55c6743ed624b7de0cbd8dc7c74f04484eb8be340",
+        "overlaps.h5": "21d2ce4f6d43940a574cdcc0a31fa454ce471458c920ba59f97f680c33a81645",
+        "lat.dat": "4265b919d8b4afcfff1ca30cfa531b7cb08e94c6d44046063d839ea4f94be04d",
+        "rlat.dat": "512467d8605d131591e41714b9f9d7ed6bebd81bc23ed79ed8992e00c969fd3f",
+        "site_positions.dat": "da1eb4ce4e5b4723bc05baf98de424e4b0d28dbafc82b697c0c79bd2f95344eb",
+        "orbital_types.dat": "567fe72b251a92340a72927504bd0d80877e9f70e30b612c763b188a892dd1e6",
+        "element.dat": "9009f830132badacf3656f844549e33f9fd34c53658d8f5df440461f01ae5201",
+        "info.json": "8671552502234c1862b5294a57bbf0b353c9367aa53ec1cf1507986b5c77d035"
+      }
+    },
+    {
+      "material": "HfSe2",
+      "mesh": 24,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 1.6342482922482304e-13,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "abb501017c383451fea479b55c6743ed624b7de0cbd8dc7c74f04484eb8be340",
+        "overlaps.h5": "21d2ce4f6d43940a574cdcc0a31fa454ce471458c920ba59f97f680c33a81645",
+        "lat.dat": "4265b919d8b4afcfff1ca30cfa531b7cb08e94c6d44046063d839ea4f94be04d",
+        "rlat.dat": "512467d8605d131591e41714b9f9d7ed6bebd81bc23ed79ed8992e00c969fd3f",
+        "site_positions.dat": "da1eb4ce4e5b4723bc05baf98de424e4b0d28dbafc82b697c0c79bd2f95344eb",
+        "orbital_types.dat": "567fe72b251a92340a72927504bd0d80877e9f70e30b612c763b188a892dd1e6",
+        "element.dat": "9009f830132badacf3656f844549e33f9fd34c53658d8f5df440461f01ae5201",
+        "info.json": "8671552502234c1862b5294a57bbf0b353c9367aa53ec1cf1507986b5c77d035"
+      }
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 16,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 7.016609515630989e-14,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "090099bac7a5c83b454df6c7ea55315c4fa91d59e61c0b12d53e411f020db37d",
+        "overlaps.h5": "8b6137278219fb37869813d1dc857f817d851818bdd1c83d591e3b0d88ee3ee8",
+        "lat.dat": "68b7a11c7fca5a5ec24e1f0c3d24c61ac7efd947d4572f42a4b92feee1341792",
+        "rlat.dat": "3acff8a5a6b68112037f9bf09729bf5f8f7aecb511e47041ad30fff1f546dbc3",
+        "site_positions.dat": "9d260454e765190ab4b3ac7c80ca71524dba8c6fd0ec4e15c923f1caf38899cf",
+        "orbital_types.dat": "ec1385b449fb3449494f5e6e0b723a1c2b1c62dcb9d117c1f0b4361995512850",
+        "element.dat": "07ee9bfa13061527ccd995ecfbd4ba7c6a51b239fa7956a0a8d4ae58404a2441",
+        "info.json": "e87b2da587da3a58964c7d2e314122bd741ed2739171950d53f9888bce957a43"
+      }
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 20,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 1.2523315717771766e-13,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "090099bac7a5c83b454df6c7ea55315c4fa91d59e61c0b12d53e411f020db37d",
+        "overlaps.h5": "8b6137278219fb37869813d1dc857f817d851818bdd1c83d591e3b0d88ee3ee8",
+        "lat.dat": "68b7a11c7fca5a5ec24e1f0c3d24c61ac7efd947d4572f42a4b92feee1341792",
+        "rlat.dat": "3acff8a5a6b68112037f9bf09729bf5f8f7aecb511e47041ad30fff1f546dbc3",
+        "site_positions.dat": "9d260454e765190ab4b3ac7c80ca71524dba8c6fd0ec4e15c923f1caf38899cf",
+        "orbital_types.dat": "ec1385b449fb3449494f5e6e0b723a1c2b1c62dcb9d117c1f0b4361995512850",
+        "element.dat": "07ee9bfa13061527ccd995ecfbd4ba7c6a51b239fa7956a0a8d4ae58404a2441",
+        "info.json": "e87b2da587da3a58964c7d2e314122bd741ed2739171950d53f9888bce957a43"
+      }
+    },
+    {
+      "material": "ZrS2",
+      "mesh": 24,
+      "endpoint_hash_verified": true,
+      "seed_minimum_Omega_verified": true,
+      "spread_saved_Omega_difference": 1.3500311979441904e-13,
+      "input_sha256": {
+        "hamiltonians_pred.h5": "090099bac7a5c83b454df6c7ea55315c4fa91d59e61c0b12d53e411f020db37d",
+        "overlaps.h5": "8b6137278219fb37869813d1dc857f817d851818bdd1c83d591e3b0d88ee3ee8",
+        "lat.dat": "68b7a11c7fca5a5ec24e1f0c3d24c61ac7efd947d4572f42a4b92feee1341792",
+        "rlat.dat": "3acff8a5a6b68112037f9bf09729bf5f8f7aecb511e47041ad30fff1f546dbc3",
+        "site_positions.dat": "9d260454e765190ab4b3ac7c80ca71524dba8c6fd0ec4e15c923f1caf38899cf",
+        "orbital_types.dat": "ec1385b449fb3449494f5e6e0b723a1c2b1c62dcb9d117c1f0b4361995512850",
+        "element.dat": "07ee9bfa13061527ccd995ecfbd4ba7c6a51b239fa7956a0a8d4ae58404a2441",
+        "info.json": "e87b2da587da3a58964c7d2e314122bd741ed2739171950d53f9888bce957a43"
+      }
+    }
+  ],
+  "pending": [],
+  "DFT_rerun": false,
+  "development_only": true,
+  "holdout_accessed": false
+}
