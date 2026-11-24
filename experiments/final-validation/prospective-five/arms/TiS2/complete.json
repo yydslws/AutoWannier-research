@@ -1,0 +1,12 @@
+{
+  "material": "TiS2",
+  "prediction": "none",
+  "highest_band_mean": 0.859909680891171,
+  "development_no_scan_RMS_meV": 0.08412998488818216,
+  "development_scan_RMS_meV": 0.08412998488818216,
+  "rule_correct": true,
+  "scan_result_sha256": "eafb6b7402515598fcafdcf923d50e6c7a507ab5fa4db8e135a12db1850c7930",
+  "none_result_sha256": "5d097879328f7b1e9a332a3015ab3d4f407e1be68442ec6d39886160bd5b849b",
+  "prediction_commit": "32345094df665e7d961431f35d9da7c487f09b6f",
+  "holdout_read": false
+}

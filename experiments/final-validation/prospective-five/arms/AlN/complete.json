@@ -1,0 +1,12 @@
+{
+  "material": "AlN",
+  "prediction": "scan",
+  "highest_band_mean": 0.09915782253277511,
+  "development_no_scan_RMS_meV": 91.17813197911342,
+  "development_scan_RMS_meV": 9.06997309665937,
+  "rule_correct": true,
+  "scan_result_sha256": "abf50f0c985ce70dadc026557b2f31fe975662fd2d9b9f47606482ccbfb188a1",
+  "none_result_sha256": "38369da8417574ae0bf1f70adcdc21b8ef307a4f2a221f3ee53ba4fc1948b034",
+  "prediction_commit": "32345094df665e7d961431f35d9da7c487f09b6f",
+  "holdout_read": false
+}

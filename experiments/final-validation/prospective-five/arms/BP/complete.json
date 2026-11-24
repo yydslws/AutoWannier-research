@@ -1,0 +1,12 @@
+{
+  "material": "BP",
+  "prediction": "scan",
+  "highest_band_mean": 0.11948845275170783,
+  "development_no_scan_RMS_meV": 27.916093734819796,
+  "development_scan_RMS_meV": 18.354366405562416,
+  "rule_correct": true,
+  "scan_result_sha256": "4a2ff20a08a358a80d5e7eb738f79adb0dd0337ad6091e49694fe814361f0051",
+  "none_result_sha256": "0a48ad2adaf8b144fbc983075423db23861fc965b3629f08cc2720efcfd0a0b6",
+  "prediction_commit": "32345094df665e7d961431f35d9da7c487f09b6f",
+  "holdout_read": false
+}

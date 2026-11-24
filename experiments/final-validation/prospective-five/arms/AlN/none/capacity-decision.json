@@ -1,0 +1,25 @@
+{
+  "projection_orbitals": "Al:s,Al:p,N:s,N:p",
+  "AO_indices_0based": [
+    0,
+    2,
+    3,
+    4,
+    13,
+    15,
+    16,
+    17
+  ],
+  "definition": "sum_I |S^(1/2) C_N|^2, equal-k training mean",
+  "training_mesh": [
+    16,
+    16,
+    1
+  ],
+  "training_points": 256,
+  "threshold": 0.25,
+  "highest_target_band_mean": 0.09915782253277511,
+  "requested_policy": "none",
+  "predicted_policy": "scan",
+  "effective_policy": "none"
+}

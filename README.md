@@ -46,7 +46,13 @@ HfS2/HfSe2 与 ZrS2/ZrSe2 的底部/半芯诊断独立使用既有训练与开�
 
 Hf/Zr 只读诊断已完成：[逐带与半芯报告](experiments/final-validation/hf-semicore-diagnosis/README.md)。Hf两材料新增误差集中在最高两带，最底三带正新增贡献均为0；半芯/目标间隙约18 eV，Hf 4f在当前赝势芯中。因此不触发以半芯贴近为条件的开发修法。
 
-2026-11-25 名单修订：原 C2DB 包按 `CSi` 和 `SiC` 均检索不到结构，按用户要求删除SiC，不自行构造。有效前瞻名单为BP、AlN、InTe、TiS2；开发判据4/4命中，全部端点冻结后才开新留出点，见[名单修订记录](experiments/final-validation/prospective-five/SiC-removal.json)。
+2026-11-25 名单修订：原 C2DB 包按 `CSi` 和 `SiC` 均检索不到结构，按用户要求删除SiC，不自行构造。有效前瞻名单为BP、AlN、InTe、TiS2；开发判据4/4命中；冻结237个文件后已完成1000个新留出点一次评分，8个主路径端点全部收敛。目标RMS不扫→扫描（meV）：BP 28.402920→16.759055、AlN 107.699122→9.264001、InTe 7.593956→1.962443、TiS2 0.089047→0.089047。见[四材料完整结果](experiments/final-validation/prospective-five/README.md)及[名单修订记录](experiments/final-validation/prospective-five/SiC-removal.json)。
+
+## 最高两目标带的缺失成分与最小投影阈值（训练诊断，2026-11-25）
+
+已用既有训练AO Löwdin缓存分解16材料最高两带的全部轨道权重，列出所选投影之外的主要元素/径向壳层；[完整报告与32带逐壳层表](experiments/final-validation/top-band-missing-components/README.md)。Hf顶部两带缺失主要为配体d、第二径向Hf d及f极化；Zr也存在第二径向d缺失，不能仅据成分作因果判断。
+
+若仅要求将原扫描组GaS/GaSe/GaTe/InSe/hBN再加入HfS2、其他分组不变，则“最高目标带256训练点最小投影度 < t”存在区间 **0.087999234641 < t ≤ 0.152104375528**，例如t=0.1；两端分别由HfS2、SnS2限制。这里是训练集事后可分性检验，不是独立准确率，也未替换已登记的均值0.25前瞻规则。
 
 ## 16 材料最终检验
 

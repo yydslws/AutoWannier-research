@@ -1,0 +1,12 @@
+{
+  "material": "InTe",
+  "prediction": "scan",
+  "highest_band_mean": 0.12628403112848463,
+  "development_no_scan_RMS_meV": 7.492584568189417,
+  "development_scan_RMS_meV": 1.8285646884197144,
+  "rule_correct": true,
+  "scan_result_sha256": "502b29105d416eeb2e0ab4b6afd95d00538993efb9c325c933eee21beb9ca3ff",
+  "none_result_sha256": "dfce28148cee2866dc95b7d9210b446b49f884ae478325fe74bbccf6457ba2a8",
+  "prediction_commit": "32345094df665e7d961431f35d9da7c487f09b6f",
+  "holdout_read": false
+}

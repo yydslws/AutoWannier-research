@@ -1,0 +1,25 @@
+{
+  "material": "TiS2",
+  "failed": false,
+  "phase": "preprocess",
+  "returncode": 0,
+  "scf_last_normRD": 5.899e-09,
+  "scf_iterations": 20,
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/TiS2/preprocessed",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "16912c4400474d3129c21866c90fd215e242c5f5f5a4072ad383c69215fa013a",
+    "overlaps.h5": "7deb6f93b86f63701043ecbd548db28d824ceafccf21940f48b4b6055b78a745",
+    "lat.dat": "85749641a077f5a63c145c08975d4c40ccef6fa1a84aafe0f510d5b0c63251ef",
+    "rlat.dat": "ff0d01572f6c6c3c544400af964d9dfb77237797520dccdadefbacfb55557982",
+    "site_positions.dat": "a9817612125bec6a26472b9a9e6eb84f10eeb2e78ff2fe2d033afc21ae38e67e",
+    "orbital_types.dat": "25dd53e500787a632869d04e3428e84d6ec683035d6c97ef264dd4b908787dbf",
+    "element.dat": "52562feeec47cbb7843fe7aa1eb9de287c3fe3f1d52b7db9bec7ea17e1f01a73",
+    "info.json": "0788f3794b17002b946f3531a5efe63cc6b07944223a407f8193549f5dd80f7b"
+  },
+  "raw_output_sha256": {
+    "openmx.out": "70e5ffa1056705578e6c022bbc070ca93b2d384e45bf8d0295a79a381b831227",
+    "openmx.scfout": "7bd1bf8474aae93cb34bf1b807e75af2789aca94f5e5ac0cc342aa0fb62cc2fe",
+    "scf.log": "f19ecadee05de3f1b12aa11a20fcaefd70c9eb1729efdb7a579e99b939dbf554"
+  },
+  "seconds": 54.76313606277108
+}

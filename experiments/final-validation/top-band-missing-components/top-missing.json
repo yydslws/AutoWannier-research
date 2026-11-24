@@ -1,0 +1,994 @@
+[
+  {
+    "material": "ZrS2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.6338512731387176,
+    "selected_mesh_min": 0.5871124111043006,
+    "missing_BZ_mean": 0.3661487268612824,
+    "top_missing": [
+      {
+        "shell": "Zr d(r2)",
+        "BZ_mean": 0.15165474151972563
+      },
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.14878970831681554
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.026540612593845367
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.025356628016244668
+      },
+      {
+        "shell": "Zr p(r2)",
+        "BZ_mean": 0.011188307778109214
+      }
+    ]
+  },
+  {
+    "material": "ZrS2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.7249352917740539,
+    "selected_mesh_min": 0.6287315021531458,
+    "missing_BZ_mean": 0.2750647082259461,
+    "top_missing": [
+      {
+        "shell": "Zr d(r2)",
+        "BZ_mean": 0.11844008934414463
+      },
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.10515873725937172
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.03361190121185095
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.007859286780374636
+      },
+      {
+        "shell": "Zr p(r2)",
+        "BZ_mean": 0.005618556533502982
+      }
+    ]
+  },
+  {
+    "material": "MoTe2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 26,
+    "selected_BZ_mean": 0.7408778548789008,
+    "selected_mesh_min": 0.6856347972013754,
+    "missing_BZ_mean": 0.2591221451210992,
+    "top_missing": [
+      {
+        "shell": "Te d(r2)",
+        "BZ_mean": 0.15793430971120698
+      },
+      {
+        "shell": "Te p(r2)",
+        "BZ_mean": 0.0392968419130121
+      },
+      {
+        "shell": "Te s(r2)",
+        "BZ_mean": 0.029858617388141634
+      },
+      {
+        "shell": "Mo p(r2)",
+        "BZ_mean": 0.02592175592334911
+      },
+      {
+        "shell": "Te s(r3)",
+        "BZ_mean": 0.002945911614831656
+      }
+    ]
+  },
+  {
+    "material": "MoTe2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 27,
+    "selected_BZ_mean": 0.7755179009186204,
+    "selected_mesh_min": 0.6944152800606886,
+    "missing_BZ_mean": 0.22448209908137962,
+    "top_missing": [
+      {
+        "shell": "Te d(r2)",
+        "BZ_mean": 0.11764565376657052
+      },
+      {
+        "shell": "Te p(r2)",
+        "BZ_mean": 0.0726908011911906
+      },
+      {
+        "shell": "Te s(r2)",
+        "BZ_mean": 0.02727736174305031
+      },
+      {
+        "shell": "Mo p(r2)",
+        "BZ_mean": 0.00539414522838941
+      },
+      {
+        "shell": "Te s(r3)",
+        "BZ_mean": 0.0011780262987148445
+      }
+    ]
+  },
+  {
+    "material": "MoS2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.7935076758698679,
+    "selected_mesh_min": 0.7169232891002217,
+    "missing_BZ_mean": 0.20649232413013208,
+    "top_missing": [
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.12932847626406394
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.03630556681737153
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.030264667265298667
+      },
+      {
+        "shell": "Mo p(r2)",
+        "BZ_mean": 0.009568420471752357
+      },
+      {
+        "shell": "Mo p(r1)",
+        "BZ_mean": 0.0008255338005540523
+      }
+    ]
+  },
+  {
+    "material": "MoS2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.8478716918654647,
+    "selected_mesh_min": 0.740334960544689,
+    "missing_BZ_mean": 0.15212830813453526,
+    "top_missing": [
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.07258749515393723
+      },
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.07194387411832834
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.005636966179381859
+      },
+      {
+        "shell": "Mo p(r2)",
+        "BZ_mean": 0.0017355477043795096
+      },
+      {
+        "shell": "Mo p(r1)",
+        "BZ_mean": 0.0002244064275179548
+      }
+    ]
+  },
+  {
+    "material": "SnSe2",
+    "target_band": 11,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.34751578612118117,
+    "selected_mesh_min": 0.25190218980722023,
+    "missing_BZ_mean": 0.6524842138788188,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.286540076829262
+      },
+      {
+        "shell": "Sn p(r2)",
+        "BZ_mean": 0.1753048815548769
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.057973101359563954
+      },
+      {
+        "shell": "Se s(r2)",
+        "BZ_mean": 0.04330945575428807
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.04292394960369935
+      }
+    ]
+  },
+  {
+    "material": "SnSe2",
+    "target_band": 12,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.35016020554774774,
+    "selected_mesh_min": 0.286770803902789,
+    "missing_BZ_mean": 0.6498397944522523,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.29236036745278327
+      },
+      {
+        "shell": "Sn p(r2)",
+        "BZ_mean": 0.22788254798006358
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.06566323583834713
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.026824603466005043
+      },
+      {
+        "shell": "Se s(r3)",
+        "BZ_mean": 0.016540257354629037
+      }
+    ]
+  },
+  {
+    "material": "GaS",
+    "target_band": 15,
+    "from_top": 2,
+    "absolute_PAO_band": 27,
+    "selected_BZ_mean": 0.26640109600692397,
+    "selected_mesh_min": 0.02060567607528304,
+    "missing_BZ_mean": 0.733598903993076,
+    "top_missing": [
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.35328447825694065
+      },
+      {
+        "shell": "Ga d(r2)",
+        "BZ_mean": 0.16105466945211744
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.08767214167276646
+      },
+      {
+        "shell": "Ga p(r2)",
+        "BZ_mean": 0.08386630807596909
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.03641973519873601
+      }
+    ]
+  },
+  {
+    "material": "GaS",
+    "target_band": 16,
+    "from_top": 1,
+    "absolute_PAO_band": 28,
+    "selected_BZ_mean": 0.10198944073922536,
+    "selected_mesh_min": 0.015013672145684453,
+    "missing_BZ_mean": 0.8980105592607747,
+    "top_missing": [
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.39819671093512926
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.25154677459737407
+      },
+      {
+        "shell": "Ga d(r2)",
+        "BZ_mean": 0.1408123707557078
+      },
+      {
+        "shell": "Ga p(r2)",
+        "BZ_mean": 0.054081705313391404
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.0396533253856633
+      }
+    ]
+  },
+  {
+    "material": "hBN",
+    "target_band": 7,
+    "from_top": 2,
+    "absolute_PAO_band": 7,
+    "selected_BZ_mean": 0.20305083183888234,
+    "selected_mesh_min": 0.17698942238351456,
+    "missing_BZ_mean": 0.7969491681611176,
+    "top_missing": [
+      {
+        "shell": "B d(r1)",
+        "BZ_mean": 0.22038042457220824
+      },
+      {
+        "shell": "N p(r2)",
+        "BZ_mean": 0.21233330362243885
+      },
+      {
+        "shell": "N d(r1)",
+        "BZ_mean": 0.1555325746800592
+      },
+      {
+        "shell": "B p(r2)",
+        "BZ_mean": 0.11593175522152635
+      },
+      {
+        "shell": "N s(r2)",
+        "BZ_mean": 0.04691290753745085
+      }
+    ]
+  },
+  {
+    "material": "hBN",
+    "target_band": 8,
+    "from_top": 1,
+    "absolute_PAO_band": 8,
+    "selected_BZ_mean": 0.056095672074023224,
+    "selected_mesh_min": 0.0014340118350189396,
+    "missing_BZ_mean": 0.9439043279259768,
+    "top_missing": [
+      {
+        "shell": "B p(r2)",
+        "BZ_mean": 0.5794848348296717
+      },
+      {
+        "shell": "B d(r1)",
+        "BZ_mean": 0.16309531710168834
+      },
+      {
+        "shell": "N d(r1)",
+        "BZ_mean": 0.12146026260799601
+      },
+      {
+        "shell": "N p(r2)",
+        "BZ_mean": 0.07625266422984156
+      },
+      {
+        "shell": "B s(r2)",
+        "BZ_mean": 0.0026368569008517256
+      }
+    ]
+  },
+  {
+    "material": "HfS2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.579797655068166,
+    "selected_mesh_min": 0.5346991332615965,
+    "missing_BZ_mean": 0.42020234493183395,
+    "top_missing": [
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.17294300102569557
+      },
+      {
+        "shell": "Hf d(r2)",
+        "BZ_mean": 0.08648851131192625
+      },
+      {
+        "shell": "Hf f(r1)",
+        "BZ_mean": 0.06819088998792333
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.02502233208711722
+      },
+      {
+        "shell": "S f(r1)",
+        "BZ_mean": 0.023409441001847317
+      }
+    ]
+  },
+  {
+    "material": "HfS2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.607597592002883,
+    "selected_mesh_min": 0.08799923464094613,
+    "missing_BZ_mean": 0.392402407997117,
+    "top_missing": [
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.17006863669909003
+      },
+      {
+        "shell": "Hf d(r2)",
+        "BZ_mean": 0.07274352686289165
+      },
+      {
+        "shell": "Hf f(r1)",
+        "BZ_mean": 0.04935105998182575
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.03423820423540385
+      },
+      {
+        "shell": "S f(r1)",
+        "BZ_mean": 0.022447028020932406
+      }
+    ]
+  },
+  {
+    "material": "SnS2",
+    "target_band": 11,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.3498717474958146,
+    "selected_mesh_min": 0.1272146112289761,
+    "missing_BZ_mean": 0.6501282525041854,
+    "top_missing": [
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.22035481831311549
+      },
+      {
+        "shell": "Sn p(r2)",
+        "BZ_mean": 0.1774031974173584
+      },
+      {
+        "shell": "S f(r1)",
+        "BZ_mean": 0.10324116132561521
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.0585194640860018
+      },
+      {
+        "shell": "S s(r2)",
+        "BZ_mean": 0.05042926105800707
+      }
+    ]
+  },
+  {
+    "material": "SnS2",
+    "target_band": 12,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.32403076626949934,
+    "selected_mesh_min": 0.15210437552772504,
+    "missing_BZ_mean": 0.6759692337305007,
+    "top_missing": [
+      {
+        "shell": "S d(r1)",
+        "BZ_mean": 0.23590773044830549
+      },
+      {
+        "shell": "Sn p(r2)",
+        "BZ_mean": 0.19557598120770597
+      },
+      {
+        "shell": "S f(r1)",
+        "BZ_mean": 0.12715300298921045
+      },
+      {
+        "shell": "S p(r2)",
+        "BZ_mean": 0.06162133804755749
+      },
+      {
+        "shell": "Sn d(r2)",
+        "BZ_mean": 0.03798095673055139
+      }
+    ]
+  },
+  {
+    "material": "WSe2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 15,
+    "selected_BZ_mean": 0.6298575130627175,
+    "selected_mesh_min": 0.5186807642026128,
+    "missing_BZ_mean": 0.37014248693728247,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.11860610140123684
+      },
+      {
+        "shell": "W f(r1)",
+        "BZ_mean": 0.07228559110190697
+      },
+      {
+        "shell": "W d(r2)",
+        "BZ_mean": 0.06539426855352436
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.035134348080174446
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.02680801168728947
+      }
+    ]
+  },
+  {
+    "material": "WSe2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.6715358173235575,
+    "selected_mesh_min": 0.6003535657969319,
+    "missing_BZ_mean": 0.3284641826764425,
+    "top_missing": [
+      {
+        "shell": "W d(r2)",
+        "BZ_mean": 0.07314277246070838
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.061337206174031246
+      },
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.06098522055190621
+      },
+      {
+        "shell": "W f(r1)",
+        "BZ_mean": 0.0542129871954113
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.05153528741199579
+      }
+    ]
+  },
+  {
+    "material": "ZrSe2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.6192512057174284,
+    "selected_mesh_min": 0.591243826678904,
+    "missing_BZ_mean": 0.3807487942825716,
+    "top_missing": [
+      {
+        "shell": "Zr d(r2)",
+        "BZ_mean": 0.16802529251216097
+      },
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.11534769786904944
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.02697484474223986
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.024479615654306897
+      },
+      {
+        "shell": "Se s(r2)",
+        "BZ_mean": 0.021336441735698285
+      }
+    ]
+  },
+  {
+    "material": "ZrSe2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.6739026735545601,
+    "selected_mesh_min": 0.6254169623131756,
+    "missing_BZ_mean": 0.3260973264454399,
+    "top_missing": [
+      {
+        "shell": "Zr d(r2)",
+        "BZ_mean": 0.14583422361382176
+      },
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.07148755848994541
+      },
+      {
+        "shell": "Se s(r3)",
+        "BZ_mean": 0.036170796110015356
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.032814466058485564
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.0270318813846396
+      }
+    ]
+  },
+  {
+    "material": "InSe",
+    "target_band": 15,
+    "from_top": 2,
+    "absolute_PAO_band": 25,
+    "selected_BZ_mean": 0.3017606184087287,
+    "selected_mesh_min": 0.23056219442554077,
+    "missing_BZ_mean": 0.6982393815912713,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.2952793497098031
+      },
+      {
+        "shell": "In p(r2)",
+        "BZ_mean": 0.2031063029475958
+      },
+      {
+        "shell": "In d(r2)",
+        "BZ_mean": 0.06014503982421043
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.04433761976119327
+      },
+      {
+        "shell": "Se s(r2)",
+        "BZ_mean": 0.03278137295055486
+      }
+    ]
+  },
+  {
+    "material": "InSe",
+    "target_band": 16,
+    "from_top": 1,
+    "absolute_PAO_band": 26,
+    "selected_BZ_mean": 0.20211572358154378,
+    "selected_mesh_min": 0.046276739318281114,
+    "missing_BZ_mean": 0.7978842764184562,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.31979899109408777
+      },
+      {
+        "shell": "In d(r2)",
+        "BZ_mean": 0.20306135851743878
+      },
+      {
+        "shell": "In p(r2)",
+        "BZ_mean": 0.12007600204999588
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.0643923642483772
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.04183890968971954
+      }
+    ]
+  },
+  {
+    "material": "GaSe",
+    "target_band": 15,
+    "from_top": 2,
+    "absolute_PAO_band": 25,
+    "selected_BZ_mean": 0.3265654553437625,
+    "selected_mesh_min": 0.25383769314206783,
+    "missing_BZ_mean": 0.6734345446562375,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.309068492320294
+      },
+      {
+        "shell": "Ga p(r2)",
+        "BZ_mean": 0.19010138519729503
+      },
+      {
+        "shell": "Ga d(r2)",
+        "BZ_mean": 0.06516000870679586
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.04811297274832629
+      },
+      {
+        "shell": "Se s(r3)",
+        "BZ_mean": 0.021974312990837255
+      }
+    ]
+  },
+  {
+    "material": "GaSe",
+    "target_band": 16,
+    "from_top": 1,
+    "absolute_PAO_band": 26,
+    "selected_BZ_mean": 0.15150143762609172,
+    "selected_mesh_min": 0.0299169632963925,
+    "missing_BZ_mean": 0.8484985623739083,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.35393069025106993
+      },
+      {
+        "shell": "Ga d(r2)",
+        "BZ_mean": 0.25322561700366275
+      },
+      {
+        "shell": "Ga p(r2)",
+        "BZ_mean": 0.10445777911503756
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.05317409337374526
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.035008941417100516
+      }
+    ]
+  },
+  {
+    "material": "MoSe2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.7256794270852998,
+    "selected_mesh_min": 0.6740626301828917,
+    "missing_BZ_mean": 0.27432057291470024,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.1025573233352978
+      },
+      {
+        "shell": "Mo d(r2)",
+        "BZ_mean": 0.05010163578081542
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.03801011290529836
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.027415444693695452
+      },
+      {
+        "shell": "Se s(r3)",
+        "BZ_mean": 0.023642700549332138
+      }
+    ]
+  },
+  {
+    "material": "MoSe2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.7522843877915466,
+    "selected_mesh_min": 0.6872292919546488,
+    "missing_BZ_mean": 0.2477156122084534,
+    "top_missing": [
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.0698079106355951
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.05579435129465902
+      },
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.05140069785222663
+      },
+      {
+        "shell": "Mo d(r2)",
+        "BZ_mean": 0.04535197101687622
+      },
+      {
+        "shell": "Se s(r3)",
+        "BZ_mean": 0.02271648574661842
+      }
+    ]
+  },
+  {
+    "material": "HfSe2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.5619069454175647,
+    "selected_mesh_min": 0.5215814167849713,
+    "missing_BZ_mean": 0.4380930545824353,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.13254756629433462
+      },
+      {
+        "shell": "Hf d(r2)",
+        "BZ_mean": 0.10332556823301299
+      },
+      {
+        "shell": "Hf f(r1)",
+        "BZ_mean": 0.07165271905666308
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.03981804600858401
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.026750109014345862
+      }
+    ]
+  },
+  {
+    "material": "HfSe2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 17,
+    "selected_BZ_mean": 0.5697531899799768,
+    "selected_mesh_min": 0.18029449210816575,
+    "missing_BZ_mean": 0.4302468100200232,
+    "top_missing": [
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.14123871158885723
+      },
+      {
+        "shell": "Hf d(r2)",
+        "BZ_mean": 0.09084357007067106
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.05048952171767489
+      },
+      {
+        "shell": "Hf f(r1)",
+        "BZ_mean": 0.041508936072001304
+      },
+      {
+        "shell": "Se s(r3)",
+        "BZ_mean": 0.032924988053023845
+      }
+    ]
+  },
+  {
+    "material": "GaTe",
+    "target_band": 15,
+    "from_top": 2,
+    "absolute_PAO_band": 35,
+    "selected_BZ_mean": 0.26635761971486094,
+    "selected_mesh_min": 0.18190817436208728,
+    "missing_BZ_mean": 0.7336423802851391,
+    "top_missing": [
+      {
+        "shell": "Te d(r2)",
+        "BZ_mean": 0.34178475682641024
+      },
+      {
+        "shell": "Ga p(r2)",
+        "BZ_mean": 0.1492736909717845
+      },
+      {
+        "shell": "Te f(r1)",
+        "BZ_mean": 0.10161266393298128
+      },
+      {
+        "shell": "Ga d(r2)",
+        "BZ_mean": 0.07291574580836294
+      },
+      {
+        "shell": "Te p(r2)",
+        "BZ_mean": 0.04201662873791417
+      }
+    ]
+  },
+  {
+    "material": "GaTe",
+    "target_band": 16,
+    "from_top": 1,
+    "absolute_PAO_band": 36,
+    "selected_BZ_mean": 0.11052093314132197,
+    "selected_mesh_min": 0.027164239364620712,
+    "missing_BZ_mean": 0.8894790668586781,
+    "top_missing": [
+      {
+        "shell": "Te d(r2)",
+        "BZ_mean": 0.4200870334987775
+      },
+      {
+        "shell": "Ga d(r2)",
+        "BZ_mean": 0.22982487983863356
+      },
+      {
+        "shell": "Te f(r1)",
+        "BZ_mean": 0.10668882993211071
+      },
+      {
+        "shell": "Ga p(r2)",
+        "BZ_mean": 0.0872433886786772
+      },
+      {
+        "shell": "Te p(r2)",
+        "BZ_mean": 0.019643321594932386
+      }
+    ]
+  },
+  {
+    "material": "PtSe2",
+    "target_band": 12,
+    "from_top": 2,
+    "absolute_PAO_band": 15,
+    "selected_BZ_mean": 0.6712617143277565,
+    "selected_mesh_min": 0.6207806012014047,
+    "missing_BZ_mean": 0.3287382856722435,
+    "top_missing": [
+      {
+        "shell": "Pt d(r2)",
+        "BZ_mean": 0.11761936351489581
+      },
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.051510980828365444
+      },
+      {
+        "shell": "Pt f(r1)",
+        "BZ_mean": 0.04495370503230184
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.03351142336978841
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.03119003752279798
+      }
+    ]
+  },
+  {
+    "material": "PtSe2",
+    "target_band": 13,
+    "from_top": 1,
+    "absolute_PAO_band": 16,
+    "selected_BZ_mean": 0.6884239709746067,
+    "selected_mesh_min": 0.6306717210005286,
+    "missing_BZ_mean": 0.3115760290253933,
+    "top_missing": [
+      {
+        "shell": "Pt d(r2)",
+        "BZ_mean": 0.11852249500178338
+      },
+      {
+        "shell": "Se p(r2)",
+        "BZ_mean": 0.06414517334012258
+      },
+      {
+        "shell": "Se d(r1)",
+        "BZ_mean": 0.03936513633083317
+      },
+      {
+        "shell": "Se d(r2)",
+        "BZ_mean": 0.03668352786283741
+      },
+      {
+        "shell": "Pt f(r1)",
+        "BZ_mean": 0.030431183407330434
+      }
+    ]
+  }
+]

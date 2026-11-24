@@ -1,0 +1,81 @@
+{
+  "input_sha256": {
+    "hamiltonians_pred.h5": "9b00402ca41928639653f8d1f13d784ecd20d7ff9f4b42b709f9cfaad38ee03e",
+    "overlaps.h5": "46cf5358c6bc9214761e19791604f95d90c5e4fa7821246ce52ce4d73e892724",
+    "info.json": "872e1c1144d30edb3ae868129ad657b00848a08032e2efbc9cb1ed8c4d4e0597",
+    "lat.dat": "7db95df2c5d4458fe93daa9731eafc80041393c1c6aa86707a34747acef9e80a",
+    "rlat.dat": "8aa81bfaea033b18a2ab5034deedc38ab3c321baef53fe8f056acb4f71c900d4",
+    "site_positions.dat": "e96fc58afebb3e37fa848c619d470f17ae0d50af31687dff0b2acdc006e59674",
+    "orbital_types.dat": "679fedcab80a0b5560886f7c48b8b0238df47496461a8bc85d18ea67076fdecc",
+    "element.dat": "1f69cdc3bca5b8687df61e771ebe41c94c82f13930823331672d177f79939b2c"
+  },
+  "source_sha256": {
+    "runtime_timing.jl": "d8ffd4657efa47ea508007d20d4e06d56f12af61e5220235b84dc17e14d3361a",
+    "selection_rules.jl": "2d524923438eeed953d21f10a61a621db6e033923bf12317f23e038e20ad7904",
+    "scdm_utils.jl": "9b1a23b14cac29f64599c6f65b1647e6ebf89ae35f7df5fe63d90752d9676d65",
+    "spinor_rules.jl": "b8fe5a45c86eff72ad28d48cf4bd2cc5442152ee26b4cd461810b55d36bd45a5",
+    "reference_transport.jl": "c1fc770d4bc22bd2512af2358fbe9edb438489478251d94faab47ecbf830828b",
+    "spread_functional.jl": "ef2ff52cead216c4e19712bc6200a1fdd6cc1c03d6656251d4ec30aa00b9647b",
+    "mlwf_backend.jl": "4f910455eb643b8a3f2510a96e3d21a033b56483f3b166ccb34c3fa83ac8f054",
+    "sparse_calc_scdm_frozen_band.jl": "bd2f4b6899f620dea298253331086839104234a6f103f5b1a1319e6f4942cbba",
+    "kmesh.jl": "782648ac2c1e0c95b9631b58a79e3c15833cb50640c867fd68bfc424c05bfa6c",
+    "maximally_localized.jl": "165c0da22b48fb87e7d89c29ed08ba3d1a87469f2e2cc94631f0da67c54f663c",
+    "scdm_entanglement.jl": "c21e3583e4ed744de7c56bb87e1ce3a3d7d72aa3941b0c12872adb3e6f82ea5c",
+    "workflow/configuration.py": "15a608364445e3862ca3c1bc7af98563b6220159cf61a7b16736bf7eef0c54ca",
+    "workflow/run.py": "13e418b007604759ed8052ca5428a6e46838a4007b030b9081ab5f4e87c758b4",
+    "workflow/targets.py": "e77534335cc9c526b29c4cdb34227530cfb8c96603659dd172fc5a0f845772db",
+    "workflow/prepare.py": "f3ec499f67bb4820de4bc62b306f81a25fbe0c068e9aacad42796f440af92bbc",
+    "workflow/selection.py": "ac4cb54494b2d283a94d14e3f8a2bce601e5ade926fcb959c68c9b4d1028e73d",
+    "workflow/__init__.py": "ee7a50e4b6cd746a33e84d85f491b62fe5492305807a3c7ab85ae77de11bf5ec",
+    "workflow/solver.jl": "9f51bf53bc88c81272834595bc2732cd60c50495a777deca6d74d641cd6ae56d",
+    "jobs/job_scdm_entanglement.jl": "0ea7fdfff09751bcc5000e56e860e9e719445f1fdfaaf2b1e2d00f4d8bdc3a23",
+    "autowannier.py": "72eec564e77666a6ce9f4451b684839bf44b3b7590589415f43d7900a39d99a8"
+  },
+  "config": {
+    "target": {
+      "orbitals": "B:s,B:p,P:s,P:p"
+    }
+  },
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/BP/preprocessed",
+  "development_sha256": "fd4f6cd2c23ce9906af41a123b9de51911484b395c21a75d2d66126a6a021b25",
+  "candidates_sha256": "c2e67047581c839c82938356e9216915aa9aceb27ead343a76a166b9f699de20",
+  "search_seed": 2026111921,
+  "confirmation_seeds": [
+    2026112211,
+    2026112212,
+    2026112213,
+    2026112314
+  ],
+  "screen_seconds": 600,
+  "confirmation_seconds": 3600,
+  "L": -18.894944849694397,
+  "U": 5.578811968628546,
+  "fermi_level": -4.728649478004861,
+  "target_offset": 0,
+  "target_count": 8,
+  "capacity_rule": {
+    "projection_orbitals": "B:s,B:p,P:s,P:p",
+    "AO_indices_0based": [
+      0,
+      2,
+      3,
+      4,
+      13,
+      15,
+      16,
+      17
+    ],
+    "definition": "sum_I |S^(1/2) C_N|^2, equal-k training mean",
+    "training_mesh": [
+      16,
+      16,
+      1
+    ],
+    "training_points": 256,
+    "threshold": 0.25,
+    "highest_target_band_mean": 0.11948845275170783,
+    "requested_policy": "scan",
+    "predicted_policy": "scan",
+    "effective_policy": "scan"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "definition": "min over original 256 training k of highest target band selected Lowdin weight",
+  "decision": "scan if minimum < t",
+  "desired_scan": [
+    "GaS",
+    "GaSe",
+    "GaTe",
+    "HfS2",
+    "InSe",
+    "hBN"
+  ],
+  "strict_feasible_lower_exclusive": {
+    "material": "HfS2",
+    "highest_target_band": 13,
+    "mean": 0.607597592002883,
+    "mesh_min": 0.08799923464094613,
+    "desired_scan": true,
+    "prediction_scan_at_0p1": true,
+    "original_mean_rule_scan": false
+  },
+  "feasible_upper_inclusive": {
+    "material": "SnS2",
+    "highest_target_band": 12,
+    "mean": 0.32403076626949934,
+    "mesh_min": 0.15210437552772504,
+    "desired_scan": false,
+    "prediction_scan_at_0p1": false,
+    "original_mean_rule_scan": false
+  },
+  "example_threshold": 0.1,
+  "example_correct": 16,
+  "materials": 16,
+  "posthoc": true,
+  "registered_mean_threshold_unchanged": 0.25,
+  "holdout_accessed": false
+}

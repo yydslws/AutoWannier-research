@@ -1,0 +1,20 @@
+{
+  "checked_utc": "2026-11-24T16:24:09.585490+00:00",
+  "verified_files": 237,
+  "eligible": [
+    "BP",
+    "AlN",
+    "InTe",
+    "TiS2"
+  ],
+  "audited_complete": [
+    "BP",
+    "AlN",
+    "InTe",
+    "TiS2"
+  ],
+  "incomplete": [],
+  "failures": [],
+  "pending_NbSe2_decision": false,
+  "holdout_generated": false
+}

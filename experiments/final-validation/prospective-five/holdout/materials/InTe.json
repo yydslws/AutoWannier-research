@@ -1,0 +1,172 @@
+{
+  "material": "InTe",
+  "eligible": true,
+  "prediction": "scan",
+  "highest_band_mean": 0.12628403112848463,
+  "development_verdict": {
+    "material": "InTe",
+    "prediction": "scan",
+    "highest_band_mean": 0.12628403112848463,
+    "development_no_scan_RMS_meV": 7.492584568189417,
+    "development_scan_RMS_meV": 1.8285646884197144,
+    "rule_correct": true,
+    "scan_result_sha256": "502b29105d416eeb2e0ab4b6afd95d00538993efb9c325c933eee21beb9ca3ff",
+    "none_result_sha256": "dfce28148cee2866dc95b7d9210b446b49f884ae478325fe74bbccf6457ba2a8",
+    "prediction_commit": "32345094df665e7d961431f35d9da7c487f09b6f",
+    "holdout_read": false
+  },
+  "arms": {
+    "none": {
+      "all_target": {
+        "failed": false,
+        "num_wann": 16,
+        "candidate": "grid-extra0-mu0",
+        "seed": 2026112314,
+        "converged": true,
+        "Omega": 98.02175773615284,
+        "test": {
+          "all_target": {
+            "RMS_meV": 7.593956220273768,
+            "max_meV": 112.13767398638153
+          },
+          "Ef_pm2": {
+            "RMS_meV": 1.3684097930342565,
+            "max_meV": 12.537064561439326
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 8.532464188317292,
+            "max_meV": 112.13767398638153
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 7.492584568189417,
+            "max_meV": 111.78487158123617
+          },
+          "Ef_pm2": {
+            "RMS_meV": 1.3095130828961268,
+            "max_meV": 8.484087654174743
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 8.39169651157409,
+            "max_meV": 111.78487158123617
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/runs/InTe/none/confirmation/f5fa98d183d09793929d5537d7845755e4522ba87b08002b9eeddaef2c5fa8f9/2026112314"
+      },
+      "Ef_pm2": {
+        "failed": false,
+        "num_wann": 16,
+        "candidate": "grid-extra0-mu0",
+        "seed": 2026112314,
+        "converged": true,
+        "Omega": 98.02175773615284,
+        "test": {
+          "all_target": {
+            "RMS_meV": 7.593956220273768,
+            "max_meV": 112.13767398638153
+          },
+          "Ef_pm2": {
+            "RMS_meV": 1.3684097930342565,
+            "max_meV": 12.537064561439326
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 8.532464188317292,
+            "max_meV": 112.13767398638153
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 7.492584568189417,
+            "max_meV": 111.78487158123617
+          },
+          "Ef_pm2": {
+            "RMS_meV": 1.3095130828961268,
+            "max_meV": 8.484087654174743
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 8.39169651157409,
+            "max_meV": 111.78487158123617
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/runs/InTe/none/confirmation/f5fa98d183d09793929d5537d7845755e4522ba87b08002b9eeddaef2c5fa8f9/2026112314"
+      }
+    },
+    "scan": {
+      "all_target": {
+        "failed": false,
+        "num_wann": 22,
+        "candidate": "grid-extra6-mu0",
+        "seed": 2026112314,
+        "converged": true,
+        "Omega": 160.4999373099598,
+        "test": {
+          "all_target": {
+            "RMS_meV": 1.9624428232993607,
+            "max_meV": 34.286799026630234
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.8902955813865093,
+            "max_meV": 7.271531746721571
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 2.1635218019932143,
+            "max_meV": 34.286799026630234
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 1.8285646884197144,
+            "max_meV": 14.820932942898546
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.843614653989176,
+            "max_meV": 4.486162720676035
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 2.008561416206956,
+            "max_meV": 14.820932942898546
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/runs/InTe/scan/confirmation/38f6bd54379617a728a1b43baeab29d8fbdc55f9fb434efdaff6b30943733961/2026112314"
+      },
+      "Ef_pm2": {
+        "failed": false,
+        "num_wann": 22,
+        "candidate": "grid-extra6-mu0",
+        "seed": 2026112314,
+        "converged": true,
+        "Omega": 160.4999373099598,
+        "test": {
+          "all_target": {
+            "RMS_meV": 1.9624428232993607,
+            "max_meV": 34.286799026630234
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.8902955813865093,
+            "max_meV": 7.271531746721571
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 2.1635218019932143,
+            "max_meV": 34.286799026630234
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 1.8285646884197144,
+            "max_meV": 14.820932942898546
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.843614653989176,
+            "max_meV": 4.486162720676035
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 2.008561416206956,
+            "max_meV": 14.820932942898546
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/runs/InTe/scan/confirmation/38f6bd54379617a728a1b43baeab29d8fbdc55f9fb434efdaff6b30943733961/2026112314"
+      }
+    }
+  }
+}
