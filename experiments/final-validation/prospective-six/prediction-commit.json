@@ -1,14 +1,16 @@
 {
-  "commit": "bcf2b8d826c15b6d4db85ea1def4e67b42fcb759",
+  "commit": "b3204f3533531c860e7f449695f0e43123878013",
   "available": [
     "WS2",
     "PtS2",
     "ZrTe2",
+    "NbSe2",
     "InS",
     "GaN"
   ],
-  "unavailable": [
-    "NbSe2"
-  ],
-  "optimization_started": false
+  "unavailable": [],
+  "first_five_commit": "bcf2b8d826c15b6d4db85ea1def4e67b42fcb759",
+  "NbSe2_optimization_started": false,
+  "first_five_registered_before_their_optimization": true,
+  "NbSe2_registered_before_its_optimization": true
 }

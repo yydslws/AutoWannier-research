@@ -20,18 +20,43 @@ def freeze(validate_only=False):
     def record(path):
         files[str(path)]=sha(path)
         return load(path)
+    for p in [BASE/'finalize.py',BASE/'source/tools/evaluation.py',BASE/'source/workflow/selection.py']:
+        files[str(p)]=sha(p)
     pointreg=record(BASE/'point-registration.json')
     dev=record(BASE/'points/development224.json')
     assert np.asarray(dev).shape==(224,3)
-    record(BASE/'dft-registration.json');record(BASE/'prediction-registration.json')
+    dftreg=record(BASE/'dft-registration.json');record(BASE/'prediction-registration.json')
+    record(BASE/'prediction-commit.json')
+    if (BASE/'NbSe2-prediction-supplement.json').exists():
+        record(BASE/'NbSe2-prediction-supplement.json')
+    overrides=record(BASE/'dft-result-overrides.json') if (BASE/'dft-result-overrides.json').exists() else {}
+    if overrides:
+        record(BASE/'NbSe2-SCF-amendment.json')
     for material in MATERIALS:
-        dft=record(BASE/'dft'/material/'result.json')
+        original=record(BASE/'dft'/material/'result.json')
+        rawinput=Path(dftreg['materials'][material]['raw_input'])
+        expected=dftreg['materials'][material]['raw_input_sha256']
+        assert sha(rawinput)==expected;files[str(rawinput)]=expected
+        dft=record(Path(overrides[material])) if material in overrides else original
         if dft['failed']:
             entries.append(dict(material=material,eligible=False,failure=dft.get('error'),dft=dft));continue
         if validate_only and not (BASE/'runs'/material/'complete.json').exists():
             entries.append(dict(material=material,eligible=True,incomplete=True));continue
+        raw=Path(dft['inputs']).parent/'raw'
+        for name,expected in dft['raw_output_sha256'].items():
+            p=raw/name;assert sha(p)==expected;files[str(p)]=expected
+        if material in overrides:
+            retryreg=record(BASE/'retries/NbSe2-criterion-1e10/dft-registration.json')
+            p=Path(retryreg['materials'][material]['raw_input'])
+            expected=retryreg['materials'][material]['raw_input_sha256']
+            assert sha(p)==expected;files[str(p)]=expected
+            a=rawinput.read_text();b=p.read_text()
+            assert b==a.replace('scf.criterion 1.0e-8','scf.criterion 1.0e-10')
         complete=record(BASE/'runs'/material/'complete.json')
         prediction=record(BASE/'predictions'/f'{material}.json')
+        config=BASE/'configs'/f'{material}.json'
+        assert sha(config)==prediction['config_sha256'];files[str(config)]=prediction['config_sha256']
+        assert prediction['input_sha256']==dft['input_sha256']
         assert complete['prediction']==prediction['capacity_rule']['predicted_policy']
         arms={}
         for arm in ['none','scan']:
@@ -60,6 +85,8 @@ def freeze(validate_only=False):
                     assert np.isclose(c['scdm_mu'],prediction['U']-.1*(prediction['U']-prediction['L']),atol=1e-12,rtol=0)
                     assert np.isclose(c['scdm_sigma'],.2*(prediction['U']-prediction['L']),atol=1e-12,rtol=0)
                     assert c['num_wann']-prediction['target_count'] in ([0] if arm=='none' else [0,1,2,4,6,9])
+                    optional=Path(receipt['output'])/'model/S_k_wann.h5'
+                    if optional.exists():files[str(optional)]=sha(optional)
                     for name,expected in receipt['endpoint_sha256'].items():
                         p=Path(receipt['output'])/'model'/name;assert sha(p)==expected;files[str(p)]=expected
             for metric,s in result['selected'].items():
@@ -129,6 +156,7 @@ def score():
                      test=cache[str(out)],development=receipt['development'],output=str(out))
             row['arms'][arm]=scores
         rows.append(row);dump(folder/'materials'/f'{material}.json',row)
+        print(material,'holdout scored',flush=True)
     for p,expected in frozen['files'].items():assert sha(p)==expected
     dump(folder/'results.json',dict(materials=rows,points_sha256=sha(qpath),freeze_sha256=sha(BASE/'freeze.json'),
         once_scoring=True,no_model_selection_after_holdout=True,finished_utc=now()))

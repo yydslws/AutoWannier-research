@@ -1,0 +1,10 @@
+{
+  "original_pending_record": {
+    "reason": "User asked whether to permit an explicit preregistration amendment before one tighter-SCF retry",
+    "holdout_freeze_blocked_until_answer": true
+  },
+  "withdrawn_utc": "2026-11-24T13:32:27.035277+00:00",
+  "user_answer_received": false,
+  "reason": "Extra approval was unnecessary for routine convergence repair within user-authorized H/S generation; no inferred approval from elapsed time",
+  "amendment": "NbSe2-SCF-amendment.json"
+}

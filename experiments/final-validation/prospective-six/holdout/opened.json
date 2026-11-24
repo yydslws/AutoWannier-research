@@ -1,0 +1,6 @@
+{
+  "started_utc": "2026-11-24T14:00:37.608395+00:00",
+  "freeze_sha256": "237985202df34564130473f14765b091b5fbf5160e1a7ee10469190650c001bd",
+  "generation_after_freeze": true,
+  "uses_historical_holdout": false
+}

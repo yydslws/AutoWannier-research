@@ -1,0 +1,258 @@
+{
+  "screen": [],
+  "confirmations": {
+    "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b": [
+      {
+        "label": "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b",
+        "seed": 2026112211,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "a430401eff68244a1d77bd5ebad324bccddbbdba25077d9d8e4c2b95460e97c2",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/runs/PtS2/scan/confirmation/e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b/2026112211",
+        "Omega": 3.8178596531771873,
+        "gradient": 9.85811396233247e-07,
+        "mlwf_seconds": 51.97117304801941,
+        "iterations": 532,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.5065371921967226e-14,
+          "final_frozen_projector_error": 1.506429806392916e-14,
+          "subspace_change_after_MLWF": 1.318480364194303e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "2777f3adcc9c8bc2da92c062360d0fa5ee3d3f5e9c1f2070a1447ae6bd6ed31c",
+          "U_optimized.h5": "1d3cd12550b863b201eb85abaa32cfdda67e6079273ea1991d960bcb4db976e2",
+          "W_AO.h5": "6c5d9aba3143e338c2e0a304f00fa80741e6556b894342561c23fe54dee67d4e",
+          "disentangle-report.json": "d2a06001e1e4563953213cd26d2f1d586ae07abe7d4063273532201716bc7ce3"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.03276467126523,
+            "max_meV": 0.5972540467724663
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.04534692469756791,
+            "max_meV": 0.39806611177173323
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.025787803216313385,
+            "max_meV": 0.5972540467724663
+          }
+        },
+        "total_seconds": 56.47294168174267
+      },
+      {
+        "label": "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b",
+        "seed": 2026112212,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "3b135315c441fa5bcecace0ead424db4b9a7db51918187276ecf3509f964f376",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/runs/PtS2/scan/confirmation/e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b/2026112212",
+        "Omega": 3.8178089280169445,
+        "gradient": 9.870577899868473e-07,
+        "mlwf_seconds": 116.87524795532227,
+        "iterations": 1319,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.4905894484195112e-14,
+          "final_frozen_projector_error": 1.491948909125703e-14,
+          "subspace_change_after_MLWF": 1.1497079323749174e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "fcdb136c66bb5bfe9601717514b1c66143321178ad7ef9b05660908a7d85221f",
+          "U_optimized.h5": "d2eeeb336d97b80be3633ebf4d5a028dc074865f9973774c43daca8774a80470",
+          "W_AO.h5": "a906a7a3c55839163fbd14ce28455f188982943dbf1a657e8ffa07a320ed0856",
+          "disentangle-report.json": "fb748a9bbf90d2c31a4fd194889e25898ac890be3ba4ea2e1a8693804e34d176"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.032766381650910954,
+            "max_meV": 0.5973633480391705
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.045351673189168835,
+            "max_meV": 0.3980872370079602
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.025787408779152494,
+            "max_meV": 0.5973633480391705
+          }
+        },
+        "total_seconds": 121.62485868856311
+      },
+      {
+        "label": "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b",
+        "seed": 2026112213,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "ad8ab13814d4c2c2d99666e8a350047d2e14df371d9c5a0247708f89f0c18198",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/runs/PtS2/scan/confirmation/e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b/2026112213",
+        "Omega": 3.8178223425390456,
+        "gradient": 9.783807537761223e-07,
+        "mlwf_seconds": 72.92359399795532,
+        "iterations": 891,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.6232841848031087e-14,
+          "final_frozen_projector_error": 1.639578352247561e-14,
+          "subspace_change_after_MLWF": 1.2277315757491799e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "49fe5868d75bbeba0ff40a2555166f4489f8b8f8c6d637a32a48a7cc81015aac",
+          "U_optimized.h5": "d14152ef3d476517eda93f2596fb83687e3cc42ef894348bf2fe8311a3c7eee2",
+          "W_AO.h5": "5e853b6f06f96cffdaa0cc063561a7fa2691881c8140e20b70325cd46036aa9d",
+          "disentangle-report.json": "c0efd368e98f33f31153a1181bdecab3b05b6e7aa9daa5bc78dd409acca34d18"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.03275948808647769,
+            "max_meV": 0.5971726601563532
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.045343674635173886,
+            "max_meV": 0.3982074796899937
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.02578085567862682,
+            "max_meV": 0.5971726601563532
+          }
+        },
+        "total_seconds": 75.20863157883286
+      },
+      {
+        "label": "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b",
+        "seed": 2026112314,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "a3f6f06ead15bc7f7f047ba356ba3cb80a82c3d32c6914c3ab878ed8364b30c3",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/runs/PtS2/scan/confirmation/e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b/2026112314",
+        "Omega": 3.817814128375076,
+        "gradient": 9.809433895185118e-07,
+        "mlwf_seconds": 110.23839998245239,
+        "iterations": 1345,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.6170778605575783e-14,
+          "final_frozen_projector_error": 1.6243186983939012e-14,
+          "subspace_change_after_MLWF": 1.3049286823791044e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "e10e03d8cd793180f88f863cafeead65bb6e70c4a82c376e656129e468be07b6",
+          "U_optimized.h5": "7e6f586c3fc9a04b4ea713ea4c0989870b4f470ce9b952583a0049bddcb62625",
+          "W_AO.h5": "be78bb9a611ef7ba82b08b5542e699b486a5359a730b682b90d4d71b83c0c5be",
+          "disentangle-report.json": "f00bac3ebd8409cef3d6f9bb00f66ca4eb02474ecfb9e2725e0ffe61d22ee544"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.03276201501051025,
+            "max_meV": 0.5971946673928308
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.045345879429566346,
+            "max_meV": 0.3981329862292604
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.025783789394838434,
+            "max_meV": 0.5971946673928308
+          }
+        },
+        "total_seconds": 113.0977787785232
+      }
+    ]
+  },
+  "selected": {
+    "all_target": {
+      "candidate_index": 0,
+      "candidate_id": "grid-extra0-mu0",
+      "failed": false,
+      "receipt": {
+        "label": "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b",
+        "seed": 2026112212,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "3b135315c441fa5bcecace0ead424db4b9a7db51918187276ecf3509f964f376",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/runs/PtS2/scan/confirmation/e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b/2026112212",
+        "Omega": 3.8178089280169445,
+        "gradient": 9.870577899868473e-07,
+        "mlwf_seconds": 116.87524795532227,
+        "iterations": 1319,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.4905894484195112e-14,
+          "final_frozen_projector_error": 1.491948909125703e-14,
+          "subspace_change_after_MLWF": 1.1497079323749174e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "fcdb136c66bb5bfe9601717514b1c66143321178ad7ef9b05660908a7d85221f",
+          "U_optimized.h5": "d2eeeb336d97b80be3633ebf4d5a028dc074865f9973774c43daca8774a80470",
+          "W_AO.h5": "a906a7a3c55839163fbd14ce28455f188982943dbf1a657e8ffa07a320ed0856",
+          "disentangle-report.json": "fb748a9bbf90d2c31a4fd194889e25898ac890be3ba4ea2e1a8693804e34d176"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.032766381650910954,
+            "max_meV": 0.5973633480391705
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.045351673189168835,
+            "max_meV": 0.3980872370079602
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.025787408779152494,
+            "max_meV": 0.5973633480391705
+          }
+        },
+        "total_seconds": 121.62485868856311
+      }
+    },
+    "Ef_pm2": {
+      "candidate_index": 0,
+      "candidate_id": "grid-extra0-mu0",
+      "failed": false,
+      "receipt": {
+        "label": "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b",
+        "seed": 2026112212,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "3b135315c441fa5bcecace0ead424db4b9a7db51918187276ecf3509f964f376",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/runs/PtS2/scan/confirmation/e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b/2026112212",
+        "Omega": 3.8178089280169445,
+        "gradient": 9.870577899868473e-07,
+        "mlwf_seconds": 116.87524795532227,
+        "iterations": 1319,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.4905894484195112e-14,
+          "final_frozen_projector_error": 1.491948909125703e-14,
+          "subspace_change_after_MLWF": 1.1497079323749174e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "fcdb136c66bb5bfe9601717514b1c66143321178ad7ef9b05660908a7d85221f",
+          "U_optimized.h5": "d2eeeb336d97b80be3633ebf4d5a028dc074865f9973774c43daca8774a80470",
+          "W_AO.h5": "a906a7a3c55839163fbd14ce28455f188982943dbf1a657e8ffa07a320ed0856",
+          "disentangle-report.json": "fb748a9bbf90d2c31a4fd194889e25898ac890be3ba4ea2e1a8693804e34d176"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.032766381650910954,
+            "max_meV": 0.5973633480391705
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.045351673189168835,
+            "max_meV": 0.3980872370079602
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.025787408779152494,
+            "max_meV": 0.5973633480391705
+          }
+        },
+        "total_seconds": 121.62485868856311
+      }
+    }
+  },
+  "capacity_policy": "none",
+  "screen_performed": false,
+  "development_only": true,
+  "shared_confirmation_from": "scan",
+  "fixed_config_sha256": "e0dece9e0b05f53fb6e739d89ada0b9329eeef38adae425adb9011842e797d5b"
+}

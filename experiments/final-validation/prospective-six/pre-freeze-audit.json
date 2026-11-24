@@ -1,10 +1,11 @@
 {
-  "checked_utc": "2026-11-24T13:15:36.194473+00:00",
-  "verified_files": 174,
+  "checked_utc": "2026-11-24T14:00:34.162116+00:00",
+  "verified_files": 306,
   "eligible": [
     "WS2",
     "PtS2",
     "ZrTe2",
+    "NbSe2",
     "InS",
     "GaN"
   ],
@@ -12,14 +13,12 @@
     "WS2",
     "PtS2",
     "ZrTe2",
+    "NbSe2",
+    "InS",
     "GaN"
   ],
-  "incomplete": [
-    "InS"
-  ],
-  "failures": [
-    "NbSe2"
-  ],
-  "pending_NbSe2_decision": true,
+  "incomplete": [],
+  "failures": [],
+  "pending_NbSe2_decision": false,
   "holdout_generated": false
 }

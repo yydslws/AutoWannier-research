@@ -15,7 +15,8 @@ def main(material):
     prediction=load(BASE/'predictions'/f'{material}.json')
     config=BASE/'configs'/f'{material}.json'
     assert sha(config)==prediction['config_sha256']
-    dft=load(BASE/'dft'/material/'result.json');assert not dft['failed']
+    overrides=load(BASE/'dft-result-overrides.json') if (BASE/'dft-result-overrides.json').exists() else {}
+    dft=load(Path(overrides.get(material,BASE/'dft'/material/'result.json')));assert not dft['failed']
     assert dft['input_sha256']==prediction['input_sha256']
     pre=Path(dft['inputs'])
     out=BASE/'runs'/material;out.mkdir(parents=True,exist_ok=False)

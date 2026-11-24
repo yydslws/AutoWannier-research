@@ -1,9 +1,12 @@
 {
   "new_materials.py": "b0c036b8265dc4262ea33b7dfb7deb06fdd2bc0ed372d71842f6f47b10f76459",
-  "run_material.py": "3690a66f34aca5abaa497fd155295e0d10007fb19d399bd96048ebd4645b427a",
-  "finalize.py": "6ed7cc2a15435131a7a5d0070863c6b2f33b4a2b3869c0e88302218d2db57703",
+  "run_material.py": "57b6a5eee623d0c71e8851769ea0f8bee3401f9f6b4e4624040dbabd74f59cfd",
+  "finalize.py": "f0c9fe40593cde108816efa0236e172dbd3416156683b98a5ba0379e2bd914fa",
+  "development_report.py": "9f78cce45ca6ed59c3b0d9c0f3184f28c2e6dbe49b007890b0a1889bf07b6d37",
+  "watch_finalize.py": "6b160ff5df013649fc3450240ba94b0b666d189959e1f06e493086eeebf8d2be",
+  "archive_final.py": "6675c40af20830f8d117d8d6947ff80206c08863a7692eb85f1be400f5a53d94",
   "point-registration.json": "f344a84a8bc7d3754d4376038550cc7ebe5eaefd1a177ad0f1dc44129d4003a0",
-  "prediction-commit.json": "37be741719e88f3134800e1211d2c0206367e9e43a5057994fd514edd51dc683",
+  "prediction-commit.json": "93008b0131c4971dccc646d93dca7c54392d2c6fb8c7d5cdedff417b664fbe3f",
   "prediction-registration.json": "1f9ee5d72d2c040de50bcafcefba03ffc088d798b673f3cb779815d5986ef8cc",
   "source-commit.json": "93f4d94d6699fab0c67bd0512cc75ae3832e468772aa2711c9c54d132f2bc280"
 }

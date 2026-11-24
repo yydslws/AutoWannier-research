@@ -1,0 +1,12 @@
+{
+  "material": "NbSe2",
+  "prediction": "none",
+  "highest_band_mean": 0.6653404442339556,
+  "development_no_scan_RMS_meV": 0.05713203469566629,
+  "development_scan_RMS_meV": 0.05713203469566629,
+  "rule_correct": true,
+  "scan_result_sha256": "e3daffa451ddb2cf80ae50cc962cfec052c5f02852df24a58d47c5350e5fbe5e",
+  "none_result_sha256": "40a4f2c08daf3b71941fe242696c68a6027fbe7ab5c0bed0c04591eadb70cf56",
+  "prediction_commit": "b3204f3533531c860e7f449695f0e43123878013",
+  "holdout_read": false
+}

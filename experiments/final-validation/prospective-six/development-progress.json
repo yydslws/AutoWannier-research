@@ -37,6 +37,30 @@
       "holdout_read": false
     },
     {
+      "material": "NbSe2",
+      "prediction": "none",
+      "highest_band_mean": 0.6653404442339556,
+      "development_no_scan_RMS_meV": 0.05713203469566629,
+      "development_scan_RMS_meV": 0.05713203469566629,
+      "rule_correct": true,
+      "scan_result_sha256": "e3daffa451ddb2cf80ae50cc962cfec052c5f02852df24a58d47c5350e5fbe5e",
+      "none_result_sha256": "40a4f2c08daf3b71941fe242696c68a6027fbe7ab5c0bed0c04591eadb70cf56",
+      "prediction_commit": "b3204f3533531c860e7f449695f0e43123878013",
+      "holdout_read": false
+    },
+    {
+      "material": "InS",
+      "prediction": "scan",
+      "highest_band_mean": 0.21107460601540595,
+      "development_no_scan_RMS_meV": 7.905615221838587,
+      "development_scan_RMS_meV": 1.544768105631672,
+      "rule_correct": true,
+      "scan_result_sha256": "445b816c4c415e827c9b1e63d2e818030290404ff05211d56ba584ef44123094",
+      "none_result_sha256": "4793a2e0f4a6cca0859f179b23944a1f82126f01e490a3b4107199a77febacca",
+      "prediction_commit": "bcf2b8d826c15b6d4db85ea1def4e67b42fcb759",
+      "holdout_read": false
+    },
+    {
       "material": "GaN",
       "prediction": "scan",
       "highest_band_mean": 0.1470555054841672,
@@ -49,5 +73,5 @@
       "holdout_read": false
     }
   ],
-  "holdout_generated": false
+  "holdout_generated": true
 }
