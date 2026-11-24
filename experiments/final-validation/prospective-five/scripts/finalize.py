@@ -8,7 +8,7 @@ from workflow.selection import load,dump,choose_omega,digest,SEEDS
 from workflow.run import sha
 from tools.evaluation import AO,Model
 from workflow.selection import metrics
-MATERIALS=['BP','SiC','AlN','InTe','TiS2']
+MATERIALS=['BP','AlN','InTe','TiS2']
 
 def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -23,6 +23,8 @@ def freeze(validate_only=False):
         return load(path)
     for p in [BASE/'finalize.py',BASE/'source/tools/evaluation.py',BASE/'source/workflow/selection.py']:
         files[str(p)]=sha(p)
+    amendment=record(BASE/'SiC-removal.json')
+    assert amendment['active_materials']==MATERIALS and not amendment['holdout_generated_at_amendment']
     pointreg=record(BASE/'point-registration.json')
     dev=record(BASE/'points/development224.json')
     assert np.asarray(dev).shape==(224,3)
@@ -119,7 +121,7 @@ def freeze(validate_only=False):
         return
     dump(BASE/'freeze.json',dict(frozen_utc=now(),files=files,materials=entries,points=pointreg,
          holdout_generated=False,holdout_read=False,all_development_verdicts_frozen=True))
-    print('Frozen all five material statuses and all selected endpoints')
+    print('Frozen all four material statuses and all selected endpoints')
 
 def score():
     frozen=load(BASE/'freeze.json')
@@ -166,7 +168,7 @@ def score():
     print('New holdout scored after freeze')
 
 def report():
-    results=load(BASE/'holdout/results.json');rows=[];lines=['# 五材料投影度规则：前瞻结果','',
+    results=load(BASE/'holdout/results.json');rows=[];lines=['# 四材料投影度规则：前瞻结果','',
       '训练预测先提交；开发集判定与所有端点冻结后生成1000个新留出点，一次性评分。单位meV。规则成败只按预登记开发集目标RMS判断，留出不重新判定或调参。','',
       '|材料|最高带平均投影度|预测|开发不扫RMS|开发扫描RMS|规则判定|留出不扫 目标/Ef±2|留出扫描 目标/Ef±2|',
       '|---|---:|---|---:|---:|---|---|---|']

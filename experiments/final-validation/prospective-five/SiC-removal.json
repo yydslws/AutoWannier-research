@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-25",
+  "archive": "/home/public1/databkp/taohg/data/C2DB/poscardata.zip",
+  "archive_sha256": "a73ff6e356f9e242d799f16bec7a6918784b1d59072932abf9626d1bdcf2c4fa",
+  "searches": {
+    "CSi": [],
+    "SiC": []
+  },
+  "removed": "SiC",
+  "reason": "Neither CSi nor SiC exists in the registered C2DB archive; no eligible planar hexagonal monolayer structure available",
+  "authorization": "User: search CSi; remove if absent; do not construct structure",
+  "original_materials": [
+    "BP",
+    "SiC",
+    "AlN",
+    "InTe",
+    "TiS2"
+  ],
+  "active_materials": [
+    "BP",
+    "AlN",
+    "InTe",
+    "TiS2"
+  ],
+  "replacement": null,
+  "holdout_generated_at_amendment": false
+}

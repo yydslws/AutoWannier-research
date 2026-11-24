@@ -46,6 +46,8 @@ HfS2/HfSe2 与 ZrS2/ZrSe2 的底部/半芯诊断独立使用既有训练与开�
 
 Hf/Zr 只读诊断已完成：[逐带与半芯报告](experiments/final-validation/hf-semicore-diagnosis/README.md)。Hf两材料新增误差集中在最高两带，最底三带正新增贡献均为0；半芯/目标间隙约18 eV，Hf 4f在当前赝势芯中。因此不触发以半芯贴近为条件的开发修法。
 
+2026-11-25 名单修订：原 C2DB 包按 `CSi` 和 `SiC` 均检索不到结构，按用户要求删除SiC，不自行构造。有效前瞻名单为BP、AlN、InTe、TiS2；开发判据4/4命中，全部端点冻结后才开新留出点，见[名单修订记录](experiments/final-validation/prospective-five/SiC-removal.json)。
+
 ## 16 材料最终检验
 
 以下全部误差单位 meV，来自固定方案在新 1000 留出点的一次性评分。起点为原 A（Ef±2 冻结窗）+standard Ω 的三个 3600 s 种子 RMS 算术均值；最终值是主路径四种子中按 Ω 选出的单端点，预算也是 3600 s。原 12 材料已有开发历史；最后四行为此前未用过的新材料。
