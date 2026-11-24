@@ -1,0 +1,11 @@
+{
+  "indices": {
+    "all_target": 0,
+    "Ef_pm2": 0
+  },
+  "candidate_ids": {
+    "all_target": "grid-extra0-mu0",
+    "Ef_pm2": "grid-extra0-mu0"
+  },
+  "screen_sha256": "3389f93d8e3d39fd75ded2c0066c8133118256a1afba19369e18244b23decb3a"
+}

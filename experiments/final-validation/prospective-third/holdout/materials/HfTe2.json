@@ -1,0 +1,191 @@
+{
+  "material": "HfTe2",
+  "eligible": true,
+  "prediction": "none",
+  "highest_band_mean": 0.5444808152259509,
+  "development_verdict": {
+    "material": "HfTe2",
+    "prediction": "none",
+    "highest_band_mean": 0.5444808152259509,
+    "highest_band_min": 0.26969471512032633,
+    "rules": {
+      "rule1": {
+        "statistic": "mean",
+        "value": 0.544480815225951,
+        "threshold": 0.25,
+        "predicted_policy": "none"
+      },
+      "rule2": {
+        "statistic": "mesh minimum",
+        "value": 0.26969471512032633,
+        "threshold": 0.1,
+        "predicted_policy": "none"
+      }
+    },
+    "rule_verdicts": {
+      "rule1": true,
+      "rule2": true
+    },
+    "development_no_scan_RMS_meV": 2.443879071713216,
+    "development_scan_RMS_meV": 1.7146059752533303,
+    "rule_correct": true,
+    "scan_result_sha256": "5408ab846e9381edffc6e008c4291d498a5b3a3dbe0bb31c083ddaf89d5647a2",
+    "none_result_sha256": "e82906410277b41622b23f293bc4e24145f481b7340794a8203d67a4775bc181",
+    "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+    "holdout_read": false
+  },
+  "arms": {
+    "none": {
+      "all_target": {
+        "failed": false,
+        "num_wann": 13,
+        "candidate": "grid-extra0-mu0",
+        "seed": 2026112211,
+        "converged": true,
+        "Omega": 21.7934617447372,
+        "test": {
+          "all_target": {
+            "RMS_meV": 2.6654362824471147,
+            "max_meV": 48.232326068421706
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.5354240781685919,
+            "max_meV": 3.676008367335726
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 3.1131395229304237,
+            "max_meV": 48.232326068421706
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 2.443879071713216,
+            "max_meV": 40.19377868786361
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.5083706535205436,
+            "max_meV": 3.57986137367039
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 2.8512321278172164,
+            "max_meV": 40.19377868786361
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/runs/HfTe2/scan/confirmation/37bb3d6085b039c3c4382290e0baa25bf7f4b51d93bc79c06a9146d2d534b46e/2026112211"
+      },
+      "Ef_pm2": {
+        "failed": false,
+        "num_wann": 13,
+        "candidate": "grid-extra0-mu0",
+        "seed": 2026112211,
+        "converged": true,
+        "Omega": 21.7934617447372,
+        "test": {
+          "all_target": {
+            "RMS_meV": 2.6654362824471147,
+            "max_meV": 48.232326068421706
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.5354240781685919,
+            "max_meV": 3.676008367335726
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 3.1131395229304237,
+            "max_meV": 48.232326068421706
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 2.443879071713216,
+            "max_meV": 40.19377868786361
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.5083706535205436,
+            "max_meV": 3.57986137367039
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 2.8512321278172164,
+            "max_meV": 40.19377868786361
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/runs/HfTe2/scan/confirmation/37bb3d6085b039c3c4382290e0baa25bf7f4b51d93bc79c06a9146d2d534b46e/2026112211"
+      }
+    },
+    "scan": {
+      "all_target": {
+        "failed": false,
+        "num_wann": 15,
+        "candidate": "grid-extra2-mu0",
+        "seed": 2026112213,
+        "converged": true,
+        "Omega": 55.58665515989344,
+        "test": {
+          "all_target": {
+            "RMS_meV": 1.739927075435407,
+            "max_meV": 16.259731610489325
+          },
+          "Ef_pm2": {
+            "RMS_meV": 1.511530334048668,
+            "max_meV": 9.644198118448521
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 1.819103963798384,
+            "max_meV": 16.259731610489325
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 1.7146059752533303,
+            "max_meV": 11.804108679932312
+          },
+          "Ef_pm2": {
+            "RMS_meV": 1.586085936543758,
+            "max_meV": 8.525130574509099
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 1.760682831842479,
+            "max_meV": 11.804108679932312
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/runs/HfTe2/scan/confirmation/8d45bb090fd7a3a3aa3813fda18ea5341bd74c7a96404ad6c604bd54d078dd0b/2026112213"
+      },
+      "Ef_pm2": {
+        "failed": false,
+        "num_wann": 13,
+        "candidate": "grid-extra0-mu0",
+        "seed": 2026112211,
+        "converged": true,
+        "Omega": 21.7934617447372,
+        "test": {
+          "all_target": {
+            "RMS_meV": 2.6654362824471147,
+            "max_meV": 48.232326068421706
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.5354240781685919,
+            "max_meV": 3.676008367335726
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 3.1131395229304237,
+            "max_meV": 48.232326068421706
+          }
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 2.443879071713216,
+            "max_meV": 40.19377868786361
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.5083706535205436,
+            "max_meV": 3.57986137367039
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 2.8512321278172164,
+            "max_meV": 40.19377868786361
+          }
+        },
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/runs/HfTe2/scan/confirmation/37bb3d6085b039c3c4382290e0baa25bf7f4b51d93bc79c06a9146d2d534b46e/2026112211"
+      }
+    }
+  }
+}

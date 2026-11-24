@@ -1,0 +1,31 @@
+{
+  "material": "TiSe2",
+  "prediction": "none",
+  "highest_band_mean": 0.8314739914769436,
+  "highest_band_min": 0.7778882055553689,
+  "rules": {
+    "rule1": {
+      "statistic": "mean",
+      "value": 0.8314739914769436,
+      "threshold": 0.25,
+      "predicted_policy": "none"
+    },
+    "rule2": {
+      "statistic": "mesh minimum",
+      "value": 0.7778882055553689,
+      "threshold": 0.1,
+      "predicted_policy": "none"
+    }
+  },
+  "rule_verdicts": {
+    "rule1": true,
+    "rule2": true
+  },
+  "development_no_scan_RMS_meV": 0.044292762187496,
+  "development_scan_RMS_meV": 0.044292762187496,
+  "rule_correct": true,
+  "scan_result_sha256": "655cf0994128f0a47d9db098894247a9b4875bd74a387763235e020e5c1227df",
+  "none_result_sha256": "b7eac8af49b6edf96d10e690d75c0e17761fbf86c9bd474ad1edfb867ae925ae",
+  "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+  "holdout_read": false
+}

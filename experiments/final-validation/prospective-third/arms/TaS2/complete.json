@@ -1,0 +1,31 @@
+{
+  "material": "TaS2",
+  "prediction": "none",
+  "highest_band_mean": 0.7241280981818591,
+  "highest_band_min": 0.6325390636779866,
+  "rules": {
+    "rule1": {
+      "statistic": "mean",
+      "value": 0.7241280981818592,
+      "threshold": 0.25,
+      "predicted_policy": "none"
+    },
+    "rule2": {
+      "statistic": "mesh minimum",
+      "value": 0.6325390636779866,
+      "threshold": 0.1,
+      "predicted_policy": "none"
+    }
+  },
+  "rule_verdicts": {
+    "rule1": true,
+    "rule2": true
+  },
+  "development_no_scan_RMS_meV": 0.2105539900811474,
+  "development_scan_RMS_meV": 0.2105539900811474,
+  "rule_correct": true,
+  "scan_result_sha256": "8386ac78e57c9fdfd98a62ee1696216f60d16ff8737467662bbdc6e3a2f8595a",
+  "none_result_sha256": "f7805ed96097cb2f7d5f6b1f4b84c4472fda253ff25e83e9aae685718357a039",
+  "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+  "holdout_read": false
+}

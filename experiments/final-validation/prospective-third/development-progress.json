@@ -1,0 +1,129 @@
+{
+  "completed": [
+    {
+      "material": "HfTe2",
+      "prediction": "none",
+      "highest_band_mean": 0.5444808152259509,
+      "highest_band_min": 0.26969471512032633,
+      "rules": {
+        "rule1": {
+          "statistic": "mean",
+          "value": 0.544480815225951,
+          "threshold": 0.25,
+          "predicted_policy": "none"
+        },
+        "rule2": {
+          "statistic": "mesh minimum",
+          "value": 0.26969471512032633,
+          "threshold": 0.1,
+          "predicted_policy": "none"
+        }
+      },
+      "rule_verdicts": {
+        "rule1": true,
+        "rule2": true
+      },
+      "development_no_scan_RMS_meV": 2.443879071713216,
+      "development_scan_RMS_meV": 1.7146059752533303,
+      "rule_correct": true,
+      "scan_result_sha256": "5408ab846e9381edffc6e008c4291d498a5b3a3dbe0bb31c083ddaf89d5647a2",
+      "none_result_sha256": "e82906410277b41622b23f293bc4e24145f481b7340794a8203d67a4775bc181",
+      "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+      "holdout_read": false
+    },
+    {
+      "material": "TiSe2",
+      "prediction": "none",
+      "highest_band_mean": 0.8314739914769436,
+      "highest_band_min": 0.7778882055553689,
+      "rules": {
+        "rule1": {
+          "statistic": "mean",
+          "value": 0.8314739914769436,
+          "threshold": 0.25,
+          "predicted_policy": "none"
+        },
+        "rule2": {
+          "statistic": "mesh minimum",
+          "value": 0.7778882055553689,
+          "threshold": 0.1,
+          "predicted_policy": "none"
+        }
+      },
+      "rule_verdicts": {
+        "rule1": true,
+        "rule2": true
+      },
+      "development_no_scan_RMS_meV": 0.044292762187496,
+      "development_scan_RMS_meV": 0.044292762187496,
+      "rule_correct": true,
+      "scan_result_sha256": "655cf0994128f0a47d9db098894247a9b4875bd74a387763235e020e5c1227df",
+      "none_result_sha256": "b7eac8af49b6edf96d10e690d75c0e17761fbf86c9bd474ad1edfb867ae925ae",
+      "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+      "holdout_read": false
+    },
+    {
+      "material": "TaS2",
+      "prediction": "none",
+      "highest_band_mean": 0.7241280981818591,
+      "highest_band_min": 0.6325390636779866,
+      "rules": {
+        "rule1": {
+          "statistic": "mean",
+          "value": 0.7241280981818592,
+          "threshold": 0.25,
+          "predicted_policy": "none"
+        },
+        "rule2": {
+          "statistic": "mesh minimum",
+          "value": 0.6325390636779866,
+          "threshold": 0.1,
+          "predicted_policy": "none"
+        }
+      },
+      "rule_verdicts": {
+        "rule1": true,
+        "rule2": true
+      },
+      "development_no_scan_RMS_meV": 0.2105539900811474,
+      "development_scan_RMS_meV": 0.2105539900811474,
+      "rule_correct": true,
+      "scan_result_sha256": "8386ac78e57c9fdfd98a62ee1696216f60d16ff8737467662bbdc6e3a2f8595a",
+      "none_result_sha256": "f7805ed96097cb2f7d5f6b1f4b84c4472fda253ff25e83e9aae685718357a039",
+      "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+      "holdout_read": false
+    },
+    {
+      "material": "PtTe2",
+      "prediction": "none",
+      "highest_band_mean": 0.617978421589115,
+      "highest_band_min": 0.5474360050380696,
+      "rules": {
+        "rule1": {
+          "statistic": "mean",
+          "value": 0.6179784215891151,
+          "threshold": 0.25,
+          "predicted_policy": "none"
+        },
+        "rule2": {
+          "statistic": "mesh minimum",
+          "value": 0.5474360050380696,
+          "threshold": 0.1,
+          "predicted_policy": "none"
+        }
+      },
+      "rule_verdicts": {
+        "rule1": true,
+        "rule2": true
+      },
+      "development_no_scan_RMS_meV": 0.1163865147041807,
+      "development_scan_RMS_meV": 0.1163865147041807,
+      "rule_correct": true,
+      "scan_result_sha256": "5b4d3dd4a66281b422939178a463654eaa66e403530bd5e687d89bdc7d8be059",
+      "none_result_sha256": "92b2cf5e94fb4d65434bc9df63046658bb152f703d21e861c19e9904138feabc",
+      "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+      "holdout_read": false
+    }
+  ],
+  "pending": []
+}

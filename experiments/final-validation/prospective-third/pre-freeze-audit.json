@@ -1,0 +1,20 @@
+{
+  "checked_utc": "2026-11-24T17:40:18.748099+00:00",
+  "verified_files": 202,
+  "eligible": [
+    "HfTe2",
+    "TiSe2",
+    "TaS2",
+    "PtTe2"
+  ],
+  "audited_complete": [
+    "HfTe2",
+    "TiSe2",
+    "TaS2",
+    "PtTe2"
+  ],
+  "incomplete": [],
+  "failures": [],
+  "pending_NbSe2_decision": false,
+  "holdout_generated": false
+}

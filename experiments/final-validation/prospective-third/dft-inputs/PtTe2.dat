@@ -1,0 +1,44 @@
+System.CurrrentDirectory ./
+System.Name openmx
+DATA.PATH /home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19
+level.of.stdout 1
+level.of.fileout 1
+Species.Number 2
+<Definition.of.Atomic.Species
+Pt Pt7.0-s3p2d2f1 Pt_PBE19
+Te Te7.0-s3p2d2f1 Te_PBE19
+Definition.of.Atomic.Species>
+Atoms.Number 3
+Atoms.SpeciesAndCoordinates.Unit Ang
+<Atoms.SpeciesAndCoordinates
+1 Pt 0.00000000000000 -0.00000000000000 11.99999999952176 8.0 8.0
+2 Te 2.00791032511748 1.15926756671521 13.38721422907527 8.0 8.0
+3 Te -0.00000000000000 2.31853513343042 10.61278577092473 8.0 8.0
+Atoms.SpeciesAndCoordinates>
+Atoms.UnitVectors.Unit Ang
+<Atoms.UnitVectors
+4.01582065023497 0.00000000000000 0.00000000000000
+-2.00791032511748 3.47780270014562 0.00000000000000
+0.00000000000000 0.00000000000000 24.00000000000000
+Atoms.UnitVectors>
+scf.XcType GGA-PBE
+scf.SpinPolarization off
+scf.SpinOrbit.Coupling off
+scf.ElectronicTemperature 300.0
+scf.energycutoff 400.0
+scf.maxIter 300
+scf.EigenvalueSolver band
+scf.Kgrid 12 12 1
+scf.Mixing.Type rmm-diisk
+scf.Init.Mixing.Weight 0.1
+scf.Min.Mixing.Weight 0.001
+scf.Max.Mixing.Weight 0.3
+scf.Mixing.History 10
+scf.Mixing.StartPulay 8
+scf.criterion 1.0e-8
+scf.lapack.dste dstevx
+MD.Type nomd
+MD.maxIter 1
+HS.fileout on
+HS.fileout.version 3
+Band.dispersion off

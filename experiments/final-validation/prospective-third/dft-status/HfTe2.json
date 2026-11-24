@@ -1,0 +1,25 @@
+{
+  "material": "HfTe2",
+  "failed": false,
+  "phase": "preprocess",
+  "returncode": 0,
+  "scf_last_normRD": 1.726e-09,
+  "scf_iterations": 21,
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/HfTe2/preprocessed",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "1319fe2342038b7205ba3c70060237dd6f894ff6aa8b1bd7b487bed2f8565c04",
+    "overlaps.h5": "d8446d987695bcb11fbf9bb6bcdbc7839380d8b613fc3858abbab6216f739ad5",
+    "lat.dat": "ab32b4e9ac51ef1976f68bf3e1fbfcd524888cbccd6b32aa6865db883860eb5b",
+    "rlat.dat": "5d237c8c9f9602ba2db17c26b55691d8b6927fedb2fa61a6c041ba284a3cdc40",
+    "site_positions.dat": "d17ee3f4fdd53917969a06fb2a7aaf5556d5a2083f15739f7e65b08f190b7994",
+    "orbital_types.dat": "9e842d62a980c0503ae60fb16961e898876537de4d9f7b41533f62b08af6f076",
+    "element.dat": "65e6b4de3a9e93b3c5557cd878c4bcb5f10b4f5ecc6464abcdf4b854a22f9746",
+    "info.json": "7a56e378ed37812ba9aae8b77882bfb2912ec11e62ebf40d4a33a1069ecc62a9"
+  },
+  "raw_output_sha256": {
+    "openmx.out": "15cfa5dba9715bcf53d9e87fd57c30df080d16ea0897f1043a7c306c148b3ea8",
+    "openmx.scfout": "fe84dd9164db89402c65b912cbe8f0bb0b29bee32c1a36a43d46321394f3dc50",
+    "scf.log": "fe1c5286568089368db97217818c1a36fe562af4ed66b0320fbcc35bc1ef2a53"
+  },
+  "seconds": 106.92776832357049
+}

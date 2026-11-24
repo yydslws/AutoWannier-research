@@ -1,0 +1,31 @@
+{
+  "material": "PtTe2",
+  "prediction": "none",
+  "highest_band_mean": 0.617978421589115,
+  "highest_band_min": 0.5474360050380696,
+  "rules": {
+    "rule1": {
+      "statistic": "mean",
+      "value": 0.6179784215891151,
+      "threshold": 0.25,
+      "predicted_policy": "none"
+    },
+    "rule2": {
+      "statistic": "mesh minimum",
+      "value": 0.5474360050380696,
+      "threshold": 0.1,
+      "predicted_policy": "none"
+    }
+  },
+  "rule_verdicts": {
+    "rule1": true,
+    "rule2": true
+  },
+  "development_no_scan_RMS_meV": 0.1163865147041807,
+  "development_scan_RMS_meV": 0.1163865147041807,
+  "rule_correct": true,
+  "scan_result_sha256": "5b4d3dd4a66281b422939178a463654eaa66e403530bd5e687d89bdc7d8be059",
+  "none_result_sha256": "92b2cf5e94fb4d65434bc9df63046658bb152f703d21e861c19e9904138feabc",
+  "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+  "holdout_read": false
+}

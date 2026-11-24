@@ -1,0 +1,31 @@
+{
+  "material": "HfTe2",
+  "prediction": "none",
+  "highest_band_mean": 0.5444808152259509,
+  "highest_band_min": 0.26969471512032633,
+  "rules": {
+    "rule1": {
+      "statistic": "mean",
+      "value": 0.544480815225951,
+      "threshold": 0.25,
+      "predicted_policy": "none"
+    },
+    "rule2": {
+      "statistic": "mesh minimum",
+      "value": 0.26969471512032633,
+      "threshold": 0.1,
+      "predicted_policy": "none"
+    }
+  },
+  "rule_verdicts": {
+    "rule1": true,
+    "rule2": true
+  },
+  "development_no_scan_RMS_meV": 2.443879071713216,
+  "development_scan_RMS_meV": 1.7146059752533303,
+  "rule_correct": true,
+  "scan_result_sha256": "5408ab846e9381edffc6e008c4291d498a5b3a3dbe0bb31c083ddaf89d5647a2",
+  "none_result_sha256": "e82906410277b41622b23f293bc4e24145f481b7340794a8203d67a4775bc181",
+  "prediction_commit": "ab1a1314132eb4b63af90f3fd459649a815f143e",
+  "holdout_read": false
+}
