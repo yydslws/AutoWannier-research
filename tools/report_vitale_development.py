@@ -30,6 +30,12 @@ def report(base,out):
                 fit=fit,kernel_diagnostics=kernel_diagnostics.get(str(k)),selected=s,failures=None if result is None else dict(Counter(r.get('error','unknown') for r in result['rows'] if r['kappa']==k and r['failed']))))
         lines.append(f"|{mat}|{'待完成' if fit is None else fit['minimal_AOs']} / {meta['target_count']}|{pair(oldmain['development'])}|"+'|'.join(vals)+'|')
     lines+=['','最小价基：主族 ns+np；过渡金属 ns+(n−1)d。Zr/Mo/Hf 的价 s 为径向2，W/Pt 为径向1。投影度使用非正交所选 AO 子空间的正交投影范数。训练网格 16×16×1，排除原登记半芯带，在全部保留态上等权、非分箱拟合 ½erfc((ε−μ)/σ)。μ=μ_fit−κσ_fit，σ=σ_fit；能量为绝对 eV。完整 AO 输入、原 expanded 列池、最优锚点算法、冻结容量规则、log MLWF 保持不变。','', '表内扫描基准是按全目标 RMS 选出的 final-validation 模型在开发集上的误差；comparison.json 另含按 Ef±2 选择的原模型，便于双口径对照。']
+    lines += ['', '## 有效材料数与成功子集宏平均', '', '下列均值只覆盖该 κ 有效材料，同时列出同一子集的扫描基准；失败材料不按零误差计入。', '', '|κ|有效材料/16|目标RMS宏平均|同子集扫描基准|Ef±2宏平均|同子集扫描基准|', '|---:|---:|---:|---:|---:|---:|']
+    for k in [3,2,4]:
+        good=[r for r in rows if r['kappa']==k and r['selected'] is not None and not r['selected']['failed']]
+        near=[r for r in good if r['selected']['receipt']['development']['Ef_pm2'] is not None]
+        def mean(values):return 'NA' if not values else f'{np.mean(values):.6f}'
+        lines.append(f'|{k}|{len(good)}/16|'+mean([r['selected']['receipt']['development']['all_target']['RMS_meV'] for r in good])+'|'+mean([r['old_all_target']['all_target']['RMS_meV'] for r in good])+'|'+mean([r['selected']['receipt']['development']['Ef_pm2']['RMS_meV'] for r in near])+'|'+mean([r['old_all_target']['Ef_pm2']['RMS_meV'] for r in near])+'|')
     lines += ['', '## 失败与端点状态', '', '失败发生在原约束/秩检查时，不报告无效 RMS。未改变冻结窗口规则、正交容差或秩阈值来补救。', '', '|材料|κ|有效种子/4|失败原因|', '|---|---:|---:|---|']
     for r in rows:
         if r['failures'] is None:continue
