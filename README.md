@@ -16,7 +16,7 @@
 
 投影度沿用本轮 Löwdin 定义：`p_n(k) = sum_{a∈I} |[S(k)^(1/2) C_n(k)]_a|²`；对每个 k 按能量排序，取目标区间最高一条 `n=N` 的 256 点等权均值。I 为本轮规定的投影轨道：MoS2/MoTe2/MoSe2/WSe2/ZrS2/ZrSe2/HfS2/HfSe2/PtSe2 用金属 d＋配体 s,p；GaS/GaSe/GaTe/InSe/SnS2/SnSe2/hBN 沿用 s+p。具体壳层及 AO 索引保存在训练投影记录中。
 
-两分支均固定 `scdm_mu=U−0.1W`、`scdm_sigma=0.2W`，冻结窗口规则、log MLWF 和四种子取最小 Ω 保持本轮设置；扫描分支仅扫描容量。此处先登记开发规则，尚未接入 `select` 的自动分支；上文历史 14 候选流程继续保留。
+两分支均固定 `scdm_mu=U−0.1W`、`scdm_sigma=0.2W`，冻结窗口规则、log MLWF 和四种子取最小 Ω 保持本轮设置；扫描分支仅扫描容量。CLI 用 `select --capacity-policy auto` 自动分支；上文历史 14 候选流程由默认 `--capacity-policy legacy` 保留。
 
 本规则在补齐 MoS2/MoTe2 各两条缺失训练投影之前登记（提交 `becac3f`），阈值未随补齐结果调整。仅对这两个材料已有训练 H/S 各做 256 个两带本征求解后，覆盖已达 213/213 条目标带、141/141 条对照带。**141 条对照带的逐带平均投影度全部 >0.25，最低为 SnS2 第 12 条目标带的 0.324031；五个损失较大主族材料最高目标带的均值均 <0.25，最大为 InSe 的 0.202116。** 因此本组训练数据对应 GaS/GaSe/GaTe/InSe/hBN 扫描容量，其余 11 材料不扫描。未新增 k 点，未运行 DFT、SCDM、MLWF 或参数扫描；本次仅核验判据，未执行新的分支实验。
 
@@ -80,6 +80,8 @@ python autowannier.py select \
 ```
 
 `select` 从 AO 输入重新准备训练谱、14 候选、开发集参考谱、筛选和确认；输出目录必须不存在。只读取显式传入的开发点，无留出评分步骤。`result.json` 记录两路径结果，`all_target/` 与 `Ef_pm2/` 指向选中模型；可接 `autowannier.py bands --deeph_dir INPUT --scdm_dir OUTPUT/all_target`。普通单配置使用 `autowannier.py run --config CONFIG --deeph_dir INPUT --scdm_dir OUTPUT`；底层开关见 [methods](methods/README.md)。
+
+投影度容量规则：配置需提供 `target.orbitals`，或在固定目标带区间之外另给 `projection_orbitals`。`python autowannier.py predict --config CONFIG --deeph_dir INPUT --output prediction.json` 只用训练谱写最高目标带平均投影度、0.25 预测、输入摘要，不读取开发点，不运行模型优化。`select ... --capacity-policy auto` 按训练预测选择容量扫描或直接四种子确认；`--capacity-policy scan` 强制 extra=0/1/2/4/6/9 的固定 μ0 网格；`--capacity-policy none` 强制 nw=N、直接四种子，不运行筛选种子。两强制模式也记录原规则预测，便于前瞻两臂验证。预测文件、输出目录已有时拒绝覆盖；不扫描模式仍在相同端点报告目标与 Ef±2 指标，无近费米参考态时为 NA。
 
 原版/修正基线通过显式 `baseline=original` / `baseline=fixed` 导出固定历史提交执行，算法和历史默认值不受当前默认改动影响。孤立带旧流程和当前单配置流程均保留。SMV、SMV 窗口搜索及 agent 框架已移出当前实现；旧实验用归档版本复现。
 

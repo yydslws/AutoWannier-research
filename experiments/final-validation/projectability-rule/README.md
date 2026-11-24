@@ -13,7 +13,7 @@
 - 平均投影度严格 `<0.25`：扫描 `num_wann`。
 - 否则（含恰好等于 0.25）：`num_wann=N`，不扫描。
 
-金属 d＋配体 s,p 的九个材料目标均为 13 带；主族材料沿用原登记 s+p 目标区间。指定壳层与所有原子的 AO 索引见 [projection-orbitals.json](projection-orbitals.json)。两分支均固定 μ=U−0.1W、σ=0.2W；冻结窗口规则、log MLWF、四种子最小 Ω 选择保持本轮设置。此处登记判据，尚未接入 CLI 自动分支，未新增容量扫描或分支模型计算。
+金属 d＋配体 s,p 的九个材料目标均为 13 带；主族材料沿用原登记 s+p 目标区间。指定壳层与所有原子的 AO 索引见 [projection-orbitals.json](projection-orbitals.json)。两分支均固定 μ=U−0.1W、σ=0.2W；冻结窗口规则、log MLWF、四种子最小 Ω 选择保持本轮设置。CLI 已提供 `predict` 训练预测命令及 `select --capacity-policy auto` 自动分支，另有 `scan/none` 强制两臂模式；历史默认 `legacy` 保留。本表对应既有16材料训练核验，不含新分支模型评分。
 
 ## 四条缺失目标带的补齐
 

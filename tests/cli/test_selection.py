@@ -12,6 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 import autowannier
 from workflow.selection import candidates,choose_error,choose_omega,metrics,SEEDS
+from workflow.prepare import capacity_decision,prepare_training
 
 
 def row(omega,error,converged=False):
@@ -20,6 +21,33 @@ def row(omega,error,converged=False):
 
 
 class Selection(unittest.TestCase):
+    def test_capacity_rule_is_strict_and_forced_arms_preserve_prediction(self):
+        self.assertEqual(capacity_decision(.249999)['effective_policy'],'scan')
+        self.assertEqual(capacity_decision(.25)['effective_policy'],'none')
+        self.assertEqual(capacity_decision(.7,'scan')['predicted_policy'],'none')
+        self.assertEqual(capacity_decision(.7,'scan')['effective_policy'],'scan')
+        for bad in [float('nan'),-.1,1.1]:
+            with self.assertRaises(ValueError):capacity_decision(bad)
+
+    def test_training_policy_filters_mu_and_does_not_read_development(self):
+        from workflow import prepare as prep
+        class FakeAO:
+            spinful=False
+            ef=0.
+            types=[[0,1]]
+            def bands(self,q):raise AssertionError('Prediction must not load development spectra')
+        cfg={'target':{'orbitals':'S:s,S:p'}}
+        en=np.tile([-5.,-1.,1.,3.,7.],(256,1))
+        for highest,expected in [(.2,6),(.25,1)]:
+            weight=np.zeros((4,5));weight[:,:4]=np.eye(4);weight[:,3]*=highest
+            with patch.object(prep,'AO',return_value=FakeAO()),patch.object(prep,'training',return_value=(en,weight)),patch.object(prep.np,'loadtxt',return_value=np.array([16])),patch.object(prep,'column_pool',return_value=list(range(1,6))):
+                cs,_,info=prepare_training(cfg,Path('/unused'),'auto')
+            self.assertEqual(len(cs),expected)
+            self.assertEqual(info['capacity_rule']['highest_target_band_mean'],highest)
+            self.assertTrue(all(c['id'].endswith('-mu0') for c in cs))
+            self.assertTrue(all(c['config']['scdm_mu']==2.2 for c in cs))
+            self.assertTrue(all(c['config']['scdm_sigma']==1.6 for c in cs))
+
     def test_omega_does_not_prefilter_by_error_or_convergence(self):
         rows=[dict(failed=True,Omega=-100),row(5,1,True),row(2,9),row(2,0)]
         self.assertEqual(choose_omega(rows),2)
@@ -91,5 +119,39 @@ class Selection(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 autowannier.main(['select','--config',str(d/'cfg.json'),'--deeph_dir',str(d),
                     '--development-kpoints',str(d/'dev.json'),'--scdm_dir',str(directory)])
+
+    def test_no_scan_runs_four_confirmations_without_screen(self):
+        from workflow import run as driver
+        calls=[]
+        class FakeServer:
+            def __init__(self,*args):self.log=io.StringIO()
+            def close(self):self.log.close()
+            def invoke(self,cfg,out):
+                self_choices=json.loads((out.parents[3]/'choices.json').read_text())
+                assert self_choices['candidate_ids']['all_target']=='grid-extra0-mu0'
+                calls.append(cfg);out.mkdir(parents=True)
+                for name in ('H_k_wann.h5','U_optimized.h5','W_AO.h5','disentangle-report.json'):
+                    (out/name).write_text('fixture')
+                return dict(success=True,report=dict(orthonormality_error=0.,final_frozen_projector_error=0.,
+                    subspace_change_after_MLWF=0.,Omega=float(-cfg['mlwf_initial_global_seed']),
+                    MLWF_projected_gradient_inf=0.,MLWF_converged=True,MLWF_seconds=1.,
+                    MLWF_iterations_actual=1,MLWF_stop_reason='optimizer_criterion'))
+        class FakeModel:
+            def __init__(self,*a,**k):pass
+            def bands(self,q):return np.zeros((224,1))
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp);out=d/'out';(d/'cfg.json').write_text('{}');(d/'dev.json').write_text('[]')
+            for name in ('hamiltonians_pred.h5','overlaps.h5','info.json','lat.dat','rlat.dat','site_positions.dat','orbital_types.dat','element.dat'):
+                (d/name).write_text('fixture')
+            cs=[dict(id='grid-extra0-mu0',error=None,config=dict(mlwf_seconds=600.,num_wann=1))]
+            info=dict(fermi_level=0.,target_count=1,capacity_rule=dict(effective_policy='none'))
+            with patch.object(driver,'prepare',return_value=(cs,np.zeros((224,3)),np.zeros((224,1)),info)),patch.object(driver,'Server',FakeServer),patch.object(driver,'Model',FakeModel),redirect_stdout(io.StringIO()):
+                rc=autowannier.main(['select','--config',str(d/'cfg.json'),'--deeph_dir',str(d),'--development-kpoints',str(d/'dev.json'),'--scdm_dir',str(out),'--capacity-policy','auto','--workers','1'])
+            self.assertEqual(rc,0)
+            self.assertEqual([c['mlwf_seconds'] for c in calls],[3600]*4)
+            result=json.loads((out/'result.json').read_text())
+            self.assertEqual(result['screen'],[])
+            self.assertFalse(result['screen_performed'])
+            self.assertEqual(result['selected']['all_target']['receipt']['seed'],SEEDS[-1])
 
 if __name__=='__main__':unittest.main()

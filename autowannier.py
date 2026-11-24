@@ -162,6 +162,12 @@ def main(argv=None):
     sel.add_argument('--development-kpoints', required=True, help='JSON array of 224 development coordinates')
     sel.add_argument('--julia')
     sel.add_argument('--workers', type=int, choices=range(1,9), default=4)
+    sel.add_argument('--capacity-policy',choices=['legacy','auto','scan','none'],default='legacy',
+                     help='auto: highest training-band mean <0.25 scans capacity; scan/none force an arm; legacy retains 14 candidates')
+    pred = sub.add_parser('predict', help='training-only highest-band projectability and capacity prediction; no optimization')
+    pred.add_argument('--config',required=True)
+    pred.add_argument('--deeph_dir',required=True)
+    pred.add_argument('--output',required=True,help='new prediction JSON; existing files refused')
     b = sub.add_parser('bands', help='interpolate bands from a finished model')
     b.add_argument('--deeph_dir', required=True)
     b.add_argument('--scdm_dir', required=True)
@@ -175,6 +181,25 @@ def main(argv=None):
     e.add_argument('--seed', type=int, default=20261112)
     e.add_argument('--output', help='default: <scdm_dir>/evaluation.json')
     a = p.parse_args(argv)
+    if a.command == 'predict':
+        from workflow.prepare import prepare_training
+        from workflow.selection import load, digest
+        from workflow.run import sha
+        output=Path(a.output)
+        if output.exists():
+            raise FileExistsError(output)
+        cs,ao,info=prepare_training(load(a.config),Path(a.deeph_dir),'auto')
+        result=dict(**info,config_sha256=sha(a.config),development_read=False,
+                    input_sha256={name:sha(Path(a.deeph_dir)/name) for name in
+                       ('hamiltonians_pred.h5','overlaps.h5','info.json','lat.dat','rlat.dat',
+                        'site_positions.dat','orbital_types.dat','element.dat')},
+                    candidate_ids=[c['id'] for c in cs],candidates_sha256=digest(cs))
+        output.parent.mkdir(parents=True,exist_ok=True)
+        with output.open('x') as stream:
+            json.dump(result,stream,indent=2,allow_nan=False)
+            stream.write('\n')
+        print(json.dumps(result['capacity_rule'],ensure_ascii=False))
+        return 0
     if a.command == 'select':
         from workflow.run import run as select_run
         return select_run(a)

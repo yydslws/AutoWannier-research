@@ -72,7 +72,14 @@ def run(args):
     local = threading.local(); servers = []; lock = threading.Lock()
     julia = args.julia or os.environ.get('AW_JULIA',os.environ.get('AUTOWANNIER_JULIA','julia'))
     try:
-        cs,q,ref,info = prepare(config,pre,load(args.development_kpoints))
+        policy=getattr(args,'capacity_policy','legacy')
+        if policy=='legacy':
+            cs,q,ref,info = prepare(config,pre,load(args.development_kpoints))
+        else:
+            cs,q,ref,info = prepare(config,pre,load(args.development_kpoints),policy)
+        no_scan=info.get('capacity_rule',{}).get('effective_policy')=='none'
+        if 'capacity_rule' in info:
+            dump(out/'capacity-decision.json',info['capacity_rule'])
         dump(out/'candidates.json',cs)
         dump(out/'development-kpoints.json',q.tolist())
         dump(out/'solver-config.json',cs[0]['config'])
@@ -133,8 +140,15 @@ def run(args):
             return solve(c['config'],folder,SEARCH_SEED,c['id'])
 
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            rows = list(pool.map(screen,enumerate(cs)))
-            choices = {metric:choose_error(rows,metric) for metric in METRICS}
+            if no_scan:
+                assert len(cs)==1 and cs[0]['config']['num_wann']==info['target_count']
+                rows=[]
+                # The fixed branch has no development screen or error-based choice.
+                mask=abs(ref-info['fermi_level'])<=2
+                choices={metric:0 if not cs[0]['error'] and (metric=='all_target' or mask.any()) else None for metric in METRICS}
+            else:
+                rows = list(pool.map(screen,enumerate(cs)))
+                choices = {metric:choose_error(rows,metric) for metric in METRICS}
             # Freeze configuration choices before fresh four-seed confirmation.
             dump(out/'choices.json',dict(indices=choices,candidate_ids={k:None if i is None else cs[i]['id'] for k,i in choices.items()},screen_sha256=digest(rows)))
             unique = {}; keys = {}
@@ -156,7 +170,8 @@ def run(args):
             if si is not None:
                 # Selected path is directly consumable by bands/evaluate.
                 (out/metric).symlink_to(Path(rr[si]['output'])/'model',target_is_directory=True)
-        result = dict(screen=rows,confirmations=confirmations,selected=selected,development_only=True)
+        result = dict(screen=rows,confirmations=confirmations,selected=selected,development_only=True,
+                      capacity_policy=policy,screen_performed=not no_scan)
         dump(out/'result.json',result)
         return 0 if not selected['all_target']['failed'] else 1
     finally:
