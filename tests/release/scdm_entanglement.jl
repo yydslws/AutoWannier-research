@@ -187,3 +187,16 @@ end
  @test scdm_entanglement.weight_centers([[-1.,1.,3.],[-2.,2.,4.]],c)==[1.,2.]
  @test_throws ArgumentError scdm_entanglement.frozen_indices([-1.,1.],c)
 end
+
+@testset "AO Bloch seed uses overlap metric and preserves subspace" begin
+ S=ComplexF64[2 .2im 0;-.2im 1.5 .1;0 .1 1.]
+ C=inv(sqrt(Hermitian(S)));U=Matrix{ComplexF64}(I,3,3)[:,1:2]
+ T=ComplexF64[0 im;1 0];W=C*U*T
+ V,s,res=job_scdm_entanglement.ao_seed_gauge(U,C,S,W)
+ @test C*V ≈ W atol=1e-13
+ @test V*V' ≈ U*U' atol=1e-13
+ @test res<1e-13
+ @test s≈1
+ @test_throws ErrorException job_scdm_entanglement.ao_seed_gauge(U,C,S,zeros(ComplexF64,3,2))
+ @test_throws DimensionMismatch job_scdm_entanglement.ao_seed_gauge(U,C,S,zeros(ComplexF64,2,2))
+end

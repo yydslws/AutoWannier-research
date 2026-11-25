@@ -6,6 +6,16 @@ using ..kmesh
 using ..spread_functional
 using ..maximally_localized
 
+"""Orient a fixed target subspace with AO Bloch sums in the nonorthogonal S metric."""
+function ao_seed_gauge(U,C,S,W)
+ size(W)==(size(C,1),size(U,2)) || throw(DimensionMismatch("AO seed dimensions differ"))
+ all(isfinite,W) || error("Nonfinite AO seed")
+ A=U'*(C'*S*W);f=svd(A)
+ minimum(f.S)>1e-10*max(1.,maximum(f.S)) || error("AO seed projection is rank deficient")
+ V=U*(f.U*f.Vt)
+ return V,minimum(f.S),norm(C*V-W)/max(norm(W),eps())
+end
+
 function resolve_frozen_bounds!(config, full_E)
  if get(config,"scdm_frozen",false) && !haskey(config,"scdm_frozen_bounds") && !haskey(config,"scdm_frozen_halfwidth")
   o=get(config,"common_target_offset",get(config,"scdm_exclude_bands",0))
@@ -49,6 +59,19 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  U,audit=scdm_entanglement.construct(E,C,config;overlaps=S)
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
  audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
+ seed_audit=nothing
+ if haskey(config,"mlwf_initial_ao_file")
+  !haskey(config,"mlwf_initial_global_seed") || error("AO seed and random rotation are mutually exclusive")
+  W=h5read(config["mlwf_initial_ao_file"],"W_AO_initial")
+  size(W)==(size(C[1],1),nw,nk) || throw(DimensionMismatch("AO seed mesh/shape differs"))
+  sig=Float64[];res=Float64[];change=0.
+  for k in 1:nk
+   V,v,r=ao_seed_gauge(U[k],C[k],S[k],W[:,:,k])
+   change=max(change,norm(V*V'-U[k]*U[k]'));U[k]=V;push!(sig,v);push!(res,r)
+  end
+  change<1e-8 || error("AO seed changed target subspace")
+  seed_audit=Dict("file"=>config["mlwf_initial_ao_file"],"minimum_projected_singular"=>minimum(sig),"max_relative_AO_residual"=>maximum(res),"subspace_change"=>change,"random_rotation"=>false)
+ end
  initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log"))
  backend_audit=Any[]
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
@@ -92,7 +115,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  target_count=get(config,"common_target_count",nw)
  1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
- report=Dict("method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
+ report=Dict("AO_seed"=>seed_audit,"AO_seed_initialization"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
   "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log")),
