@@ -26,9 +26,18 @@ function weighted_adjoint(C,w;overlap=nothing,basis="pao")
  return V'
 end
 
-function select_columns(X,nw;anchor="optimal")
+function select_columns(X,nw;anchor="optimal",fixed_anchor_index=nothing,fixed_columns=nothing)
  anchor in ("optimal","gamma") || throw(ArgumentError("scdm_anchor must be optimal or gamma"))
  !isempty(X) && 0<nw<=minimum(min(size(x)...) for x in X) || throw(ArgumentError("Invalid Wannier dimension"))
+ if fixed_anchor_index!==nothing || fixed_columns!==nothing
+  fixed_anchor_index isa Integer && 1<=fixed_anchor_index<=length(X) || throw(ArgumentError("Invalid fixed SCDM anchor index"))
+  fixed_columns isa AbstractVector && length(fixed_columns)==nw && length(unique(fixed_columns))==nw &&
+   all(c->c isa Integer && all(x->1<=c<=size(x,2),X),fixed_columns) || throw(ArgumentError("Invalid fixed SCDM columns"))
+  columns=Int.(fixed_columns)
+  score=minimum(minimum(eigvals(Hermitian(x[:,columns]'*x[:,columns]))) for x in X)
+  row=Dict("anchor_index"=>fixed_anchor_index,"columns"=>columns,"min_eigenvalue"=>score,"fixed"=>true)
+  return row,Any[row]
+ end
  rows=Any[];best=nothing;cache=Dict{Tuple,Float64}()
  for a in (anchor=="gamma" ? (1:1) : eachindex(X))
   columns=Vector(qr(X[a],Val(true)).p[1:nw]);key=Tuple(columns)
@@ -144,7 +153,13 @@ function construct(E,C,config;overlaps=nothing)
  pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
  pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&
   length(pool)>=nw && all(1 .<= pool .<= size(X[1],2)) || throw(ArgumentError("Invalid SCDM AO column pool"))
- selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"))
+ fixed_columns=get(config,"scdm_fixed_columns",nothing)
+ if fixed_columns!==nothing
+  all(c->c in pool,fixed_columns) || throw(ArgumentError("Fixed SCDM column outside column pool"))
+  fixed_columns=[findfirst(==(c),pool) for c in fixed_columns]
+ end
+ selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"),
+  fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
  for row in anchor_audit;row["columns"]=pool[row["columns"]];end
  U=Matrix{ComplexF64}[];spectra=Any[]
  for x in X

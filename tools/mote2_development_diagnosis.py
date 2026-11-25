@@ -30,11 +30,11 @@ def register(base,out):
         seconds=10800,protocol_sha256=sha(ROOT/'experiments/final-validation/mote2-final24-diagnosis/README.md')))
 
 
-def run(out,seed):
+def run(out,seed,seconds=10800.):
     reg=load(out/'registration.json');pre=Path(reg['inputs'])
     for name,expected in reg['input_sha256'].items():assert sha(pre/name)==expected
     folder=out/'long'/str(seed);folder.mkdir(parents=True,exist_ok=False)
-    cfg=dict(reg['config'],mlwf_initial_global_seed=seed,mlwf_seconds=10800.)
+    cfg=dict(reg['config'],mlwf_initial_global_seed=seed,mlwf_seconds=seconds)
     dump(folder/'config.json',cfg);r=dict(seed=seed,output=str(folder),failed=True,config_sha256=digest(cfg))
     t=time.monotonic();server=None
     try:
