@@ -81,6 +81,10 @@ def report(out):
                 new_common_Ef_pm2_RMS=None if common['failed'] else val(common['new'],'Ef_pm2'),baseline_common_Ef_pm2_RMS=None if common['failed'] else val(common['baseline'],'Ef_pm2'),
                 new_total_attempt_seconds=r['new_total_attempt_seconds'],baseline_total_attempt_seconds=r['baseline_total_attempt_seconds'],
                 training_time_ratio=r['new_total_attempt_seconds']/r['baseline_total_attempt_seconds'],new_wall_seconds=r['new_wall_seconds'],scoring_seconds=r['scoring_seconds'])
+            for key in ['target','Ef_pm2']:
+                av,bv=row[f'new_common_{key}_RMS'],row[f'baseline_common_{key}_RMS']
+                row[f'common_{key}_delta_new_minus_old']=None if av is None or bv is None else av-bv
+            row['new_attempt_plus_preparation_seconds']=r['new_total_attempt_seconds']+frozen['materials'][m]['new']['preparation_seconds']
             comparison.append(row)
     csvwrite(out/'comparison.csv',comparison)
     plot(out,comparison)
