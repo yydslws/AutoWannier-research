@@ -32,8 +32,11 @@ def main(out):
         direct=np.linalg.eigvalsh((h+h.conj().transpose(0,2,1))/2)
         interpolated=Model(p/'model',mesh=n).bands(q)
         delta=float(np.max(abs(direct-interpolated)));assert delta<1e-9
-        audits.append(dict(arm=r['arm'],mesh=n,seed=r['seed'],training_fourier_max_difference_eV=delta))
+        audits.append(dict(arm=r['arm'],mesh=n,seed=r['seed'],training_fourier_max_difference_eV=delta,projection_min_singular=float(np.sqrt(min(min(v) for v in load(p/'model/disentangle-report.json')['scdm']['gram_eigenvalues']))),alignment_min_singular=min(v['gauge_min_singular'] for v in load(p/'model/disentangle-report.json')['scdm']['frozen'])))
     dump(out/'selected-endpoint-audit.json',audits)
+    if audits:
+        lines+=['','投影与冻结对齐条件数核验（选中端点）：','','|阶段|网格|投影 min σ|冻结对齐 min σ|','|---|---|---:|---:|']
+        for row in audits:lines.append(f"|{row['arm']}|{row['mesh']}|{fmt(row['projection_min_singular'])}|{fmt(row['alignment_min_singular'])}|")
     mesh={r['mesh']:r for r in a['selected'] if r['arm']=='mesh'}
     if 16 in mesh and 24 in mesh:
         x,y=mesh[16],mesh[24]
@@ -54,6 +57,22 @@ def main(out):
         if anchor and 24 in mesh:
             r=anchor[0];b=mesh[24]
             lines+=['',f'按此判据选列后重跑四种子，最小Ω={fmt(r["Omega"])}，开发全目标RMS={fmt(r["target_RMS_meV"])} meV；相对本轮常规24×24的ΔΩ={fmt(r["Omega"]-b["Omega"])}、ΔRMS={fmt(r["target_RMS_meV"]-b["target_RMS_meV"])} meV。']
+    pairs=[]
+    for seed in SEEDS:
+        base=out/'mesh/24'/str(seed);fixed=out/'anchor/24'/str(seed)
+        if not all((p/'receipt.json').exists() for p in [base,fixed]):continue
+        br,fr=load(base/'receipt.json'),load(fixed/'receipt.json')
+        if br['failed'] or fr['failed']:continue
+        arrays={}
+        for filename,key in [('H_k_wann.h5','H_k_wann'),('U_optimized.h5','U_optimized'),('W_AO.h5','W_AO')]:
+            with h5py.File(base/'model'/filename) as f:x=read_complex(f[key])
+            with h5py.File(fixed/'model'/filename) as f:y=read_complex(f[key])
+            arrays[key]=dict(equal=bool(np.array_equal(x,y)),max_difference=float(np.max(abs(x-y))))
+        pairs.append(dict(seed=seed,Omega_delta=fr['Omega']-br['Omega'],arrays=arrays))
+    dump(out/'anchor-paired-audit.json',pairs)
+    if len(pairs)==4:
+        equal=all(v['equal'] for row in pairs for v in row['arrays'].values())
+        lines+=['',f'24×24常规与固定重评所选有序列的四种子配对核验：H(k)、U、W_AO数组逐元素完全相同={equal}；详情见anchor-paired-audit.json。']
     if all(n in mesh for n in [18,20,21,22,24]):
         yes=[mesh[n]['target_RMS_meV'] for n in [18,21,24]];no=[mesh[n]['target_RMS_meV'] for n in [20,22]]
         lines+=['','## 假设检验解读','',f'含K的18/21/24最小Ω端点开发全目标RMS依次为 {", ".join(fmt(v) for v in yes)} meV；不含K的20/22依次为 {", ".join(fmt(v) for v in no)} meV。',

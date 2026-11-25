@@ -16,3 +16,7 @@ source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
 ```
 
 汇总生成`RESULTS.md`、`seeds.csv`、`selected.csv`、`analysis.json`、选中端点Fourier重建审计及比较图。未全部返回时标明完成次数，不把部分结果当作完成。网格对照同时改变离散目标和Fourier范围，只能检验与精确包含K的关联，不能独立证明因果，也不构成p值检验。
+
+已完成28/28，全部满足梯度收敛条件，无数值失败。五种指定训练网格与严格16对照的四种子均完整返回。18/21含K仍得到亚meV误差，20/22不含K仍退化，因此是否精确采到K不能单独解释退化。24×24最优锚点复评与原选择一致，重跑四种子H/U/W数组逐元素完全一致。全部28端点已独立重算开发指标并核对输入/源快照/端点哈希；16项Python发布检查通过，六种网格含21×21的Fourier重建检查通过。
+
+[完整报告](RESULTS.md)、[四种子明细](seeds.csv)、[所选端点](selected.csv)、[10种AO集合评分](anchor-distinct-sets.csv)。

@@ -1,0 +1,170 @@
+[
+  {
+    "arm": "anchor",
+    "mesh": 24,
+    "seed": 2026112211,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "anchor",
+    "mesh": 24,
+    "seed": 2026112212,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "anchor",
+    "mesh": 24,
+    "seed": 2026112213,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "anchor",
+    "mesh": 24,
+    "seed": 2026112314,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 16,
+    "seed": 2026112211,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 16,
+    "seed": 2026112212,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 16,
+    "seed": 2026112213,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 16,
+    "seed": 2026112314,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 18,
+    "seed": 2026112211,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 18,
+    "seed": 2026112212,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 18,
+    "seed": 2026112213,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 18,
+    "seed": 2026112314,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 20,
+    "seed": 2026112211,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 20,
+    "seed": 2026112212,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 20,
+    "seed": 2026112213,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 20,
+    "seed": 2026112314,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 21,
+    "seed": 2026112211,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 21,
+    "seed": 2026112212,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 21,
+    "seed": 2026112213,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 21,
+    "seed": 2026112314,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 22,
+    "seed": 2026112211,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 22,
+    "seed": 2026112212,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 22,
+    "seed": 2026112213,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 22,
+    "seed": 2026112314,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 24,
+    "seed": 2026112211,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 24,
+    "seed": 2026112212,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 24,
+    "seed": 2026112213,
+    "development_metrics_exactly_reproduced": true
+  },
+  {
+    "arm": "mesh",
+    "mesh": 24,
+    "seed": 2026112314,
+    "development_metrics_exactly_reproduced": true
+  }
+]
