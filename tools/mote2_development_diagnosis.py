@@ -98,6 +98,33 @@ def report(out):
         if not rr:continue
         lines += ['',f'## {arm} 最小Ω端点逐带误差','','|目标带|PAO带|RMS meV|max meV|平方误差份额 %|Ef±2 RMS meV|','|---|---|---:|---:|---:|---:|']
         for r in rr:lines.append(f"|{r['target_band']}|{r['PAO_band']}|{fmt(r['RMS_meV'])}|{fmt(r['max_meV'])}|{fmt(100*r['squared_error_fraction'])}|{fmt(r['Ef_pm2_RMS_meV'])}|")
+    original=[r for r in allrows if r['arm']=='original'];long=[r for r in allrows if r['arm']=='long']
+    lines += ['', '全部原四种子均达到1e-6梯度停止条件；最小Ω种子不是3600秒超时。min|M_nn|远离零，未出现对角重叠接近零的log奇异性。Ω较低的两个端点仍有约44 meV开发全目标误差，不能用更小Ω推断更好插值。这里只能判断为低质量的数值收敛驻点，未检验Hessian正定性，不能严格证明局部极小。']
+    if len(long)==4:
+        comparison=[]
+        for a,b in zip(original,long):
+            assert a['seed']==b['seed']
+            comparison.append(dict(seed=a['seed'],Omega_delta=b['Omega']-a['Omega'],gradient_delta=b['gradient']-a['gradient'],
+                target_RMS_delta_meV=b['target_RMS']-a['target_RMS'],below_1meV=b['target_RMS']<1))
+        dump(out/'paired-change.json',comparison)
+        lines += ['', '## 延长时限结果','',f'10800秒时限的四个种子中，开发全目标RMS低于1 meV的数量：{sum(r["target_RMS"]<1 for r in long)}/4。',
+            '', '|种子|ΔΩ（长−原）|Δ梯度|Δ开发目标RMS meV|低于1 meV|','|---|---:|---:|---:|---|']
+        for r in comparison:lines.append(f"|{r['seed']}|{fmt(r['Omega_delta'])}|{fmt(r['gradient_delta'])}|{fmt(r['target_RMS_delta_meV'])}|{r['below_1meV']}|")
+        if all(abs(r['Omega_delta'])<1e-10 and abs(r['target_RMS_delta_meV'])<1e-8 for r in comparison):
+            lines += ['', '四个长时限试验均复现原端点。它们在正常梯度停止条件满足时提前结束，没有用满10800秒；仅放宽时间上限不能跳出已收敛驻点。因此该退化不能归因为3600秒预算不足，延长时限未将误差恢复到1 meV以下。这个对照没有测试重新扰动、换目标、容量扫描或改变优化器。']
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig,axes=plt.subplots(1,2,figsize=(13,4.5),layout='constrained')
+    for arm,marker in [('original','o'),('long','x')]:
+        for r in [r for r in allrows if r['arm']==arm]:
+            axes[0].scatter(r['Omega'],r['target_RMS'],marker=marker,label=arm if r['seed']==SEEDS[0] else None)
+            if arm=='original':axes[0].annotate(str(r['seed']), (r['Omega'],r['target_RMS']),fontsize=8,xytext=(3,3),textcoords='offset points')
+        selected=[r for r in bands if r['arm']==arm and r['selected']]
+        if selected:axes[1].plot([r['PAO_band'] for r in selected],[r['RMS_meV'] for r in selected],marker=marker,label=arm)
+    axes[0].set_xlabel('Omega');axes[0].set_ylabel('Development target RMS (meV)');axes[0].legend()
+    axes[1].set_xlabel('PAO band (1-based)');axes[1].set_ylabel('Per-band RMS (meV)');axes[1].set_yscale('log');axes[1].legend()
+    fig.savefig(out/'diagnosis.png',dpi=180);fig.savefig(out/'diagnosis.pdf');plt.close(fig)
     dump(out/'analysis.json',dict(development_only=True,seeds=allrows,per_band=bands));(out/'RESULTS.md').write_text('\n'.join(lines)+'\n')
     print('\n'.join(lines[:12]),flush=True)
 
