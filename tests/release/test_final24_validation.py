@@ -27,7 +27,7 @@ class Final24ValidationTest(unittest.TestCase):
             out=Path(tmp);old=out/'old';new=out/'new'
             for p,o,n in [(old,1,2),(new,0,3)]:dump(p/'config.json',dict(common_target_offset=o,common_target_count=n,num_wann=n))
             def selection(p):return dict(selected={k:dict(failed=False,receipt=dict(output=str(p),seed=1,converged=True)) for k in ['all_target','Ef_pm2']})
-            reg=dict(holdout_seed=2026112507241000,materials={'X':dict(inputs='fake',target_offset=0,target_count=3,
+            reg=dict(holdout_seed=37,materials={'X':dict(inputs='fake',target_offset=0,target_count=3,
                 development_points=[[0.,0.,0.]],baseline=selection(old))})
             dump(out/'registration.json',reg);dump(out/'freeze.json',dict(files={},materials={'X':dict(new=dict(selection(new),total_attempt_seconds=5,wall_seconds=4),baseline_total_attempt_seconds=10)}))
             class FakeAO:
