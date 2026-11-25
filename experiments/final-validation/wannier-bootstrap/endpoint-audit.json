@@ -1,0 +1,602 @@
+[
+  {
+    "material": "AlN",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.2662506089794454e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/AlN/coarse16/2026112212",
+      "source_W_sha256": "f208f8bae5ad8fc8e09b0b003c4e0ddfb70963de119c86bd5c14d7e2279e612b",
+      "seed_sha256": "af133bc60914d4f4b0d96eb28ca79d29ec4c4adf7a574a48d5f7ce9dec8d571e"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.6347646014516273,
+      "max_relative_AO_residual": 0.15666831717842805,
+      "max_S_orthonormality_error": 2.9037550879055456e-12,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "GaN",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.6383220776192e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/GaN/coarse16/2026112314",
+      "source_W_sha256": "13b41842f3185fcce1b7b28293e82773cf4140a884700efdcce436144b5d19b9",
+      "seed_sha256": "9dc1fc005b8a5dbeaa225155c13ed203dede4a3b1a3c476d225873c7d5e8dc3b"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.22517489240978983,
+      "max_relative_AO_residual": 0.44078730126735677,
+      "max_S_orthonormality_error": 3.795978797541695e-13,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "GaS",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0458549864179481e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/GaS/coarse16/2026112314",
+      "source_W_sha256": "acf967704079784699fa57c2507106e154a65f5275eece5d778c0f2f30c1f9e5",
+      "seed_sha256": "f859a5f1a5daa42fcae07051a30b2b3e18f29fb864061576f84a9a11ae4121c2"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.1325711573056334,
+      "max_relative_AO_residual": 0.4015365173228277,
+      "max_S_orthonormality_error": 1.4501127744242366e-10,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "GaSe",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 9.441466109136565e-15,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/GaSe/coarse16/2026112212",
+      "source_W_sha256": "a51464f1e90f0ec079aa5d7264c89fc26318af3108552df4e5743c17e27844d9",
+      "seed_sha256": "ff7061a414bab5a61b7e94551ed0684f8372c712e5d648b7095d26e5c1141378"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.34605979253065966,
+      "max_relative_AO_residual": 0.26552524981878106,
+      "max_S_orthonormality_error": 2.8178488547409882e-11,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "GaTe",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.054887157200897e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/GaTe/coarse16/2026112213",
+      "source_W_sha256": "edf3394d8ca2224b66414687d0e33433d50c8157b8d0edd1b9cd447ac43b25cd",
+      "seed_sha256": "c0cca6302ee9d21ce66f4a6ac0c05fbebd069eb84389d19723510ed0033072ef"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.0816209127576963,
+      "max_relative_AO_residual": 0.2960594500249047,
+      "max_S_orthonormality_error": 7.996097878225722e-12,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "HfS2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.2959684297937625e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/HfS2/coarse16/2026112314",
+      "source_W_sha256": "ed8474eab4112a64d0c7188a466924785c1f854995fa9c1cd074a7f6b1a372aa",
+      "seed_sha256": "f16f5a39738a0b8a0f800c8cb897eef5f75de444fc0996ba15d83c0513eaf862"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.741932871773545,
+      "max_relative_AO_residual": 0.11840814821493287,
+      "max_S_orthonormality_error": 2.8373470343240978e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "HfSe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0691086005056546e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/HfSe2/coarse16/2026112212",
+      "source_W_sha256": "446813d436afc699d6f04b689154a97927dfb6161b73d9c79d357e77808db52b",
+      "seed_sha256": "7969145af09bd886311d4a6966ffb4728d22d79dd0b0398fa4077c0aacef43a6"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.900924153865011,
+      "max_relative_AO_residual": 0.058816308220457574,
+      "max_S_orthonormality_error": 2.217592230253395e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "InS",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0576877475023275e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/InS/coarse16/2026112314",
+      "source_W_sha256": "e1eff76efe0ca47310d5475e06c0818b737dc6d5dbf29254177e11d9df543e70",
+      "seed_sha256": "2318016e4290304c41f81a1ce64be099bf4dab22a0535cdac7e4f080273f300c"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.0008408392838677403,
+      "max_relative_AO_residual": 0.30022592099520556,
+      "max_S_orthonormality_error": 9.552416897961165e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "InSe",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.1415878710499686e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/InSe/coarse16/2026112211",
+      "source_W_sha256": "dad65649f4b30582021f25b43e39e7e20f533a036f4f071cca69059be46df3ed",
+      "seed_sha256": "f84ff86c2fba9f3cf20059021170972a4421eeef87fe5f046d2e934f68692641"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.1612326110474727,
+      "max_relative_AO_residual": 0.3898545610506873,
+      "max_S_orthonormality_error": 2.198363993481845e-10,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "InTe",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.054394097222391e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/InTe/coarse16/2026112314",
+      "source_W_sha256": "c53bdfe288f200f93207d6d61a26e55d1c84e513ad24cd7e5068cf703dab57fd",
+      "seed_sha256": "b462d0d8ae8e37171fb5599ebe609a0ac8f11036f88774663950e5dc72fea2ba"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.1926434527812474,
+      "max_relative_AO_residual": 0.2965787867596654,
+      "max_S_orthonormality_error": 9.22368663582676e-12,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "MoS2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 9.952454341106685e-15,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/MoS2/coarse16/2026112213",
+      "source_W_sha256": "a91de98eff07a3861f68a59d68756f59632bdd90d64d272b6658088081fc671c",
+      "seed_sha256": "bf78eaef10d86063796e79e0730de53bd1b61c1ff7201ae7cdfbdf4fa728f320"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.999657567590689,
+      "max_relative_AO_residual": 0.00012846218885454784,
+      "max_S_orthonormality_error": 2.0447798604189609e-13,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "MoSe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.3273086560736777e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/MoSe2/coarse16/2026112212",
+      "source_W_sha256": "58636476ed8cdee58eb3dd17ec4cb15e0a00e133d0735dff002b1a672f354ad0",
+      "seed_sha256": "c0c0c4b9f75dca015a7b3212c7fe2e148602c88bc8edb0de4a7e53b0c9b3af79"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9990749577911281,
+      "max_relative_AO_residual": 0.0004093530128550059,
+      "max_S_orthonormality_error": 2.0210854296376046e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "MoTe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0710955386856796e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-k-hypothesis-20261126/mesh/16/2026112314",
+      "source_W_sha256": "203418385f13405e55488054b8ccd7d5a6a89393aaa437b82ec7b9c0ad267195",
+      "seed_sha256": "858587766e9bd60e0f377fd59d01e6bba16dd03b2f9a2fb2bc38e0bd39e3ec4e"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9964641234528286,
+      "max_relative_AO_residual": 0.002088728879950828,
+      "max_S_orthonormality_error": 2.1471202211452405e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "NbSe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0968194384045367e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/NbSe2/coarse16/2026112213",
+      "source_W_sha256": "bbfdb1f92ec29fa0ad136dba2aeae0a3401250b7a528ce2ae56f1e0a176620df",
+      "seed_sha256": "8da44d5a5b98595ab44499157867c14604f9d082095e8b97b9de5ec4319dd6e8"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9993632075588217,
+      "max_relative_AO_residual": 0.00032782427724754355,
+      "max_S_orthonormality_error": 2.6313757887930604e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "PtS2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0725581881379808e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/PtS2/coarse16/2026112212",
+      "source_W_sha256": "f3a68dd37fbdb78d7f0d3d7167c998c1cd623026fc16fde508e1e81bf4d9df95",
+      "seed_sha256": "edf9b78cbf71716e15e65c2253e514d421afc9397e811572ecd7bfd39e91faf1"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9990324974393592,
+      "max_relative_AO_residual": 0.0010632857471726109,
+      "max_S_orthonormality_error": 1.965277382410356e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "PtSe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0789745746694852e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/PtSe2/coarse16/2026112212",
+      "source_W_sha256": "a1c0f7e86f482e58c155e5887ee6ab0cf19390e813f7ef77688bce020688da95",
+      "seed_sha256": "f52ac7b824da43c541ebcad6b52f613b0cea0588f6c0505dc05b0e752208c04e"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9990155499423767,
+      "max_relative_AO_residual": 0.000501711717146217,
+      "max_S_orthonormality_error": 1.8593257291901787e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "SnS2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.1639485212326863e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/SnS2/coarse16/2026112212",
+      "source_W_sha256": "9e6957aaa5defa2c95eb2f778eb7775bf1c1bd78929b8f901cfcaf20118d2426",
+      "seed_sha256": "39bddafb9928f1ea743aaa5b400cfad321b9631808d0be8597a8f39e0c8d20aa"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.4228378403639543,
+      "max_relative_AO_residual": 0.29123248447766964,
+      "max_S_orthonormality_error": 3.376032400989636e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "SnSe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.4148702437024953e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/SnSe2/coarse16/2026112314",
+      "source_W_sha256": "ce43f464a35669151ed3243559a2df3c5e668cda1ebc71158bc02a2bf9627685",
+      "seed_sha256": "caf810cb65deb0c9552653723b562fcedc58af1fd44c8e07b10eebfbbed201fc"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.996388010423704,
+      "max_relative_AO_residual": 0.008614008189800543,
+      "max_S_orthonormality_error": 3.0451878864733675e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "TiS2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.1147103593488016e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/TiS2/coarse16/2026112213",
+      "source_W_sha256": "34b8231da0d1b07b2ec633e05acfa2b0d17c320d2c7a95c74ba5dad602295a8a",
+      "seed_sha256": "8c53ae6e4c1da110b42efd946a1bdae328233733d469783f1bf75e0cec0bcca7"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9982173001487801,
+      "max_relative_AO_residual": 0.0026928667500773417,
+      "max_S_orthonormality_error": 6.567517496038396e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "WS2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.1773477111473402e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/WS2/coarse16/2026112211",
+      "source_W_sha256": "ce1e5e97c58bb7e1dcb66ffce9243a9504ec18423a1b59f6d9d573bc10095c68",
+      "seed_sha256": "5b93aa827fbe01c38519b9371356ad07f4e11a53d4cd1a1e3d13a047b873a831"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9974024314924342,
+      "max_relative_AO_residual": 0.0015733601692906917,
+      "max_S_orthonormality_error": 2.3124031102802634e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "WSe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.1470274968321025e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/WSe2/coarse16/2026112314",
+      "source_W_sha256": "f6e41e44b1dbf0dce87fba3092d9083e149920181d0074cc27abb6555dfdc445",
+      "seed_sha256": "0f44c45836dee505bb54cbf6b62f51858865fb65c3bb5436b9ea437afe173bee"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9970498729481114,
+      "max_relative_AO_residual": 0.0013973391121736023,
+      "max_S_orthonormality_error": 2.1386474700176116e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "ZrS2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.2197936046052228e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/ZrS2/coarse16/2026112213",
+      "source_W_sha256": "4ea14d7573724428fe03655d47453e69a3f6d840ce33a3afc418317ed323b6bc",
+      "seed_sha256": "b307b1a527ab36af8930dc114c208e0c4610425ad77f3c48b487f87130ec1b9b"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9972448402583838,
+      "max_relative_AO_residual": 0.004944338770211697,
+      "max_S_orthonormality_error": 7.31297762030931e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "ZrSe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.0808008314714147e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/ZrSe2/coarse16/2026112213",
+      "source_W_sha256": "4e0bb94135607a3d0d66149fdf643c1de71e35c8b45fd7f376d0d9ca744534f6",
+      "seed_sha256": "da35e87501e558ada9f76669c5e641d811dd961657cbc8e45c7c1dcd78659467"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.99717009828867,
+      "max_relative_AO_residual": 0.002690586247221803,
+      "max_S_orthonormality_error": 1.8419555362388288e-13,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "ZrTe2",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.2197936046052228e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/ZrTe2/coarse16/2026112211",
+      "source_W_sha256": "c6df881237c8ede397d044c8d75aca1fef840be68ded0ecbd2811f51c8793850",
+      "seed_sha256": "ab2a65024d248e5e5639a62b79ccbd8ff0e01b826f4403c606f24048c594f335"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.9942161603021972,
+      "max_relative_AO_residual": 0.0050335503113471515,
+      "max_S_orthonormality_error": 2.7157323267960475e-13,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "material": "hBN",
+    "config_unchanged_except_initialization": true,
+    "source_converged": true,
+    "development_rescored_exactly": true,
+    "endpoint_hashes_verified": true,
+    "input_hashes_verified": true,
+    "AO_seed": {
+      "source_training_reconstruction_max": 1.4923133106065986e-14,
+      "source_mesh": 16,
+      "target_mesh": 24,
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting",
+      "source": "/home/public/dftcourse3/liwensheng/autowannier-data/wannier-bootstrap-dev-20261126/materials/hBN/coarse16/2026112212",
+      "source_W_sha256": "b78c8502f30d2692e7e1035f9809e41b9900ed651c60b5b4cb4e868d6279b496",
+      "seed_sha256": "1dc543344c2ca4f5fb1e47e21c34de0be01df908a11b99666cc60a33682d606e"
+    },
+    "projection_audit": {
+      "minimum_projected_singular": 0.11503352110104016,
+      "max_relative_AO_residual": 0.24683270710937766,
+      "max_S_orthonormality_error": 9.221554043257239e-12,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  }
+]

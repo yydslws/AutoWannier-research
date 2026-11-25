@@ -1,0 +1,17 @@
+{
+  "materials": 26,
+  "valid": 25,
+  "failed": 1,
+  "improved": 11,
+  "worse": 9,
+  "unchanged": 5,
+  "baseline_below_1meV": 18,
+  "new_below_1meV": 18,
+  "baseline_fixed4_total_seconds": 150210.94222765043,
+  "new_total_seconds": 84165.07802839624,
+  "new_converged": 23,
+  "total_time_ratio": 0.5603125629878604,
+  "valid_pairs_baseline_seconds": 148001.81564930826,
+  "valid_pairs_new_seconds": 83941.56919701071,
+  "valid_pairs_time_ratio": 0.5671658069108495
+}

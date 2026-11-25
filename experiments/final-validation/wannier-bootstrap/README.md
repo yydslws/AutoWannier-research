@@ -22,3 +22,7 @@ source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
 ```
 
 验证：Python发布检查18项通过；Julia完整发布检查通过，含AO重叠度量及子空间保持6项专项断言。每份种子文件均验证原16网格AO系数的重建误差<1e−10；最终报告独立核对配置、端点哈希及开发指标。
+
+已完成26/26材料：25个有效细网格端点，23个收敛、InS/InSe两个到时限未收敛；BP四次粗网格构造失败。BP事后独立单进程重建未再现错误，不能据此断定配置不可行；原失败记录保留，诊断未替换比较数据。25个有效配对中，新旧方案全目标RMS<1 meV均为18/25。MoTe₂恢复，AlN由0.01029变为15.2727 meV。有效配对总尝试elapsed和从148001.82秒降为83941.57秒（比0.5672）；不能视为全材料统一精度提升。
+
+[完整报告](RESULTS.md)、[26材料误差与全部时间口径](comparison.csv)、[MoTe₂三个网格](pilot.csv)、[全部粗网格尝试](coarse-seeds.csv)、[汇总](summary.json)。

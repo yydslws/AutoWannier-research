@@ -1,0 +1,38 @@
+[
+  {
+    "mesh": 20,
+    "development_rescoring_exact": true,
+    "config_unchanged": true,
+    "hashes_verified": true,
+    "projection": {
+      "minimum_projected_singular": 0.9971412157234703,
+      "max_relative_AO_residual": 0.0017005606818737613,
+      "max_S_orthonormality_error": 2.0002414082949224e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "mesh": 22,
+    "development_rescoring_exact": true,
+    "config_unchanged": true,
+    "hashes_verified": true,
+    "projection": {
+      "minimum_projected_singular": 0.9969819231374624,
+      "max_relative_AO_residual": 0.0020217548825811026,
+      "max_S_orthonormality_error": 2.007156784130512e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  },
+  {
+    "mesh": 24,
+    "development_rescoring_exact": true,
+    "config_unchanged": true,
+    "hashes_verified": true,
+    "projection": {
+      "minimum_projected_singular": 0.9964641234528286,
+      "max_relative_AO_residual": 0.002088728879950828,
+      "max_S_orthonormality_error": 2.1471202211452405e-14,
+      "reconstructed_from_final_fixed_subspace": true
+    }
+  }
+]

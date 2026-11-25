@@ -1,0 +1,158 @@
+[
+  {
+    "material": "ZrS2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "MoTe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "MoS2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "SnSe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "GaS",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "hBN",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "HfS2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "SnS2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "WSe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "ZrSe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "InSe",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "GaSe",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "MoSe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "HfSe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "GaTe",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "PtSe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "WS2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "PtS2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "ZrTe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "NbSe2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "InS",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "GaN",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "BP",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": false,
+    "failed": true
+  },
+  {
+    "material": "AlN",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "InTe",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  },
+  {
+    "material": "TiS2",
+    "coarse_config_and_hashes_verified": true,
+    "selection_by_converged_Omega_verified": true,
+    "failed": false
+  }
+]

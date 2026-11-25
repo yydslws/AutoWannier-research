@@ -1,0 +1,8 @@
+{
+  "material": "BP",
+  "production": "all four coarse16 seed attempts rejected before MLWF by frozen constraint/orthogonality check",
+  "diagnostic": "isolated reconstruction on current repository source completed without the error; not substituted into registered comparison",
+  "interpretation": "numerical sensitivity unresolved; not evidence of intrinsic configuration infeasibility",
+  "diagnostic_job": "2014780.w003",
+  "read_only_extra_training": true
+}
