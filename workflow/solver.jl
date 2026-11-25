@@ -24,7 +24,7 @@ for line in eachline(stdin)
  request=JSON.parse(line);c=request["config"];out=request["out"];t=time()
  try
   c["spread_form"] in ("log","standard") || error("Unregistered spread form")
-  c["kmesh"]==[16,16,1] || error("Mesh changed")
+  c["kmesh"]==cfg["kmesh"] || error("Mesh changed within prepared solver")
   c["scdm_exclude_bands"]==data.offset || error("Excluded bands changed")
   ispath(out) && error("Refuse overwrite");mkpath(out)
   report=redirect_stdout(stderr) do
