@@ -20,6 +20,23 @@ def val(m,k):
     return None if s is None else s['RMS_meV']
 
 
+def plot(out,rows):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    rr=[r for r in rows if r['selection_metric']=='all_target'];x=np.arange(len(rr))
+    fig,axes=plt.subplots(3,1,figsize=(15,12),sharex=True,layout='constrained')
+    for ax,key,title in zip(axes[:2],['target','Ef_pm2'],['Target RMS on common bands','Ef +/- 2 eV RMS on common bands']):
+        for offset,method,color,label in [(-.18,'baseline','tab:blue','Frozen scan, 16 x 16'),(.18,'new','tab:orange','Final rule, 24 x 24')]:
+            ax.bar(x+offset,[np.nan if r[f'{method}_common_{key}_RMS'] is None else r[f'{method}_common_{key}_RMS'] for r in rr],width=.36,color=color,label=label)
+        ax.set_yscale('log');ax.set_ylabel('RMS (meV)');ax.set_title(title);ax.legend()
+    for offset,method,color,label in [(-.18,'baseline','tab:blue','16 x 16'),(.18,'new','tab:orange','24 x 24')]:
+        axes[2].bar(x+offset,[r[f'{method}_total_attempt_seconds']/3600 for r in rr],width=.36,color=color,label=label)
+    axes[2].set_ylabel('Cumulative training hours');axes[2].legend()
+    axes[2].set_xticks(x,[r['material'] for r in rr],rotation=90)
+    fig.savefig(out/'holdout-comparison.png',dpi=170);fig.savefig(out/'holdout-comparison.pdf');plt.close(fig)
+
+
 def report(out):
     reg=load(out/'registration.json');fmt=lambda v:'NA' if v is None else f'{v:.6g}'
     predictions=[];dev=[];attempts=[]
@@ -66,6 +83,7 @@ def report(out):
                 training_time_ratio=r['new_total_attempt_seconds']/r['baseline_total_attempt_seconds'],new_wall_seconds=r['new_wall_seconds'],scoring_seconds=r['scoring_seconds'])
             comparison.append(row)
     csvwrite(out/'comparison.csv',comparison)
+    plot(out,comparison)
     lines=['# 最终24×24规则：26材料一次新留出检验','',
         '训练协议在本轮训练前写入README并提交。24×24训练谱确定U/W及最高目标带投影度；<0.25扫描extra=0/1/2/4/6，其他nw=N。扫描单种子600秒开发筛选，各所选配置四种子各3600秒，取最小有限Ω。未收敛有限端点保留，失败不替换。全部选择及历史16×16基线冻结后才生成新的共享1000点，一次评分；评分后不调方法。',
         f'训练前协议提交 {reg["source_commit"]}。冻结时间 {frozen["frozen_utc"]}；一次评分完成时间 {scored["finished_utc"]}。留出点SHA256 `{scored["points_sha256"]}`。',
