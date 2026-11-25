@@ -1,0 +1,427 @@
+{
+  "development_only": true,
+  "data_directory": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-anchor-dev-20261125",
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/scdm-entanglement/inputs/MoTe2",
+  "input_sha256": {
+    "hamiltonians_pred.h5": "b0e883be5b5a9140895987467e5b1be347856d5468f4d8d98cfe0d1074190253",
+    "overlaps.h5": "245d0c22fe76262898ae0377c1cd33083a266ae475f9f167897f5f6b6cb1fd0b",
+    "lat.dat": "3e2c356d4da1f23f4c1f6b60492836a993c0ee6bc411896ab5dd6a3d28d0b6b9",
+    "rlat.dat": "7e9b7e865f1999f4f1a581fdba4bb27f56a2a40a70e4ffbf1be65297f082a0ed",
+    "site_positions.dat": "6902e5fa62e1a6480c89e5da4866515a44ab9d2a563636149cccd62b48989cee",
+    "orbital_types.dat": "e155243f08cd9b17a5e68f4a61f6dc092729e7af3c59faef44cdb95f1435ea9f",
+    "element.dat": "3716e17aecfeb4023ed7e792fe88193211d08e8e5bd2ff25e4f905e8bbbdeffb",
+    "info.json": "bf3cdf5a9c949a45d26338f3fb477d249bb97cb84e8dc240c366f77d75fea6b3"
+  },
+  "development_cache_sha256": "738e2053d6c33cb6b1bcf15b6096c47147d6dcf4d3c720aa3ca8b3e6c3259367",
+  "models": {
+    "same_target16": {
+      "material": "MoTe2",
+      "seed": 2026112314,
+      "failed": false,
+      "converged": true,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/no-scan-dev-20261124/MoTe2/seeds/2026112314",
+      "config_sha256": "f86071e9b737bd4e2adea134737b58d87b81f70ad584db811277be4a0d71b573",
+      "Omega": 5.930325075425891,
+      "gradient": 9.670443412545792e-07,
+      "iterations": 2842,
+      "mlwf_seconds": 245.76629900932312,
+      "stop": "optimizer_criterion",
+      "constraints": {
+        "orthonormality_error": 1.5448462314295118e-14,
+        "final_frozen_projector_error": 1.5573082367999937e-14,
+        "subspace_change_after_MLWF": 1.2511644393755654e-14
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.31342249660378113,
+          "max_meV": 4.837826632911879
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.2736665165895027,
+          "max_meV": 2.3089007025567376
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.33128267223184255,
+          "max_meV": 4.837826632911879
+        }
+      },
+      "per_band_RMS_meV": [
+        0.048156108055423946,
+        0.12466364001225405,
+        0.08305927899062275,
+        0.18597445383882127,
+        0.07163464383229266,
+        0.28624203325673103,
+        0.08325170431778432,
+        0.1718563383732424,
+        0.034285432037961514,
+        0.17279009300860237,
+        0.3597706629362518,
+        0.7805674404575023,
+        0.5695685959562329
+      ],
+      "endpoint_sha256": {
+        "H_k_wann.h5": "3283c00c8a67c510b272a1af6cd332af14b7bca46ad28144a661fb0b99e9f338",
+        "U_optimized.h5": "e4105dc26e77cc1c2f196dac6847fc04f2c5801387697a731e07ea7a37d304b2",
+        "W_AO.h5": "fccc2b9649e17cd9d2dd84b86f5da136a1922ebeeae952ebb3d36a001da01fef",
+        "disentangle-report.json": "3a883c64b4377fbeb8f21848b70f470072d5c26e705c3138aa0d43923bc19018"
+      },
+      "total_seconds": 323.3012911789119
+    },
+    "historical16": {
+      "material": "MoTe2",
+      "label": "7c15c4c3c4abadbbeee8ac1ddcd089a91b85554c9a12bb0c5972ad8d8fb5fb47",
+      "seed": 2026112314,
+      "failed": false,
+      "converged": true,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/confirmation/MoTe2/7c15c4c3c4abadbbeee8ac1ddcd089a91b85554c9a12bb0c5972ad8d8fb5fb47/2026112314",
+      "config_sha256": "e09907fc60cc650e09b8770f61c585302103ca974a7bc53b2c4a64b2d3fdd85e",
+      "Omega": 7.997972333301114,
+      "spread_form": "log",
+      "gradient": 9.750326922352039e-07,
+      "iterations": 1954,
+      "stop": "optimizer_criterion",
+      "mlwf_seconds": 127.09210515022278,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.32379879305941683,
+          "max_meV": 4.730201817878754
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.27207655419187965,
+          "max_meV": 2.304139620110668
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.3529663394728944,
+          "max_meV": 4.730201817878754
+        },
+        "per_band_RMS_meV": [
+          0.07481322324618339,
+          0.15102404033808445,
+          0.06985945764443319,
+          0.2704629759089202,
+          0.08300282874563665,
+          0.17287810767737313,
+          0.03297968564908692,
+          0.15919893269319563,
+          0.35176247236790537,
+          0.7697857131228549,
+          0.5170601970149934
+        ]
+      },
+      "constraints": {
+        "orthonormality_error": 1.3272293374715754e-14,
+        "final_frozen_projector_error": 1.3186838143710571e-14,
+        "subspace_change_after_MLWF": 1.0908767410912192e-14
+      },
+      "alignment_completion_k_indices": [],
+      "endpoint_sha256": {
+        "disentangle-report.json": "3175f541d3fc5944b194eece32d147ed0c045abc3e4103b9f7023abe171b841c",
+        "H_k_wann.h5": "088ef4c47608242b081dcdf8110bd484d060aba9628f5f9517a5815d1e1182d9",
+        "U_optimized.h5": "5a0daa43eebe5ebba8950ec898d7dd2f28e8e7f66089085eec5f9052c64156ef",
+        "W_AO.h5": "6918edf9eb2cc8def0cde15a600e85a60ae061eae34a5ba0312ebe6c6a1dfa6e"
+      },
+      "total_seconds": 128.65655847638845
+    },
+    "final24": {
+      "label": "7778bb3e606cf0f04079c62d369353f175327a1841766d9bcacd1c110326f8ef",
+      "seed": 2026112211,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/final24-rule-validation-20261125/runs/MoTe2/confirmation/7778bb3e606cf0f04079c62d369353f175327a1841766d9bcacd1c110326f8ef/2026112211",
+      "failed": false,
+      "converged": true,
+      "config_sha256": "0f18f998710fe31f9a5fcb24eedb62d4f664895dfab3cf3ccb7994d8e2f50600",
+      "Omega": 17.581702663795433,
+      "gradient": 9.861235985320021e-07,
+      "mlwf_seconds": 1406.875393152237,
+      "stop": "optimizer_criterion",
+      "solver_seconds": 1421.8297200202942,
+      "development": {
+        "all_target": {
+          "RMS_meV": 44.29876977038762,
+          "max_meV": 1129.2748500863515
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.8444052818072207,
+          "max_meV": 15.59942793925595
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 54.11848785936365,
+          "max_meV": 1129.2748500863515
+        }
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "68635fcdc4ded0346ac6364bdaca0d7a1478c18af390fa3ca6f9216e5a4bc571",
+        "U_optimized.h5": "3b85b5a445fccf5a18b7aa28ba1c8f4961f6d126935c9e6fc9a507e73addf086",
+        "W_AO.h5": "5d1421a793365a2b89f010dcf148b85fad8e85cb741c4754b4d2894c9635725a",
+        "disentangle-report.json": "6598f6f3d4ddfbb10f07c57ea422debf7065a9f75b49b9ed4af9efe7f6e0d24f"
+      },
+      "total_seconds": 1468.0360808372498
+    }
+  },
+  "fixed_config": {
+    "calc_job": "scdm_entanglement",
+    "kmesh": [
+      24,
+      24,
+      1
+    ],
+    "num_wann": 13,
+    "fermi_level": -4.139468336370994,
+    "overlap_mode": "midpoint",
+    "use_MLWF": true,
+    "init_gauge": "single",
+    "mlwf_backend": "native",
+    "mlwf_iterations": 10000000,
+    "mlwf_g_tol": 1e-06,
+    "mlwf_seconds": 3600.0,
+    "mlwf_f_tol": 0.0,
+    "methods": {
+      "scdm_entanglement": true
+    },
+    "common_target_offset": 14,
+    "common_target_count": 13,
+    "scdm_entanglement": "erfc",
+    "scdm_basis": "lowdin",
+    "scdm_anchor": "optimal",
+    "scdm_mu": -2.1474781201855913,
+    "scdm_sigma": 3.4145151571344003,
+    "scdm_exclude_bands": 14,
+    "scdm_frozen": true,
+    "scdm_frozen_gauge": "legacy",
+    "scdm_frozen_prefix": 0,
+    "scdm_column_pool": [
+      2,
+      3,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      29,
+      30,
+      31,
+      32,
+      33,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      48,
+      49,
+      50,
+      51,
+      52
+    ],
+    "scdm_frozen_bounds": [
+      -13.4733279909194,
+      3.6
+    ],
+    "spread_form": "log",
+    "scdm_frozen_allow_rank_deficient_alignment": true,
+    "scdm_frozen_clip_to_manifold": true,
+    "scdm_fixed_anchor_index": 73,
+    "scdm_fixed_columns": [
+      39,
+      20,
+      11,
+      10,
+      12,
+      14,
+      13,
+      2,
+      9,
+      18,
+      37,
+      19,
+      38
+    ]
+  },
+  "fixed_receipts": [
+    {
+      "seed": 2026112211,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-anchor-dev-20261125/retry/long/2026112211",
+      "failed": false,
+      "config_sha256": "58b47489d2b5870030628f6bee79f8667959fb7544c56873222ec0703c32875c",
+      "Omega": 29.679249004369588,
+      "gradient": 5.599925043212809e-06,
+      "converged": false,
+      "mlwf_seconds": 3607.2365651130676,
+      "stop": "time_limit",
+      "development": {
+        "all_target": {
+          "RMS_meV": 44.262610496645166,
+          "max_meV": 1123.1032002918917
+        },
+        "Ef_pm2": {
+          "RMS_meV": 13.593179430205106,
+          "max_meV": 196.0601830678268
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 53.24050532613931,
+          "max_meV": 1123.1032002918917
+        }
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "3b9da18b9e07e94100a914d36f55879dffabe73754b14421604e9c469e34491c",
+        "U_optimized.h5": "cf51b696963f60ec421550ffcfbd1983b443f7624873d72b30246e348889b37e",
+        "W_AO.h5": "2f49a79ed2c6c7f0fc485652933a329e05a49209c9e2cd54588ed7da77adda8d",
+        "disentangle-report.json": "7892a6f9d37c422a5ae48602fc426b43f93088a18d39da5f509bdc495bd8845d"
+      },
+      "total_seconds": 3644.5948635190725
+    },
+    {
+      "seed": 2026112212,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-anchor-dev-20261125/fixed/long/2026112212",
+      "failed": false,
+      "config_sha256": "ba30e64dc53be925aeb1b88e4d609cb91c368b644f39268fbe1af8dfe6978e77",
+      "Omega": 17.637706124786327,
+      "gradient": 7.668608845806213e-07,
+      "converged": true,
+      "mlwf_seconds": 885.434091091156,
+      "stop": "optimizer_criterion",
+      "development": {
+        "all_target": {
+          "RMS_meV": 37.21804251391715,
+          "max_meV": 845.4013161996521
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.5766557798704224,
+          "max_meV": 12.51625230424347
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 45.46771527314797,
+          "max_meV": 845.4013161996521
+        }
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "c1674d32f76853d2dd797594c143ac96057e96fdc82ee0087d1a597158b1f132",
+        "U_optimized.h5": "f1323155b617858cf6f5cab0591d163655e705eba303269f45290ce41c4b4c8e",
+        "W_AO.h5": "51c119e3c125217eb6f0dc2e7a78a534c1f582e915399a6202b3ee8a2a5ab3a5",
+        "disentangle-report.json": "5eb4168afae1f90c5fbdee43d64c121194c59442d84f7c0fcb50b37e39f8e59a"
+      },
+      "total_seconds": 921.9245940316468
+    },
+    {
+      "seed": 2026112213,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-anchor-dev-20261125/retry/long/2026112213",
+      "failed": false,
+      "config_sha256": "8c03ea2ea0881c30d70779dcdc70564a78c21e541f9bacd35be582a9a2af6c0c",
+      "Omega": 29.705116251905174,
+      "gradient": 9.318129871772599e-07,
+      "converged": true,
+      "mlwf_seconds": 1715.9663021564484,
+      "stop": "optimizer_criterion",
+      "development": {
+        "all_target": {
+          "RMS_meV": 24.423841160313263,
+          "max_meV": 361.1369528421032
+        },
+        "Ef_pm2": {
+          "RMS_meV": 9.824116232298397,
+          "max_meV": 152.1160623564386
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 29.037837223439016,
+          "max_meV": 361.1369528421032
+        }
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "7524757e2f196d092016a53897926bbeeb27f144c79305a329bf1ff78397863b",
+        "U_optimized.h5": "a378b986e8d46bc4163bdd8cfcf8a53f6febcbbca3a0334d69331b05043b4ba4",
+        "W_AO.h5": "a5aade190d4de340a891595cedfb8af6b9374700d996bf9bb21f4bcaa047cd8b",
+        "disentangle-report.json": "c42ec6dcda9430f05bd61191f6ac8be78474905ec0cc4e0b8b6d4ca5f3ab1b44"
+      },
+      "total_seconds": 1753.7492821402848
+    },
+    {
+      "seed": 2026112314,
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-anchor-dev-20261125/fixed/long/2026112314",
+      "failed": false,
+      "config_sha256": "3b9bd66071983f209e328f2965e13e7d67319c71cec887923aa9a0e17fc5c8ae",
+      "Omega": 17.651868373497116,
+      "gradient": 9.87449458269985e-07,
+      "converged": true,
+      "mlwf_seconds": 1366.871752023697,
+      "stop": "optimizer_criterion",
+      "development": {
+        "all_target": {
+          "RMS_meV": 24.816430849075026,
+          "max_meV": 708.6763207456542
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.4825425959828582,
+          "max_meV": 21.50421926799817
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 30.30829663869304,
+          "max_meV": 708.6763207456542
+        }
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "6580315142324b9c57497cc8cef59478932dc7fbbdd541bacdf45a3af584e632",
+        "U_optimized.h5": "b60da07592ea227ced7075deebc2cd8d73c355c86ad1f6b0edc2b8dd453e1ce9",
+        "W_AO.h5": "0a80ed0f1ace0b9ec5a7590c16ad1a6d625771d8cbd03b6109f12a87d46a6034",
+        "disentangle-report.json": "43275948474f1e4d7f11779aee5cb696185319a936f52d40c9652fe63191e84c"
+      },
+      "total_seconds": 1405.3039835495874
+    }
+  ],
+  "retry": {
+    "reason": "Initial attempts terminated by outer solver deadline, no endpoint saved",
+    "seeds": [
+      2026112211,
+      2026112213
+    ],
+    "mlwf_seconds": 3600,
+    "outer_timeout": 12600,
+    "pbs_job": "2014731.w003",
+    "failed_submission": "2014730.w003 (incorrect output path; no solver ran)",
+    "source_sha256": {
+      "workflow/run.py": "a682ebeb96d12b74265ffbe5cbdc431b6eaf38b631fb5de76e81d7ae5082b80e",
+      "tools/mote2_development_diagnosis.py": "543f91edb5555f9418c9e3bbdeb1a8ef86ea04f7eda252f6cd03bde4a7b1ab06",
+      "scdm_entanglement.jl": "e80aba151299e7bce2891730509339610f6f874a4b66b4a4d8829f34c442b6a0"
+    },
+    "initial_receipts": [
+      {
+        "seed": 2026112211,
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-anchor-dev-20261125/fixed/long/2026112211",
+        "failed": true,
+        "config_sha256": "58b47489d2b5870030628f6bee79f8667959fb7544c56873222ec0703c32875c",
+        "error": "Outer solver deadline",
+        "total_seconds": 5959.100464102812
+      },
+      {
+        "seed": 2026112213,
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/mote2-anchor-dev-20261125/fixed/long/2026112213",
+        "failed": true,
+        "config_sha256": "8c03ea2ea0881c30d70779dcdc70564a78c21e541f9bacd35be582a9a2af6c0c",
+        "error": "Outer solver deadline",
+        "total_seconds": 5958.9398823222145
+      }
+    ]
+  },
+  "source_sha256": {
+    "scdm_entanglement.jl": "e80aba151299e7bce2891730509339610f6f874a4b66b4a4d8829f34c442b6a0",
+    "workflow/run.py": "a682ebeb96d12b74265ffbe5cbdc431b6eaf38b631fb5de76e81d7ae5082b80e",
+    "tools/mote2_training_audit.py": "0bbda76c272217b518c07b72665d226c68a07c7e3f2a36b74311afd7918ac2b6",
+    "tools/mote2_development_diagnosis.py": "543f91edb5555f9418c9e3bbdeb1a8ef86ea04f7eda252f6cd03bde4a7b1ab06",
+    "tools/report_mote2_training_audit.py": "39a6f292386c97e1cdaf73bf19dd37494419b4fbd20b09d96957d351df693d72",
+    "tools/plot_mote2_training_audit.py": "a142b62704d3543fb58011060b67a76d5d3fe2f58e43c1e5a0b4cbf58bca1252",
+    "tests/release/fixed_scdm_columns.jl": "6c29f81137f2ac44b800e1e1e01048b9106588bc07c80154cb8a21588221f0eb"
+  }
+}

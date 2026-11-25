@@ -45,10 +45,10 @@ class Server:
             raise RuntimeError(f'Solver exited: {self.p.poll()}')
         return json.loads(line)
 
-    def invoke(self, cfg, out):
+    def invoke(self, cfg, out, *, timeout=None):
         self.p.stdin.write(json.dumps(dict(config=cfg,out=str(out)))+'\n')
         self.p.stdin.flush()
-        return self.receive(cfg['mlwf_seconds']+1200)
+        return self.receive(cfg['mlwf_seconds']+1200 if timeout is None else timeout)
 
     def close(self):
         if self.p.poll() is None:

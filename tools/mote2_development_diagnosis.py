@@ -30,7 +30,7 @@ def register(base,out):
         seconds=10800,protocol_sha256=sha(ROOT/'experiments/final-validation/mote2-final24-diagnosis/README.md')))
 
 
-def run(out,seed,seconds=10800.):
+def run(out,seed,seconds=10800.,outer_timeout=None):
     reg=load(out/'registration.json');pre=Path(reg['inputs'])
     for name,expected in reg['input_sha256'].items():assert sha(pre/name)==expected
     folder=out/'long'/str(seed);folder.mkdir(parents=True,exist_ok=False)
@@ -39,7 +39,7 @@ def run(out,seed,seconds=10800.):
     t=time.monotonic();server=None
     try:
         server=Server(pre,folder/'config.json',os.environ['AW_JULIA'],folder/'solver.log')
-        answer=server.invoke(cfg,folder/'model')
+        answer=server.invoke(cfg,folder/'model',timeout=outer_timeout)
         if not answer['success']:raise RuntimeError(answer['error'])
         report=answer['report'];assert all(np.isfinite(report[k]) and 0<=report[k]<1e-8 for k in CONSTRAINTS)
         cache=np.load(out/'development-reference.npz');pred=Model(folder/'model',mesh=24).bands(cache['k'])
