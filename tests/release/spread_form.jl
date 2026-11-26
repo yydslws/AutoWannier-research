@@ -26,3 +26,25 @@
  @test differences[1]/differences[2] ≈ 100 rtol=.01
  @test differences[2]/differences[3] ≈ 100 rtol=.01
 end
+
+@testset "SpreadWorkspace omega_and_grad! matches reference on symmetric and asymmetric KPoints" begin
+ rng=MersenneTwister(2026112602)
+ for (nb,nw,asym) in [(4,3,false),(4,4,false),(4,3,true)]
+  U=[Matrix(qr(randn(rng,ComplexF64,nb,nw)).Q)[:,1:nw] for _ in 1:2]
+  M1=.82Matrix{ComplexF64}(I,nb,nb)+.04randn(rng,ComplexF64,nb,nb)
+  M2=asym ? (M1' + 1e-4*randn(rng,ComplexF64,nb,nb)) : Matrix(M1')
+  K=[kmesh.KPoint(1,1,[kmesh.Neighbor(2,[.4,.1],1.,M1)]),kmesh.KPoint(2,1,[kmesh.Neighbor(1,[-.4,-.1],1.,M2)])]
+  ws=spread_functional.build_spread_workspace(K,nb,nw)
+  @test ws.all_symmetric == !asym
+  U_arr=cat(U...;dims=3);G_arr=similar(U_arr)
+  for form in ("standard","log")
+   ref_f=spread_functional.get_Omega(K,U;spread_form=form)
+   ref_g=spread_functional.get_d_Omega_matrix(K,U;spread_form=form)
+   f_only=spread_functional.omega_and_grad!(ws,1.0,nothing,U_arr;spread_form=form)
+   f_both=spread_functional.omega_and_grad!(ws,1.0,G_arr,U_arr;spread_form=form)
+   @test abs(f_only-ref_f)<1e-12
+   @test abs(f_both-ref_f)<1e-12
+   @test maximum(norm(G_arr[:,:,k]-ref_g[k]) for k in 1:2)<1e-12
+  end
+ end
+end

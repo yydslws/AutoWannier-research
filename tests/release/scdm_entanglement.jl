@@ -200,3 +200,27 @@ end
  @test_throws ErrorException job_scdm_entanglement.ao_seed_gauge(U,C,S,zeros(ComplexF64,3,2))
  @test_throws DimensionMismatch job_scdm_entanglement.ao_seed_gauge(U,C,S,zeros(ComplexF64,2,2))
 end
+
+@testset "Frozen completion avoids LAPACK leakage on near-singular unfrozen blocks" begin
+ # Reproduces the BP coarse16 failure mode where zeroing frozen rows in full-size B
+ # caused zgesdd to leak O(eps/sigma_min) into frozen rows and violate orthonormality.
+ nb=10;nw=5;nf=3;rng=MersenneTwister(2026112601)
+ Q_un=Matrix(qr(randn(rng,ComplexF64,nb-nf,nw)).Q)[:,1:nw]
+ V_r=Matrix(qr(randn(rng,ComplexF64,nw,nw)).Q)
+ sigs=[1.0, 1.0, 1e-9, 1e-15, 0.0]
+ B_un=Q_un*Diagonal(sigs)*V_r'
+ # Complete columns of U0 into a valid orthonormal frame using frozen rows
+ U0=zeros(ComplexF64,nb,nw)
+ U0[nf+1:end,:]=B_un
+ G_rem=Hermitian(I - B_un'*B_un)
+ ef_rem=eigen(G_rem)
+ top=sortperm(ef_rem.values;rev=true)[1:nf]
+ U0[1:nf,:]=Diagonal(sqrt.(max.(ef_rem.values[top],0.0)))*ef_rem.vectors[:,top]'
+ @test norm(U0'*U0-I)<1e-12
+ E=[collect(-1.0:0.5:0.0); collect(3.0:1.0:9.0)]
+ w=[ones(nf); fill(0.6,nb-nf)]
+ U,a=scdm_entanglement.frozen_complete(U0,copy(U0),E,0.,2.,w;allow_rank_deficient_alignment=true)
+ @test a["frozen_count"]==nf
+ @test a["freeze_projector_error"]<1e-12
+ @test norm(U'*U-I)<1e-12
+end

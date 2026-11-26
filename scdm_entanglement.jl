@@ -99,14 +99,29 @@ function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothi
  nf<=nw || error("Frozen count $nf exceeds num_wann=$nw")
  nf==0 && return copy(U0),Dict("frozen_count"=>0,"freeze_projector_error"=>0.,"complement_rank"=>nw,
    "weight_cutoff_gap"=>nothing,"gauge_min_singular"=>minimum(svdvals(X)),"projector_distance"=>0.)
- F=Matrix{ComplexF64}(I,nb,nb)[:,frozen];B=copy(U0);B[frozen,:].=0
- fac=svd(B);keep=findall(fac.S .> 1e-12*max(1.,maximum(fac.S)))
- nr=nw-nf;length(keep)>=nr || error("Projected SCDM rank insufficient: $(length(keep)) < $nr")
+ F=Matrix{ComplexF64}(I,nb,nb)[:,frozen]
+ unfrozen=setdiff(1:nb,frozen)
+ nr=nw-nf
+ # Restrict SVD strictly to unfrozen rows so LAPACK zgesdd cannot leak O(eps/sigma)
+ # into frozen rows when B has small nonzero singular values (e.g. BP coarse16).
+ B_sub=U0[unfrozen,:]
+ keep=Int[]
+ fac=nothing
+ if !isempty(B_sub)
+  fac=svd(B_sub)
+  if !isempty(fac.S)
+   keep=findall(fac.S .> 1e-12*max(1.,maximum(fac.S)))
+  end
+ end
+ length(keep)>=nr || error("Projected SCDM rank insufficient: $(length(keep)) < $nr")
  gap=nothing
  if nr>0
-  R=fac.U[:,keep];M=Hermitian(R'*(w.^2 .*R));g=eigen(M)
+  R_sub=fac.U[:,keep];w_sub=w[unfrozen]
+  M=Hermitian(R_sub'*(w_sub.^2 .*R_sub));g=eigen(M)
   if length(g.values)>nr;gap=g.values[end-nr+1]-g.values[end-nr];end
-  free=R*g.vectors[:,end-nr+1:end];Q=hcat(F,free)
+  free=zeros(ComplexF64,nb,nr)
+  free[unfrozen,:]=R_sub*g.vectors[:,end-nr+1:end]
+  Q=hcat(F,free)
  else
   Q=F
  end

@@ -26,3 +26,25 @@ end
  @test maximally_localized.configuration(Dict("spread_form"=>"log")).spread_form=="log"
  @test_throws ArgumentError maximally_localized.configuration(Dict("spread_form"=>"LOG"))
 end
+
+@testset "MLWF optimizer configuration and FastPowerStiefel manifold" begin
+ @test maximally_localized.configuration(Dict()).optimizer=="cg"
+ @test maximally_localized.configuration(Dict()).lbfgs_m==10
+ @test maximally_localized.configuration(Dict("mlwf_optimizer"=>"lbfgs","mlwf_lbfgs_m"=>7)).optimizer=="lbfgs"
+ @test maximally_localized.configuration(Dict("mlwf_optimizer"=>"lbfgs","mlwf_lbfgs_m"=>7)).lbfgs_m==7
+ @test maximally_localized.configuration(Dict("mlwf_optimizer"=>"lbfgs_hz")).optimizer=="lbfgs_hz"
+ @test_throws ArgumentError maximally_localized.configuration(Dict("mlwf_optimizer"=>"bfgs"))
+ @test_throws ArgumentError maximally_localized.configuration(Dict("mlwf_lbfgs_m"=>0))
+
+ rng=MersenneTwister(2026112603);nb=5;nw=3;nk=3
+ M=maximally_localized.FastPowerStiefel(nb,nw,nk)
+ X=Array{ComplexF64,3}(undef,nb,nw,nk)
+ for k in 1:nk; X[:,:,k]=randn(rng,ComplexF64,nb,nw); end
+ # Make slice 3 severely ill-conditioned to exercise the polar SVD fallback branch
+ X[:,:,3]=X[:,1:1,3]*ones(ComplexF64,1,nw) + 1e-6*randn(rng,ComplexF64,nb,nw)
+ maximally_localized.Optim.retract!(M,X)
+ @test maximum(norm(X[:,:,k]'*X[:,:,k]-I) for k in 1:nk)<1e-12
+ G=randn(rng,ComplexF64,nb,nw,nk)
+ maximally_localized.Optim.project_tangent!(M,G,X)
+ @test maximum(norm(X[:,:,k]'*G[:,:,k]+G[:,:,k]'*X[:,:,k]) for k in 1:nk)<1e-12
+end

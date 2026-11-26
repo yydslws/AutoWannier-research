@@ -10,10 +10,15 @@ Historical isolated and disentangled stopping defaults remain explicit.
 function configuration(config;disentangled=false)
  form=spread_functional.validate_spread_form(get(config,"spread_form","log"))
  init=get(config,"init_gauge","single")
+ optimizer=get(config,"mlwf_optimizer","cg")
+ optimizer in ("cg","lbfgs","lbfgs_hz") || throw(ArgumentError("mlwf_optimizer must be cg, lbfgs, or lbfgs_hz"))
+ lbfgs_m=Int(get(config,"mlwf_lbfgs_m",10))
+ lbfgs_m>=1 || throw(ArgumentError("mlwf_lbfgs_m must be >= 1"))
  iterations=get(config,"mlwf_iterations",disentangled ? 12000 : 500)
  seconds=get(config,"mlwf_seconds",Inf)
  (;spread_form=form,init_gauge=init,gauge_seeds=get(config,"init_gauge_seeds",[202611091,202611092,202611093]),
    backend=get(config,"mlwf_backend","native"),
+   optimizer,lbfgs_m,
    iterations,g_tol=get(config,"mlwf_g_tol",disentangled ? 1e-6 : 1e-5),
    f_tol=disentangled ? 0. : get(config,"mlwf_f_tol",1e-5),seconds,
    wannier_iterations=get(config,"mlwf_wannier_iterations",iterations),
@@ -48,19 +53,20 @@ function wannierjl_optimize(K,U0;iterations,g_tol,f_tol,seconds,reciprocal_latti
  bv=Wannier.BVectors(SMatrix{3,3}(B),ks,bs,weights,links,shifts)
  x=cat(U0...;dims=3)
  isapprox(Wannier.omega(bv,M,x).Ω,get_Omega(K,U0);atol=1e-8,rtol=1e-10) || error("Wannier/native spread mismatch at common input")
- unpack(x)=[Matrix(x[:,:,k]) for k in 1:nk]
- f(x)=spread_form=="standard" ? Wannier.omega(bv,M,x).Ω : get_Omega(K,unpack(x);spread_form)
- function g!(g,x)
-  if spread_form=="standard";g.=Wannier.omega_grad(bv,M,x)
-  else
-   G=get_d_Omega_matrix(K,unpack(x);spread_form)
-   for k in 1:nk;g[:,:,k]=G[k];end
-  end
-  nothing
- end
  manifold=Optim.PowerManifold(Optim.Stiefel_SVD(),(n,nw),(nk,))
- result=Optim.optimize(f,g!,x,Optim.LBFGS(manifold=manifold,linesearch=Optim.HagerZhang(),m=3),
-  Optim.Options(iterations=iterations,time_limit=seconds,g_tol=g_tol,f_tol=f_tol,allow_f_increases=true,show_trace=false))
+ opts=Optim.Options(iterations=iterations,time_limit=seconds,g_tol=g_tol,f_tol=f_tol,allow_f_increases=true,show_trace=false)
+ if spread_form=="standard"
+  f(x)=Wannier.omega(bv,M,x).Ω
+  function g!(g,x)
+   g.=Wannier.omega_grad(bv,M,x)
+   nothing
+  end
+  result=Optim.optimize(f,g!,x,Optim.LBFGS(manifold=manifold,linesearch=Optim.HagerZhang(),m=3),opts)
+ else
+  ws=build_spread_workspace(K,n,nw)
+  fg!(F,G,x)=omega_and_grad!(ws,F,G,x;spread_form=spread_form)
+  result=Optim.optimize(Optim.only_fg!(fg!),x,Optim.LBFGS(manifold=manifold,linesearch=Optim.HagerZhang(),m=3),opts)
+ end
  v=Optim.minimizer(result)
  [Matrix(v[:,:,k]) for k in 1:nk],result
 end
@@ -70,15 +76,16 @@ All acceptance checks use the native projected gradient, including the 10x rule.
 `seconds` is per attempt; caller budgets must allow up to three attempts.
 """
 function single_gauge_optimize(K::KPoints,U0::Vector{Matrix{ComplexF64}};
- iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf,backend="native",wannier_iterations=iterations,wannier_seconds=seconds,audit=Any[],reciprocal_lattice=nothing,kpoints=nothing,spread_form="standard")
+ iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf,backend="native",optimizer="cg",lbfgs_m=10,
+ wannier_iterations=iterations,wannier_seconds=seconds,audit=Any[],reciprocal_lattice=nothing,kpoints=nothing,spread_form="standard")
  spread_functional.validate_spread_form(spread_form)
  backend in ("native","wannierjl","auto") || throw(ArgumentError("mlwf_backend must be native, wannierjl, or auto"))
  function attempt(which,start,label)
   ts=time()
-  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form) :
+  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form,optimizer=optimizer,lbfgs_m=lbfgs_m) :
    wannierjl_optimize(K,start;iterations=wannier_iterations,g_tol=g_tol,f_tol=f_tol,seconds=wannier_seconds,reciprocal_lattice=reciprocal_lattice,kpoints=kpoints,spread_form=spread_form)
   grad=projected_gradient(K,u;spread_form)
-  push!(audit,Dict("backend"=>which,"initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>get_Omega(K,u;spread_form),"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
+  push!(audit,Dict("backend"=>which,"optimizer"=>which=="native" ? optimizer : "wannierjl_lbfgs","initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>get_Omega(K,u;spread_form),"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
   u,res
  end
  backend=="native" && return attempt("native",U0,"input")
