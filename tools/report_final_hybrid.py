@@ -45,7 +45,7 @@ def report(out):
   for metric,label2 in [('all_target','目标RMS'),('Ef_pm2','Ef±2 RMS')]:
    z=s[metric];lines += [f'{label2}：{z["improved"]}/{z["count"]}改善；均值 {fmt(z["baseline_mean"])}→{fmt(z["new_mean"])} meV，中位数 {fmt(z["baseline_median"])}→{fmt(z["new_median"])} meV；低于1 meV {z["baseline_below_1meV"]}→{z["new_below_1meV"]}。','']
   lines += [f'选中端点收敛 {s["converged"]}/26。','']
- t=summaries['time'];lines += [f'累计训练elapsed秒：旧 {fmt(t["baseline_total_seconds"])}，新 {fmt(t["new_total_seconds"])}，比 {fmt(t["ratio"])}；本轮评分 {fmt(t["scoring_seconds"])}秒。','', '所有完整目标/共同目标指标、收敛状态、模型出处和成本见comparison.csv；留出NPZ、opened标记、冻结清单及缓存精确复算审计保存在数据目录。']
+ t=summaries['time'];lines += [f'累计训练elapsed秒：旧 {fmt(t["baseline_total_seconds"])}，新 {fmt(t["new_total_seconds"])}，比 {fmt(t["ratio"])}；本轮评分 {fmt(t["scoring_seconds"])}秒。','', '所有完整目标/共同目标指标、收敛状态、模型出处和成本见comparison.csv；开发候选见development-candidates.csv，分阶段elapsed与可得历史准备/墙钟见timing-breakdown.csv。旧InSe逐级尝试列为研发成本，不计定型方法；新方法复用的共享阶段没有统一实测总墙钟，不能把跨轮次墙钟直接相加。留出NPZ、opened标记、冻结清单及缓存精确复算审计保存在数据目录。']
  (out/'RESULTS.md').write_text('\n'.join(lines)+'\n');print(summaries,flush=True)
 if __name__=='__main__':
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);report(p.parse_args().output)

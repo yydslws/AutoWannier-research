@@ -1,0 +1,13 @@
+{
+  "materials": 26,
+  "holdout_points": 1000,
+  "candidate_count": 129,
+  "frozen_files": 2283,
+  "frozen_hashes_verified": true,
+  "cache_metrics_exact": true,
+  "development_and_omega_choices_verified": true,
+  "timing_sums_verified": true,
+  "once_only": true,
+  "freeze_sha256": "fe314f2cfca43e8c3c9195fd998e8613f82bddec0f0a18337449afa975e5f3e5",
+  "results_sha256": "182914fff646aa04d10ec90a8ac3dcb3c0681255a3c05cb7103d22731800e860"
+}
