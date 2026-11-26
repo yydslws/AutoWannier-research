@@ -36,6 +36,9 @@ def freeze(out):
   for name,h in load(out/'source-sha256.json').items():record(out/'source'/name,h)
  record(ROOT/'experiments/final-validation/final-hybrid-rule/README.md',reg['protocol_sha256'])
  for m,v in reg['materials'].items():
+  coarse_valid=[r for r in v['coarse'] if valid(r)]
+  expected_source=min(coarse_valid,key=lambda r:r['Omega']) if coarse_valid else None
+  assert expected_source==v['source']
   fine=load(out/'rerun'/m/'result.json') if v['rerun'] else v['fine'];pool=list(v['baseline_seeds'])+([fine] if fine else []);usable=[r for r in pool if valid(r)];assert usable
   # Check same physical configuration; initialization fields alone may differ.
   for r in pool:
@@ -44,6 +47,9 @@ def freeze(out):
    assert c==v['config']
   for r in v['coarse']:
    endpoint(r);c=load(Path(r['output'])/'config.json');c.pop('mlwf_initial_global_seed',None);assert c==dict(v['config'],kmesh=[16,16,1])
+  if fine and valid(fine):
+   init=load(Path(fine['output'])/'seed-provenance.json');assert init['source']==v['source']['output']
+   record(Path(fine['output'])/'seed-provenance.json');record(Path(fine['output'])/'seed/initial-AO.h5',init['seed_sha256'])
   selected=dict(development=usable[choose_error(usable,'all_target')],omega=usable[choose_omega(usable)],baseline=v['historical']['selected']['all_target']['receipt'])
   for r in selected.values():endpoint(r)
   for n,h in v['input_sha256'].items():record(Path(v['inputs'])/n,h)
@@ -71,7 +77,6 @@ def score(out):
    row[method]=dict(output=p,Omega=r['Omega'],converged=r['converged'],nw=c['num_wann'],offset=o,count=n,full=metrics(ref[:,o:o+n],pred[:,:n],ao.ef),common=metrics(ref[:,lo:hi],pred[:,lo-o:hi-o],ao.ef))
   row['common_offset']=lo;row['common_count']=hi-lo;row['scoring_seconds']=time.monotonic()-t
   np.savez_compressed(hdir/f'{m}.npz',**saved);dump(hdir/'materials'/f'{m}.json',row);rows[m]=row;print(m,'scored once',flush=True)
- for p,h in fr['files'].items():assert sha(p)==h
  for p,h in fr['files'].items():assert sha(p)==h
  dump(hdir/'results.json',dict(materials=rows,once_only=True,points_sha256=sha(hdir/'points.json'),freeze_sha256=sha(out/'freeze.json')))
 if __name__=='__main__':
