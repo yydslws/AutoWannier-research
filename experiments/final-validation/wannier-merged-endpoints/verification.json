@@ -1,0 +1,9 @@
+{
+  "materials": 26,
+  "candidates": 129,
+  "independent_minimum_Omega_and_error_checks": true,
+  "cached_scores_only": true,
+  "no_new_solver_or_spectral_evaluation": true,
+  "source_sha256": "6536d5362166756c813cb2d48d7f057baa50e300d8a8fbd726ff1ffd3c422bba",
+  "input_hashes_verified": true
+}
