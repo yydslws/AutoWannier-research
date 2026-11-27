@@ -155,6 +155,10 @@ Hf插值开发检验另行固定HfS2、HfSe2、ZrS2的现有13带不扫描配置
 
 按开发集 Ef±2 另选配置的第二路径，在 15 个适用材料上近 Ef 均值为 0.662218（主路径 0.939795）；hBN 该项 NA。三项误差、第二路径及直接 SCDM 对照完整表见 [final-validation](experiments/final-validation/README.md)。结果比较的是整个方法流程，不能单独归因于 log、容量、窗口、补全或四种子。
 
+## 构型空间连续 Wannier 规范构造（CRAC-Wannier，2026-11-27）
+
+面向机器学习低能有效哈密顿量预测，针对原子位移、晶格应变与磁矩旋转下的规范跳变与多盆地不连续问题，实现了**共动参考锚定连续 Wannier 化（CRAC-Wannier）**内核（`continuous_gauge.jl` 及 `spread_functional.jl`/`maximally_localized.jl` 零分配正则锚定接口，默认 `anchor_gamma = 0.0` 保持原有行为完全不变）。在 WS₂（44 组 DFT）、AlN（44 组 DFT）与公平 14 带 MoTe₂-SOC 磁矩旋转三场景验证中，揭示了临界锚定锁定相变（$\gamma_c \approx 0.1$）及孤立流形下 $\gamma = \infty$ 解析恒等式：在强纠缠 AlN 上将 3D 热微扰下游 ML 端到端能带 RMS 由 **5953 meV** 降至 **2.58 meV**（$\gamma = \infty$，0 迭代）/ **7.20 meV**（$\gamma = 1.0$，0.96 s，提速 36×），避免 `PostPerK` 的展宽爆炸（$\Omega_{\max}=15.6 \to 7.8$）与顺序延续法的闭合回路和乐累积（6.93–18.01 eV $\to < 10^{-12}$ eV）；在 MoTe₂-SOC 自旋旋转上测地线 $SU(2)$ 协变输运将布洛赫球回路和乐压至 $3.6\times 10^{-7}$–$<10^{-12}$ eV。完整方法、评测表与图表见 [continuous-gauge-crac](experiments/final-validation/continuous-gauge-crac/README.md)。
+
 ## 安装与使用
 
 需要 Julia 1.10 和 Python（numpy、scipy、h5py、matplotlib）；安装 Julia 依赖：

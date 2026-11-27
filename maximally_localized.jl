@@ -69,10 +69,11 @@ end
 
 function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
     iterations=500, g_tol=1e-5, f_tol=1e-5, seconds=Inf, spread_form="standard",
-    optimizer="cg", lbfgs_m=10)
+    optimizer="cg", lbfgs_m=10, anchor_ref=nothing, anchor_gamma::Float64=0.0, show_trace::Bool=true)
     spread_functional.validate_spread_form(spread_form)
     optimizer in ("cg", "lbfgs", "lbfgs_hz") ||
         throw(ArgumentError("mlwf_optimizer must be cg, lbfgs, or lbfgs_hz, got $(repr(optimizer))"))
+    anchor_gamma >= 0.0 || throw(ArgumentError("anchor_gamma must be >= 0"))
     num_k = length(U_vec_0)
     num_band = size(U_vec_0[1], 1)
     num_wann = size(U_vec_0[1], 2)
@@ -84,12 +85,28 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
         x0[:, :, ik] = U_vec_0[ik]
     end
 
-    @info "Starting optimization on Stiefel manifold..."
-    @info "Parameters: num_k = $num_k, num_band = $num_band, num_wann = $num_wann, optimizer = $optimizer"
-    @info "Initial Omega value: ", omega_and_grad!(ws, 1.0, nothing, x0; spread_form=spread_form)
+    anchor_arr = nothing
+    if anchor_ref !== nothing && anchor_gamma > 0.0
+        if anchor_ref isa AbstractArray{ComplexF64, 3}
+            size(anchor_ref) == (num_band, num_wann, num_k) || throw(DimensionMismatch("anchor_ref shape mismatch"))
+            anchor_arr = anchor_ref
+        else
+            length(anchor_ref) == num_k || throw(DimensionMismatch("anchor_ref k count mismatch"))
+            anchor_arr = Array{ComplexF64, 3}(undef, num_band, num_wann, num_k)
+            for ik in 1:num_k
+                anchor_arr[:, :, ik] = anchor_ref[ik]
+            end
+        end
+    end
+
+    if show_trace
+        @info "Starting optimization on Stiefel manifold..."
+        @info "Parameters: num_k = $num_k, num_band = $num_band, num_wann = $num_wann, optimizer = $optimizer, anchor_gamma = $anchor_gamma"
+        @info "Initial Objective value: ", omega_and_grad!(ws, 1.0, nothing, x0; spread_form=spread_form, anchor_ref=anchor_arr, anchor_gamma=anchor_gamma)
+    end
 
     function fg!(F, G, U_array)
-        return omega_and_grad!(ws, F, G, U_array; spread_form=spread_form)
+        return omega_and_grad!(ws, F, G, U_array; spread_form=spread_form, anchor_ref=anchor_arr, anchor_gamma=anchor_gamma)
     end
 
     manifold = FastPowerStiefel(num_band, num_wann, num_k)
@@ -107,7 +124,7 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
         time_limit = seconds,
         g_tol = g_tol,
         f_tol = f_tol,
-        show_trace = true,
+        show_trace = show_trace,
         show_every = 100,
         extended_trace = false
     )
@@ -117,12 +134,14 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
     optimized_array = Optim.minimizer(result)
     optimized_U_vec = [Matrix(optimized_array[:, :, ik]) for ik in 1:num_k]
 
-    @info "Optimization complete!"
-    @info "Converged: ", Optim.converged(result)
-    @info "Iterations: ", Optim.iterations(result)
-    @info "Final Omega value: ", omega_and_grad!(ws, 1.0, nothing, optimized_array; spread_form=spread_form)
-    @info "Function calls: ", Optim.f_calls(result)
-    @info "Gradient calls: ", Optim.g_calls(result)
+    if show_trace
+        @info "Optimization complete!"
+        @info "Converged: ", Optim.converged(result)
+        @info "Iterations: ", Optim.iterations(result)
+        @info "Final Objective value: ", omega_and_grad!(ws, 1.0, nothing, optimized_array; spread_form=spread_form, anchor_ref=anchor_arr, anchor_gamma=anchor_gamma)
+        @info "Function calls: ", Optim.f_calls(result)
+        @info "Gradient calls: ", Optim.g_calls(result)
+    end
     return optimized_U_vec, result
 end
 

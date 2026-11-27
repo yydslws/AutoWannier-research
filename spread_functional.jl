@@ -147,11 +147,14 @@ end
     end
 end
 
-"""Compute spread Omega and/or Euclidean gradient G in-place on 3D U_array (nb, nw, nk).
-Matches Optim.only_fg! calling conventions with zero heap allocations.
+"""Compute spread Omega (plus optional reference-anchor regularization) and/or Euclidean gradient G
+in-place on 3D U_array (nb, nw, nk). Matches Optim.only_fg! calling conventions with zero heap allocations.
 """
-function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{ComplexF64, 3}; spread_form="standard")
+function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{ComplexF64, 3};
+                         spread_form="standard", anchor_ref=nothing, anchor_gamma::Float64=0.0)
     validate_spread_form(spread_form)
+    anchor_gamma >= 0.0 || throw(ArgumentError("anchor_gamma must be >= 0"))
+    use_anchor = (anchor_ref !== nothing && anchor_gamma > 0.0)
     is_log = (spread_form == "log")
     nk = ws.nk; nb = ws.nb; nw = ws.nw; nn = ws.nn; dim = ws.dim
     inv_nk = 1.0 / nk
@@ -192,7 +195,15 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
             v = ws.r_mean[d, n]
             r_mean_sq += v * v
         end
-        return r_square_mean - r_mean_sq
+        val = r_square_mean - r_mean_sq
+        if use_anchor
+            ov = 0.0
+            @inbounds for ik in 1:nk, n in 1:nw, m in 1:nb
+                ov += real(conj(anchor_ref[m, n, ik]) * U_array[m, n, ik])
+            end
+            val += anchor_gamma * (2.0 * nw - 2.0 * inv_nk * ov)
+        end
+        return val
     end
 
     # Pass 1: compute MU = M * U[k_i] once per directed edge, extract diagonal N[n,n],
@@ -234,6 +245,13 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
             r_mean_sq += v * v
         end
         omega_val = r_square_mean - r_mean_sq
+        if use_anchor
+            ov = 0.0
+            @inbounds for ik in 1:nk, n in 1:nw, m in 1:nb
+                ov += real(conj(anchor_ref[m, n, ik]) * U_array[m, n, ik])
+            end
+            omega_val += anchor_gamma * (2.0 * nw - 2.0 * inv_nk * ov)
+        end
     end
 
     if G !== nothing
@@ -298,6 +316,12 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
                         end
                     end
                 end
+            end
+        end
+        if use_anchor
+            g_scale = -2.0 * anchor_gamma * inv_nk
+            @inbounds for ik in 1:nk, n in 1:nw, m in 1:nb
+                G[m, n, ik] += g_scale * anchor_ref[m, n, ik]
             end
         end
     end
