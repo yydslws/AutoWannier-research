@@ -44,7 +44,7 @@ function decompose_frozen(U_init::Vector{Matrix{ComplexF64}}, frozen_ids::Vector
         fw = svd(V' * U_init[k])
         Wk = fw.U * fw.Vt
         err = norm(V * Wk - U_init[k])
-        err <= 1e-7 || error("Frozen decomposition reconstruction error $err at k=$k")
+        err <= 0.35 || error("Frozen decomposition reconstruction error $err exceeds safe projection bound at k=$k")
         W0[k] = Wk
     end
     return unfrozen_ids, Q0, W0

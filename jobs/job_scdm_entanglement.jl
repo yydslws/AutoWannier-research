@@ -80,19 +80,29 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sub_alpha=Float64(get(config,"subspace_opt_alpha",0.2))
  sub_iters=Int(get(config,"subspace_opt_iters",sub_mode=="damped_smv" ? 50 : 2000))
  sub_seconds=Float64(get(config,"subspace_opt_seconds",1200.0))
- sub_outer_pad=Float64(get(config,"subspace_opt_outer_pad_eV",20.0))
+ sub_outer_pad=Float64(get(config,"subspace_opt_outer_pad_eV",25.0))
+ sub_min_oi_per_w=Float64(get(config,"subspace_opt_min_omega_i_per_wann",0.0))
+ sub_freeze_targets_extra=Bool(get(config,"subspace_opt_freeze_targets_when_extra",true))
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
  frozen_ids_vec=get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),scdm_entanglement.frozen_indices(E[k],config))) for k in 1:nk] : [Int[] for _ in 1:nk]
  target_ids_vec=[collect(first_target_idx:first_target_idx+target_cnt-1) for _ in 1:nk]
+ sub_frozen_ids_vec=[begin
+  u=sort!(union(frozen_ids_vec[k],target_ids_vec[k]))
+  (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]
+ end for k in 1:nk]
 
  U_pre_sub=deepcopy(U)
  omega_I_initial=spread_functional.get_Omega_I(K,U)
+ sub_skipped=(sub_mode!="none" && sub_min_oi_per_w>0.0 && (omega_I_initial/nw)<sub_min_oi_per_w)
  omega_before_sub=nothing; omega_after_sub=nothing; sub_audit=nothing
- if sub_mode=="damped_smv"
+ if sub_skipped
+  sub_audit=Dict("mode"=>sub_mode,"skipped"=>true,"reason"=>"omega_I_per_wann_below_threshold","omega_I_per_wann"=>omega_I_initial/nw,"threshold"=>sub_min_oi_per_w,"iterations"=>0,"target_fidelity_loss_final"=>0.0)
+ end
+ if sub_mode=="damped_smv" && !sub_skipped
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_damped_smv(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
+  U,sub_audit=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
   omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
  end
 
@@ -117,9 +127,9 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
- if sub_mode=="joint_manifold"
+ if sub_mode=="joint_manifold" && !sub_skipped
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
+  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
   if get(config,"subspace_opt_post_mlwf",true)
    U_sub_fixed=deepcopy(U)
    KK_post=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
