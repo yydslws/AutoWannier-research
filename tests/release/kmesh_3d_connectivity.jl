@@ -32,3 +32,17 @@ using .kmesh
     steps_m = [round.(Int, (B_mono \ v) .* [4, 6, 2]) for v in b_m]
     @test kmesh.kmesh_connected([4, 6, 2], steps_m)
 end
+
+@testset "3D stencil Pass-2 low-symmetry triclinic fallback and exhausted-candidates error" begin
+    # General triclinic cell with all distinct axis lengths & skew angles -> exercises Pass-2 pair solve
+    B_tri = [1.05 0.18 0.09; 0.0 0.93 0.14; 0.0 0.0 1.21]
+    b_t, w_t = kmesh.get_w_b([6, 8, 4], B_tri, "non_orthogonal")
+    @test all(w -> w > 0, w_t)
+    @test norm(sum(w_t[i] * b_t[i] * b_t[i]' for i in eachindex(b_t)) - I) < 1e-12
+    steps_t = [round.(Int, (B_tri \ v) .* [6, 8, 4]) for v in b_t]
+    @test kmesh.kmesh_connected([6, 8, 4], steps_t)
+
+    # Extremely skewed reciprocal cell exceeding {-1,0,1}^3 stencil -> explicit clear error
+    B_bad = [1.0 0.99 0.99; 0.0 0.05 0.04; 0.0 0.0 0.05]
+    @test_throws ErrorException kmesh.get_w_b([4, 4, 4], B_bad, "non_orthogonal")
+end
