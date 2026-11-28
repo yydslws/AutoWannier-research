@@ -1,0 +1,181 @@
+{
+  "host": "w003",
+  "checks": {
+    "p1_3d_offgrid_live": {
+      "Si": {
+        "fine_mesh": [
+          12,
+          12,
+          12
+        ],
+        "coarse_mesh": [
+          8,
+          8,
+          8
+        ],
+        "dev_points": 256,
+        "development_offgrid_checked": true,
+        "development_offgrid_meshes": [
+          [
+            12,
+            12,
+            12
+          ],
+          [
+            8,
+            8,
+            8
+          ]
+        ],
+        "injected_coarse_overlap_rejected": true,
+        "rejection_message": "3D development k-points overlap training mesh [8, 8, 8] at 1 point(s) (first index 0)"
+      },
+      "GaAs": {
+        "fine_mesh": [
+          12,
+          12,
+          12
+        ],
+        "coarse_mesh": [
+          8,
+          8,
+          8
+        ],
+        "dev_points": 256,
+        "development_offgrid_checked": true,
+        "development_offgrid_meshes": [
+          [
+            12,
+            12,
+            12
+          ],
+          [
+            8,
+            8,
+            8
+          ]
+        ],
+        "injected_coarse_overlap_rejected": true,
+        "rejection_message": "3D development k-points overlap training mesh [8, 8, 8] at 1 point(s) (first index 0)"
+      },
+      "MoS2_bulk": {
+        "fine_mesh": [
+          16,
+          16,
+          4
+        ],
+        "coarse_mesh": [
+          10,
+          10,
+          4
+        ],
+        "dev_points": 256,
+        "development_offgrid_checked": true,
+        "development_offgrid_meshes": [
+          [
+            16,
+            16,
+            4
+          ],
+          [
+            10,
+            10,
+            4
+          ]
+        ],
+        "injected_coarse_overlap_rejected": true,
+        "rejection_message": "3D development k-points overlap training mesh [10, 10, 4] at 1 point(s) (first index 0)"
+      }
+    },
+    "p1_soc_evaluate_live": {
+      "MoTe2_soc": {
+        "all_target_RMS_meV": 0.02158119110955476,
+        "Ef_pm2_RMS_meV": 0.014682525115658443,
+        "soc_trs_audit": {
+          "spinful": true,
+          "trs_optimization_constrained": false,
+          "kramers_trim_max_splitting_meV": 3.007372129104624e-07,
+          "trs_k_minus_k_offgrid_max_diff_meV": 0.00017622681647289085,
+          "trs_reference_k_minus_k_max_diff_meV": 2.973865598221437e-07,
+          "offgrid_points_checked": 224
+        },
+        "convergence_category": "梯度达到阈值"
+      },
+      "Bi2Se3_soc": {
+        "all_target_RMS_meV": 0.5090855075575762,
+        "Ef_pm2_RMS_meV": 0.0783571062962762,
+        "soc_trs_audit": {
+          "spinful": true,
+          "trs_optimization_constrained": false,
+          "kramers_trim_max_splitting_meV": 7.328537776629673e-08,
+          "trs_k_minus_k_offgrid_max_diff_meV": 0.4487220896916,
+          "trs_reference_k_minus_k_max_diff_meV": 1.9416705576702498e-05,
+          "offgrid_points_checked": 224
+        },
+        "convergence_category": "在10倍阈值内"
+      }
+    },
+    "p1_soc_julia_live": {
+      "kmesh": [
+        8,
+        8,
+        1
+      ],
+      "spinful": true,
+      "trs_optimization_constrained": false,
+      "kramers_trim_max_splitting_meV": 3.007407656241412e-07,
+      "trs_k_minus_k_ongrid_max_diff_meV": 2.3884849653654783e-07,
+      "trs_k_minus_k_offgrid_max_diff_meV": 0.23229698582483138,
+      "trs_k_minus_k_max_diff_meV": 0.23229698582483138,
+      "trs_offgrid_points": 64,
+      "frozen_counts_all_even": true
+    },
+    "p0_p1_p2_select_live": {
+      "MoTe2_gate_skip": {
+        "candidate0_subspace_opt_mode": "joint_manifold",
+        "candidate0_subspace_opt_lambda": 100.0,
+        "candidate0_subspace_opt_min_omega_i_per_wann": 0.75,
+        "all_target_RMS_meV": 7.630889433564632,
+        "subspace_opt_requested": true,
+        "subspace_opt_skipped": true,
+        "subspace_opt_performed": false,
+        "subspace_opt_converged": null,
+        "subspace_opt_projected_gradient_inf": null,
+        "post_mlwf_performed": false,
+        "post_mlwf_converged": null,
+        "post_mlwf_projected_gradient_inf": null,
+        "overall_MLWF_converged": false,
+        "receipt_converged": false,
+        "convergence_stages": {
+          "subspace_opt": {
+            "stop_reason": "skipped_by_gate",
+            "iterations": 0,
+            "mode": "joint_manifold",
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "requested": true,
+            "seconds": 0.0,
+            "skipped": true
+          },
+          "pre_mlwf": {
+            "stop_reason": "iteration_limit",
+            "iterations": 100,
+            "performed": true,
+            "converged": false,
+            "projected_gradient_inf": 0.0019589629824749225,
+            "seconds": 16.16403889656067
+          },
+          "post_mlwf": {
+            "stop_reason": null,
+            "iterations": null,
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "seconds": null
+          }
+        }
+      }
+    }
+  }
+}

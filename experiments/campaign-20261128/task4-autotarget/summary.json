@@ -1,0 +1,20 @@
+{
+  "total": 26,
+  "matched": 25,
+  "mismatches": [
+    {
+      "material": "GaS",
+      "auto_orbitals": "Ga:s,Ga:p,S:s,S:p",
+      "auto_offset": 10,
+      "auto_count": 16,
+      "registered_offset": 12,
+      "registered_count": 16,
+      "match": false
+    }
+  ],
+  "MoTe2_soc": {
+    "spec": "Mo:d,Te:s,Te:p",
+    "offset": 28,
+    "count": 26
+  }
+}

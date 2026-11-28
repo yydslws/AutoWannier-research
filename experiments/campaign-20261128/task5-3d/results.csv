@@ -1,0 +1,4 @@
+material,regime,fine_mesh,coarse_mesh,dev_points,dev_offgrid_verified,selected_candidate,selected_source,selected_seed,Omega,all_target_RMS_meV,Ef_pm2_RMS_meV
+MoS2_bulk,select_final_auto_dk,16x16x4,10x10x4,256,True,grid-extra0-mu0,random,2026112211,14.023841569379556,0.1757231040879858,0.12113232890542455
+Si,select_final_auto_dk,12x12x12,8x8x8,256,True,grid-extra4-mu0,bootstrap,,84.16774421460352,10.694624903807616,10.139395863829925
+GaAs,select_final_auto_dk,12x12x12,8x8x8,256,True,grid-extra0-mu0,random,2026112314,21.299457555442032,20.161532881423508,4.526018452822651

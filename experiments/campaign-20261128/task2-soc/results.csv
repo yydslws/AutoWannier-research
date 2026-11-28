@@ -1,0 +1,3 @@
+material,fine_mesh,target_offset,target_count,selected_candidate,selected_seed,Omega,all_target_RMS_meV,Ef_pm2_RMS_meV,kramers_trim_max_splitting_meV,trs_k_minus_k_offgrid_max_diff_meV,trs_ao_reference_offgrid_max_diff_meV,trs_optimization_constrained,frozen_counts_all_even
+MoTe2_soc,24x24x1,28,26,grid-extra0-mu0,2026112314,12.558665075309179,0.02158119110955476,0.014682525115658443,3.007372129104624e-07,0.0002289654497111826,2.8282531872037e-07,False,True
+Bi2Se3_soc,24x24x1,20,40,grid-extra0-mu0,2026112212,69.30240905610222,0.5090855075575762,0.0783571062962762,7.328537776629673e-08,0.43876358209526956,1.6194476870623475e-05,False,True

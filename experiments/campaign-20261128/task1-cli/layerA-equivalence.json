@@ -1,0 +1,17 @@
+{
+  "material": "ZrS2",
+  "iterations": 100,
+  "cli_all_target_RMS_meV": 0.03235567702594318,
+  "ref_all_target_RMS_meV": 0.03235567702594318,
+  "rel_diff_pct": 0.0,
+  "passed_lt_1pct": true,
+  "cli_Omega": 7.153165294230867,
+  "ref_Omega": 7.153165294230867,
+  "per_candidate_rel_diff_pct": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ]
+}

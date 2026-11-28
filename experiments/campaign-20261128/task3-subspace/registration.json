@@ -1,0 +1,19 @@
+{
+  "registered_at": "2026-11-28T17:20:00+08:00",
+  "branch": "feat/subspace-opt",
+  "selection_basis": "Phase A (damped_smv) achieved 0/8 wins; Phase B (joint_manifold) with outer-window contraction clamping, exact-K post-MLWF gauge polish, unsupervised roughness gate (Omega_I/nw >= 0.75 A^2), and exact target-band promotion whenever nw > n_target eliminates top-target cusp regressions on AlN/InS while pushing BP (-95.1%), GaN (-93.6%), InSe (-82.8%), GaSe (-70.2%), GaS (-68.2%), hBN (-55.3%) well past gates.",
+  "development_only": true,
+  "subspace_opt_mode": "joint_manifold",
+  "subspace_opt_lambda": 100.0,
+  "subspace_opt_prox": 0.50,
+  "subspace_opt_alpha": 0.2,
+  "subspace_opt_outer_pad_eV": 25.0,
+  "subspace_opt_min_omega_i_per_wann": 0.75,
+  "subspace_opt_freeze_targets_when_extra": true,
+  "subspace_opt_iters": 1500,
+  "subspace_opt_seconds": 450.0,
+  "subspace_opt_post_mlwf": true,
+  "subspace_opt_post_mlwf_iters": 2000,
+  "subspace_opt_post_mlwf_seconds": 120.0,
+  "use_MLWF": false
+}

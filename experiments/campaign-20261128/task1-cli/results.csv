@@ -1,0 +1,5 @@
+group,material,fine_mesh,coarse_mesh,capacity_policy_effective,selected_candidate,selected_source,selected_seed,converged,Omega,all_target_RMS_meV,Ef_pm2_RMS_meV,min_omega_all_target_RMS_meV,pool5_valid_count
+layerB-scratch,MoTe2,24x24x1,16x16x1,none,grid-extra0-mu0,random,2026112314,True,6.031160828287142,0.025832266996764774,0.01768589130799657,0.02584343730701188,5
+layerB-scratch,ZrS2,24x24x1,16x16x1,none,grid-extra0-mu0,random,2026112213,True,7.115537442008865,0.03207834212215286,0.002843942830228569,0.03208200054192042,5
+layerB-scratch,hBN,24x24x1,16x16x1,scan,grid-extra1-mu0,bootstrap,,True,17.67939369858933,7.6796370580800986,,7.6796370580800986,5
+new-material,SnSe2,24x24x1,16x16x1,none,grid-extra0-mu0,random,2026112314,True,9.541896508834405,0.030510481995752504,0.007499809754665539,0.030532023875467378,5
