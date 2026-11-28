@@ -193,5 +193,37 @@ class FinalPolicyTests(unittest.TestCase):
             self.assertTrue((out / "min_omega").is_symlink())
 
 
+    def test_anisotropic_3d_axis_order_and_nyquist_weights(self):
+        # Verify distinct even axes (4, 6, 2) preserve Julia/Python k-order and exact Nyquist splitting
+        mesh = (4, 6, 2)
+        tx = np.array([[0.3, 0.05], [0.05, -0.2]])
+        ty = np.array([[-0.15, 0.08], [0.08, 0.25]])
+        tz = np.array([[0.12, -0.04], [-0.04, 0.18]])
+        onsite = np.diag([-1.0, 0.7])
+        def hk(k):
+            return (onsite
+                    + tx * (np.exp(2j*np.pi*k[0]) + np.exp(-2j*np.pi*k[0]))
+                    + ty * (np.exp(2j*np.pi*k[1]) + np.exp(-2j*np.pi*k[1]))
+                    + tz * (np.exp(2j*np.pi*k[2]) + np.exp(-2j*np.pi*k[2])))
+        ks = ao_bloch_seed.grid(mesh)
+        # Verify exact outer-to-inner loop order (kx, ky, kz) matching kmesh.jl:constructmeshkpts
+        self.assertEqual(len(ks), 48)
+        self.assertTrue(np.allclose(ks[0], [0.0, 0.0, 0.0]))
+        self.assertTrue(np.allclose(ks[1], [0.0, 0.0, 0.5]))
+        self.assertTrue(np.allclose(ks[2], [0.0, 1/6, 0.0]))
+        self.assertTrue(np.allclose(ks[12], [0.25, 0.0, 0.0]))
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            with h5py.File(d / "H_k_wann.h5", "w") as f:
+                f["H_k_wann"] = np.array([hk(k).T for k in ks])
+            m = Model(d, mesh=mesh)
+            # Check total Nyquist weight conservation on R=(0,0,0) and off-grid eigenvalues
+            rng = np.random.default_rng(777)
+            q = rng.random((30, 3))
+            ref = np.array([np.linalg.eigvalsh(hk(k)) for k in q])
+            pred = m.bands(q)
+            self.assertLess(np.max(np.abs(pred - ref)), 1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()
