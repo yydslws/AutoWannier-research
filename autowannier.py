@@ -110,13 +110,19 @@ def bands(args):
 
 
 def offgrid_kpoints(count, mesh, seed):
-    """Random 2D k-points that avoid every point of the training mesh."""
+    """Random 2D or 3D k-points that avoid every point of the training mesh."""
     import numpy as np
     rng = np.random.default_rng(seed); out = []
+    is_3d = len(mesh) >= 3 and int(mesh[2]) > 1
     while len(out) < count:
-        k = rng.random(2)
-        if np.min(np.abs((k * mesh[:2] + .5) % 1 - .5)) > 1e-3:
-            out.append([float(k[0]), float(k[1]), 0.])
+        if is_3d:
+            k = rng.random(3)
+            if np.min(np.abs((k * mesh[:3] + .5) % 1 - .5)) > 1e-3:
+                out.append([float(k[0]), float(k[1]), float(k[2])])
+        else:
+            k = rng.random(2)
+            if np.min(np.abs((k * mesh[:2] + .5) % 1 - .5)) > 1e-3:
+                out.append([float(k[0]), float(k[1]), 0.])
     return out
 
 
@@ -128,10 +134,10 @@ def evaluate(args):
     scdm = Path(args.scdm_dir)
     config = json.loads((scdm / 'scdm_config.json').read_text())
     mesh = [int(x) for x in config['kmesh']]
-    if mesh[0] != mesh[1] or mesh[2] != 1:
-        raise SystemExit(f'evaluate supports square 2D meshes only, got kmesh={mesh}')
+    if mesh[2] == 1 and mesh[0] != mesh[1]:
+        raise SystemExit(f'evaluate supports square 2D meshes or 3D meshes, got kmesh={mesh}')
     reports = sorted(p for p in scdm.glob('*report.json'))
-    c = dict(pre=str(Path(args.deeph_dir)), model=str(scdm), mesh=mesh[0], config=config,
+    c = dict(pre=str(Path(args.deeph_dir)), model=str(scdm), mesh=mesh[0] if mesh[2] == 1 else list(mesh), config=config,
              offset=args.offset, occupied=args.occupied,
              ks=json.loads(Path(args.kpoints).read_text()) if args.kpoints else offgrid_kpoints(args.points, mesh, args.seed), seed=args.seed)
     if reports:
@@ -162,8 +168,14 @@ def main(argv=None):
     sel.add_argument('--development-kpoints', required=True, help='JSON array of 224 development coordinates')
     sel.add_argument('--julia')
     sel.add_argument('--workers', type=int, choices=range(1,9), default=4)
-    sel.add_argument('--capacity-policy',choices=['legacy','auto','scan','none'],default='legacy',
-                     help='auto: highest training-band mean <0.25 scans capacity; scan/none force an arm; legacy retains 14 candidates')
+    sel.add_argument('--capacity-policy',choices=['legacy','auto','scan','none','final'],default='legacy',
+                     help='final: 24x24 (or auto_dk 3D) hybrid 5-candidate pipeline; auto/scan/none/legacy keep 16x16 workflows')
+    sel.add_argument('--mesh-policy',choices=['fixed24','auto_dk'],default=None,
+                     help='Mesh policy for --capacity-policy final (default: fixed24 for 2D, auto_dk for 3D)')
+    sel.add_argument('--mlwf-seconds',type=float,default=None,help='Override confirmation/coarse/bootstrap MLWF wall-clock seconds')
+    sel.add_argument('--mlwf-iterations',type=int,default=None,help='Override confirmation/coarse/bootstrap MLWF iteration cap')
+    sel.add_argument('--screen-seconds',type=float,default=None,help='Override screening MLWF wall-clock seconds')
+    sel.add_argument('--screen-iterations',type=int,default=None,help='Override screening MLWF iteration cap')
     pred = sub.add_parser('predict', help='training-only highest-band projectability and capacity prediction; no optimization')
     pred.add_argument('--config',required=True)
     pred.add_argument('--deeph_dir',required=True)

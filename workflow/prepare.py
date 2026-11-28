@@ -1,20 +1,79 @@
 """Prepare candidates from AO inputs and explicitly fixed target-band metadata."""
+import itertools
+import math
 import numpy as np
 import scipy.linalg as la
 from pathlib import Path
-from tools.evaluation import AO
-from .selection import candidates
+from tools.evaluation import AO, normalize_mesh
+from .selection import candidates, EXTRAS_FINAL
 from .targets import resolve_target, orbital_indices
 from .configuration import preset
 
 TRAIN = np.array([[i/16,j/16,0.] for i in range(16) for j in range(16)])
+DK_FINE_3D = 0.16
+DK_COARSE_3D = 0.24
+MAX_3D_KPTS = 2048
 
 
-def training(ao):
+def mesh_grid(mesh):
+    nx, ny, nz = normalize_mesh(mesh)
+    return np.array(list(itertools.product(np.arange(nx)/nx, np.arange(ny)/ny, np.arange(nz)/nz)), dtype=float)
+
+
+def _round_even_clip(val, lo=4, hi=24):
+    n = int(math.ceil(val))
+    n = max(lo, min(hi, n))
+    if n % 2 != 0:
+        n = min(hi, n + 1)
+    return n
+
+
+def auto_dk_mesh(B, dk_target, periodic=(True, True, True), max_kpts=MAX_3D_KPTS):
+    """Even-rounded reciprocal-spacing mesh with isotropic rescaling under max_kpts."""
+    B = np.asarray(B, dtype=float)
+    b_lens = [float(np.linalg.norm(B[:, d])) for d in range(3)]
+    dk = float(dk_target)
+    for _ in range(16):
+        mesh = [_round_even_clip(b_lens[d] / dk) if periodic[d] else 1 for d in range(3)]
+        prod = mesh[0] * mesh[1] * mesh[2]
+        if prod <= max_kpts:
+            return mesh
+        active = sum(1 for p in periodic if p)
+        dk *= (prod / max_kpts) ** (1.0 / max(1, active)) * 1.02
+    return mesh
+
+
+def resolve_meshes(config, ao, mesh_policy=None):
+    """Resolve (fine_mesh, coarse_mesh, effective_policy) for final selection."""
+    explicit_fine = config.get('kmesh')
+    explicit_coarse = config.get('coarse_kmesh')
+    periodic = tuple(config.get('periodic', (True, True, True)))
+    if explicit_fine is not None:
+        fine = list(normalize_mesh(explicit_fine))
+        eff_policy = mesh_policy or config.get('mesh_policy') or ('auto_dk' if fine[2] > 1 else 'fixed24')
+    else:
+        eff_policy = mesh_policy or config.get('mesh_policy') or 'fixed24'
+        if eff_policy not in ('fixed24', 'auto_dk'):
+            raise ValueError(f'Unknown mesh_policy: {eff_policy}')
+        if eff_policy == 'fixed24':
+            fine = [24, 24, 1]
+        else:
+            fine = auto_dk_mesh(ao.B, DK_FINE_3D, periodic=periodic)
+    if explicit_coarse is not None:
+        coarse = list(normalize_mesh(explicit_coarse))
+    elif fine == [24, 24, 1]:
+        coarse = [16, 16, 1]
+    else:
+        coarse = [max(4, 2 * int(round(fine[d] / 3))) if fine[d] > 1 else 1 for d in range(3)]
+    return fine, coarse, eff_policy
+
+
+def training(ao, mesh=None):
     """Solve only the fixed training mesh and average Lowdin AO weights."""
+    grid = TRAIN if (mesh is None or tuple(normalize_mesh(mesh)) == (16, 16, 1)) else mesh_grid(mesh)
     energies = []
     weight = np.zeros((len(ao.h[0]),len(ao.h[0])))
-    for k in TRAIN:
+    for k in grid:
         phase = np.exp(2j*np.pi*ao.r@k)
         h,s = [np.einsum('r,rij->ij',phase,a) for a in (ao.h,ao.s)]
         if np.max(abs(h-h.conj().T)) >= 1e-6 or np.max(abs(s-s.conj().T)) >= 1e-7:
@@ -25,7 +84,7 @@ def training(ao):
             raise ValueError('Nonpositive AO overlap')
         e,c = la.eigh(h,s)
         energies.append(e)
-        weight += abs((su*np.sqrt(sv))@su.conj().T@c)**2/len(TRAIN)
+        weight += abs((su*np.sqrt(sv))@su.conj().T@c)**2/len(grid)
     return np.array(energies),weight
 
 
@@ -46,14 +105,20 @@ def column_pool(ao, pre, weights, offset):
     return sorted(set(range(1,index))-removed)
 
 
-def prepare_training(config, pre, capacity_policy='legacy'):
+def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
+                     screen_seconds=None, screen_iterations=None):
     """Resolve targets and capacity decisions using training data only."""
-    if capacity_policy not in ('legacy', 'auto', 'scan', 'none'):
+    if capacity_policy not in ('legacy', 'auto', 'scan', 'none', 'final'):
         raise ValueError('Unknown capacity policy')
     ao = AO(pre)
     if ao.spinful:
         raise ValueError('Final selection currently supports non-SOC inputs only')
-    en,weight = training(ao)
+    if capacity_policy == 'final':
+        fine_mesh, coarse_mesh, eff_mesh_policy = resolve_meshes(config, ao, mesh_policy=mesh_policy)
+        en, weight = training(ao, fine_mesh)
+    else:
+        fine_mesh, coarse_mesh, eff_mesh_policy = [16, 16, 1], None, 'legacy16'
+        en, weight = training(ao)
     elements = np.loadtxt(Path(pre)/'element.dat', dtype=int, ndmin=1)
     o,n = resolve_target(config, en, weight, elements, ao.types, float(ao.ef))
     L,U = float(en[:,o:o+n].min()),float(en[:,o:o+n].max())
@@ -70,18 +135,29 @@ def prepare_training(config, pre, capacity_policy='legacy'):
                                scdm_mu=U+.05*W,scdm_sigma=.2*W)
     # Projection/energy targets may cut through valence bands. Capacity and
     # freezing must both use the chosen input manifold, including near its edge.
-    cs = candidates(a,b,en,L,U,ef,n,o,clip_to_manifold=projected_target and o>0)
+    if capacity_policy == 'final':
+        s_sec = float(screen_seconds if screen_seconds is not None else config.get('screen_mlwf_seconds', 600.))
+        s_iter = int(screen_iterations if screen_iterations is not None else config.get('screen_mlwf_iterations', 10000000))
+        cs = candidates(a, b, en, L, U, ef, n, o, clip_to_manifold=projected_target and o>0,
+                        kmesh=fine_mesh, extras=EXTRAS_FINAL, mlwf_seconds=s_sec, mlwf_iterations=s_iter)
+    else:
+        cs = candidates(a,b,en,L,U,ef,n,o,clip_to_manifold=projected_target and o>0)
     info = dict(L=L,U=U,fermi_level=ef,target_offset=o,target_count=n)
+    if capacity_policy == 'final':
+        info.update(fine_mesh=fine_mesh, coarse_mesh=coarse_mesh, mesh_policy=eff_mesh_policy)
     if capacity_policy != 'legacy':
         spec = config.get('projection_orbitals') or (config.get('target') or {}).get('orbitals')
         if not spec:
             raise ValueError('Capacity rule requires target.orbitals or explicit projection_orbitals')
         ids = orbital_indices(spec,elements,ao.types)
         highest = float(weight[ids,o+n-1].sum())
-        decision = capacity_decision(highest, capacity_policy)
+        rule_mode = 'auto' if capacity_policy == 'final' else capacity_policy
+        decision = capacity_decision(highest, rule_mode)
+        if capacity_policy == 'final':
+            decision['requested_policy'] = 'final'
         info['capacity_rule'] = dict(projection_orbitals=spec,AO_indices_0based=ids,
             definition='sum_I |S^(1/2) C_N|^2, equal-k training mean',
-            training_mesh=[16,16,1],training_points=256,threshold=.25,
+            training_mesh=list(fine_mesh),training_points=int(np.prod(fine_mesh)),threshold=.25,
             highest_target_band_mean=highest,**decision)
         # Fixed mu0/sigma grid only; no historical A/B or second-mu candidates.
         cs = [c for c in cs if c['id'].startswith('grid-') and c['id'].endswith('-mu0')]
@@ -101,11 +177,21 @@ def capacity_decision(highest, policy='auto'):
                 effective_policy=predicted if policy=='auto' else policy)
 
 
-def prepare(config, pre, points, capacity_policy='legacy'):
+def prepare(config, pre, points, capacity_policy='legacy', *, mesh_policy=None,
+            screen_seconds=None, screen_iterations=None):
     """Freeze the training-only rule before preparing development references."""
-    cs,ao,info = prepare_training(config,pre,capacity_policy)
+    if capacity_policy == 'final':
+        cs,ao,info = prepare_training(config,pre,capacity_policy,mesh_policy=mesh_policy,
+                                      screen_seconds=screen_seconds,screen_iterations=screen_iterations)
+    else:
+        cs,ao,info = prepare_training(config,pre,capacity_policy)
     q = np.asarray(points, dtype=float)
-    if q.shape != (224,3) or not np.isfinite(q).all() or np.any(q[:,2] != 0):
-        raise ValueError('Development coordinates must be 224 finite 2D points')
+    fine_mesh = info.get('fine_mesh', [16, 16, 1])
+    if fine_mesh[2] == 1:
+        if q.shape != (224,3) or not np.isfinite(q).all() or np.any(q[:,2] != 0):
+            raise ValueError('Development coordinates must be 224 finite 2D points')
+    else:
+        if q.ndim != 2 or q.shape[1] != 3 or len(q) < 1 or not np.isfinite(q).all():
+            raise ValueError('Development coordinates must be finite 3D points with shape (N, 3)')
     o,n=info['target_offset'],info['target_count']
     return cs,q,ao.bands(q)[:,o:o+n],info

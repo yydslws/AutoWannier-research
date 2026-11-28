@@ -10,6 +10,7 @@ import threading
 import time
 import numpy as np
 from tools.evaluation import Model
+from tools import ao_bloch_seed
 from .selection import (SEARCH_SEED, SEEDS, METRICS, dump, load, digest,
                         metrics, choose_error, choose_omega)
 from .prepare import prepare
@@ -63,7 +64,7 @@ class Server:
 
 
 def run(args):
-    """Freeze development choices before independent four-start confirmation."""
+    """Freeze development choices before independent four-start confirmation (or final 5-candidate hybrid)."""
     config = load(args.config)
     pre = Path(args.deeph_dir).resolve()
     out = Path(args.scdm_dir).resolve()
@@ -72,16 +73,32 @@ def run(args):
     local = threading.local(); servers = []; lock = threading.Lock()
     julia = args.julia or os.environ.get('AW_JULIA',os.environ.get('AUTOWANNIER_JULIA','julia'))
     try:
-        policy=getattr(args,'capacity_policy','legacy')
-        if policy=='legacy':
+        policy = getattr(args,'capacity_policy','legacy')
+        mesh_policy = getattr(args,'mesh_policy',None)
+        cli_screen_sec = getattr(args,'screen_seconds',None)
+        cli_screen_iter = getattr(args,'screen_iterations',None)
+        cli_confirm_sec = getattr(args,'mlwf_seconds',None)
+        cli_confirm_iter = getattr(args,'mlwf_iterations',None)
+        eff_screen_sec = float(cli_screen_sec if cli_screen_sec is not None else config.get('screen_mlwf_seconds', 600.))
+        eff_screen_iter = int(cli_screen_iter if cli_screen_iter is not None else config.get('screen_mlwf_iterations', 10000000))
+        eff_confirm_sec = float(cli_confirm_sec if cli_confirm_sec is not None else config.get('mlwf_seconds', 3600.))
+        eff_confirm_iter = int(cli_confirm_iter if cli_confirm_iter is not None else config.get('mlwf_iterations', 10000000))
+
+        if policy == 'legacy':
             cs,q,ref,info = prepare(config,pre,load(args.development_kpoints))
+        elif policy == 'final':
+            cs,q,ref,info = prepare(config,pre,load(args.development_kpoints),'final',
+                                    mesh_policy=mesh_policy,screen_seconds=eff_screen_sec,
+                                    screen_iterations=eff_screen_iter)
         else:
             cs,q,ref,info = prepare(config,pre,load(args.development_kpoints),policy)
-        no_scan=info.get('capacity_rule',{}).get('effective_policy')=='none'
+
+        no_scan = info.get('capacity_rule',{}).get('effective_policy') == 'none'
         if 'capacity_rule' in info:
             dump(out/'capacity-decision.json',info['capacity_rule'])
         dump(out/'candidates.json',cs)
         dump(out/'development-kpoints.json',q.tolist())
+        np.savez_compressed(out/'development-reference.npz',k=q,reference=ref)
         dump(out/'solver-config.json',cs[0]['config'])
         input_hashes = {name:sha(pre/name) for name in ('hamiltonians_pred.h5','overlaps.h5','info.json',
                         'lat.dat','rlat.dat','site_positions.dat','orbital_types.dat','element.dat')}
@@ -90,21 +107,45 @@ def run(args):
         source_hashes = {str(p.relative_to(ROOT)):sha(p) for p in source_files}
         dump(out/'run.json',dict(input_sha256=input_hashes,source_sha256=source_hashes,config=config,inputs=str(pre),development_sha256=digest(q.tolist()),
              candidates_sha256=digest(cs),search_seed=SEARCH_SEED,confirmation_seeds=SEEDS,
-             screen_seconds=600,confirmation_seconds=3600,**info))
+             screen_seconds=eff_screen_sec,confirmation_seconds=eff_confirm_sec,
+             screen_iterations=eff_screen_iter,confirmation_iterations=eff_confirm_iter,
+             capacity_policy=policy,**info))
 
-        def solve(cfg, folder, seed, label):
+        def get_server(cfg):
+            mesh_key = tuple(int(x) for x in cfg.get('kmesh', [16, 16, 1]))
+            srv_map = getattr(local, 'servers', None)
+            if srv_map is None:
+                srv_map = {}
+                local.servers = srv_map
+            if mesh_key not in srv_map:
+                tag = 'x'.join(map(str, mesh_key))
+                cfg_path = out / f'solver-config-{tag}.json'
+                with lock:
+                    if not cfg_path.exists():
+                        dump(cfg_path, cfg)
+                s = Server(pre, cfg_path if policy == 'final' else out/'solver-config.json',
+                           julia, out/f'solver-{tag}-{threading.get_ident()}.log')
+                srv_map[mesh_key] = s
+                with lock:
+                    servers.append(s)
+            return srv_map[mesh_key]
+
+        def solve(cfg, folder, seed, label, *, source=None):
             folder.mkdir(parents=True,exist_ok=False)
-            cfg = dict(cfg,mlwf_initial_global_seed=seed)
+            cfg = dict(cfg)
+            if seed is not None:
+                cfg['mlwf_initial_global_seed'] = seed
+            else:
+                cfg.pop('mlwf_initial_global_seed', None)
             dump(folder/'config.json',cfg)
             row = dict(label=label,seed=seed,failed=True,converged=False,config_sha256=digest(cfg),output=str(folder))
+            if source is not None:
+                row['source'] = source
             start = time.monotonic()
+            mesh_key = tuple(int(x) for x in cfg.get('kmesh', [16, 16, 1]))
             try:
-                if getattr(local,'server',None) is None:
-                    s = Server(pre,out/'solver-config.json',julia,out/f'solver-{threading.get_ident()}.log')
-                    local.server = s
-                    with lock:
-                        servers.append(s)
-                answer = local.server.invoke(cfg,folder/'model')
+                s = get_server(cfg)
+                answer = s.invoke(cfg,folder/'model')
                 if not answer['success']:
                     raise RuntimeError(answer['error'])
                 r = answer['report']
@@ -112,7 +153,7 @@ def run(args):
                     raise ValueError('Invalid endpoint constraints')
                 if not np.isfinite(r['Omega']) or not np.isfinite(r['MLWF_projected_gradient_inf']):
                     raise ValueError('Nonfinite objective or gradient')
-                pred = Model(folder/'model',mesh=16).bands(q)[:,:ref.shape[1]]
+                pred = Model(folder/'model',mesh=cfg.get('kmesh', 16)).bands(q)[:,:ref.shape[1]]
                 row.update(failed=False,converged=r['MLWF_converged'],Omega=r['Omega'],
                     gradient=r['MLWF_projected_gradient_inf'],mlwf_seconds=r['MLWF_seconds'],
                     iterations=r['MLWF_iterations_actual'],stop=r['MLWF_stop_reason'],
@@ -122,9 +163,10 @@ def run(args):
                     development=metrics(ref,pred,info['fermi_level']))
             except Exception as e:
                 row['error'] = str(e)
-                s = getattr(local,'server',None)
+                srv_map = getattr(local,'servers',{})
+                s = srv_map.get(mesh_key)
                 if s and (isinstance(e,TimeoutError) or s.p.poll() is not None):
-                    s.close(); local.server = None
+                    s.close(); srv_map.pop(mesh_key, None)
             row['total_seconds'] = time.monotonic()-start
             dump(folder/'receipt.json',row)
             print(label,seed,'failed: '+row['error'] if row['failed'] else row['development']['all_target']['RMS_meV'],flush=True)
@@ -139,6 +181,84 @@ def run(args):
                 return row
             return solve(c['config'],folder,SEARCH_SEED,c['id'])
 
+        if policy == 'final':
+            fine_mesh = info['fine_mesh']
+            coarse_mesh = info['coarse_mesh']
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                if no_scan:
+                    assert len(cs)==1 and cs[0]['config']['num_wann']==info['target_count']
+                    rows = []
+                    choice = 0 if not cs[0]['error'] else None
+                else:
+                    rows = list(pool.map(screen, enumerate(cs)))
+                    choice = choose_error(rows, 'all_target')
+                choices = dict(all_target=choice)
+                dump(out/'choices.json', dict(indices=choices,
+                     candidate_ids={k:None if i is None else cs[i]['id'] for k,i in choices.items()},
+                     screen_sha256=digest(rows)))
+                if choice is None:
+                    selected = dict(
+                        all_target=dict(failed=True, reason='No valid candidate'),
+                        min_omega=dict(failed=True, reason='No valid candidate')
+                    )
+                    result = dict(screen=rows, confirmations={}, coarse={}, coarse_selected=None,
+                                  bootstrap=None, pool5=[], selected=selected, development_only=True,
+                                  capacity_policy=policy, screen_performed=not no_scan,
+                                  fine_mesh=fine_mesh, coarse_mesh=coarse_mesh)
+                    dump(out/'result.json', result)
+                    return 1
+                fine_cfg = dict(cs[choice]['config'], kmesh=list(fine_mesh),
+                                mlwf_seconds=eff_confirm_sec, mlwf_iterations=eff_confirm_iter)
+                key = digest(fine_cfg)
+                coarse_cfg = dict(fine_cfg, kmesh=list(coarse_mesh))
+                # 1. Four fresh fine-mesh random starts
+                fine_rows = list(pool.map(
+                    lambda s: solve(fine_cfg, out/'confirmation'/key/str(s), s, key, source='random'),
+                    SEEDS))
+                # 2. Four fresh coarse-mesh random starts
+                coarse_rows = list(pool.map(
+                    lambda s: solve(coarse_cfg, out/'coarse'/key/str(s), s, f'coarse-{key}', source='coarse'),
+                    SEEDS))
+            # 3. Minimum finite valid Omega on coarse mesh -> AO Bloch seed -> 5th fine candidate
+            ci = choose_omega(coarse_rows)
+            coarse_selected = None if ci is None else coarse_rows[ci]
+            bootstrap_row = None
+            bootstrap_seed_audit = None
+            if coarse_selected is not None:
+                boot_dir = out/'bootstrap'/key
+                try:
+                    seed_h5, bootstrap_seed_audit = ao_bloch_seed.prepare(
+                        Path(coarse_selected['output'])/'model', boot_dir, fine_mesh, source_mesh=coarse_mesh)
+                    boot_cfg = dict(fine_cfg, mlwf_initial_ao_file=str(seed_h5))
+                    bootstrap_row = solve(boot_cfg, boot_dir/'run', None, f'bootstrap-{key}', source='bootstrap')
+                except Exception as e:
+                    bootstrap_row = dict(label=f'bootstrap-{key}', seed=None, source='bootstrap',
+                                         failed=True, converged=False, error=str(e), output=str(boot_dir/'run'))
+                    dump(boot_dir/'run'/'receipt.json', bootstrap_row)
+            else:
+                bootstrap_row = dict(label=f'bootstrap-{key}', seed=None, source='bootstrap',
+                                     failed=True, converged=False, error='No valid finite coarse endpoint')
+            pool5 = list(fine_rows) + [bootstrap_row]
+            sel_dev = choose_error(pool5, 'all_target')
+            sel_omg = choose_omega(pool5)
+            selected = dict(
+                all_target=dict(candidate_index=choice, candidate_id=cs[choice]['id'],
+                                failed=sel_dev is None, receipt=None if sel_dev is None else pool5[sel_dev]),
+                min_omega=dict(candidate_index=choice, candidate_id=cs[choice]['id'],
+                               failed=sel_omg is None, receipt=None if sel_omg is None else pool5[sel_omg]),
+            )
+            for name, entry in selected.items():
+                if not entry['failed']:
+                    (out/name).symlink_to(Path(entry['receipt']['output'])/'model', target_is_directory=True)
+            result = dict(screen=rows, confirmations={key: fine_rows}, coarse={key: coarse_rows},
+                          coarse_selected=coarse_selected, bootstrap=bootstrap_row,
+                          bootstrap_seed_audit=bootstrap_seed_audit, pool5=pool5,
+                          selected=selected, development_only=True, capacity_policy=policy,
+                          screen_performed=not no_scan, fine_mesh=fine_mesh, coarse_mesh=coarse_mesh)
+            dump(out/'result.json', result)
+            return 0 if not selected['all_target']['failed'] else 1
+
+        # Legacy / auto / scan / none paths preserved bit-for-bit
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             if no_scan:
                 assert len(cs)==1 and cs[0]['config']['num_wann']==info['target_count']
@@ -154,7 +274,7 @@ def run(args):
             unique = {}; keys = {}
             for i in choices.values():
                 if i is not None:
-                    cfg = dict(cs[i]['config'],mlwf_seconds=3600.)
+                    cfg = dict(cs[i]['config'],mlwf_seconds=eff_confirm_sec,mlwf_iterations=eff_confirm_iter)
                     key = digest(cfg); keys[i] = key; unique[key] = cfg
             tasks = [(k,c,s) for k,c in unique.items() for s in SEEDS]
             endpoints = list(pool.map(lambda t: (t[0],solve(t[1],out/'confirmation'/t[0]/str(t[2]),t[2],t[0])),tasks))
