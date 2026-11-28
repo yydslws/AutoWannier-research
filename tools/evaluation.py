@@ -24,17 +24,29 @@ class AO:
    hh=np.einsum('kr,rij->kij',np.exp(2j*np.pi*batch@self.r.T),self.h);ss=np.einsum('kr,rij->kij',np.exp(2j*np.pi*batch@self.r.T),self.s)
    out.extend(la.eigvalsh((h+h.conj().T)/2,(s+s.conj().T)/2) for h,s in zip(hh,ss))
   return np.array(out)
+def normalize_mesh(mesh):
+ if isinstance(mesh,(int,np.integer)):
+  m=int(mesh)
+  if m<=0:raise ValueError(f'Mesh must be positive: {mesh}')
+  return (m,m,1)
+ t=tuple(int(x) for x in mesh)
+ if len(t)!=3 or any(x<=0 for x in t):raise ValueError(f'Invalid 3D mesh: {mesh}')
+ return t
+
 class Model:
  def __init__(self,out,correct=True,key='H_k_wann',filename='H_k_wann.h5',mesh=12):
-  self.correct=correct;out=Path(out);ks=np.array(list(itertools.product(np.arange(mesh)/mesh,np.arange(mesh)/mesh,[0.])))
-  r=np.array(list(itertools.product(np.arange(mesh)-mesh//2,np.arange(mesh)-mesh//2,[0])));self.r=[];self.h=[];self.s=[]
+  nx,ny,nz=normalize_mesh(mesh);nk=nx*ny*nz;dims=(nx,ny,nz)
+  self.correct=correct;self.mesh=dims;out=Path(out)
+  ks=np.array(list(itertools.product(np.arange(nx)/nx,np.arange(ny)/ny,np.arange(nz)/nz)))
+  r=np.array(list(itertools.product(np.arange(nx)-nx//2,np.arange(ny)-ny//2,np.arange(nz)-nz//2)))
+  self.r=[];self.h=[];self.s=[]
   with h5py.File(out/filename) as f:h=read_complex(f[key]).transpose(0,2,1)
   if (out/'S_k_wann.h5').exists():
    with h5py.File(out/'S_k_wann.h5') as f:s=read_complex(f['S_k_wann']).transpose(0,2,1)
-  else:s=np.tile(np.eye(h.shape[1]),(mesh*mesh,1,1))
-  fw=np.exp(-2j*np.pi*r@ks.T)/(mesh*mesh);hr=np.einsum('rk,kij->rij',fw,h);sr=np.einsum('rk,kij->rij',fw,s)
+  else:s=np.tile(np.eye(h.shape[1]),(nk,1,1))
+  fw=np.exp(-2j*np.pi*r@ks.T)/nk;hr=np.einsum('rk,kij->rij',fw,h);sr=np.einsum('rk,kij->rij',fw,s)
   for rv,hv,sv in zip(r,hr,sr):
-   images=list(itertools.product(*[[-v,v] if correct and v==-mesh//2 and d<2 else [v] for d,v in enumerate(rv)]))
+   images=list(itertools.product(*[[-v,v] if correct and dims[d]>1 and dims[d]%2==0 and v==-dims[d]//2 else [v] for d,v in enumerate(rv)]))
    for rr in images:self.r.append(rr);self.h.append(hv/len(images));self.s.append(sv/len(images))
   self.r=np.array(self.r);self.h=np.array(self.h);self.s=np.array(self.s)
  def bands(self,K):

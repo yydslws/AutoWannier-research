@@ -12,6 +12,7 @@ from .configuration import active_config
 SEARCH_SEED = 2026111921
 SEEDS = [2026112211, 2026112212, 2026112213, 2026112314]
 EXTRAS = (0, 1, 2, 4, 6, 9)
+EXTRAS_FINAL = (0, 1, 2, 4, 6)
 METRICS = ('all_target', 'Ef_pm2')
 
 
@@ -70,18 +71,21 @@ def capacity(energies, lower, ef, nw):
     return None, 2000, 'Capacity iteration bound'
 
 
-def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manifold=False):
+def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manifold=False,
+               kmesh=None, extras=None, mlwf_seconds=600., mlwf_iterations=10000000):
     """A/B retain explicit historical pools/weights; grid always uses fixed N."""
     width = upper - lower
     if width <= 0:
         raise ValueError('Target bandwidth must be positive')
+    mesh = [16,16,1] if kmesh is None else [int(x) for x in kmesh]
+    extra_list = EXTRAS if extras is None else tuple(extras)
     frozen_energies = energies[:,offset:] if clip_to_manifold else energies
     a, b = active_config(a), active_config(b)
     for cfg in (a, b):
         cfg.pop('mlwf_initial_global_seed', None)
         cfg.update(calc_job='scdm_entanglement', methods={'scdm_entanglement': True},
-                   kmesh=[16,16,1], use_MLWF=True, mlwf_backend='native', spread_form='log',
-                   mlwf_seconds=600., mlwf_iterations=10000000, mlwf_g_tol=1e-6,
+                   kmesh=mesh, use_MLWF=True, mlwf_backend='native', spread_form='log',
+                   mlwf_seconds=float(mlwf_seconds), mlwf_iterations=int(mlwf_iterations), mlwf_g_tol=1e-6,
                    mlwf_f_tol=0., scdm_frozen=True,
                    scdm_frozen_gauge='legacy', scdm_frozen_prefix=0,
                    scdm_frozen_allow_rank_deficient_alignment=True,
@@ -91,7 +95,7 @@ def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manif
     u, steps, error = capacity(frozen_energies, lower-.1, ef, b['num_wann'])
     b['scdm_frozen_bounds'] = [lower-.1-ef, u if u is not None else 3.6]
     result = [dict(id='new-A', config=a, error=None), dict(id='B', config=b, error=error, capacity_steps=steps)]
-    for extra in EXTRAS:
+    for extra in extra_list:
         for mi, mu in enumerate((upper-.1*width, upper+.05*width)):
             u, steps, error = capacity(frozen_energies, lower-.1, ef, count+extra)
             cfg = dict(b, num_wann=count+extra, scdm_mu=mu, scdm_sigma=.2*width,
