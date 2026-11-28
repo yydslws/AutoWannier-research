@@ -52,3 +52,23 @@ class Targets(unittest.TestCase):
                 self.assertTrue(all(c['config']['scdm_frozen_clip_to_manifold'] for c in cs))
                 with self.assertRaisesRegex(ValueError,'global semicore'):
                     module.prepare({'target_offset':2,'target_count':1},pre,np.zeros((224,3)))
+
+    def test_auto_minimal_valence_basis_derivation_and_spinful(self):
+        from workflow.targets import minimal_valence_orbitals, orbital_indices, resolve_target
+        # p-block + p-block (hBN)
+        self.assertEqual(minimal_valence_orbitals([5, 7], [[0,0,1,1,2], [0,0,1,1,2]]), 'B:s,B:p,N:s,N:p')
+        # d-block + p-block (MoTe2)
+        self.assertEqual(minimal_valence_orbitals([42, 52, 52], [[0,0,0,1,1,2], [0,0,0,1,1,2,2], [0,0,0,1,1,2,2]]), 'Mo:d,Te:s,Te:p')
+        # 3D Si / GaAs
+        self.assertEqual(minimal_valence_orbitals([14, 14], [[0,0,1,1,2], [0,0,1,1,2]]), 'Si:s,Si:p')
+        self.assertEqual(minimal_valence_orbitals([31, 33], [[0,0,1,1,2], [0,0,1,1,2]]), 'Ga:s,Ga:p,As:s,As:p')
+        # Spinful orbital_indices maps per-atom [up, down]
+        ids = orbital_indices('B:s,N:p', [5, 7], [[0,1], [0,1]], spinful=True)
+        # Atom 0 (B): spatial 4 (0:s, 1..3:p) -> spinful up 0..3, down 4..7; B:s -> [0, 4]
+        # Atom 1 (N): spatial 4 -> spinful up 8..11, down 12..15; N:p -> [9,10,11, 13,14,15]
+        self.assertEqual(ids, [0, 4, 9, 10, 11, 13, 14, 15])
+        # Omitted target or target={auto: true} resolves automatically
+        en = np.tile(np.arange(8, dtype=float), (4, 1))
+        w = np.eye(8)
+        self.assertEqual(resolve_target({}, en, w, [5, 7], [[0,1], [0,1]], 0.0), (0, 8))
+        self.assertEqual(resolve_target({'target': {'auto': True}}, en, w, [5, 7], [[0,1], [0,1]], 0.0), (0, 8))

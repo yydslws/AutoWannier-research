@@ -6,7 +6,7 @@ import scipy.linalg as la
 from pathlib import Path
 from tools.evaluation import AO, normalize_mesh
 from .selection import candidates, EXTRAS_FINAL
-from .targets import resolve_target, orbital_indices
+from .targets import resolve_target, orbital_indices, minimal_valence_orbitals
 from .configuration import preset
 
 TRAIN = np.array([[i/16,j/16,0.] for i in range(16) for j in range(16)])
@@ -124,7 +124,10 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     L,U = float(en[:,o:o+n].min()),float(en[:,o:o+n].max())
     ef = float(ao.ef); W = U-L; full = list(range(1,en.shape[1]+1))
     has_lower_gap = not o or en[:,o].min()-en[:,o-1].max() > 1e-6
-    projected_target = bool(set(config.get('target') or {}) & {'orbitals', 'energy'})
+    raw_target = config.get('target')
+    auto_target = (raw_target is None and 'target_offset' not in config and 'target_count' not in config) or (isinstance(raw_target, dict) and set(raw_target) == {'auto'})
+    auto_spec = minimal_valence_orbitals(elements, ao.types) if auto_target else None
+    projected_target = auto_target or bool(set(raw_target or {}) & {'orbitals', 'energy'})
     if not has_lower_gap and not projected_target:
         raise ValueError('No global semicore/target gap')
     a = preset(config, 'reference') or dict(num_wann=n, target_orbitals=full, scdm_column_pool=full,
@@ -143,10 +146,12 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     else:
         cs = candidates(a,b,en,L,U,ef,n,o,clip_to_manifold=projected_target and o>0)
     info = dict(L=L,U=U,fermi_level=ef,target_offset=o,target_count=n)
+    if auto_spec is not None:
+        info['auto_target_orbitals'] = auto_spec
     if capacity_policy == 'final':
         info.update(fine_mesh=fine_mesh, coarse_mesh=coarse_mesh, mesh_policy=eff_mesh_policy)
     if capacity_policy != 'legacy':
-        spec = config.get('projection_orbitals') or (config.get('target') or {}).get('orbitals')
+        spec = config.get('projection_orbitals') or (config.get('target') or {}).get('orbitals') or auto_spec
         if not spec:
             raise ValueError('Capacity rule requires target.orbitals or explicit projection_orbitals')
         ids = orbital_indices(spec,elements,ao.types)
