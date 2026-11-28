@@ -80,6 +80,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sub_alpha=Float64(get(config,"subspace_opt_alpha",0.2))
  sub_iters=Int(get(config,"subspace_opt_iters",sub_mode=="damped_smv" ? 50 : 2000))
  sub_seconds=Float64(get(config,"subspace_opt_seconds",1200.0))
+ sub_outer_pad=Float64(get(config,"subspace_opt_outer_pad_eV",20.0))
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
@@ -91,7 +92,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  omega_before_sub=nothing; omega_after_sub=nothing; sub_audit=nothing
  if sub_mode=="damped_smv"
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_damped_smv(K,U,frozen_ids_vec,target_ids_vec;lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
+  U,sub_audit=subspace_opt.optimize_damped_smv(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
   omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
  end
 
@@ -118,7 +119,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  if sub_mode=="joint_manifold"
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,frozen_ids_vec,target_ids_vec;spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
+  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
   omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
   gradient=sub_audit["projected_gradient_inf"]
  end

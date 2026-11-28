@@ -90,3 +90,38 @@
     U_pin_jm, _ = subspace_opt.optimize_joint_manifold(K, U_init, frozen_ids, target_ids; lambda=0.0, prox=1e7, iters=20)
     @test maximum(norm(U_pin_jm[k]*U_pin_jm[k]' - U_init[k]*U_init[k]') for k in 1:nk) < 1e-4
 end
+
+@testset "Subspace opt outer-window contraction clamping blocks ghost-band negative Omega_I" begin
+    rng = MersenneTwister(20261128)
+    nk = 4; nb = 6; nw = 3
+    # Create synthetic K with physical bands 1..4 (sv <= 1) and ghost bands 5..6 (sv = 50, E = +80 eV)
+    K_ghost = Vector{kmesh.KPoint}(undef, nk)
+    E_ghost = [[-5.0, -2.0, 0.0, 2.0, 80.0, 120.0] for _ in 1:nk]
+    bvec = [0.5, 0.0, 0.0]
+    for k in 1:nk
+        kp = mod1(k + 1, nk); km = mod1(k - 1, nk)
+        Mp = Matrix{ComplexF64}(I, nb, nb)
+        Mp[1:4, 1:4] .= 0.95 .* Matrix{ComplexF64}(I, 4, 4)
+        Mp[5, 5] = 50.0; Mp[6, 6] = 80.0
+        Mm = Matrix(Mp')
+        K_ghost[k] = kmesh.KPoint(k, 2, [
+            kmesh.Neighbor(kp, bvec, 2.0, Mp),
+            kmesh.Neighbor(km, -bvec, 2.0, Mm),
+        ])
+    end
+    U_init = [Matrix{ComplexF64}(I, nb, nw) for _ in 1:nk]
+    frz = [[1, 2] for _ in 1:nk]
+    tgt = [[1, 2, 3] for _ in 1:nk]
+
+    K_c, cstats = subspace_opt.contract_kpoints(K_ghost, frz, tgt; energies=E_ghost, outer_pad_eV=20.0)
+    @test cstats["active_bands_max"] == 4
+    @test cstats["max_sv_before_clamp"] <= 1.0 + 1e-12
+
+    U_a, aud_a = subspace_opt.optimize_damped_smv(K_ghost, U_init, frz, tgt; energies=E_ghost, outer_pad_eV=20.0, lambda=10.0, prox=0.2, iters=15)
+    @test spread_functional.get_Omega_I(K_c, U_a) >= -1e-10
+    @test maximum(norm(U_a[k][5:6, :]) for k in 1:nk) < 1e-10
+
+    U_b, aud_b = subspace_opt.optimize_joint_manifold(K_ghost, U_init, frz, tgt; energies=E_ghost, outer_pad_eV=20.0, lambda=10.0, prox=0.2, iters=50)
+    @test spread_functional.get_Omega_I(K_c, U_b) >= -1e-10
+    @test maximum(norm(U_b[k][5:6, :]) for k in 1:nk) < 1e-10
+end

@@ -2,10 +2,11 @@ module subspace_opt
 
 using LinearAlgebra
 import Optim
+using ..kmesh
 using ..kmesh: KPoints
 using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
 
-export decompose_frozen, optimize_damped_smv, optimize_joint_manifold, run_subspace_opt
+export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, run_subspace_opt
 
 """Decompose U_init[k] (nb x nw) into exact frozen basis F_k and unfrozen complement Q0[k] (nu x nr),
 plus unitary gauge W0[k] (nw x nw) so that [F_k, E_u * Q0[k]] * W0[k] == U_init[k].
@@ -103,12 +104,92 @@ function _project_stiefel!(G::AbstractMatrix{ComplexF64}, X::AbstractMatrix{Comp
     return G
 end
 
+
+"""Build a physical outer-window contraction-clamped copy of K for subspace optimization.
+Non-orthogonal AO midpoint overlaps can have singular values > 1 (especially on high-energy
+ghost bands with ill-conditioned S(k)), which otherwise allow Omega_I < 0.
+Bands outside the outer window (E > E_outer) are zeroed in M_sub so subspace optimization
+never mixes ghost bands, and singular values > 1.0 on the retained block are clamped to 1.0,
+mathematically guaranteeing Omega_I >= 0 and log-spread >= 0.
+"""
+function contract_kpoints(K::KPoints, frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
+                          energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
+                          outer_pad_eV::Float64=20.0)
+    nk = length(K)
+    nb = size(K[1].neighbors[1].overlap, 1)
+    active_ids = Vector{Vector{Int}}(undef, nk)
+    for k in 1:nk
+        keep = Set{Int}(frozen_ids[k])
+        union!(keep, target_ids[k])
+        if energies !== nothing
+            Ek = energies[k]
+            t_max = isempty(target_ids[k]) ? maximum(Ek) : maximum(Ek[b] for b in target_ids[k])
+            e_cut = t_max + outer_pad_eV
+            for b in 1:nb
+                Ek[b] <= e_cut && push!(keep, b)
+            end
+        else
+            for b in 1:nb
+                bad = false
+                for nei in K[k].neighbors
+                    if norm(@view nei.overlap[b, :]) > 2.0
+                        bad = true; break
+                    end
+                end
+                !bad && push!(keep, b)
+            end
+        end
+        active_ids[k] = sort!(collect(keep))
+    end
+
+    K_sub = KPoints(undef, nk)
+    max_sv_before = 0.0
+    max_sv_clamped = 0.0
+    for k in 1:nk
+        nbs = K[k].neighbors
+        new_nbs = Vector{kmesh.Neighbor}(undef, length(nbs))
+        r_idx = active_ids[k]
+        for (j, nei) in enumerate(nbs)
+            jk = nei.k_index
+            c_idx = active_ids[jk]
+            M = nei.overlap
+            M_new = zeros(ComplexF64, size(M))
+            if !isempty(r_idx) && !isempty(c_idx)
+                M_sub = M[r_idx, c_idx]
+                F = svd(M_sub)
+                smax = maximum(F.S)
+                max_sv_before = max(max_sv_before, smax)
+                if smax > 1.0 + 1e-12
+                    S_clamped = min.(F.S, 1.0)
+                    max_sv_clamped = max(max_sv_clamped, smax)
+                    M_new[r_idx, c_idx] .= F.U * Diagonal(S_clamped) * F.Vt
+                else
+                    M_new[r_idx, c_idx] .= M_sub
+                end
+            end
+            new_nbs[j] = kmesh.Neighbor(jk, nei.b_vector, nei.weight, M_new)
+        end
+        K_sub[k] = kmesh.KPoint(k, length(new_nbs), new_nbs)
+    end
+    stats = Dict(
+        "outer_pad_eV" => outer_pad_eV,
+        "active_bands_min" => minimum(length.(active_ids)),
+        "active_bands_max" => maximum(length.(active_ids)),
+        "max_sv_before_clamp" => max_sv_before,
+        "clamped" => max_sv_clamped > 0.0,
+    )
+    return K_sub, stats
+end
+
 """Phase A (lightweight control): Frozen-exact damped SMV with target fidelity + SCDM proximal anchor."""
 function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                              frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
+                             energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
+                             outer_pad_eV::Float64=20.0,
                              lambda::Float64=10.0, prox::Float64=0.5, alpha::Float64=0.2,
                              iters::Int=50, seconds::Float64=1200.0)
     lambda >= 0.0 && prox >= 0.0 && 0.0 < alpha <= 1.0 || throw(ArgumentError("Invalid damped_smv hyperparameters"))
+    K, cstats = contract_kpoints(K, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV)
     nk = length(K); nb, nw = size(U_init[1])
     unfrozen_ids, Q0, _ = decompose_frozen(U_init, frozen_ids)
     ut_local = _ut_local_indices(unfrozen_ids, target_ids)
@@ -190,6 +271,7 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "lambda" => lambda,
         "prox" => prox,
         "alpha" => alpha,
+        "contraction" => cstats,
     )
     return U_out, audit
 end
@@ -355,11 +437,14 @@ end
 """Phase B (full version): Joint frozen-exact log-spread + fidelity + proximal manifold optimization."""
 function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
+                                 energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
+                                 outer_pad_eV::Float64=20.0,
                                  spread_form::String="log", lambda::Float64=10.0, prox::Float64=0.5,
                                  iters::Int=2000, seconds::Float64=1200.0, g_tol::Float64=1e-6,
                                  lbfgs_m::Int=10)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
+    K, cstats = contract_kpoints(K, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV)
     nk = length(K); nb, nw = size(U_init[1])
     unfrozen_ids, Q0, W0_gauge = decompose_frozen(U_init, frozen_ids)
     ut_local = _ut_local_indices(unfrozen_ids, target_ids)
@@ -418,6 +503,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "W0" => W0,
         "lambda" => lambda,
         "prox" => prox,
+        "contraction" => cstats,
     )
     return U_out, audit
 end
