@@ -10,6 +10,7 @@ include("jobs/job_anchor_k.jl")
 include("jobs/job_diag_all_k.jl")
 include("jobs/job_mlwf.jl")
 include("scdm_entanglement.jl")
+include("subspace_opt.jl")
 include("jobs/job_scdm_entanglement.jl")
 
 using DelimitedFiles, LinearAlgebra, JSON

@@ -33,7 +33,11 @@ include("transport.jl")
 
 
 include("eigenpairs.jl")
+import Optim
+include("../../subspace_opt.jl")
+using .subspace_opt
 include("scdm_entanglement.jl")
+include("subspace_opt.jl")
 include("../../continuous_gauge.jl")
 using .continuous_gauge
 include("continuous_gauge.jl")

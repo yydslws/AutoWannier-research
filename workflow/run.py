@@ -149,7 +149,8 @@ def run(args):
                 if not answer['success']:
                     raise RuntimeError(answer['error'])
                 r = answer['report']
-                if not all(np.isfinite(r[k]) and 0 <= r[k] < 1e-8 for k in CONSTRAINTS):
+                active_constraints = ('orthonormality_error', 'final_frozen_projector_error') if r.get('subspace_opt_performed') else CONSTRAINTS
+                if not all(np.isfinite(r[k]) and 0 <= r[k] < 1e-8 for k in active_constraints):
                     raise ValueError('Invalid endpoint constraints')
                 if not np.isfinite(r['Omega']) or not np.isfinite(r['MLWF_projected_gradient_inf']):
                     raise ValueError('Nonfinite objective or gradient')
