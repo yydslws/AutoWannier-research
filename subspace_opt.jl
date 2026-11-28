@@ -113,8 +113,9 @@ never mixes ghost bands, and singular values > 1.0 on the retained block are cla
 mathematically guaranteeing Omega_I >= 0 and log-spread >= 0.
 """
 function contract_kpoints(K::KPoints, frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
+                          U_init::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
                           energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
-                          outer_pad_eV::Float64=20.0)
+                          outer_pad_eV::Float64=25.0)
     nk = length(K)
     nb = size(K[1].neighbors[1].overlap, 1)
     active_ids = Vector{Vector{Int}}(undef, nk)
@@ -126,7 +127,18 @@ function contract_kpoints(K::KPoints, frozen_ids::Vector{Vector{Int}}, target_id
             t_max = isempty(target_ids[k]) ? maximum(Ek) : maximum(Ek[b] for b in target_ids[k])
             e_cut = t_max + outer_pad_eV
             for b in 1:nb
-                Ek[b] <= e_cut && push!(keep, b)
+                in_win = Ek[b] <= e_cut
+                in_init = U_init !== nothing && norm(@view U_init[k][b, :]) > 1e-3
+                if in_win || in_init
+                    # Exclude extreme non-orthogonal ghost bands whose row norm explodes
+                    ghost = false
+                    for nei in K[k].neighbors
+                        if norm(@view nei.overlap[b, :]) > 2.5
+                            ghost = true; break
+                        end
+                    end
+                    !ghost && push!(keep, b)
+                end
             end
         else
             for b in 1:nb
@@ -189,7 +201,7 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                              lambda::Float64=10.0, prox::Float64=0.5, alpha::Float64=0.2,
                              iters::Int=50, seconds::Float64=1200.0)
     lambda >= 0.0 && prox >= 0.0 && 0.0 < alpha <= 1.0 || throw(ArgumentError("Invalid damped_smv hyperparameters"))
-    K, cstats = contract_kpoints(K, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV)
+    K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
     nk = length(K); nb, nw = size(U_init[1])
     unfrozen_ids, Q0, _ = decompose_frozen(U_init, frozen_ids)
     ut_local = _ut_local_indices(unfrozen_ids, target_ids)
@@ -444,7 +456,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  lbfgs_m::Int=10)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
-    K, cstats = contract_kpoints(K, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV)
+    K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
     nk = length(K); nb, nw = size(U_init[1])
     unfrozen_ids, Q0, W0_gauge = decompose_frozen(U_init, frozen_ids)
     ut_local = _ut_local_indices(unfrozen_ids, target_ids)

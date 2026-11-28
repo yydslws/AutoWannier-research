@@ -120,8 +120,29 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  if sub_mode=="joint_manifold"
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
   U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
+  if get(config,"subspace_opt_post_mlwf",true)
+   U_sub_fixed=deepcopy(U)
+   KK_post=spread_functional.recompute_KPoints(K,U_sub_fixed)
+   g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
+   post_res,gauge_post,_,_=maximally_localized.mlwf(KK_post,g0_post;
+    iterations=Int(get(config,"subspace_opt_post_mlwf_iters",2000)),
+    seconds=Float64(get(config,"subspace_opt_post_mlwf_seconds",120.0)),
+    g_tol=Float64(get(config,"mlwf_g_tol",1e-6)),
+    f_tol=Float64(get(config,"mlwf_f_tol",0.0)),
+    spread_form=sform,
+    optimizer=get(config,"mlwf_optimizer","cg"),
+    backend=get(config,"mlwf_backend","native"),
+    config=config)
+   U=[U_sub_fixed[k]*gauge_post[k] for k in 1:nk]
+   G_post=spread_functional.get_d_Omega_matrix(KK_post,gauge_post;spread_form=sform)
+   gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
+   sub_audit["post_mlwf_iterations"]=Optim.iterations(post_res)
+   sub_audit["post_mlwf_converged"]=Optim.converged(post_res)
+   sub_audit["post_mlwf_gradient"]=gradient
+  else
+   gradient=sub_audit["projected_gradient_inf"]
+  end
   omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  gradient=sub_audit["projected_gradient_inf"]
  end
  omega_I_final=spread_functional.get_Omega_I(K,U)
  sub_drift_max=maximum(norm(U[k]*U[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
