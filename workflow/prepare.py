@@ -5,8 +5,8 @@ import numpy as np
 import scipy.linalg as la
 from pathlib import Path
 from tools.evaluation import AO, normalize_mesh
-from .selection import candidates, EXTRAS_FINAL
-from .targets import resolve_target, orbital_indices
+from .selection import candidates, EXTRAS_FINAL, EXTRAS_SOC
+from .targets import resolve_target, orbital_indices, minimal_valence_orbitals
 from .configuration import preset
 
 TRAIN = np.array([[i/16,j/16,0.] for i in range(16) for j in range(16)])
@@ -89,20 +89,27 @@ def training(ao, mesh=None):
 
 
 def column_pool(ao, pre, weights, offset):
-    """Remove full radial shells whose majority weight belongs to excluded bands."""
-    shells = {}; index = 1
+    """Remove full radial shells whose majority weight belongs to excluded bands (spin-paired when spinful)."""
+    shells = {}; start = 1
     for z, types in zip(np.loadtxt(Path(pre)/'element.dat',dtype=int,ndmin=1),ao.types):
-        radial = {}
+        n_sp = sum(2*l+1 for l in types)
+        radial = {}; loc = 0
         for l in types:
             radial[l] = radial.get(l,0)+1
-            shells.setdefault((int(z),l,radial[l]),[]).extend(range(index,index+2*l+1))
-            index += 2*l+1
+            deg = 2*l+1
+            if ao.spinful:
+                shells.setdefault((int(z),l,radial[l]),[]).extend(range(start+loc, start+loc+deg))
+                shells.setdefault((int(z),l,radial[l]),[]).extend(range(start+n_sp+loc, start+n_sp+loc+deg))
+            else:
+                shells.setdefault((int(z),l,radial[l]),[]).extend(range(start+loc, start+loc+deg))
+            loc += deg
+        start += n_sp * (2 if ao.spinful else 1)
     removed = set()
     for ids in shells.values():
         w = weights[np.array(ids)-1].sum(axis=0)
         if w[:offset].sum()/w.sum() > .5:
             removed.update(ids)
-    return sorted(set(range(1,index))-removed)
+    return sorted(set(range(1,start))-removed)
 
 
 def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
@@ -111,8 +118,9 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     if capacity_policy not in ('legacy', 'auto', 'scan', 'none', 'final'):
         raise ValueError('Unknown capacity policy')
     ao = AO(pre)
-    if ao.spinful:
-        raise ValueError('Final selection currently supports non-SOC inputs only')
+    spinful = bool(ao.spinful)
+    soc_mode = config.get('soc_scdm_mode', 'paired_qr')
+    soc_tol = float(config.get('soc_degeneracy_tol_eV', 0.005))
     if capacity_policy == 'final':
         fine_mesh, coarse_mesh, eff_mesh_policy = resolve_meshes(config, ao, mesh_policy=mesh_policy)
         en, weight = training(ao, fine_mesh)
@@ -120,7 +128,9 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
         fine_mesh, coarse_mesh, eff_mesh_policy = [16, 16, 1], None, 'legacy16'
         en, weight = training(ao)
     elements = np.loadtxt(Path(pre)/'element.dat', dtype=int, ndmin=1)
-    o,n = resolve_target(config, en, weight, elements, ao.types, float(ao.ef))
+    o,n = resolve_target(config, en, weight, elements, ao.types, float(ao.ef), spinful=spinful)
+    if spinful and n % 2 != 0:
+        raise ValueError(f'Non-magnetic SOC target_count must be even, got {n}')
     L,U = float(en[:,o:o+n].min()),float(en[:,o:o+n].max())
     ef = float(ao.ef); W = U-L; full = list(range(1,en.shape[1]+1))
     has_lower_gap = not o or en[:,o].min()-en[:,o-1].max() > 1e-6
@@ -131,7 +141,7 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
         scdm_entanglement='erfc', scdm_basis='lowdin', scdm_anchor='optimal',
         scdm_mu=U, scdm_sigma=.1*W, overlap_mode='midpoint')
     pool = column_pool(ao,pre,weight,o)
-    b = preset(config, 'expanded') or dict(a,num_wann=n+6, target_orbitals=pool,scdm_column_pool=pool,
+    b = preset(config, 'expanded') or dict(a,num_wann=n+(12 if spinful else 6), target_orbitals=pool,scdm_column_pool=pool,
                                scdm_mu=U+.05*W,scdm_sigma=.2*W)
     # Projection/energy targets may cut through valence bands. Capacity and
     # freezing must both use the chosen input manifold, including near its edge.
@@ -139,18 +149,22 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
         s_sec = float(screen_seconds if screen_seconds is not None else config.get('screen_mlwf_seconds', 600.))
         s_iter = int(screen_iterations if screen_iterations is not None else config.get('screen_mlwf_iterations', 10000000))
         cs = candidates(a, b, en, L, U, ef, n, o, clip_to_manifold=projected_target and o>0,
-                        kmesh=fine_mesh, extras=EXTRAS_FINAL, mlwf_seconds=s_sec, mlwf_iterations=s_iter)
+                        kmesh=fine_mesh, extras=EXTRAS_SOC if spinful else EXTRAS_FINAL,
+                        mlwf_seconds=s_sec, mlwf_iterations=s_iter,
+                        spinful=spinful, soc_scdm_mode=soc_mode, soc_degeneracy_tol_eV=soc_tol)
     else:
-        cs = candidates(a,b,en,L,U,ef,n,o,clip_to_manifold=projected_target and o>0)
-    info = dict(L=L,U=U,fermi_level=ef,target_offset=o,target_count=n)
+        cs = candidates(a,b,en,L,U,ef,n,o,clip_to_manifold=projected_target and o>0,
+                        extras=EXTRAS_SOC if spinful else None,
+                        spinful=spinful, soc_scdm_mode=soc_mode, soc_degeneracy_tol_eV=soc_tol)
+    info = dict(L=L,U=U,fermi_level=ef,target_offset=o,target_count=n,spinful=spinful)
     if capacity_policy == 'final':
         info.update(fine_mesh=fine_mesh, coarse_mesh=coarse_mesh, mesh_policy=eff_mesh_policy)
     if capacity_policy != 'legacy':
         spec = config.get('projection_orbitals') or (config.get('target') or {}).get('orbitals')
         if not spec:
             raise ValueError('Capacity rule requires target.orbitals or explicit projection_orbitals')
-        ids = orbital_indices(spec,elements,ao.types)
-        highest = float(weight[ids,o+n-1].sum())
+        ids = orbital_indices(spec,elements,ao.types,spinful=spinful)
+        highest = float(0.5*(weight[ids,o+n-2].sum()+weight[ids,o+n-1].sum())) if spinful and n >= 2 else float(weight[ids,o+n-1].sum())
         rule_mode = 'auto' if capacity_policy == 'final' else capacity_policy
         decision = capacity_decision(highest, rule_mode)
         if capacity_policy == 'final':

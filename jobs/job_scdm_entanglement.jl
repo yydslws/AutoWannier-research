@@ -43,7 +43,6 @@ function prepare(config,H_R,S_R,B,pos,deeph)
 end
 
 function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=nothing)
- spinful && error("Initial SCDM-entanglement release supports non-SOC only")
  get(get(config,"methods",Dict()),"scdm_entanglement",false) || error("Explicit SCDM method switch required")
  data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
  (;E,C,S,K,ks,offset)=data
@@ -51,12 +50,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  if get(config,"scdm_frozen",false) && !get(config,"scdm_frozen_clip_to_manifold",false)
   lastband=get(config,"scdm_last_band",length(data.full_E[1]))
   for k in eachindex(E)
-   ids=scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0)
+   ids=spinful ? first(scdm_entanglement.frozen_indices_soc(data.full_E[k],config;offset=0)) : scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0)
    all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
   end
  end
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
- U,audit=scdm_entanglement.construct(E,C,config;overlaps=S)
+ U,audit=scdm_entanglement.construct(E,C,config;overlaps=S,spinful=spinful,site_norbits=site_norbits)
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
  audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
  seed_audit=nothing
@@ -81,7 +80,18 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   KK=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U[i]'*nb.overlap*U[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
   gauge=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
   if haskey(config,"mlwf_initial_global_seed")
-   f=svd(randn(MersenneTwister(config["mlwf_initial_global_seed"]),ComplexF64,nw,nw));gauge=[copy(f.U*f.Vt) for _ in 1:nk]
+   rng_s = MersenneTwister(config["mlwf_initial_global_seed"])
+   if spinful
+    # Symplectic unitary R in Sp(nw/2) preserving Kramers pairing (block [A -conj(B); B conj(A)])
+    np = nw ÷ 2
+    A_s = randn(rng_s, ComplexF64, np, np); B_s = randn(rng_s, ComplexF64, np, np)
+    M_sp = vcat(hcat(A_s, -conj(B_s)), hcat(B_s, conj(A_s)))
+    # Interleave to match (up, down) paired column order
+    perm = reduce(vcat, [[i, np + i] for i in 1:np])
+    f = svd(M_sp[perm, perm]); gauge = [copy(f.U * f.Vt) for _ in 1:nk]
+   else
+    f=svd(randn(rng_s,ComplexF64,nw,nw));gauge=[copy(f.U*f.Vt) for _ in 1:nk]
+   end
   end
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf")
   t=time();gauge,mlwf_result=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;maximally_localized.configuration(config;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
@@ -96,7 +106,8 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  final_frozen_error=0.
  if get(config,"scdm_frozen",false)
   for k in 1:nk
-   ids=sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),scdm_entanglement.frozen_indices(E[k],config)))
+   ids_base = spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config)
+   ids=sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),ids_base))
    F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
    final_frozen_error=max(final_frozen_error,norm(F-U[k]*(U[k]'*F)))
   end
@@ -123,7 +134,27 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),
   "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
-  "orthonormality_error"=>maximum(norm(u'*u-I) for u in U))
+  "orthonormality_error"=>maximum(norm(u'*u-I) for u in U),
+  "spinful"=>spinful,
+  "frozen_counts_all_even"=>get(audit,"frozen_counts_all_even",true),
+  "kramers_trim_max_splitting_meV"=>begin
+   if !spinful
+    nothing
+   else
+    max_split = 0.0
+    for k in 1:nk
+     kv = ks[:, k]
+     if all(x -> abs(2x - round(2x)) < 1e-8, kv)
+      ev = eigvals(Hermitian(0.5 .* (H[:, :, k] .+ H[:, :, k]')))
+      nt = min(target_count, length(ev))
+      for m in 1:2:(nt-1)
+       max_split = max(max_split, 1000.0 * abs(ev[m+1] - ev[m]))
+      end
+     end
+    end
+    max_split
+   end
+  end)
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
  open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
  open(f->JSON.print(f,config,2),joinpath(out,"scdm_config.json"),"w")

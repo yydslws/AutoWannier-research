@@ -37,3 +37,6 @@ include("scdm_entanglement.jl")
 include("../../continuous_gauge.jl")
 using .continuous_gauge
 include("continuous_gauge.jl")
+
+using DelimitedFiles
+include("soc_scdm.jl")

@@ -13,6 +13,7 @@ SEARCH_SEED = 2026111921
 SEEDS = [2026112211, 2026112212, 2026112213, 2026112314]
 EXTRAS = (0, 1, 2, 4, 6, 9)
 EXTRAS_FINAL = (0, 1, 2, 4, 6)
+EXTRAS_SOC = (0, 2, 4, 8, 12)
 METRICS = ('all_target', 'Ef_pm2')
 
 
@@ -60,19 +61,52 @@ def metrics(reference, predicted, ef):
     return dict(all_target=stat(delta), Ef_pm2=stat(delta[near]), outside_Ef_pm2=stat(delta[~near]))
 
 
-def capacity(energies, lower, ef, nw):
+def degeneracy_groups(e, tol=0.005):
+    groups = []
+    for i, val in enumerate(e):
+        if i == 0 or (val - e[i - 1]) >= tol:
+            groups.append([i])
+        else:
+            groups[-1].append(i)
+    return groups
+
+
+def frozen_indices_soc(e, lower, upper_abs, tol=0.005):
+    """Multiplet-safe even frozen band indices for non-magnetic SOC (matches Julia exactly)."""
+    in_win = [i for i, v in enumerate(e) if lower <= v <= upper_abs]
+    in_set = set(in_win)
+    groups = degeneracy_groups(e, tol=tol)
+    kept_groups = []
+    for g in groups:
+        # Never cut a near-degenerate multiplet at the upper boundary
+        if all(i in in_set for i in g):
+            kept_groups.append(g)
+    kept = [i for g in kept_groups for i in g]
+    # Enforce strictly even frozen count by releasing the highest group(s) if odd
+    while len(kept) % 2 != 0 and kept_groups:
+        kept_groups.pop()
+        kept = [i for g in kept_groups for i in g]
+    return kept
+
+
+def capacity(energies, lower, ef, nw, *, spinful=False, degeneracy_tol=0.005):
     """Keep the registered Ef+3.6, -0.2 eV schedule and closed boundaries."""
     for step in range(2000):
         upper = 3.6 - .2 * step
         if ef + upper <= lower:
             return None, step, 'No nonempty capacity-feasible frozen window'
-        if ((energies >= lower) & (energies <= ef + upper)).sum(axis=1).max() <= nw:
+        if spinful:
+            mx = max(len(frozen_indices_soc(row, lower, ef + upper, tol=degeneracy_tol)) for row in energies)
+        else:
+            mx = int(((energies >= lower) & (energies <= ef + upper)).sum(axis=1).max())
+        if mx <= nw:
             return upper, step, None
     return None, 2000, 'Capacity iteration bound'
 
 
 def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manifold=False,
-               kmesh=None, extras=None, mlwf_seconds=600., mlwf_iterations=10000000):
+               kmesh=None, extras=None, mlwf_seconds=600., mlwf_iterations=10000000,
+               spinful=False, soc_scdm_mode='paired_qr', soc_degeneracy_tol_eV=0.005):
     """A/B retain explicit historical pools/weights; grid always uses fixed N."""
     width = upper - lower
     if width <= 0:
@@ -92,12 +126,12 @@ def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manif
                    common_target_offset=offset, common_target_count=count,
                    scdm_exclude_bands=offset, fermi_level=ef)
     a['scdm_frozen_bounds'] = [lower-.1-ef, 2.]
-    u, steps, error = capacity(frozen_energies, lower-.1, ef, b['num_wann'])
+    u, steps, error = capacity(frozen_energies, lower-.1, ef, b['num_wann'], spinful=spinful, degeneracy_tol=soc_degeneracy_tol_eV)
     b['scdm_frozen_bounds'] = [lower-.1-ef, u if u is not None else 3.6]
     result = [dict(id='new-A', config=a, error=None), dict(id='B', config=b, error=error, capacity_steps=steps)]
     for extra in extra_list:
         for mi, mu in enumerate((upper-.1*width, upper+.05*width)):
-            u, steps, error = capacity(frozen_energies, lower-.1, ef, count+extra)
+            u, steps, error = capacity(frozen_energies, lower-.1, ef, count+extra, spinful=spinful, degeneracy_tol=soc_degeneracy_tol_eV)
             cfg = dict(b, num_wann=count+extra, scdm_mu=mu, scdm_sigma=.2*width,
                        scdm_frozen_bounds=[lower-.1-ef, u if u is not None else 3.6])
             result.append(dict(id=f'grid-extra{extra}-mu{mi}', config=cfg, error=error, capacity_steps=steps))
@@ -109,5 +143,8 @@ def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manif
             c['error'] = 'Wannier dimension exceeds input manifold'
         if clip_to_manifold:
             cfg['scdm_frozen_clip_to_manifold'] = True
+        if spinful:
+            cfg['soc_scdm_mode'] = soc_scdm_mode
+            cfg['soc_degeneracy_tol_eV'] = float(soc_degeneracy_tol_eV)
         c['config_sha256'] = digest(cfg)
     return result

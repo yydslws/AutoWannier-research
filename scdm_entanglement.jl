@@ -3,7 +3,7 @@ The optional Lowdin-AO representation changes column selection, not the eigenpro
 """
 module scdm_entanglement
 using LinearAlgebra,SpecialFunctions
-export weights, weighted_adjoint, construct, select_columns
+export weights, weighted_adjoint, construct, select_columns, select_columns_paired, frozen_indices_soc
 
 function weights(energies,kind,mu,sigma;mix=0.5)
  kind in ("isolated","erfc","gaussian","mixture") || throw(ArgumentError("Unknown SCDM kernel: $kind"))
@@ -156,7 +156,126 @@ function reselect_frozen_gauge(U,C;overlaps,anchor="optimal")
   "projector_change_max"=>change,"basis"=>"lowdin","weight"=>"unit within completed subspace")
 end
 
-function construct(E,C,config;overlaps=nothing)
+
+"""Build (up_col, down_col) 1-based pairs from column_pool under per-atom [up, down] spinor ordering."""
+function paired_column_indices(pool::Vector{Int}, site_norbits::AbstractVector{<:Integer})
+ pool_set = Set(pool)
+ pairs = Tuple{Int,Int}[]
+ off = 0
+ for ntot in site_norbits
+  iseven(ntot) || throw(ArgumentError("Spinful site_norbits must be even, got $ntot"))
+  nsp = ntot ÷ 2
+  for loc in 1:nsp
+   u = off + loc
+   d = off + nsp + loc
+   has_u = u in pool_set
+   has_d = d in pool_set
+   has_u == has_d || throw(ArgumentError("Unpaired spin column in pool: ($u, $d)"))
+   if has_u
+    push!(pairs, (u, d))
+   end
+  end
+  off += ntot
+ end
+ 2 * length(pairs) == length(pool) || throw(ArgumentError("Spinful column pool length mismatch with site_norbits"))
+ return pairs
+end
+
+"""Block-2 pivoted QR selecting nw/2 spatial orbitals as (up, down) Kramers pairs."""
+function block2_pivoted_columns(Xa::AbstractMatrix{ComplexF64}, pairs::Vector{Tuple{Int,Int}}, npair::Int)
+ nb = size(Xa, 1); m = length(pairs)
+ m >= npair || throw(ArgumentError("Not enough spin pairs ($m) for npair=$npair"))
+ # Copy pair columns into working residual matrix R (nb x 2m)
+ R = Matrix{ComplexF64}(undef, nb, 2m)
+ for (j, (u, d)) in enumerate(pairs)
+  R[:, 2j-1] = @view Xa[:, u]
+  R[:, 2j]   = @view Xa[:, d]
+ end
+ used = falses(m)
+ chosen = Int[]
+ sizehint!(chosen, 2 * npair)
+ Q = Matrix{ComplexF64}(undef, nb, 0)
+ for step in 1:npair
+  best_j = 0; best_score = -1.0
+  for j in 1:m
+   used[j] && continue
+   s = sum(abs2, @view R[:, 2j-1]) + sum(abs2, @view R[:, 2j])
+   if s > best_score
+    best_score = s; best_j = j
+   end
+  end
+  best_j > 0 || error("Block-2 pivoted QR ran out of pairs")
+  used[best_j] = true
+  u, d = pairs[best_j]
+  push!(chosen, u, d)
+  B = hcat(R[:, 2best_j-1], R[:, 2best_j])
+  # Orthonormalize selected 2-column block via thin SVD (robust even if nearly collinear)
+  f = svd(B)
+  keep = findall(f.S .> 1e-12 * max(1.0, maximum(f.S)))
+  if !isempty(keep)
+   Qstep = f.U[:, keep]
+   # Project out Qstep from all remaining columns
+   R .-= Qstep * (Qstep' * R)
+  end
+ end
+ return chosen
+end
+
+function select_columns_paired(X, nw::Int, pairs::Vector{Tuple{Int,Int}}; anchor="optimal")
+ anchor in ("optimal","gamma") || throw(ArgumentError("scdm_anchor must be optimal or gamma"))
+ iseven(nw) && 0 < nw <= minimum(min(size(x)...) for x in X) || throw(ArgumentError("Spinful num_wann must be positive even <= min(size(X))"))
+ npair = nw ÷ 2
+ rows = Any[]; best = nothing; cache = Dict{Tuple,Float64}()
+ for a in (anchor == "gamma" ? (1:1) : eachindex(X))
+  columns = block2_pivoted_columns(X[a], pairs, npair)
+  key = Tuple(columns)
+  score = get!(cache, key) do
+   minimum(minimum(eigvals(Hermitian(x[:, columns]' * x[:, columns]))) for x in X)
+  end
+  row = Dict("anchor_index" => a, "columns" => columns, "min_eigenvalue" => score, "paired" => true)
+  push!(rows, row)
+  (best === nothing || score > best["min_eigenvalue"]) && (best = row)
+ end
+ return best, rows
+end
+
+function _degeneracy_groups_soc(e; tolerance=0.005)
+ groups = Vector{Int}[]
+ for i in eachindex(e)
+  if i == firstindex(e) || (e[i] - e[i-1]) >= tolerance
+   push!(groups, [i])
+  else
+   push!(groups[end], i)
+  end
+ end
+ return groups
+end
+
+"""Multiplet-safe even frozen band indices for non-magnetic SOC (matches Python capacity_soc)."""
+function frozen_indices_soc(e, config; offset=get(config,"scdm_exclude_bands",0))
+ tol = Float64(get(config, "soc_degeneracy_tol_eV", 0.005))
+ raw = frozen_indices(e, config; offset=offset)
+ raw_set = Set(raw)
+ groups = _degeneracy_groups_soc(e; tolerance=tol)
+ kept_groups = Vector{Int}[]
+ protected = 0
+ for g in groups
+  if all(i -> i in raw_set, g)
+   push!(kept_groups, g)
+  elseif any(i -> i in raw_set, g)
+   protected += 1
+  end
+ end
+ kept = reduce(vcat, kept_groups; init=Int[])
+ while isodd(length(kept)) && !isempty(kept_groups)
+  pop!(kept_groups)
+  protected += 1
+  kept = reduce(vcat, kept_groups; init=Int[])
+ end
+ return kept, protected
+end
+
+function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=nothing)
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
  allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",true)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
@@ -173,9 +292,22 @@ function construct(E,C,config;overlaps=nothing)
   all(c->c in pool,fixed_columns) || throw(ArgumentError("Fixed SCDM column outside column pool"))
   fixed_columns=[findfirst(==(c),pool) for c in fixed_columns]
  end
- selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"),
-  fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
- for row in anchor_audit;row["columns"]=pool[row["columns"]];end
+ if spinful
+  iseven(nw) || throw(ArgumentError("Non-magnetic SOC requires even num_wann, got $nw"))
+  site_norbits !== nothing || throw(ArgumentError("Spinful SCDM requires site_norbits"))
+  pairs = paired_column_indices(Int.(pool), Int.(site_norbits))
+  if fixed_columns !== nothing
+   selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"),
+    fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
+   for row in anchor_audit;row["columns"]=pool[row["columns"]];end
+  else
+   selected,anchor_audit=select_columns_paired(X,nw,pairs;anchor=get(config,"scdm_anchor","optimal"))
+  end
+ else
+  selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"),
+   fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
+  for row in anchor_audit;row["columns"]=pool[row["columns"]];end
+ end
  U=Matrix{ComplexF64}[];spectra=Any[]
  for x in X
   A=x[:,selected["columns"]];f=svd(A)
@@ -190,13 +322,27 @@ function construct(E,C,config;overlaps=nothing)
  if get(config,"scdm_frozen",false)
   bounds=frozen_bounds(config);halfwidth=2.
   prefix=get(config,"scdm_frozen_prefix",0)
-  counts=[length(union(collect(1:prefix),frozen_indices(e,config))) for e in E]
+  frz_per_k = Vector{Vector{Int}}(undef, length(E))
+  protected_total = 0
+  for k in eachindex(E)
+   if spinful
+    ids_k, prot_k = frozen_indices_soc(E[k], config)
+    protected_total += prot_k
+    frz_per_k[k] = ids_k
+   else
+    frz_per_k[k] = frozen_indices(E[k], config)
+   end
+  end
+  counts=[length(union(collect(1:prefix),frz_per_k[k])) for k in eachindex(E)]
   excessive=findall(counts.>nw)
   isempty(excessive) || error("Frozen count exceeds num_wann at k indices $(excessive), counts $(counts[excessive]), num_wann=$nw")
+  if spinful
+   all(iseven, counts) || error("Non-magnetic SOC frozen counts must be even at all k, got $(counts)")
+  end
   frozen_audit=Any[]
   for k in eachindex(U)
    U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
-      weights(E[k],kind,centers[k],sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix,allow_rank_deficient_alignment=allow_rank_deficient_alignment,indices=frozen_indices(E[k],config));push!(frozen_audit,audit)
+      weights(E[k],kind,centers[k],sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix,allow_rank_deficient_alignment=allow_rank_deficient_alignment,indices=frz_per_k[k]);push!(frozen_audit,audit)
   end
   gauge_min=minimum(a["gauge_min_singular"] for a in frozen_audit)
   if gauge=="legacy" && gauge_min<1e-8
@@ -207,7 +353,7 @@ function construct(E,C,config;overlaps=nothing)
    U,gauge_audit=reselect_frozen_gauge(U,C;overlaps=overlaps,anchor=get(config,"scdm_anchor","optimal"))
   end
  end
- return U,Dict("frozen_allow_rank_deficient_alignment"=>allow_rank_deficient_alignment,"frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
+ return U,Dict("spinful"=>spinful,"frozen_counts_all_even"=>(frozen_audit===nothing ? true : all(a->iseven(a["frozen_count"]),frozen_audit)),"frozen_allow_rank_deficient_alignment"=>allow_rank_deficient_alignment,"frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,
   "frozen_policy"=>get(config,"scdm_frozen_policy","window"),"frozen_gap_delta_eV"=>get(config,"scdm_frozen_gap_delta",nothing),
   "frozen_clipped_to_manifold"=>get(config,"scdm_frozen_clip_to_manifold",false),
   "column_pool"=>collect(pool),"frozen_bounds_relative_eV"=>get(config,"scdm_frozen",false) ? frozen_bounds(config) : nothing,
