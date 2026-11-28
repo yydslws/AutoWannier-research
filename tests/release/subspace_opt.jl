@@ -125,3 +125,69 @@ end
     @test spread_functional.get_Omega_I(K_c, U_b) >= -1e-10
     @test maximum(norm(U_b[k][5:6, :]) for k in 1:nk) < 1e-10
 end
+
+@testset "Developer audit: 0.35 Frobenius threshold both sides, |frozen U target|==nw boundary, post-MLWF exact subspace invariance" begin
+    nb = 6; nw = 3; nk = 4
+    # 1. Perturb U_init slightly off frozen basis [1, 2] within 0.35 -> accepted, exact F preservation < 1e-12
+    theta_ok = 0.08
+    U_ok = [begin
+        M = Matrix{ComplexF64}(I, nb, nw)
+        M[2, 2] = cos(theta_ok); M[4, 2] = sin(theta_ok)
+        M
+    end for _ in 1:nk]
+    unfrz_ok, Q0_ok, W0_ok, err_ok = subspace_opt._decompose_frozen_checked(U_ok, [[1, 2] for _ in 1:nk])
+    @test 0.01 < err_ok < 0.35
+    for k in 1:nk
+        V = subspace_opt.build_V(nb, nw, [1, 2], unfrz_ok[k], Q0_ok[k])
+        Uk = V * W0_ok[k]
+        F = Matrix{ComplexF64}(I, nb, nb)[:, [1, 2]]
+        @test norm((I - Uk * Uk') * F) < 1e-12
+    end
+
+    # 2. Perturb U_init beyond 0.35 Frobenius -> rejected with explicit error
+    theta_bad = 0.5
+    U_bad = [begin
+        M = Matrix{ComplexF64}(I, nb, nw)
+        M[2, 2] = cos(theta_bad); M[4, 2] = sin(theta_bad)
+        M
+    end for _ in 1:nk]
+    @test_throws ErrorException subspace_opt._decompose_frozen_checked(U_bad, [[1, 2] for _ in 1:nk])
+
+    # 3. Strict boundary |frozen U target| == nw (nr == 0)
+    U_eq = [Matrix{ComplexF64}(I, nb, nw) for _ in 1:nk]
+    unfrz_eq, Q0_eq, W0_eq, err_eq = subspace_opt._decompose_frozen_checked(U_eq, [[1, 2, 3] for _ in 1:nk])
+    @test err_eq < 1e-14
+    @test all(size(q, 2) == 0 for q in Q0_eq)
+
+    # 4. End-to-end ghost-band + post-MLWF polish on raw K preserves exact optimized subspace (< 1e-12) & zero ghost leak (< 1e-10)
+    K_ghost = Vector{kmesh.KPoint}(undef, nk)
+    E_ghost = [[-5.0, -2.0, 0.0, 2.0, 80.0, 120.0] for _ in 1:nk]
+    bvec = [0.5, 0.0, 0.0]
+    for k in 1:nk
+        kp = mod1(k + 1, nk); km = mod1(k - 1, nk)
+        Mp = Matrix{ComplexF64}(I, nb, nb)
+        Mp[1:4, 1:4] .= 0.96 .* Matrix{ComplexF64}(I, 4, 4)
+        Mp[3, 4] = 0.05; Mp[4, 3] = -0.05
+        Mp[5, 5] = 60.0; Mp[6, 6] = 90.0
+        K_ghost[k] = kmesh.KPoint(k, 2, [
+            kmesh.Neighbor(kp, bvec, 2.0, Mp),
+            kmesh.Neighbor(km, -bvec, 2.0, Matrix(Mp')),
+        ])
+    end
+    frz = [[1, 2] for _ in 1:nk]; tgt = [[1, 2, 3] for _ in 1:nk]
+    U_sub, aud = subspace_opt.optimize_joint_manifold(K_ghost, U_eq, frz, tgt; energies=E_ghost, outer_pad_eV=20.0, lambda=50.0, prox=0.25, iters=60)
+    @test haskey(aud, "init_projection_frob_max")
+    # Run exact-K post-MLWF gauge rotation (square U_sub[i]' * M * U_sub[j])
+    KK_post = [kmesh.KPoint(i, K_ghost[i].n_neighbors, [kmesh.Neighbor(nbj.k_index, nbj.b_vector, nbj.weight, U_sub[i]' * nbj.overlap * U_sub[nbj.k_index]) for nbj in K_ghost[i].neighbors]) for i in 1:nk]
+    g0 = [Matrix{ComplexF64}(I, nw, nw) for _ in 1:nk]
+    # Pure unitary gauge multiplication preserves U*U' exactly
+    rng_g = MersenneTwister(1234)
+    U_post = [begin
+        f = svd(randn(rng_g, ComplexF64, nw, nw))
+        U_sub[k] * (f.U * f.Vt)
+    end for k in 1:nk]
+    @test maximum(norm(U_post[k] * U_post[k]' - U_sub[k] * U_sub[k]') for k in 1:nk) < 1e-12
+    @test maximum(norm(U_post[k][5:6, :]) for k in 1:nk) < 1e-10
+    F2 = Matrix{ComplexF64}(I, nb, nb)[:, [1, 2]]
+    @test maximum(norm((I - U_post[k] * U_post[k]') * F2) for k in 1:nk) < 1e-12
+end

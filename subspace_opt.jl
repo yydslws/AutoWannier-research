@@ -11,12 +11,14 @@ export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_m
 """Decompose U_init[k] (nb x nw) into exact frozen basis F_k and unfrozen complement Q0[k] (nu x nr),
 plus unitary gauge W0[k] (nw x nw) so that [F_k, E_u * Q0[k]] * W0[k] == U_init[k].
 """
-function decompose_frozen(U_init::Vector{Matrix{ComplexF64}}, frozen_ids::Vector{Vector{Int}})
+function _decompose_frozen_checked(U_init::Vector{Matrix{ComplexF64}}, frozen_ids::Vector{Vector{Int}};
+                                   max_proj_err::Float64=0.35)
     nk = length(U_init)
     nb, nw = size(U_init[1])
     unfrozen_ids = Vector{Vector{Int}}(undef, nk)
     Q0 = Vector{Matrix{ComplexF64}}(undef, nk)
     W0 = Vector{Matrix{ComplexF64}}(undef, nk)
+    proj_err_max = 0.0
     for k in 1:nk
         frz = sort(unique(frozen_ids[k]))
         nf = length(frz)
@@ -44,9 +46,16 @@ function decompose_frozen(U_init::Vector{Matrix{ComplexF64}}, frozen_ids::Vector
         fw = svd(V' * U_init[k])
         Wk = fw.U * fw.Vt
         err = norm(V * Wk - U_init[k])
-        err <= 0.35 || error("Frozen decomposition reconstruction error $err exceeds safe projection bound at k=$k")
+        err <= max_proj_err || error("Frozen decomposition Frobenius error $err exceeds max_proj_err=$max_proj_err at k=$k")
+        proj_err_max = max(proj_err_max, err)
         W0[k] = Wk
     end
+    return unfrozen_ids, Q0, W0, proj_err_max
+end
+
+function decompose_frozen(U_init::Vector{Matrix{ComplexF64}}, frozen_ids::Vector{Vector{Int}};
+                          max_proj_err::Float64=0.35)
+    unfrozen_ids, Q0, W0, _ = _decompose_frozen_checked(U_init, frozen_ids; max_proj_err=max_proj_err)
     return unfrozen_ids, Q0, W0
 end
 
@@ -203,7 +212,7 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     lambda >= 0.0 && prox >= 0.0 && 0.0 < alpha <= 1.0 || throw(ArgumentError("Invalid damped_smv hyperparameters"))
     K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
     nk = length(K); nb, nw = size(U_init[1])
-    unfrozen_ids, Q0, _ = decompose_frozen(U_init, frozen_ids)
+    unfrozen_ids, Q0, _, init_proj_err_max = _decompose_frozen_checked(U_init, frozen_ids)
     ut_local = _ut_local_indices(unfrozen_ids, target_ids)
     W0 = sum(nb_j.weight for nb_j in K[1].neighbors)
     Q = deepcopy(Q0)
@@ -284,6 +293,8 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "prox" => prox,
         "alpha" => alpha,
         "contraction" => cstats,
+        "init_projection_frob_max" => init_proj_err_max,
+        "init_projection_frob_limit" => 0.35,
     )
     return U_out, audit
 end
@@ -458,7 +469,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
     nk = length(K); nb, nw = size(U_init[1])
-    unfrozen_ids, Q0, W0_gauge = decompose_frozen(U_init, frozen_ids)
+    unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_init, frozen_ids)
     ut_local = _ut_local_indices(unfrozen_ids, target_ids)
     W0 = sum(nb_j.weight for nb_j in K[1].neighbors)
     nu = [length(u) for u in unfrozen_ids]
@@ -516,6 +527,8 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "lambda" => lambda,
         "prox" => prox,
         "contraction" => cstats,
+        "init_projection_frob_max" => init_proj_err_max,
+        "init_projection_frob_limit" => 0.35,
     )
     return U_out, audit
 end

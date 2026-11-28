@@ -144,6 +144,8 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    sub_audit["post_mlwf_iterations"]=Optim.iterations(post_res)
    sub_audit["post_mlwf_converged"]=Optim.converged(post_res)
    sub_audit["post_mlwf_gradient"]=gradient
+   sub_audit["post_mlwf_subspace_drift_max"]=maximum(norm(U[k]*U[k]'-U_sub_fixed[k]*U_sub_fixed[k]') for k in 1:nk)
+   sub_audit["post_mlwf_subspace_drift_max"]<=1e-10 || error("Post-MLWF polish altered optimized subspace")
   else
    gradient=sub_audit["projected_gradient_inf"]
   end
@@ -185,7 +187,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
   "orthonormality_error"=>maximum(norm(u'*u-I) for u in U),
   "subspace_opt_mode"=>sub_mode,"subspace_opt_performed"=>(sub_mode!="none"),
-  "subspace_opt"=>sub_audit,"Omega_I_initial"=>omega_I_initial,"Omega_I_final"=>omega_I_final,
+  "subspace_opt"=>sub_audit,"Omega_I_basis"=>"raw_K","Omega_I_initial"=>omega_I_initial,"Omega_I_final"=>omega_I_final,
   "Omega_before_subspace_opt"=>omega_before_sub,"Omega_after_subspace_opt"=>omega_after_sub,
   "subspace_projector_drift_max"=>sub_drift_max,
   "target_fidelity_loss_final"=>sub_audit===nothing ? 0.0 : sub_audit["target_fidelity_loss_final"])
