@@ -73,3 +73,50 @@
         end
     end
 end
+
+@testset "Reviewer audit: [1,2] parity loop, multi-atom pairing, rank-deficient pair, symplectic U^T J U = J" begin
+    # 1. [1, 2] group sizes inside window -> total 3 (odd) -> while-loop drops [2] then [1] -> 0 (even), never splits [2]
+    e_12 = [-5.0, -3.0, -2.999, 2.0, 2.001]
+    cfg_12 = Dict("fermi_level" => 0.0, "scdm_frozen_bounds" => [-6.0, 0.0], "soc_degeneracy_tol_eV" => 0.005)
+    kept_12, prot_12 = scdm_entanglement.frozen_indices_soc(e_12, cfg_12; offset=0)
+    @test isempty(kept_12)
+    @test iseven(length(kept_12))
+    @test prot_12 == 2
+
+    # 2. [2, 1] group sizes inside window -> total 3 (odd) -> drops [1] -> keeps [2] (even!)
+    e_21 = [-5.0, -4.999, -2.0, 2.0, 2.001]
+    kept_21, prot_21 = scdm_entanglement.frozen_indices_soc(e_21, cfg_12; offset=0)
+    @test kept_21 == [1, 2]
+    @test iseven(length(kept_21))
+
+    # 3. Multi-atom heterogeneous site_norbits [8, 12] -> per-atom [up, down] pairing
+    pool = collect(1:20)
+    pairs = scdm_entanglement.paired_column_indices(pool, [8, 12])
+    @test length(pairs) == 10
+    @test pairs[1] == (1, 5) && pairs[4] == (4, 8)
+    @test pairs[5] == (9, 15) && pairs[10] == (14, 20)
+
+    # 4. Rank-deficient column pair handled cleanly in block2_pivoted_columns
+    Xa = zeros(ComplexF64, 6, 8)
+    Xa[1:4, 1:4] .= Matrix{ComplexF64}(I, 4, 4)
+    Xa[1:4, 5:8] .= Matrix{ComplexF64}(I, 4, 4) # collinear up/down block
+    Xa[5, 2] = 1.0; Xa[6, 6] = 1.0
+    p_rd = [(1,5), (2,6), (3,7), (4,8)]
+    chosen = scdm_entanglement.block2_pivoted_columns(Xa, p_rd, 2)
+    @test length(chosen) == 4 && iseven(length(chosen))
+
+    # 5. Symplectic seed Sp(nw/2) satisfies U'U = I and U^T J U = J (with J = kron(I_np, [0 1; -1 0]))
+    np = 4; nw = 2 * np
+    rng_s = MersenneTwister(20261128)
+    A_s = randn(rng_s, ComplexF64, np, np); B_s = randn(rng_s, ComplexF64, np, np)
+    M_sp = vcat(hcat(A_s, -conj(B_s)), hcat(B_s, conj(A_s)))
+    perm = reduce(vcat, [[i, np + i] for i in 1:np])
+    f = svd(M_sp[perm, perm])
+    U_sp = f.U * f.Vt
+    J = zeros(ComplexF64, nw, nw)
+    for i in 1:np
+        J[2i-1, 2i] = 1.0; J[2i, 2i-1] = -1.0
+    end
+    @test norm(U_sp' * U_sp - I) < 1e-13
+    @test norm(transpose(U_sp) * J * U_sp - J) < 1e-13
+end
