@@ -109,19 +109,20 @@ def bands(args):
     return subprocess.run(cmd).returncode
 
 
-def offgrid_kpoints(count, mesh, seed):
-    """Random 2D or 3D k-points that avoid every point of the training mesh."""
+def offgrid_kpoints(count, mesh, seed, exclude_meshes=None):
+    """Random 2D or 3D k-points that avoid every point of the training mesh(es)."""
     import numpy as np
     rng = np.random.default_rng(seed); out = []
     is_3d = len(mesh) >= 3 and int(mesh[2]) > 1
+    meshes = [list(mesh[:3])] + [list(m[:3]) for m in (exclude_meshes or [])]
     while len(out) < count:
         if is_3d:
             k = rng.random(3)
-            if np.min(np.abs((k * mesh[:3] + .5) % 1 - .5)) > 1e-3:
+            if all(np.min(np.abs((k * m + .5) % 1 - .5)) > 1e-3 for m in meshes):
                 out.append([float(k[0]), float(k[1]), float(k[2])])
         else:
             k = rng.random(2)
-            if np.min(np.abs((k * mesh[:2] + .5) % 1 - .5)) > 1e-3:
+            if all(np.min(np.abs((k * m[:2] + .5) % 1 - .5)) > 1e-3 for m in meshes):
                 out.append([float(k[0]), float(k[1]), 0.])
     return out
 

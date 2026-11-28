@@ -70,6 +70,11 @@
             @test rep["orthonormality_error"] < 1e-8
             @test rep["final_frozen_projector_error"] < 1e-8
             @test rep["kramers_trim_max_splitting_meV"] < 0.01
+            @test rep["trs_optimization_constrained"] == false
+            @test rep["trs_offgrid_points"] == 64
+            @test rep["trs_k_minus_k_ongrid_max_diff_meV"] < 0.01
+            @test rep["trs_k_minus_k_offgrid_max_diff_meV"] < 1.0
+            @test rep["trs_k_minus_k_max_diff_meV"] >= rep["trs_k_minus_k_offgrid_max_diff_meV"]
         end
     end
 end
@@ -119,4 +124,23 @@ end
     end
     @test norm(U_sp' * U_sp - I) < 1e-13
     @test norm(transpose(U_sp) * J * U_sp - J) < 1e-13
+end
+
+@testset "SOC off-grid (k, -k) TRS audit catches TRS breaking invisible at TRIMs" begin
+    # Construct a 2-band 4x4x1 model with odd sin(2pi kx) term:
+    # At all TRIMs (kx in {0, 0.5}), sin(2pi kx) == 0 so TRIM Kramers splitting is 0,
+    # while at off-grid k, E(k) != E(-k) so off-grid TRS check MUST detect it!
+    mesh = [4, 4, 1]
+    ks = kmesh.constructmeshkpts(mesh)
+    nk = size(ks, 2)
+    H = zeros(ComplexF64, 2, 2, nk)
+    for k in 1:nk
+        s = 0.05 * sin(2pi * ks[1, k])
+        H[1, 1, k] = s
+        H[2, 2, k] = s
+    end
+    aud = job_scdm_entanglement._soc_trs_audit(H, ks, mesh, 2; n_offgrid=32, seed=2026112902)
+    @test aud["kramers_trim_max_splitting_meV"] < 1e-12
+    @test aud["trs_k_minus_k_offgrid_max_diff_meV"] > 10.0  # ~100 meV
+    @test aud["trs_k_minus_k_max_diff_meV"] == max(aud["trs_k_minus_k_ongrid_max_diff_meV"], aud["trs_k_minus_k_offgrid_max_diff_meV"])
 end

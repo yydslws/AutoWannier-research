@@ -13,7 +13,7 @@ LEGACY={'c2':'column_select_by_spread','multistart':'multi_start',
         'spin_double':'soc_init_from_nonsoc','gauge_transport':'align_to_reference_gauge',
         'formal_grid':None,'target_energy':None}
 FIELDS={
- 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge','scdm_frozen_allow_rank_deficient_alignment','scdm_frozen_bounds','scdm_column_pool','scdm_frozen_policy','scdm_frozen_gap_delta','scdm_mu_policy','scdm_frozen_clip_to_manifold','soc_scdm_mode','soc_degeneracy_tol_eV','subspace_opt_mode','subspace_opt_lambda','subspace_opt_prox','subspace_opt_alpha','subspace_opt_iters','subspace_opt_seconds'),
+ 'scdm_entanglement':('scdm_entanglement','scdm_mu','scdm_sigma','scdm_basis','scdm_anchor','scdm_exclude_bands','scdm_last_band','scdm_frozen','scdm_frozen_halfwidth','scdm_frozen_gauge','scdm_frozen_allow_rank_deficient_alignment','scdm_frozen_bounds','scdm_column_pool','scdm_frozen_policy','scdm_frozen_gap_delta','scdm_mu_policy','scdm_frozen_clip_to_manifold','soc_scdm_mode','soc_degeneracy_tol_eV','subspace_opt_mode','subspace_opt_lambda','subspace_opt_prox','subspace_opt_alpha','subspace_opt_iters','subspace_opt_seconds','subspace_opt_outer_pad_eV','subspace_opt_min_omega_i_per_wann','subspace_opt_freeze_targets_when_extra','subspace_opt_post_mlwf','subspace_opt_post_mlwf_iters','subspace_opt_post_mlwf_seconds'),
  'column_select_by_spread':('selection_rule',),
  'multi_start':('init_gauge','init_gauge_seeds'),
  'soc_init_from_nonsoc':('mlwf_initial_ao_path',),
@@ -103,6 +103,7 @@ def normalize(original):
   if bounds is not None and (not isinstance(bounds,list) or len(bounds)!=2 or any(type(v) not in (int,float) or not math.isfinite(v) for v in bounds) or bounds[0]>=bounds[1]):raise ValueError('Invalid relative frozen bounds')
   pool=c.get('scdm_column_pool')
   if pool is not None and (not isinstance(pool,list) or len(set(pool))!=len(pool) or any(type(v) is not int or v<1 for v in pool) or len(pool)<c.get('num_wann',1)):raise ValueError('Invalid AO column pool')
+  if c.get('subspace_opt_mode','none') not in ('none','damped_smv','joint_manifold'):raise ValueError('Invalid subspace_opt_mode')
   c['calc_job']='scdm_entanglement'
   c.setdefault('use_MLWF',True)
   c.setdefault('scdm_frozen',True)

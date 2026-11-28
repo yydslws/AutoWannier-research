@@ -154,7 +154,8 @@ def run(args):
                     raise ValueError('Invalid endpoint constraints')
                 if not np.isfinite(r['Omega']) or not np.isfinite(r['MLWF_projected_gradient_inf']):
                     raise ValueError('Nonfinite objective or gradient')
-                pred = Model(folder/'model',mesh=cfg.get('kmesh', 16)).bands(q)[:,:ref.shape[1]]
+                mdl = Model(folder/'model',mesh=cfg.get('kmesh', 16))
+                pred = mdl.bands(q)[:,:ref.shape[1]]
                 row.update(failed=False,converged=r['MLWF_converged'],Omega=r['Omega'],
                     gradient=r['MLWF_projected_gradient_inf'],mlwf_seconds=r['MLWF_seconds'],
                     iterations=r['MLWF_iterations_actual'],stop=r['MLWF_stop_reason'],
@@ -162,6 +163,28 @@ def run(args):
                     endpoint_sha256={n:sha(folder/'model'/n) for n in
                         ('H_k_wann.h5','U_optimized.h5','W_AO.h5','disentangle-report.json')},
                     development=metrics(ref,pred,info['fermi_level']))
+                if r.get('convergence_stages') is not None:
+                    row['convergence_stages'] = r['convergence_stages']
+                if r.get('subspace_opt_requested') or r.get('subspace_opt_mode', 'none') != 'none':
+                    row.update(
+                        subspace_opt_mode=r.get('subspace_opt_mode'),
+                        subspace_opt_performed=bool(r.get('subspace_opt_performed', False)),
+                        subspace_opt_skipped=bool(r.get('subspace_opt_skipped', False)),
+                        subspace_opt_converged=r.get('subspace_opt_converged'),
+                        subspace_opt_projected_gradient_inf=r.get('subspace_opt_projected_gradient_inf'),
+                        post_mlwf_performed=bool(r.get('post_mlwf_performed', False)),
+                        post_mlwf_converged=r.get('post_mlwf_converged'),
+                        post_mlwf_projected_gradient_inf=r.get('post_mlwf_projected_gradient_inf'),
+                    )
+                if info.get('spinful'):
+                    pred_neg = mdl.bands(-q)[:,:ref.shape[1]]
+                    row.update(
+                        spinful=True,
+                        trs_optimization_constrained=r.get('trs_optimization_constrained', False),
+                        kramers_trim_max_splitting_meV=r.get('kramers_trim_max_splitting_meV'),
+                        trs_k_minus_k_offgrid_max_diff_meV=r.get('trs_k_minus_k_offgrid_max_diff_meV'),
+                        trs_dev_k_minus_k_max_diff_meV=float(1000.0 * np.max(np.abs(pred - pred_neg))),
+                    )
             except Exception as e:
                 row['error'] = str(e)
                 srv_map = getattr(local,'servers',{})

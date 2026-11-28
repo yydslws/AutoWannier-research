@@ -21,3 +21,30 @@ def preset(config, name):
         raise ValueError(f'Use {name} or legacy {legacy}, not both')
     value = config.get(name, config.get(legacy))
     return None if value is None else active_config(value)
+
+
+SUBSPACE_OPT_KEYS = (
+    'subspace_opt_mode',
+    'subspace_opt_lambda',
+    'subspace_opt_prox',
+    'subspace_opt_alpha',
+    'subspace_opt_iters',
+    'subspace_opt_seconds',
+    'subspace_opt_outer_pad_eV',
+    'subspace_opt_min_omega_i_per_wann',
+    'subspace_opt_freeze_targets_when_extra',
+    'subspace_opt_post_mlwf',
+    'subspace_opt_post_mlwf_iters',
+    'subspace_opt_post_mlwf_seconds',
+)
+
+
+def extract_subspace_opt(config):
+    """Extract and validate top-level subspace_opt_* parameters for forwarding."""
+    unknown = sorted(k for k in config if k.startswith('subspace_opt_') and k not in SUBSPACE_OPT_KEYS)
+    if unknown:
+        raise ValueError(f'Unknown subspace_opt parameter(s): {", ".join(unknown)}')
+    out = {k: copy.deepcopy(config[k]) for k in SUBSPACE_OPT_KEYS if k in config}
+    if 'subspace_opt_mode' in out and out['subspace_opt_mode'] not in ('none', 'damped_smv', 'joint_manifold'):
+        raise ValueError(f"Invalid subspace_opt_mode: {out['subspace_opt_mode']}")
+    return out

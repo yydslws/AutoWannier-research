@@ -281,10 +281,15 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
             fid_loss += (length(ut) - sum(abs2, Q[k][ut, :])) / nk
         end
     end
+    elapsed_smv = time() - t0
+    smv_conv = (max_step < 1e-6)
+    smv_stop = smv_conv ? "step_tolerance" : (elapsed_smv >= seconds ? "time_limit" : "iteration_limit")
     audit = Dict(
         "mode" => "damped_smv",
         "iterations" => actual_iters,
-        "seconds" => time() - t0,
+        "converged" => smv_conv,
+        "stop_reason" => smv_stop,
+        "seconds" => elapsed_smv,
         "final_step_projector_diff" => max_step,
         "subspace_projector_drift_max" => drift_max,
         "target_fidelity_loss_final" => fid_loss,
@@ -513,12 +518,22 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         end
     end
 
+    jm_iters = Optim.iterations(res)
+    jm_conv = (grad_inf <= g_tol)
+    jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
     audit = Dict(
         "mode" => "joint_manifold",
-        "iterations" => Optim.iterations(res),
-        "converged" => grad_inf <= g_tol,
+        "iterations" => jm_iters,
+        "converged" => jm_conv,
         "projected_gradient_inf" => grad_inf,
+        "g_tol" => g_tol,
+        "stop_reason" => jm_stop,
         "seconds" => elapsed,
+        "joint_iterations" => jm_iters,
+        "joint_converged" => jm_conv,
+        "joint_projected_gradient_inf" => grad_inf,
+        "joint_stop_reason" => jm_stop,
+        "joint_seconds" => elapsed,
         "initial_objective" => init_obj,
         "final_objective" => final_obj,
         "subspace_projector_drift_max" => drift_max,

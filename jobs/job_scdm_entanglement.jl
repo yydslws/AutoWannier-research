@@ -43,6 +43,96 @@ function prepare(config,H_R,S_R,B,pos,deeph)
  return (;E,C,S,K,ks,offset,full_E)
 end
 
+function _soc_trs_audit(H::Array{ComplexF64,3}, ks::Matrix{Float64}, mesh::Vector{Int}, target_count::Int; n_offgrid::Int=64, seed::Int=2026112901)
+ nk = size(H, 3); nw = size(H, 1)
+ nt = min(target_count, nw)
+ trim_split = 0.0
+ for k in 1:nk
+  kv = ks[:, k]
+  if all(x -> abs(2x - round(2x)) < 1e-8, kv)
+   ev = eigvals(Hermitian(0.5 .* (H[:, :, k] .+ H[:, :, k]')))
+   for m in 1:2:(nt - 1)
+    trim_split = max(trim_split, 1000.0 * abs(ev[m+1] - ev[m]))
+   end
+  end
+ end
+ k_map = Dict{NTuple{3,Int}, Int}()
+ for k in 1:nk
+  key = (mod(round(Int, ks[1, k] * mesh[1]), mesh[1]),
+         mod(round(Int, ks[2, k] * mesh[2]), mesh[2]),
+         mod(round(Int, ks[3, k] * mesh[3]), mesh[3]))
+  k_map[key] = k
+ end
+ ongrid_trs = 0.0
+ ev_cache = [eigvals(Hermitian(0.5 .* (H[:, :, k] .+ H[:, :, k]')))[1:nt] for k in 1:nk]
+ for k in 1:nk
+  i1 = mod(round(Int, ks[1, k] * mesh[1]), mesh[1])
+  i2 = mod(round(Int, ks[2, k] * mesh[2]), mesh[2])
+  i3 = mod(round(Int, ks[3, k] * mesh[3]), mesh[3])
+  mk = get(k_map, (mod(-i1, mesh[1]), mod(-i2, mesh[2]), mod(-i3, mesh[3])), 0)
+  if mk > 0
+   ongrid_trs = max(ongrid_trs, 1000.0 * maximum(abs.(ev_cache[k] .- ev_cache[mk])))
+  end
+ end
+ nx, ny, nz = mesh[1], mesh[2], mesh[3]
+ r_list = Vector{NTuple{3,Int}}()
+ h_list = Vector{Matrix{ComplexF64}}()
+ for rx in (-nx÷2):(nx - nx÷2 - 1), ry in (-ny÷2):(ny - ny÷2 - 1), rz in (-nz÷2):(nz - nz÷2 - 1)
+  hr = zeros(ComplexF64, nw, nw)
+  for k in 1:nk
+   ph = exp(-2pi * im * (rx * ks[1, k] + ry * ks[2, k] + rz * ks[3, k])) / nk
+   @inbounds hr .+= ph .* H[:, :, k]
+  end
+  imgs_x = (nx > 1 && iseven(nx) && rx == -nx÷2) ? (-rx, rx) : (rx,)
+  imgs_y = (ny > 1 && iseven(ny) && ry == -ny÷2) ? (-ry, ry) : (ry,)
+  imgs_z = (nz > 1 && iseven(nz) && rz == -nz÷2) ? (-rz, rz) : (rz,)
+  w_img = 1.0 / (length(imgs_x) * length(imgs_y) * length(imgs_z))
+  for ix in imgs_x, iy in imgs_y, iz in imgs_z
+   push!(r_list, (ix, iy, iz))
+   push!(h_list, w_img .* hr)
+  end
+ end
+ function eval_interp(kv::NTuple{3,Float64})
+  hk = zeros(ComplexF64, nw, nw)
+  for idx in eachindex(r_list)
+   rv = r_list[idx]
+   ph = exp(2pi * im * (rv[1]*kv[1] + rv[2]*kv[2] + rv[3]*kv[3]))
+   @inbounds hk .+= ph .* h_list[idx]
+  end
+  return eigvals(Hermitian(0.5 .* (hk .+ hk')))[1:nt]
+ end
+ rng = MersenneTwister(seed)
+ offgrid_trs = 0.0
+ checked = 0
+ while checked < n_offgrid
+  k1 = rand(rng); k2 = rand(rng); k3 = nz > 1 ? rand(rng) : 0.0
+  d1 = abs(mod(k1 * nx + 0.5, 1.0) - 0.5)
+  d2 = abs(mod(k2 * ny + 0.5, 1.0) - 0.5)
+  d3 = nz > 1 ? abs(mod(k3 * nz + 0.5, 1.0) - 0.5) : 1.0
+  if min(d1, d2, d3) <= 1e-3
+   continue
+  end
+  ev_p = eval_interp((k1, k2, k3))
+  ev_m = eval_interp((-k1, -k2, -k3))
+  offgrid_trs = max(offgrid_trs, 1000.0 * maximum(abs.(ev_p .- ev_m)))
+  checked += 1
+ end
+ trim_z = nz > 1 ? (0.0, 0.5) : (0.0,)
+ for tx in (0.0, 0.5), ty in (0.0, 0.5), tz in trim_z
+  ev_t = eval_interp((tx, ty, tz))
+  for m in 1:2:(nt - 1)
+   trim_split = max(trim_split, 1000.0 * abs(ev_t[m+1] - ev_t[m]))
+  end
+ end
+ return Dict(
+  "kramers_trim_max_splitting_meV" => trim_split,
+  "trs_k_minus_k_ongrid_max_diff_meV" => ongrid_trs,
+  "trs_k_minus_k_offgrid_max_diff_meV" => offgrid_trs,
+  "trs_k_minus_k_max_diff_meV" => max(ongrid_trs, offgrid_trs),
+  "trs_offgrid_points" => checked,
+ )
+end
+
 function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=nothing)
  get(get(config,"methods",Dict()),"scdm_entanglement",false) || error("Explicit SCDM method switch required")
  data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
@@ -94,18 +184,22 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
 
  U_pre_sub=deepcopy(U)
  omega_I_initial=spread_functional.get_Omega_I(K,U)
- sub_skipped=(sub_mode!="none" && sub_min_oi_per_w>0.0 && (omega_I_initial/nw)<sub_min_oi_per_w)
+ sub_requested=(sub_mode!="none")
+ sub_skipped=(sub_requested && sub_min_oi_per_w>0.0 && (omega_I_initial/nw)<sub_min_oi_per_w)
+ sub_performed=(sub_requested && !sub_skipped)
  omega_before_sub=nothing; omega_after_sub=nothing; sub_audit=nothing
  if sub_skipped
-  sub_audit=Dict("mode"=>sub_mode,"skipped"=>true,"reason"=>"omega_I_per_wann_below_threshold","omega_I_per_wann"=>omega_I_initial/nw,"threshold"=>sub_min_oi_per_w,"iterations"=>0,"target_fidelity_loss_final"=>0.0)
+  sub_audit=Dict("mode"=>sub_mode,"performed"=>false,"skipped"=>true,"reason"=>"omega_I_per_wann_below_threshold","omega_I_per_wann"=>omega_I_initial/nw,"threshold"=>sub_min_oi_per_w,"iterations"=>0,"seconds"=>0.0,"converged"=>nothing,"stop_reason"=>"skipped_by_gate","target_fidelity_loss_final"=>0.0)
  end
- if sub_mode=="damped_smv" && !sub_skipped
+ if sub_mode=="damped_smv" && sub_performed
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
   U,sub_audit=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
+  sub_audit["performed"]=true; sub_audit["skipped"]=false
   omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
  end
 
- initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=sform)
+ g_tol=Float64(get(config,"mlwf_g_tol",1e-6))
+ initial=deepcopy(U);pre_mlwf_gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=sform)
  backend_audit=Any[]
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
  if mlwf
@@ -116,7 +210,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   if haskey(config,"mlwf_initial_global_seed")
    rng_s = MersenneTwister(config["mlwf_initial_global_seed"])
    if spinful
-    # Symplectic unitary R in Sp(nw/2) preserving Kramers pairing (block [A -conj(B); B conj(A)])
+    # Symplectic unitary initial guess R in Sp(nw/2) (note: subsequent MLWF runs on unconstrained U(nw), so TRS is audited a posteriori)
     np = nw ÷ 2
     A_s = randn(rng_s, ComplexF64, np, np); B_s = randn(rng_s, ComplexF64, np, np)
     M_sp = vcat(hcat(A_s, -conj(B_s)), hcat(B_s, conj(A_s)))
@@ -134,32 +228,60 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
   mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
   G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=sform)
-  gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
+  pre_mlwf_gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
- if sub_mode=="joint_manifold" && !sub_skipped
+ pre_mlwf_converged=mlwf ? (pre_mlwf_gradient<=g_tol) : nothing
+ post_mlwf_performed=false; post_mlwf_gradient=nothing; post_mlwf_converged=nothing
+ post_mlwf_iterations=nothing; post_mlwf_seconds=nothing; post_mlwf_stop_reason=nothing
+ if sub_mode=="joint_manifold" && sub_performed
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
+  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol)
+  sub_audit["performed"]=true; sub_audit["skipped"]=false
   if get(config,"subspace_opt_post_mlwf",true)
+   post_mlwf_performed=true
    U_sub_fixed=deepcopy(U)
    KK_post=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
    g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
    post_cfg=copy(config)
    post_cfg["mlwf_iterations"]=Int(get(config,"subspace_opt_post_mlwf_iters",2000))
    post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",120.0))
+   t_post=time()
    gauge_post,post_res=maximally_localized.optimize_U_on_stiefel_manifold(KK_post,g0_post;maximally_localized.configuration(post_cfg;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
+   post_mlwf_seconds=time()-t_post
    U=[U_sub_fixed[k]*gauge_post[k] for k in 1:nk]
    G_post=spread_functional.get_d_Omega_matrix(KK_post,gauge_post;spread_form=sform)
-   gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
-   sub_audit["post_mlwf_iterations"]=Optim.iterations(post_res)
-   sub_audit["post_mlwf_converged"]=Optim.converged(post_res)
-   sub_audit["post_mlwf_gradient"]=gradient
+   post_mlwf_gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
+   post_mlwf_iterations=Optim.iterations(post_res)
+   post_mlwf_converged=(post_mlwf_gradient<=g_tol)
+   post_mlwf_stop_reason=post_mlwf_converged ? "optimizer_criterion" : (post_mlwf_seconds>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
+   sub_audit["post_mlwf_performed"]=true
+   sub_audit["post_mlwf_iterations"]=post_mlwf_iterations
+   sub_audit["post_mlwf_seconds"]=post_mlwf_seconds
+   sub_audit["post_mlwf_converged"]=post_mlwf_converged
+   sub_audit["post_mlwf_stop_reason"]=post_mlwf_stop_reason
+   sub_audit["post_mlwf_gradient"]=post_mlwf_gradient
    sub_audit["post_mlwf_subspace_drift_max"]=maximum(norm(U[k]*U[k]'-U_sub_fixed[k]*U_sub_fixed[k]') for k in 1:nk)
    sub_audit["post_mlwf_subspace_drift_max"]<=1e-10 || error("Post-MLWF polish altered optimized subspace")
   else
-   gradient=sub_audit["projected_gradient_inf"]
+   sub_audit["post_mlwf_performed"]=false
   end
   omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
+ end
+ sub_opt_converged=sub_performed ? Bool(sub_audit["converged"]) : nothing
+ sub_opt_gradient=(sub_performed && haskey(sub_audit,"projected_gradient_inf")) ? Float64(sub_audit["projected_gradient_inf"]) : nothing
+ sub_opt_iterations=sub_performed ? Int(sub_audit["iterations"]) : 0
+ sub_opt_seconds=sub_performed ? Float64(sub_audit["seconds"]) : 0.0
+ sub_opt_stop_reason=sub_performed ? String(sub_audit["stop_reason"]) : (sub_skipped ? "skipped_by_gate" : nothing)
+ if sub_performed && sub_mode=="joint_manifold"
+  gradient=post_mlwf_performed ? max(sub_opt_gradient,post_mlwf_gradient) : sub_opt_gradient
+  overall_converged=post_mlwf_performed ? (sub_opt_converged && post_mlwf_converged) : sub_opt_converged
+ elseif sub_performed && sub_mode=="damped_smv"
+  gradient=pre_mlwf_gradient
+  overall_converged=(mlwf ? pre_mlwf_converged : true) && sub_opt_converged
+ else
+  gradient=pre_mlwf_gradient
+  overall_converged=pre_mlwf_converged
  end
  omega_I_final=spread_functional.get_Omega_I(K,U)
  sub_drift_max=maximum(norm(U[k]*U[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
@@ -172,7 +294,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   end
   final_frozen_error<=1e-8 || error("MLWF/subspace_opt lost exact frozen states")
  end
- if sub_mode!="joint_manifold"
+ if !(sub_mode=="joint_manifold" && sub_performed)
   maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
  end
  H=cat([U[k]'*Diagonal(E[k])*U[k] for k in 1:nk]...;dims=3)
@@ -187,36 +309,38 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  target_count=get(config,"common_target_count",nw)
  1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
+ soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
+ convergence_stages = Dict(
+  "pre_mlwf" => Dict("performed"=>mlwf,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason),
+  "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
+  "post_mlwf" => Dict("performed"=>post_mlwf_performed,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason),
+ )
  report=Dict("AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
-  "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>mlwf ? gradient<=get(config,"mlwf_g_tol",1e-6) : nothing,
-  "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,"final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log")),
+  "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,
+  "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,
+  "convergence_stages"=>convergence_stages,
+  "final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log")),
   "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),
   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),
   "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
   "orthonormality_error"=>maximum(norm(u'*u-I) for u in U),
   "spinful"=>spinful,
+  "soc_scdm_mode"=>spinful ? get(config,"soc_scdm_mode","paired_qr") : nothing,
+  "trs_optimization_constrained"=>spinful ? false : nothing,
   "frozen_counts_all_even"=>get(audit,"frozen_counts_all_even",true),
-  "kramers_trim_max_splitting_meV"=>begin
-   if !spinful
-    nothing
-   else
-    max_split = 0.0
-    for k in 1:nk
-     kv = ks[:, k]
-     if all(x -> abs(2x - round(2x)) < 1e-8, kv)
-      ev = eigvals(Hermitian(0.5 .* (H[:, :, k] .+ H[:, :, k]')))
-      nt = min(target_count, length(ev))
-      for m in 1:2:(nt-1)
-       max_split = max(max_split, 1000.0 * abs(ev[m+1] - ev[m]))
-      end
-     end
-    end
-    max_split
-   end
-  end,
-  "subspace_opt_mode"=>sub_mode,"subspace_opt_performed"=>(sub_mode!="none"),
+  "frozen_multiplet_protected_count"=>get(audit,"frozen_multiplet_protected_count",0),
+  "kramers_trim_max_splitting_meV"=>soc_trs===nothing ? nothing : soc_trs["kramers_trim_max_splitting_meV"],
+  "trs_k_minus_k_ongrid_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_ongrid_max_diff_meV"],
+  "trs_k_minus_k_offgrid_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_offgrid_max_diff_meV"],
+  "trs_k_minus_k_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_max_diff_meV"],
+  "trs_offgrid_points"=>soc_trs===nothing ? nothing : soc_trs["trs_offgrid_points"],
+  "subspace_opt_mode"=>sub_mode,"subspace_opt_requested"=>sub_requested,"subspace_opt_skipped"=>sub_skipped,"subspace_opt_performed"=>sub_performed,
+  "subspace_opt_converged"=>sub_opt_converged,"subspace_opt_projected_gradient_inf"=>sub_opt_gradient,
+  "subspace_opt_iterations"=>sub_opt_iterations,"subspace_opt_seconds"=>sub_opt_seconds,"subspace_opt_stop_reason"=>sub_opt_stop_reason,
+  "post_mlwf_performed"=>post_mlwf_performed,"post_mlwf_converged"=>post_mlwf_converged,"post_mlwf_projected_gradient_inf"=>post_mlwf_gradient,
+  "post_mlwf_iterations"=>post_mlwf_iterations,"post_mlwf_seconds"=>post_mlwf_seconds,"post_mlwf_stop_reason"=>post_mlwf_stop_reason,
   "subspace_opt"=>sub_audit,"Omega_I_basis"=>"raw_K","Omega_I_initial"=>omega_I_initial,"Omega_I_final"=>omega_I_final,
   "Omega_before_subspace_opt"=>omega_before_sub,"Omega_after_subspace_opt"=>omega_after_sub,
   "subspace_projector_drift_max"=>sub_drift_max,

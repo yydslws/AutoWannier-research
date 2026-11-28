@@ -3,6 +3,7 @@
 Only development coordinates enter this module. Confirmation starts are fresh;
 Omega is compared within one configuration, never across Wannier dimensions.
 """
+import copy
 import hashlib
 import json
 import math
@@ -106,7 +107,8 @@ def capacity(energies, lower, ef, nw, *, spinful=False, degeneracy_tol=0.005):
 
 def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manifold=False,
                kmesh=None, extras=None, mlwf_seconds=600., mlwf_iterations=10000000,
-               spinful=False, soc_scdm_mode='paired_qr', soc_degeneracy_tol_eV=0.005):
+               spinful=False, soc_scdm_mode='paired_qr', soc_degeneracy_tol_eV=0.005,
+               subspace_opt=None):
     """A/B retain explicit historical pools/weights; grid always uses fixed N."""
     width = upper - lower
     if width <= 0:
@@ -146,5 +148,8 @@ def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manif
         if spinful:
             cfg['soc_scdm_mode'] = soc_scdm_mode
             cfg['soc_degeneracy_tol_eV'] = float(soc_degeneracy_tol_eV)
+        if subspace_opt:
+            for sk, sv in subspace_opt.items():
+                cfg.setdefault(sk, copy.deepcopy(sv))
         c['config_sha256'] = digest(cfg)
     return result

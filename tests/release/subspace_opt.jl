@@ -1,3 +1,4 @@
+using DelimitedFiles
 @testset "Subspace optimization (damped_smv & joint_manifold): FD gradient, frozen invariance & limits" begin
     rng = MersenneTwister(20261128)
     mesh = [3, 3, 1]
@@ -190,4 +191,75 @@ end
     @test maximum(norm(U_post[k][5:6, :]) for k in 1:nk) < 1e-10
     F2 = Matrix{ComplexF64}(I, nb, nb)[:, [1, 2]]
     @test maximum(norm((I - U_post[k] * U_post[k]') * F2) for k in 1:nk) < 1e-12
+end
+
+@testset "Two-stage convergence separation and skipped-gate audit (P1 & P2)" begin
+    pre = normpath(joinpath(@__DIR__, "..", "MoTe2", "preprocessed"))
+    if isdir(pre)
+        info = JSON.parsefile(joinpath(pre, "info.json"))
+        types = [parse.(Int, split(l)) for l in readlines(joinpath(pre, "orbital_types.dat"))]
+        counts = [sum(2l+1 for l in t) for t in types]
+        n = sum(counts); starts = cumsum(vcat(1, counts[1:end-1]))
+        H_R = Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}()
+        S_R = Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}()
+        for (fn, dest) in (("hamiltonians_pred.h5", H_R), ("overlaps.h5", S_R))
+            for (key, blk) in scdm_utils._create_dict_h5(joinpath(pre, fn))
+                a = key[1:3]; i, j = key[4:5]
+                m = get!(dest, a) do; spzeros(ComplexF64, n, n); end
+                m[starts[i]:starts[i]+counts[i]-1, starts[j]:starts[j]+counts[j]-1] = blk
+            end
+        end
+        B = Matrix{Float64}(DelimitedFiles.readdlm(joinpath(pre, "rlat.dat")))
+        pos = scdm_utils.build_orbital_positions(Matrix{Float64}(DelimitedFiles.readdlm(joinpath(pre, "site_positions.dat"))), counts)
+        base_cfg = Dict(
+            "calc_job" => "scdm_entanglement",
+            "methods" => Dict("scdm_entanglement" => true),
+            "kmesh" => [4, 4, 1], "num_wann" => 15, "fermi_level" => info["fermi_level"],
+            "scdm_entanglement" => "erfc", "scdm_basis" => "lowdin", "scdm_anchor" => "optimal",
+            "scdm_mu" => -2.3, "scdm_sigma" => 3.3, "scdm_exclude_bands" => 14,
+            "common_target_offset" => 14, "common_target_count" => 13,
+            "scdm_frozen" => true, "scdm_frozen_bounds" => [-13.4, 2.0],
+            "use_MLWF" => true, "spread_form" => "log", "mlwf_g_tol" => 1e-6,
+            "mlwf_iterations" => 10, "mlwf_seconds" => 30.0,
+            "mlwf_initial_global_seed" => 2026112211,
+            "subspace_opt_mode" => "joint_manifold",
+            "subspace_opt_lambda" => 50.0, "subspace_opt_prox" => 0.5,
+        )
+        # Case A (P2): Gate skips optimization -> subspace_opt_performed MUST be false!
+        cfg_skip = merge(base_cfg, Dict("subspace_opt_min_omega_i_per_wann" => 999.0))
+        mktempdir() do td
+            rep = job_scdm_entanglement.run(cfg_skip, Dict("deeph_dir" => pre, "scdm_dir" => td), H_R, S_R, B, pos, counts, n, false)
+            @test rep["subspace_opt_requested"] == true
+            @test rep["subspace_opt_skipped"] == true
+            @test rep["subspace_opt_performed"] == false
+            @test rep["subspace_opt"]["skipped"] == true
+            @test rep["subspace_opt"]["performed"] == false
+            @test rep["subspace_opt_converged"] === nothing
+            @test rep["post_mlwf_performed"] == false
+            @test rep["subspace_change_after_MLWF"] <= 1e-8
+            @test rep["convergence_stages"]["subspace_opt"]["performed"] == false
+            @test rep["convergence_stages"]["subspace_opt"]["skipped"] == true
+        end
+        # Case B (P1): Joint stops at 1 iter (unconverged), post-MLWF converges tightly ->
+        # stages reported separately AND overall MLWF_converged MUST remain false!
+        cfg_2stage = merge(base_cfg, Dict(
+            "subspace_opt_min_omega_i_per_wann" => 0.0,
+            "mlwf_g_tol" => 1e-4, "subspace_opt_iters" => 1,
+            "subspace_opt_post_mlwf" => true,
+            "subspace_opt_post_mlwf_iters" => 500,
+            "subspace_opt_post_mlwf_seconds" => 30.0,
+        ))
+        mktempdir() do td
+            rep = job_scdm_entanglement.run(cfg_2stage, Dict("deeph_dir" => pre, "scdm_dir" => td), H_R, S_R, B, pos, counts, n, false)
+            @test rep["subspace_opt_performed"] == true
+            @test rep["subspace_opt_skipped"] == false
+            @test rep["subspace_opt_converged"] == false
+            @test rep["post_mlwf_performed"] == true
+            @test rep["post_mlwf_converged"] == true
+            @test rep["MLWF_converged"] == false  # NEVER masked by post-MLWF convergence!
+            @test rep["MLWF_projected_gradient_inf"] >= rep["subspace_opt_projected_gradient_inf"]
+            @test rep["convergence_stages"]["subspace_opt"]["converged"] == false
+            @test rep["convergence_stages"]["post_mlwf"]["converged"] == true
+        end
+    end
 end

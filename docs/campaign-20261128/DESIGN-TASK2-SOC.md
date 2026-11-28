@@ -102,3 +102,5 @@ Developer 在实现 ② 时须逐一检查并添加单测覆盖：
   1. 先在仓库现成的 `tests/MoTe2_soc/preprocessed` 上跑通 `select --capacity-policy final`（`24×24×1`，224 个新种子离网格开发点），检查开发全目标 RMS `≤ 0.15 meV` 且 TRIM Kramers 劈裂 `< 0.1 meV`。
   2. 在 `w003` 上用 OpenMX (`scf.SpinPolarization NC` + `scf.SpinOrbit.Switch on`) 计算第 2 个强 SOC 纠缠二维材料并预处理为 DeepH 格式，存入 `campaign-20261128/task2-soc/dft/<mat>/preprocessed`，跑 `select --capacity-policy final`，验证开发全目标 RMS `< 1.0 meV` 且 TRIM Kramers 劈裂 `< 0.1 meV`。
   3. 补充 Julia 单元测试 `tests/release/soc_scdm.jl`（验证块列主元成对选列、偶数冻结窗不切简并对、复数 $H(\mathbf{R})$ 保虚部、TRIM 点 Kramers 劈裂 `< 1e-6 eV`）。
+
+> **TRS 约束范围修正（2026-11-29 审计）**：SOC 分支在随机初猜阶段采用辛酉矩阵 $R \in \mathrm{Sp}(n_w/2)$，但随后的 MLWF 迭代仍在普通幺正流形 $U(n_w)$ 上进行（非辛流形约束）。因此不能仅凭成对初猜声称全流程严格保持 TRS；实测显示强 SOC 体系 `1-QL Bi2Se3` 即使在网内 TRIM 点 Kramers 劈裂仅 $7.33\times 10^{-8}\,\mathrm{meV}$，离网格 $(k,-k)$ 插值仍可出现 $0.44\,\mathrm{meV}$（最优种子）至 $43.6\,\mathrm{meV}$（劣局部极小）的 TRS 破缺。现已在 `disentangle-report.json`、`workflow/run.py` 与 `tools/final/evaluate.py` 中强制显式记录 `trs_optimization_constrained: false` 及离网格 $(k,-k)$ 最大本征值差 `trs_k_minus_k_offgrid_max_diff_meV`。

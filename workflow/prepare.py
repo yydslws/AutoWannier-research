@@ -7,7 +7,7 @@ from pathlib import Path
 from tools.evaluation import AO, normalize_mesh
 from .selection import candidates, EXTRAS_FINAL, EXTRAS_SOC
 from .targets import resolve_target, orbital_indices, minimal_valence_orbitals
-from .configuration import preset
+from .configuration import preset, extract_subspace_opt
 
 TRAIN = np.array([[i/16,j/16,0.] for i in range(16) for j in range(16)])
 DK_FINE_3D = 0.16
@@ -121,6 +121,7 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     spinful = bool(ao.spinful)
     soc_mode = config.get('soc_scdm_mode', 'paired_qr')
     soc_tol = float(config.get('soc_degeneracy_tol_eV', 0.005))
+    sub_opts = extract_subspace_opt(config)
     if capacity_policy == 'final':
         fine_mesh, coarse_mesh, eff_mesh_policy = resolve_meshes(config, ao, mesh_policy=mesh_policy)
         en, weight = training(ao, fine_mesh)
@@ -154,14 +155,18 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
         cs = candidates(a, b, en, L, U, ef, n, o, clip_to_manifold=projected_target and o>0,
                         kmesh=fine_mesh, extras=EXTRAS_SOC if spinful else EXTRAS_FINAL,
                         mlwf_seconds=s_sec, mlwf_iterations=s_iter,
-                        spinful=spinful, soc_scdm_mode=soc_mode, soc_degeneracy_tol_eV=soc_tol)
+                        spinful=spinful, soc_scdm_mode=soc_mode, soc_degeneracy_tol_eV=soc_tol,
+                        subspace_opt=sub_opts)
     else:
         cs = candidates(a,b,en,L,U,ef,n,o,clip_to_manifold=projected_target and o>0,
                         extras=EXTRAS_SOC if spinful else None,
-                        spinful=spinful, soc_scdm_mode=soc_mode, soc_degeneracy_tol_eV=soc_tol)
+                        spinful=spinful, soc_scdm_mode=soc_mode, soc_degeneracy_tol_eV=soc_tol,
+                        subspace_opt=sub_opts)
     info = dict(L=L,U=U,fermi_level=ef,target_offset=o,target_count=n,spinful=spinful)
     if auto_spec is not None:
         info['auto_target_orbitals'] = auto_spec
+    if sub_opts:
+        info['subspace_opt'] = sub_opts
     if capacity_policy == 'final':
         info.update(fine_mesh=fine_mesh, coarse_mesh=coarse_mesh, mesh_policy=eff_mesh_policy)
     if capacity_policy != 'legacy':
@@ -196,6 +201,21 @@ def capacity_decision(highest, policy='auto'):
                 effective_policy=predicted if policy=='auto' else policy)
 
 
+
+def check_offgrid_points(points, meshes, tol=1e-9):
+    """Reject development k-points coinciding with any point on the given training meshes (mod 1)."""
+    q = np.asarray(points, dtype=float)
+    for mesh in meshes:
+        m = np.asarray(normalize_mesh(mesh), dtype=float)
+        dist = np.max(np.abs(((q * m + 0.5) % 1.0) - 0.5), axis=1)
+        bad = np.where(dist <= tol)[0]
+        if bad.size > 0:
+            raise ValueError(
+                f'3D development k-points overlap training mesh {list(normalize_mesh(mesh))} '
+                f'at {int(bad.size)} point(s) (first index {int(bad[0])})'
+            )
+
+
 def prepare(config, pre, points, capacity_policy='legacy', *, mesh_policy=None,
             screen_seconds=None, screen_iterations=None):
     """Freeze the training-only rule before preparing development references."""
@@ -212,5 +232,12 @@ def prepare(config, pre, points, capacity_policy='legacy', *, mesh_policy=None,
     else:
         if q.ndim != 2 or q.shape[1] != 3 or len(q) < 1 or not np.isfinite(q).all():
             raise ValueError('Development coordinates must be finite 3D points with shape (N, 3)')
+        check_meshes = [fine_mesh]
+        coarse_mesh = info.get('coarse_mesh') or config.get('coarse_kmesh')
+        if coarse_mesh is not None:
+            check_meshes.append(list(normalize_mesh(coarse_mesh)))
+        check_offgrid_points(q, check_meshes)
+        info['development_offgrid_checked'] = True
+        info['development_offgrid_meshes'] = [list(normalize_mesh(m)) for m in check_meshes]
     o,n=info['target_offset'],info['target_count']
     return cs,q,ao.bands(q)[:,o:o+n],info
