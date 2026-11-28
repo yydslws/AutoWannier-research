@@ -179,39 +179,117 @@ function constructmeshkpts(nkmesh::Vector{Int64}; offset::Vector{Float64}=[0.0, 
     return kpts.+offset
 end
 
-# Small Lawson-Hanson active-set solve: stencil weights must be nonnegative.
-function nonnegative_stencil(A,c;tol=1e-12)
-    x=zeros(size(A,2));passive=falses(length(x))
-    for _ in 1:10length(x)^2
-        residual=c-A*x;gradient=A'*residual
-        norm(residual)<tol && return x
-        candidates=findall((.!passive).&(gradient.>tol))
-        isempty(candidates) && break
-        passive[candidates[argmax(gradient[candidates])]]=true
-        while true
-            z=zeros(length(x));z[passive]=A[:,passive]\c
-            all(z[passive].>0) && (x=z;break)
-            bad=findall(passive.&(z.<=0))
-            alpha=minimum(x[i]/(x[i]-z[i]) for i in bad)
-            x.+=alpha.*(z-x)
-            passive[x.<=tol].=false
+function kmesh_connected(mesh::AbstractVector{<:Integer}, steps::Vector{Vector{Int}})
+    nx, ny, nz = Int(mesh[1]), Int(mesh[2]), Int(mesh[3])
+    visited = falses(nx, ny, nz)
+    q = [(0, 0, 0)]
+    visited[1, 1, 1] = true
+    head = 1
+    while head <= length(q)
+        x, y, z = q[head]; head += 1
+        for s in steps
+            for sgn in (1, -1)
+                nx2 = mod(x + sgn * s[1], nx)
+                ny2 = mod(y + sgn * s[2], ny)
+                nz2 = mod(z + sgn * s[3], nz)
+                if !visited[nx2 + 1, ny2 + 1, nz2 + 1]
+                    visited[nx2 + 1, ny2 + 1, nz2 + 1] = true
+                    push!(q, (nx2, ny2, nz2))
+                end
+            end
         end
     end
-    norm(A*x-c)<1e-9 || error("No complete nonnegative 3D stencil; use a less skewed reciprocal cell")
-    x
+    return length(q) == nx * ny * nz
 end
 
-function three_dimensional_stencil(mesh,B)
-    steps=[Float64.(collect(t))./mesh for t in Iterators.product(-1:1,-1:1,-1:1)
-           if any(!iszero,t) && first(filter(!iszero,collect(t)))>0]
-    vectors=[B*t for t in steps]
-    # Paired +/- vectors share one variable and exactly cancel odd moments.
-    A=hcat([[2v[1]^2,2v[2]^2,2v[3]^2,2v[1]*v[2],2v[1]*v[3],2v[2]*v[3]] for v in vectors]...)
-    weights=nonnegative_stencil(A,[1.,1.,1.,0.,0.,0.])
-    ids=findall(weights.>1e-14)
-    b=vcat(vectors[ids],[-v for v in vectors[ids]]);w=vcat(weights[ids],weights[ids])
-    norm(sum(w[i]*b[i]*b[i]' for i in eachindex(b))-I)<1e-9 || error("Incomplete 3D stencil")
-    b,w
+# Small Lawson-Hanson active-set solve: stencil weights must be nonnegative.
+function nonnegative_stencil_try(A, c; tol=1e-12)
+    x = zeros(size(A, 2)); passive = falses(length(x))
+    for _ in 1:20 * max(1, length(x))^2
+        residual = c - A * x; gradient = A' * residual
+        norm(residual) < tol && return x, true
+        candidates = findall((.!passive) .& (gradient .> tol))
+        isempty(candidates) && break
+        passive[candidates[argmax(gradient[candidates])]] = true
+        while true
+            z = zeros(length(x)); z[passive] = A[:, passive] \ c
+            all(z[passive] .> 0) && (x = z; break)
+            bad = findall(passive .& (z .<= 0))
+            alpha = minimum(x[i] / (x[i] - z[i]) for i in bad)
+            x .+= alpha .* (z - x)
+            passive[x .<= tol] .= false
+        end
+    end
+    return x, norm(A * x - c) < 1e-9
+end
+
+function nonnegative_stencil(A, c; tol=1e-12)
+    x, ok = nonnegative_stencil_try(A, c; tol=tol)
+    ok || error("No complete nonnegative 3D stencil; use a less skewed reciprocal cell")
+    return x
+end
+
+function three_dimensional_stencil(mesh, B)
+    c = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
+    int_steps = [collect(t) for t in Iterators.product(-1:1, -1:1, -1:1)
+                 if any(!iszero, t) && first(filter(!iszero, collect(t))) > 0]
+    vectors = [B * (Float64.(t) ./ mesh) for t in int_steps]
+    lens = [norm(v) for v in vectors]
+    perm = sortperm(lens)
+    int_steps = int_steps[perm]; vectors = vectors[perm]; lens = lens[perm]
+
+    # Group into equal-length shells (shortest first, preserving crystal symmetry).
+    shells = Vector{Vector{Int}}()
+    for i in eachindex(lens)
+        if isempty(shells) || abs(lens[i] - lens[shells[end][1]]) > 1e-5 * max(1.0, lens[i])
+            push!(shells, [i])
+        else
+            push!(shells[end], i)
+        end
+    end
+    pair_col(v) = [2v[1]^2, 2v[2]^2, 2v[3]^2, 2v[1]*v[2], 2v[1]*v[3], 2v[2]*v[3]]
+
+    # Pass 1: shortest shells with one equal positive weight per symmetry shell,
+    # requiring both tensor completeness and full k-mesh connectivity.
+    for ns in 1:length(shells)
+        active_shells = shells[1:ns]
+        A_s = hcat([sum(pair_col(vectors[i]) for i in sh) for sh in active_shells]...)
+        ws, ok = nonnegative_stencil_try(A_s, c)
+        if ok
+            used_shells = findall(w -> w > 1e-14, ws)
+            used_ids = vcat([active_shells[s] for s in used_shells]...)
+            if kmesh_connected(mesh, int_steps[used_ids])
+                b = Vector{Vector{Float64}}(); w = Float64[]
+                for s in used_shells, i in active_shells[s]
+                    push!(b, vectors[i]); push!(w, ws[s])
+                    push!(b, -vectors[i]); push!(w, ws[s])
+                end
+                norm(sum(w[i] * b[i] * b[i]' for i in eachindex(b)) - I) < 1e-9 || error("Incomplete 3D stencil")
+                return b, w
+            end
+        end
+    end
+
+    # Pass 2: individual pairs incrementally by shortest shell (for low-symmetry cells),
+    # with column scaling so shorter vectors have priority, requiring connectivity.
+    for ns in 1:length(shells)
+        ids = vcat(shells[1:ns]...)
+        A = hcat([pair_col(vectors[i]) for i in ids]...)
+        sc = [1.0 / max(lens[i]^2, 1e-12) for i in ids]
+        xs, ok = nonnegative_stencil_try(A .* transpose(sc), c)
+        ws = xs .* sc
+        if ok
+            used = findall(w -> w > 1e-14, ws)
+            used_ids = ids[used]
+            if kmesh_connected(mesh, int_steps[used_ids])
+                b = vcat([vectors[i] for i in used_ids], [-vectors[i] for i in used_ids])
+                w = vcat(ws[used], ws[used])
+                norm(sum(w[i] * b[i] * b[i]' for i in eachindex(b)) - I) < 1e-9 || error("Incomplete 3D stencil")
+                return b, w
+            end
+        end
+    end
+    error("No complete connected nonnegative 3D stencil; use a less skewed reciprocal cell")
 end
 
 function get_w_b(nkmesh::Array{Int64,1}, rlat::Array{Float64,2}, type::String)
