@@ -122,17 +122,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
   if get(config,"subspace_opt_post_mlwf",true)
    U_sub_fixed=deepcopy(U)
-   KK_post=spread_functional.recompute_KPoints(K,U_sub_fixed)
+   KK_post=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
    g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
-   post_res,gauge_post,_,_=maximally_localized.mlwf(KK_post,g0_post;
-    iterations=Int(get(config,"subspace_opt_post_mlwf_iters",2000)),
-    seconds=Float64(get(config,"subspace_opt_post_mlwf_seconds",120.0)),
-    g_tol=Float64(get(config,"mlwf_g_tol",1e-6)),
-    f_tol=Float64(get(config,"mlwf_f_tol",0.0)),
-    spread_form=sform,
-    optimizer=get(config,"mlwf_optimizer","cg"),
-    backend=get(config,"mlwf_backend","native"),
-    config=config)
+   post_cfg=copy(config)
+   post_cfg["mlwf_iterations"]=Int(get(config,"subspace_opt_post_mlwf_iters",2000))
+   post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",120.0))
+   gauge_post,post_res=maximally_localized.optimize_U_on_stiefel_manifold(KK_post,g0_post;maximally_localized.configuration(post_cfg;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
    U=[U_sub_fixed[k]*gauge_post[k] for k in 1:nk]
    G_post=spread_functional.get_d_Omega_matrix(KK_post,gauge_post;spread_form=sform)
    gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
