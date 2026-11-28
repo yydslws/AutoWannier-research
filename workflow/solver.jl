@@ -1,7 +1,7 @@
 # Registered log/standard solver. Never accesses development or holdout coordinates.
 using LinearAlgebra,SparseArrays,DelimitedFiles,JSON,HDF5,Random,JLD
 const ROOT=normpath(joinpath(@__DIR__,".."))
-for f in ["scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized.jl","scdm_entanglement.jl","jobs/job_scdm_entanglement.jl"]
+for f in ["scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized.jl","scdm_entanglement.jl","subspace_opt.jl","jobs/job_scdm_entanglement.jl"]
  include(joinpath(ROOT,f))
 end
 pre=ARGS[1];cfg=JSON.parsefile(ARGS[2])

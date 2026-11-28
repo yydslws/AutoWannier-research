@@ -5,6 +5,7 @@ using ..scdm_entanglement
 using ..kmesh
 using ..spread_functional
 using ..maximally_localized
+using ..subspace_opt
 
 """Orient a fixed target subspace with AO Bloch sums in the nonorthogonal S metric."""
 function ao_seed_gauge(U,C,S,W)
@@ -72,7 +73,29 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   change<1e-8 || error("AO seed changed target subspace")
   seed_audit=Dict("file"=>config["mlwf_initial_ao_file"],"minimum_projected_singular"=>minimum(sig),"max_relative_AO_residual"=>maximum(res),"subspace_change"=>change,"random_rotation"=>false)
  end
- initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log"))
+ sub_mode=String(get(config,"subspace_opt_mode","none"))
+ sub_mode in ("none","damped_smv","joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode"))
+ sub_lambda=Float64(get(config,"subspace_opt_lambda",10.0))
+ sub_prox=Float64(get(config,"subspace_opt_prox",0.5))
+ sub_alpha=Float64(get(config,"subspace_opt_alpha",0.2))
+ sub_iters=Int(get(config,"subspace_opt_iters",sub_mode=="damped_smv" ? 50 : 2000))
+ sub_seconds=Float64(get(config,"subspace_opt_seconds",1200.0))
+ sform=get(config,"spread_form","log")
+ first_target_idx=get(config,"common_target_offset",offset)-offset+1
+ target_cnt=get(config,"common_target_count",nw)
+ frozen_ids_vec=get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),scdm_entanglement.frozen_indices(E[k],config))) for k in 1:nk] : [Int[] for _ in 1:nk]
+ target_ids_vec=[collect(first_target_idx:first_target_idx+target_cnt-1) for _ in 1:nk]
+
+ U_pre_sub=deepcopy(U)
+ omega_I_initial=spread_functional.get_Omega_I(K,U)
+ omega_before_sub=nothing; omega_after_sub=nothing; sub_audit=nothing
+ if sub_mode=="damped_smv"
+  omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
+  U,sub_audit=subspace_opt.optimize_damped_smv(K,U,frozen_ids_vec,target_ids_vec;lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
+  omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
+ end
+
+ initial=deepcopy(U);gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=sform)
  backend_audit=Any[]
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
  if mlwf
@@ -89,20 +112,30 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
   mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
-  G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=get(config,"spread_form","log"))
+  G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=sform)
   gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
+ if sub_mode=="joint_manifold"
+  omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
+  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,frozen_ids_vec,target_ids_vec;spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=get(config,"mlwf_g_tol",1e-6))
+  omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
+  gradient=sub_audit["projected_gradient_inf"]
+ end
+ omega_I_final=spread_functional.get_Omega_I(K,U)
+ sub_drift_max=maximum(norm(U[k]*U[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
  final_frozen_error=0.
  if get(config,"scdm_frozen",false)
   for k in 1:nk
-   ids=sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),scdm_entanglement.frozen_indices(E[k],config)))
+   ids=frozen_ids_vec[k]
    F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
    final_frozen_error=max(final_frozen_error,norm(F-U[k]*(U[k]'*F)))
   end
-  final_frozen_error<=1e-8 || error("MLWF lost exact frozen states")
+  final_frozen_error<=1e-8 || error("MLWF/subspace_opt lost exact frozen states")
  end
- maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
+ if sub_mode!="joint_manifold"
+  maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
+ end
  H=cat([U[k]'*Diagonal(E[k])*U[k] for k in 1:nk]...;dims=3)
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_io")
  h5open(joinpath(out,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
@@ -123,7 +156,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),
   "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
-  "orthonormality_error"=>maximum(norm(u'*u-I) for u in U))
+  "orthonormality_error"=>maximum(norm(u'*u-I) for u in U),
+  "subspace_opt_mode"=>sub_mode,"subspace_opt_performed"=>(sub_mode!="none"),
+  "subspace_opt"=>sub_audit,"Omega_I_initial"=>omega_I_initial,"Omega_I_final"=>omega_I_final,
+  "Omega_before_subspace_opt"=>omega_before_sub,"Omega_after_subspace_opt"=>omega_after_sub,
+  "subspace_projector_drift_max"=>sub_drift_max,
+  "target_fidelity_loss_final"=>sub_audit===nothing ? 0.0 : sub_audit["target_fidelity_loss_final"])
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
  open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
  open(f->JSON.print(f,config,2),joinpath(out,"scdm_config.json"),"w")

@@ -37,3 +37,8 @@ include("scdm_entanglement.jl")
 include("../../continuous_gauge.jl")
 using .continuous_gauge
 include("continuous_gauge.jl")
+
+import Optim
+include("../../subspace_opt.jl")
+using .subspace_opt
+include("subspace_opt.jl")
