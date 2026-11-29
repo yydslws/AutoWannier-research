@@ -127,7 +127,7 @@
       "min_omega_ef_mean": 0.49356187781809957
     },
     "L7_joint_subspace": {
-      "label": "+ 自动门控联合子空间优化",
+      "label": "+ 完整自适应优化模块（自动门控联合优化+容量重选）",
       "n_total": 26,
       "n_ok": 26,
       "n_failed": 0,
@@ -276,7 +276,7 @@
       "min_omega_ef_mean": 0.2657251290902375
     },
     "L7_joint_subspace": {
-      "label": "+ 自动门控联合子空间优化",
+      "label": "+ 完整自适应优化模块（自动门控联合优化+容量重选）",
       "n_total": 23,
       "n_ok": 23,
       "n_failed": 0,
@@ -425,7 +425,7 @@
       "min_omega_ef_mean": 0.007791672359359856
     },
     "L7_joint_subspace": {
-      "label": "+ 自动门控联合子空间优化",
+      "label": "+ 完整自适应优化模块（自动门控联合优化+容量重选）",
       "n_total": 12,
       "n_ok": 12,
       "n_failed": 0,
@@ -574,7 +574,7 @@
       "min_omega_ef_mean": 0.9419651443953978
     },
     "L7_joint_subspace": {
-      "label": "+ 自动门控联合子空间优化",
+      "label": "+ 完整自适应优化模块（自动门控联合优化+容量重选）",
       "n_total": 14,
       "n_ok": 14,
       "n_failed": 0,
@@ -723,7 +723,7 @@
       "min_omega_ef_mean": 1.4357482436623794
     },
     "L7_joint_subspace": {
-      "label": "+ 自动门控联合子空间优化",
+      "label": "+ 完整自适应优化模块（自动门控联合优化+容量重选）",
       "n_total": 9,
       "n_ok": 9,
       "n_failed": 0,
@@ -872,7 +872,7 @@
       "min_omega_ef_mean": 0.05018005859726202
     },
     "L7_joint_subspace": {
-      "label": "+ 自动门控联合子空间优化",
+      "label": "+ 完整自适应优化模块（自动门控联合优化+容量重选）",
       "n_total": 17,
       "n_ok": 17,
       "n_failed": 0,
