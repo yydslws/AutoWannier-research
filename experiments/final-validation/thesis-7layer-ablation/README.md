@@ -25,3 +25,4 @@
 - [结构化 JSON 汇总](summary.json)
 - [9 材料求解器控制变量基准 CSV](solver-benchmark-9mat.csv)
 - [7 层消融可视化图 PNG](thesis-7layer-ablation.png)
+- [固定容量、相同 L6 初值单因素拆解（L6 → L7-Pure → L7-Full）](fixed-capacity-decomposition.md)
