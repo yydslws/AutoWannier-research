@@ -304,7 +304,11 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     return U_out, audit
 end
 
-"""Product manifold prod_k (St(nu_k, nr_k) x U(nw)) packed into a single ComplexF64 vector."""
+"""Product manifold prod_k (Gr(nu_k, nr_k) x U(nw)) (or Stiefel when use_grassmann=false)
+packed into a single ComplexF64 vector, with zero-allocation per-k scratch buffers.
+Grassmann horizontal projection on Q eliminates the exact U(nr_k) gauge nullspace
+between Q_k and W_k while preserving exact KKT stationarity wrt U_k = [F_k, E_u Q_k] W_k.
+"""
 struct FrozenJointManifold <: Optim.Manifold
     nk::Int
     nw::Int
@@ -313,9 +317,14 @@ struct FrozenJointManifold <: Optim.Manifold
     q_off::Vector{Int}
     w_off::Vector{Int}
     total_len::Int
+    use_grassmann::Bool
+    A_w::Matrix{ComplexF64}
+    B_w::Matrix{ComplexF64}
+    A_q::Vector{Matrix{ComplexF64}}
+    B_q::Vector{Matrix{ComplexF64}}
 end
 
-function FrozenJointManifold(nu::Vector{Int}, nr::Vector{Int}, nw::Int)
+function FrozenJointManifold(nu::Vector{Int}, nr::Vector{Int}, nw::Int; use_grassmann::Bool=true)
     nk = length(nu)
     q_off = Vector{Int}(undef, nk)
     w_off = Vector{Int}(undef, nk)
@@ -328,7 +337,11 @@ function FrozenJointManifold(nu::Vector{Int}, nr::Vector{Int}, nw::Int)
         w_off[k] = pos
         pos += nw * nw
     end
-    return FrozenJointManifold(nk, nw, nu, nr, q_off, w_off, pos - 1)
+    A_w = Matrix{ComplexF64}(undef, nw, nw)
+    B_w = Matrix{ComplexF64}(undef, nw, nw)
+    A_q = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
+    B_q = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
+    return FrozenJointManifold(nk, nw, nu, nr, q_off, w_off, pos - 1, use_grassmann, A_w, B_w, A_q, B_q)
 end
 
 @inline function _view_Q(M::FrozenJointManifold, x::AbstractVector{ComplexF64}, k::Int)
@@ -341,24 +354,172 @@ end
     return reshape(@view(x[M.w_off[k]:M.w_off[k]+len-1]), M.nw, M.nw)
 end
 
-function Optim.project_tangent!(M::FrozenJointManifold, g::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64})
-    for k in 1:M.nk
-        if M.nr[k] > 0
-            _project_stiefel!(_view_Q(M, g, k), _view_Q(M, x, k))
+function _retract_buf!(X::AbstractMatrix{ComplexF64}, A::Matrix{ComplexF64})
+    n = size(X, 2)
+    n == 0 && return X
+    mul!(A, X', X)
+    @inbounds for j in 1:n, i in 1:n
+        v = 0.5 * (A[i, j] + conj(A[j, i]))
+        A[i, j] = v
+        A[j, i] = conj(v)
+    end
+    F = cholesky!(Hermitian(A); check=false)
+    ok = issuccess(F)
+    if ok
+        min_d = Inf
+        @inbounds for i in 1:n
+            d = real(F.U[i, i])
+            d < min_d && (min_d = d)
         end
-        _project_stiefel!(_view_W(M, g, k), _view_W(M, x, k))
+        ok = isfinite(min_d) && min_d > 1e-4
+    end
+    if ok
+        rdiv!(X, UpperTriangular(F.U))
+    else
+        f = svd(Matrix(X))
+        mul!(X, f.U, f.Vt)
+    end
+    return X
+end
+
+function Optim.project_tangent!(M::FrozenJointManifold, g::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64})
+    nw = M.nw; Aw = M.A_w; Bw = M.B_w
+    @inbounds for k in 1:M.nk
+        nrk = M.nr[k]
+        if nrk > 0
+            Qk = _view_Q(M, x, k); GQk = _view_Q(M, g, k); Aq = M.A_q[k]
+            mul!(Aq, Qk', GQk)
+            if M.use_grassmann
+                # Horizontal Grassmann tangent projection: G_Q <- (I - Q Q') G_Q
+                mul!(GQk, Qk, Aq, -1.0, 1.0)
+            else
+                Bq = M.B_q[k]
+                for j in 1:nrk, i in 1:nrk
+                    Bq[i, j] = 0.5 * (Aq[i, j] + conj(Aq[j, i]))
+                end
+                mul!(GQk, Qk, Bq, -1.0, 1.0)
+            end
+        end
+        Wk = _view_W(M, x, k); GWk = _view_W(M, g, k)
+        mul!(Aw, Wk', GWk)
+        for j in 1:nw, i in 1:nw
+            Bw[i, j] = 0.5 * (Aw[i, j] + conj(Aw[j, i]))
+        end
+        mul!(GWk, Wk, Bw, -1.0, 1.0)
     end
     return g
 end
 
 function Optim.retract!(M::FrozenJointManifold, x::AbstractVector{ComplexF64})
-    for k in 1:M.nk
+    @inbounds for k in 1:M.nk
         if M.nr[k] > 0
-            _retract_stiefel!(_view_Q(M, x, k))
+            _retract_buf!(_view_Q(M, x, k), M.A_q[k])
         end
-        _retract_stiefel!(_view_W(M, x, k))
+        _retract_buf!(_view_W(M, x, k), M.A_w)
     end
     return x
+end
+
+"""Physically compress K, U_init, frozen_ids, target_ids onto the union of active outer-window bands
+with singular-value contraction clamping (<= 1.0). Eliminates zero-padded ghost/outer rows from
+omega_and_grad! and Q_k without altering the active-band objective.
+"""
+function compress_active_problem(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+                                 frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
+                                 energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
+                                 outer_pad_eV::Float64=25.0)
+    nk = length(K)
+    nb, nw = size(U_init[1])
+    active_ids = Vector{Vector{Int}}(undef, nk)
+    all_keep = Set{Int}()
+    for k in 1:nk
+        keep = Set{Int}(frozen_ids[k])
+        union!(keep, target_ids[k])
+        if energies !== nothing
+            Ek = energies[k]
+            t_max = isempty(target_ids[k]) ? maximum(Ek) : maximum(Ek[b] for b in target_ids[k])
+            e_cut = t_max + outer_pad_eV
+            for b in 1:nb
+                in_win = Ek[b] <= e_cut
+                in_init = norm(@view U_init[k][b, :]) > 1e-3
+                if in_win || in_init
+                    ghost = false
+                    for nei in K[k].neighbors
+                        if norm(@view nei.overlap[b, :]) > 2.5
+                            ghost = true; break
+                        end
+                    end
+                    !ghost && push!(keep, b)
+                end
+            end
+        else
+            for b in 1:nb
+                bad = false
+                for nei in K[k].neighbors
+                    if norm(@view nei.overlap[b, :]) > 2.0
+                        bad = true; break
+                    end
+                end
+                !bad && push!(keep, b)
+            end
+        end
+        active_ids[k] = sort!(collect(keep))
+        union!(all_keep, keep)
+    end
+    act_union = sort!(collect(all_keep))
+    nb_c = length(act_union)
+    old_to_new = Dict{Int, Int}(b => i for (i, b) in enumerate(act_union))
+
+    K_c = KPoints(undef, nk)
+    max_sv_before = 0.0
+    max_sv_clamped = 0.0
+    for k in 1:nk
+        r_old = active_ids[k]
+        r_new = [old_to_new[b] for b in r_old]
+        nbs = K[k].neighbors
+        new_nbs = Vector{kmesh.Neighbor}(undef, length(nbs))
+        for (j, nei) in enumerate(nbs)
+            jk = nei.k_index
+            c_old = active_ids[jk]
+            c_new = [old_to_new[b] for b in c_old]
+            M_new = zeros(ComplexF64, nb_c, nb_c)
+            if !isempty(r_old) && !isempty(c_old)
+                M_sub = nei.overlap[r_old, c_old]
+                F = svd(M_sub)
+                smax = maximum(F.S)
+                max_sv_before = max(max_sv_before, smax)
+                if smax > 1.0 + 1e-12
+                    max_sv_clamped = max(max_sv_clamped, smax)
+                    M_new[r_new, c_new] .= F.U * Diagonal(min.(F.S, 1.0)) * F.Vt
+                else
+                    M_new[r_new, c_new] .= M_sub
+                end
+            end
+            new_nbs[j] = kmesh.Neighbor(jk, nei.b_vector, nei.weight, M_new)
+        end
+        K_c[k] = kmesh.KPoint(k, length(new_nbs), new_nbs)
+    end
+    U_c = Vector{Matrix{ComplexF64}}(undef, nk)
+    for k in 1:nk
+        Uk = U_init[k][act_union, :]
+        if nb_c < nb
+            f = svd(Uk)
+            Uk = f.U * f.Vt
+        end
+        U_c[k] = Uk
+    end
+    frz_c = [[old_to_new[b] for b in frozen_ids[k]] for k in 1:nk]
+    tgt_c = [[old_to_new[b] for b in target_ids[k]] for k in 1:nk]
+    stats = Dict(
+        "outer_pad_eV" => outer_pad_eV,
+        "nb_original" => nb,
+        "nb_compressed" => nb_c,
+        "active_bands_min" => minimum(length.(active_ids)),
+        "active_bands_max" => maximum(length.(active_ids)),
+        "max_sv_before_clamp" => max_sv_before,
+        "clamped" => max_sv_clamped > 0.0,
+    )
+    return K_c, U_c, frz_c, tgt_c, act_union, stats
 end
 
 function pack_state(M::FrozenJointManifold, Q::Vector{Matrix{ComplexF64}}, W::Vector{Matrix{ComplexF64}})
@@ -462,46 +623,169 @@ function joint_fg!(F, G, x::AbstractVector{ComplexF64}, M::FrozenJointManifold, 
     return F !== nothing ? val : nothing
 end
 
-"""Phase B (full version): Joint frozen-exact log-spread + fidelity + proximal manifold optimization."""
+
+"""Tangent-space-preserving block-diagonal SPD preconditioner for (Q, W).
+Scales each Q_k block by a positive scalar inv_curv[k], which strictly preserves
+Grassmann horizontal orthogonality (Q_k' * (s * G_Q) == 0) while balancing stiff
+prox / lambda curvature on Q against O(1) gauge curvature on W.
+"""
+struct JointBlockPrecond
+    inv_diag::Vector{Float64}
+end
+
+function LinearAlgebra.ldiv!(y::AbstractVector{ComplexF64}, P::JointBlockPrecond, x::AbstractVector{ComplexF64})
+    d = P.inv_diag
+    @inbounds for i in eachindex(y)
+        y[i] = d[i] * x[i]
+    end
+    return y
+end
+
+function LinearAlgebra.dot(x::AbstractVector{ComplexF64}, P::JointBlockPrecond, y::AbstractVector{ComplexF64})
+    d = P.inv_diag
+    s = zero(ComplexF64)
+    @inbounds for i in eachindex(x)
+        s += conj(x[i]) * (y[i] / d[i])
+    end
+    return s
+end
+
+"""Phase B (mature): Joint frozen-exact log-spread + fidelity + proximal manifold optimization
+on compressed active bands with Grassmann horizontal projection on Q and CG (default) or L-BFGS.
+"""
 function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
                                  energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
-                                 outer_pad_eV::Float64=20.0,
+                                 outer_pad_eV::Float64=25.0,
                                  spread_form::String="log", lambda::Float64=10.0, prox::Float64=0.5,
-                                 iters::Int=2000, seconds::Float64=1200.0, g_tol::Float64=1e-6,
-                                 lbfgs_m::Int=10)
+                                 iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
+                                 optimizer::String="cg", lbfgs_m::Int=20,
+                                 use_grassmann::Bool=true)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
-    K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
-    nk = length(K); nb, nw = size(U_init[1])
-    unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_init, frozen_ids)
-    ut_local = _ut_local_indices(unfrozen_ids, target_ids)
-    W0 = sum(nb_j.weight for nb_j in K[1].neighbors)
+    optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
+    nk = length(K); nb_orig, nw = size(U_init[1])
+    K_c, U_c, frz_c, tgt_c, act_union, cstats = compress_active_problem(
+        K, U_init, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV
+    )
+    nb_c = length(act_union)
+    unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c)
+    ut_local = _ut_local_indices(unfrozen_ids, tgt_c)
+    W0 = sum(nb_j.weight for nb_j in K_c[1].neighbors)
     nu = [length(u) for u in unfrozen_ids]
     nr = [size(q, 2) for q in Q0]
-    M = FrozenJointManifold(nu, nr, nw)
-    ws = build_spread_workspace(K, nb, nw)
-    U_buf = Array{ComplexF64, 3}(undef, nb, nw, nk)
-    GU_buf = Array{ComplexF64, 3}(undef, nb, nw, nk)
+    M = FrozenJointManifold(nu, nr, nw; use_grassmann=use_grassmann)
+    ws = build_spread_workspace(K_c, nb_c, nw)
+    U_buf = Array{ComplexF64, 3}(undef, nb_c, nw, nk)
+    GU_buf = Array{ComplexF64, 3}(undef, nb_c, nw, nk)
+    U_u_buf = [Matrix{ComplexF64}(undef, nu[k], nw) for k in 1:nk]
+    GU_u_buf = [Matrix{ComplexF64}(undef, nu[k], nw) for k in 1:nk]
+    ov_buf = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
     x0 = pack_state(M, Q0, W0_gauge)
+    scale = W0 / nk
 
-    fg!(F, G, x) = joint_fg!(F, G, x, M, ws, U_buf, GU_buf, frozen_ids, unfrozen_ids,
-                             ut_local, Q0, W0, lambda, prox, spread_form)
+    function fg!(F, G, x::AbstractVector{ComplexF64})
+        fill!(U_buf, zero(ComplexF64))
+        @inbounds for k in 1:nk
+            frz = frz_c[k]; unfrz = unfrozen_ids[k]; nf = length(frz); nrk = nr[k]
+            Wk = _view_W(M, x, k)
+            for c in 1:nw, (j, r) in enumerate(frz)
+                U_buf[r, c, k] = Wk[j, c]
+            end
+            if nrk > 0
+                Qk = _view_Q(M, x, k)
+                Wqk = @view Wk[nf+1:nw, :]
+                mul!(U_u_buf[k], Qk, Wqk)
+                Uu = U_u_buf[k]
+                for c in 1:nw, (i, r) in enumerate(unfrz)
+                    U_buf[r, c, k] = Uu[i, c]
+                end
+            end
+        end
+        omega_val = omega_and_grad!(ws, F, G === nothing ? nothing : GU_buf, U_buf; spread_form=spread_form)
+        val = F !== nothing ? omega_val : 0.0
+        if F !== nothing
+            @inbounds for k in 1:nk
+                nrk = nr[k]; nrk == 0 && continue
+                Qk = _view_Q(M, x, k)
+                ut = ut_local[k]
+                if lambda > 0.0 && !isempty(ut)
+                    s_ut = 0.0
+                    for j in 1:nrk, idx in ut
+                        s_ut += abs2(Qk[idx, j])
+                    end
+                    val += lambda * scale * (length(ut) - s_ut)
+                end
+                if prox > 0.0
+                    mul!(ov_buf[k], Q0[k]', Qk)
+                    val += prox * scale * (nrk - sum(abs2, ov_buf[k]))
+                end
+            end
+        end
+        if G !== nothing
+            fill!(G, zero(ComplexF64))
+            @inbounds for k in 1:nk
+                frz = frz_c[k]; unfrz = unfrozen_ids[k]; nf = length(frz); nrk = nr[k]
+                GUk = @view GU_buf[:, :, k]
+                GWk = _view_W(M, G, k)
+                for c in 1:nw, (j, r) in enumerate(frz)
+                    GWk[j, c] = GUk[r, c]
+                end
+                if nrk > 0
+                    Qk = _view_Q(M, x, k); Wk = _view_W(M, x, k)
+                    Wqk = @view Wk[nf+1:nw, :]
+                    GUu = GU_u_buf[k]
+                    for c in 1:nw, (i, r) in enumerate(unfrz)
+                        GUu[i, c] = GUk[r, c]
+                    end
+                    mul!(@view(GWk[nf+1:nw, :]), Qk', GUu)
+                    GQk = _view_Q(M, G, k)
+                    mul!(GQk, GUu, Wqk')
+                    if lambda > 0.0 && !isempty(ut_local[k])
+                        c_lam = -2.0 * lambda * scale
+                        for j in 1:nrk, idx in ut_local[k]
+                            GQk[idx, j] += c_lam * Qk[idx, j]
+                        end
+                    end
+                    if prox > 0.0
+                        c_prox = -2.0 * prox * scale
+                        mul!(ov_buf[k], Q0[k]', Qk)
+                        mul!(GQk, Q0[k], ov_buf[k], c_prox, 1.0)
+                    end
+                end
+            end
+        end
+        return F !== nothing ? val : nothing
+    end
 
     t0 = time()
     init_obj = fg!(1.0, nothing, x0)
     opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
                          allow_f_increases=false, show_trace=false)
-    res = Optim.optimize(Optim.only_fg!(fg!), x0, Optim.LBFGS(manifold=M, m=lbfgs_m), opts)
+    inv_diag = ones(Float64, M.total_len)
+    for k in 1:nk
+        nrk = nr[k]
+        nrk == 0 && continue
+        s_q = 1.0 / (1.0 + 2.0 * prox + (isempty(ut_local[k]) ? 0.0 : 2.0 * lambda))
+        q_start = M.q_off[k]
+        q_end = q_start + nu[k] * nrk - 1
+        @inbounds for idx in q_start:q_end
+            inv_diag[idx] = s_q
+        end
+    end
+    P_precond = JointBlockPrecond(inv_diag)
+    method = optimizer == "cg" ? Optim.ConjugateGradient(manifold=M, P=P_precond) : Optim.LBFGS(manifold=M, m=lbfgs_m, P=P_precond)
+    res = Optim.optimize(Optim.only_fg!(fg!), x0, method, opts)
     elapsed = time() - t0
     xmin = Optim.minimizer(res)
     final_obj = fg!(1.0, nothing, xmin)
 
-    # Reconstruct U_out and audit
     g_final = similar(xmin)
     fg!(nothing, g_final, xmin)
     Optim.project_tangent!(M, g_final, xmin)
-    grad_inf = isempty(g_final) ? 0.0 : maximum(abs, g_final)
+    grad_q = maximum(nr[k] > 0 ? maximum(abs, _view_Q(M, g_final, k)) : 0.0 for k in 1:nk)
+    grad_w = maximum(maximum(abs, _view_W(M, g_final, k)) for k in 1:nk)
+    grad_inf = max(grad_q, grad_w)
 
     U_out = Vector{Matrix{ComplexF64}}(undef, nk)
     drift_max = 0.0
@@ -509,8 +793,11 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     for k in 1:nk
         Qk = nr[k] > 0 ? Matrix(_view_Q(M, xmin, k)) : zeros(ComplexF64, nu[k], 0)
         Wk = Matrix(_view_W(M, xmin, k))
-        V = build_V(nb, nw, frozen_ids[k], unfrozen_ids[k], Qk)
-        U_out[k] = V * Wk
+        Vc = build_V(nb_c, nw, frz_c[k], unfrozen_ids[k], Qk)
+        Uc = Vc * Wk
+        Uf = zeros(ComplexF64, nb_orig, nw)
+        Uf[act_union, :] .= Uc
+        U_out[k] = Uf
         drift_max = max(drift_max, norm(U_out[k] * U_out[k]' - U_init[k] * U_init[k]'))
         ut = ut_local[k]
         if !isempty(ut) && nr[k] > 0
@@ -523,9 +810,13 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
     audit = Dict(
         "mode" => "joint_manifold",
+        "optimizer" => optimizer,
+        "manifold" => use_grassmann ? "grassmann_x_unitary" : "stiefel_x_unitary",
         "iterations" => jm_iters,
         "converged" => jm_conv,
         "projected_gradient_inf" => grad_inf,
+        "projected_gradient_Q_inf" => grad_q,
+        "projected_gradient_W_inf" => grad_w,
         "g_tol" => g_tol,
         "stop_reason" => jm_stop,
         "seconds" => elapsed,

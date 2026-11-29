@@ -263,3 +263,67 @@ end
         end
     end
 end
+
+@testset "Grassmann horizontal projection, CG optimizer, and require_extra_capacity gate (Layer 7)" begin
+    # 1. Grassmann horizontal tangent projection satisfies Q' * G_Q == 0 (no vertical U(nr) nullspace)
+    rng = MersenneTwister(20261129)
+    M_gr = subspace_opt.FrozenJointManifold([6, 6], [2, 2], 4; use_grassmann=true)
+    x = zeros(ComplexF64, M_gr.total_len)
+    g = randn(rng, ComplexF64, M_gr.total_len)
+    for k in 1:2
+        fq = qr(randn(rng, ComplexF64, 6, 2)); subspace_opt._view_Q(M_gr, x, k) .= Matrix(fq.Q)
+        fw = qr(randn(rng, ComplexF64, 4, 4)); subspace_opt._view_W(M_gr, x, k) .= Matrix(fw.Q)
+    end
+    Optim.project_tangent!(M_gr, g, x)
+    for k in 1:2
+        Qk = subspace_opt._view_Q(M_gr, x, k)
+        GQk = subspace_opt._view_Q(M_gr, g, k)
+        Wk = subspace_opt._view_W(M_gr, x, k)
+        GWk = subspace_opt._view_W(M_gr, g, k)
+        @test norm(Qk' * GQk) < 1e-13
+        @test norm(Wk' * GWk + GWk' * Wk) < 1e-13
+    end
+
+    # 2. require_extra_capacity=true skips nw == target_count cleanly with reason="no_extra_capacity_dof"
+    pre = normpath(joinpath(@__DIR__, "..", "MoTe2", "preprocessed"))
+    if isdir(pre)
+        info = JSON.parsefile(joinpath(pre, "info.json"))
+        types = [parse.(Int, split(l)) for l in readlines(joinpath(pre, "orbital_types.dat"))]
+        counts = [sum(2l+1 for l in t) for t in types]
+        n = sum(counts); starts = cumsum(vcat(1, counts[1:end-1]))
+        H_R = Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}()
+        S_R = Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}()
+        for (fn, dest) in (("hamiltonians_pred.h5", H_R), ("overlaps.h5", S_R))
+            for (key, blk) in scdm_utils._create_dict_h5(joinpath(pre, fn))
+                a = key[1:3]; i, j = key[4:5]
+                m = get!(dest, a) do; spzeros(ComplexF64, n, n); end
+                m[starts[i]:starts[i]+counts[i]-1, starts[j]:starts[j]+counts[j]-1] = blk
+            end
+        end
+        B = Matrix{Float64}(DelimitedFiles.readdlm(joinpath(pre, "rlat.dat")))
+        pos = scdm_utils.build_orbital_positions(Matrix{Float64}(DelimitedFiles.readdlm(joinpath(pre, "site_positions.dat"))), counts)
+        cfg_noextra = Dict(
+            "calc_job" => "scdm_entanglement",
+            "methods" => Dict("scdm_entanglement" => true),
+            "kmesh" => [4, 4, 1], "num_wann" => 13, "fermi_level" => info["fermi_level"],
+            "scdm_entanglement" => "erfc", "scdm_basis" => "lowdin", "scdm_anchor" => "optimal",
+            "scdm_mu" => -2.3, "scdm_sigma" => 3.3, "scdm_exclude_bands" => 14,
+            "common_target_offset" => 14, "common_target_count" => 13,
+            "scdm_frozen" => true, "scdm_frozen_bounds" => [-13.4, 2.0],
+            "use_MLWF" => true, "spread_form" => "log", "mlwf_g_tol" => 1e-6,
+            "mlwf_iterations" => 10, "mlwf_seconds" => 30.0,
+            "subspace_opt_mode" => "joint_manifold",
+            "subspace_opt_optimizer" => "cg",
+            "subspace_opt_require_extra_capacity" => true,
+            "subspace_opt_min_omega_i_per_wann" => 0.0,
+        )
+        mktempdir() do td
+            rep = job_scdm_entanglement.run(cfg_noextra, Dict("deeph_dir" => pre, "scdm_dir" => td), H_R, S_R, B, pos, counts, n, false)
+            @test rep["subspace_opt_requested"] == true
+            @test rep["subspace_opt_skipped"] == true
+            @test rep["subspace_opt_performed"] == false
+            @test rep["subspace_opt"]["reason"] == "no_extra_capacity_dof"
+            @test rep["subspace_change_after_MLWF"] <= 1e-8
+        end
+    end
+end

@@ -49,7 +49,10 @@ class Server:
     def invoke(self, cfg, out, *, timeout=None):
         self.p.stdin.write(json.dumps(dict(config=cfg,out=str(out)))+'\n')
         self.p.stdin.flush()
-        return self.receive(cfg['mlwf_seconds']+1200 if timeout is None else timeout)
+        if timeout is None:
+            extra = (float(cfg.get('subspace_opt_seconds', 1800.)) + float(cfg.get('subspace_opt_post_mlwf_seconds', 600.))) if cfg.get('subspace_opt_mode', 'none') != 'none' else 0.0
+            timeout = cfg['mlwf_seconds'] + extra + 1200
+        return self.receive(timeout)
 
     def close(self):
         if self.p.poll() is None:

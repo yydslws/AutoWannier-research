@@ -165,6 +165,36 @@ class Stage2HardeningTests(unittest.TestCase):
         res2 = eval_convergence(rep_stale, cfg)
         self.assertNotEqual(res2["category"], "梯度达到阈值")
 
+    def test_layer7_optimizer_and_require_extra_capacity_switches(self):
+        from methods import switches as sw
+        from workflow import configuration as cfg_mod
+
+        raw = {
+            "methods": {"scdm_entanglement": True},
+            "scdm_mu": 0.0,
+            "scdm_sigma": 2.0,
+            "target": {"orbitals": "Mo:d"},
+            "subspace_opt_mode": "joint_manifold",
+            "subspace_opt_optimizer": "cg",
+            "subspace_opt_require_extra_capacity": True,
+        }
+        cfg, _ = sw.normalize(raw)
+        self.assertEqual(cfg["subspace_opt_optimizer"], "cg")
+        self.assertTrue(cfg["subspace_opt_require_extra_capacity"])
+        ext = cfg_mod.extract_subspace_opt(cfg)
+        self.assertEqual(ext["subspace_opt_optimizer"], "cg")
+        self.assertTrue(ext["subspace_opt_require_extra_capacity"])
+
+        raw_lbfgs = dict(raw, subspace_opt_optimizer="lbfgs", subspace_opt_require_extra_capacity=False)
+        cfg2, _ = sw.normalize(raw_lbfgs)
+        self.assertEqual(cfg2["subspace_opt_optimizer"], "lbfgs")
+        self.assertFalse(cfg2["subspace_opt_require_extra_capacity"])
+
+        with self.assertRaises(ValueError):
+            sw.normalize(dict(raw, subspace_opt_optimizer="adam"))
+        with self.assertRaises(ValueError):
+            sw.normalize(dict(raw, subspace_opt_require_extra_capacity="yes"))
+
     def test_p0_e2e_select_forwards_subspace_opt_to_julia(self):
         pre = ROOT / "tests/MoTe2/preprocessed"
         julia = os.environ.get("AW_JULIA") or os.environ.get("AUTOWANNIER_JULIA") or "/home/public/dftcourse3/liwensheng/software/julia-1.10.13/bin/julia"

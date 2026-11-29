@@ -36,6 +36,8 @@ SUBSPACE_OPT_KEYS = (
     'subspace_opt_post_mlwf',
     'subspace_opt_post_mlwf_iters',
     'subspace_opt_post_mlwf_seconds',
+    'subspace_opt_optimizer',
+    'subspace_opt_require_extra_capacity',
 )
 
 
@@ -47,4 +49,8 @@ def extract_subspace_opt(config):
     out = {k: copy.deepcopy(config[k]) for k in SUBSPACE_OPT_KEYS if k in config}
     if 'subspace_opt_mode' in out and out['subspace_opt_mode'] not in ('none', 'damped_smv', 'joint_manifold'):
         raise ValueError(f"Invalid subspace_opt_mode: {out['subspace_opt_mode']}")
+    if 'subspace_opt_optimizer' in out and out['subspace_opt_optimizer'] not in ('cg', 'lbfgs'):
+        raise ValueError(f"Invalid subspace_opt_optimizer: {out['subspace_opt_optimizer']}")
+    if 'subspace_opt_require_extra_capacity' in out and type(out['subspace_opt_require_extra_capacity']) is not bool:
+        raise ValueError('subspace_opt_require_extra_capacity must be boolean')
     return out

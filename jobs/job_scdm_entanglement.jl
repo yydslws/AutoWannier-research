@@ -167,10 +167,13 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sub_lambda=Float64(get(config,"subspace_opt_lambda",10.0))
  sub_prox=Float64(get(config,"subspace_opt_prox",0.5))
  sub_alpha=Float64(get(config,"subspace_opt_alpha",0.2))
- sub_iters=Int(get(config,"subspace_opt_iters",sub_mode=="damped_smv" ? 50 : 2000))
- sub_seconds=Float64(get(config,"subspace_opt_seconds",1200.0))
+ sub_optimizer=String(get(config,"subspace_opt_optimizer","cg"))
+ sub_optimizer in ("cg","lbfgs") || throw(ArgumentError("Invalid subspace_opt_optimizer: $sub_optimizer"))
+ sub_iters=Int(get(config,"subspace_opt_iters",sub_mode=="damped_smv" ? 50 : 6000))
+ sub_seconds=Float64(get(config,"subspace_opt_seconds",1800.0))
  sub_outer_pad=Float64(get(config,"subspace_opt_outer_pad_eV",25.0))
  sub_min_oi_per_w=Float64(get(config,"subspace_opt_min_omega_i_per_wann",0.0))
+ sub_require_extra=Bool(get(config,"subspace_opt_require_extra_capacity",false))
  sub_freeze_targets_extra=Bool(get(config,"subspace_opt_freeze_targets_when_extra",true))
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
@@ -185,11 +188,14 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  U_pre_sub=deepcopy(U)
  omega_I_initial=spread_functional.get_Omega_I(K,U)
  sub_requested=(sub_mode!="none")
- sub_skipped=(sub_requested && sub_min_oi_per_w>0.0 && (omega_I_initial/nw)<sub_min_oi_per_w)
+ sub_skip_no_extra=(sub_requested && sub_require_extra && nw<=target_cnt)
+ sub_skip_oi=(sub_requested && !sub_skip_no_extra && sub_min_oi_per_w>0.0 && (omega_I_initial/nw)<sub_min_oi_per_w)
+ sub_skipped=(sub_skip_no_extra || sub_skip_oi)
+ sub_skip_reason=sub_skip_no_extra ? "no_extra_capacity_dof" : (sub_skip_oi ? "omega_I_per_wann_below_threshold" : nothing)
  sub_performed=(sub_requested && !sub_skipped)
  omega_before_sub=nothing; omega_after_sub=nothing; sub_audit=nothing
  if sub_skipped
-  sub_audit=Dict("mode"=>sub_mode,"performed"=>false,"skipped"=>true,"reason"=>"omega_I_per_wann_below_threshold","omega_I_per_wann"=>omega_I_initial/nw,"threshold"=>sub_min_oi_per_w,"iterations"=>0,"seconds"=>0.0,"converged"=>nothing,"stop_reason"=>"skipped_by_gate","target_fidelity_loss_final"=>0.0)
+  sub_audit=Dict("mode"=>sub_mode,"performed"=>false,"skipped"=>true,"reason"=>sub_skip_reason,"nw"=>nw,"target_count"=>target_cnt,"omega_I_per_wann"=>omega_I_initial/nw,"threshold"=>sub_min_oi_per_w,"require_extra_capacity"=>sub_require_extra,"iterations"=>0,"seconds"=>0.0,"converged"=>nothing,"stop_reason"=>"skipped_by_gate","target_fidelity_loss_final"=>0.0)
  end
  if sub_mode=="damped_smv" && sub_performed
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
@@ -236,7 +242,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  post_mlwf_iterations=nothing; post_mlwf_seconds=nothing; post_mlwf_stop_reason=nothing
  if sub_mode=="joint_manifold" && sub_performed
   omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol)
+  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer)
   sub_audit["performed"]=true; sub_audit["skipped"]=false
   if get(config,"subspace_opt_post_mlwf",true)
    post_mlwf_performed=true
@@ -244,8 +250,8 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    KK_post=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
    g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
    post_cfg=copy(config)
-   post_cfg["mlwf_iterations"]=Int(get(config,"subspace_opt_post_mlwf_iters",2000))
-   post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",120.0))
+   post_cfg["mlwf_iterations"]=Int(get(config,"subspace_opt_post_mlwf_iters",5000))
+   post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",600.0))
    t_post=time()
    gauge_post,post_res=maximally_localized.optimize_U_on_stiefel_manifold(KK_post,g0_post;maximally_localized.configuration(post_cfg;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
    post_mlwf_seconds=time()-t_post
