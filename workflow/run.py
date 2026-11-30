@@ -20,6 +20,32 @@ def sha(path):
         return hashlib.file_digest(f,'sha256').hexdigest()
 
 
+
+def assess_trs_quality(offgrid_max_diff_meV, dev_max_diff_meV=None):
+    """Assess time-reversal symmetry quality for SOC calculations.
+    
+    Args:
+        offgrid_max_diff_meV: Maximum (k,-k) eigenvalue difference on holdout/offgrid points
+        dev_max_diff_meV: Maximum (k,-k) eigenvalue difference on development points
+    
+    Returns:
+        tuple: (quality_level, warning_message)
+            quality_level: "good", "acceptable", "poor", "fail", or "unknown"
+            warning_message: str or None
+    """
+    max_diff = offgrid_max_diff_meV if offgrid_max_diff_meV is not None else dev_max_diff_meV
+    if max_diff is None:
+        return "unknown", None
+    
+    if max_diff < 0.01:
+        return "good", None
+    elif max_diff < 0.1:
+        return "acceptable", None
+    elif max_diff < 0.5:
+        return "poor", f"WARNING: Off-grid TRS error {max_diff:.4f} meV may affect precision applications (topological invariants, spin texture)"
+    else:
+        return "fail", f"CRITICAL: Off-grid TRS error {max_diff:.4f} meV unsuitable for applications requiring strict TRS - consider non-SOC initialization or wait for constrained optimization"
+
 ROOT = Path(__file__).resolve().parents[1]
 CONSTRAINTS = ('orthonormality_error', 'final_frozen_projector_error', 'subspace_change_after_MLWF')
 
@@ -188,6 +214,13 @@ def run(args):
                         trs_k_minus_k_offgrid_max_diff_meV=r.get('trs_k_minus_k_offgrid_max_diff_meV'),
                         trs_dev_k_minus_k_max_diff_meV=float(1000.0 * np.max(np.abs(pred - pred_neg))),
                     )
+                    # Assess TRS quality
+                    trs_offgrid = row.get("trs_k_minus_k_offgrid_max_diff_meV")
+                    trs_dev = row.get("trs_dev_k_minus_k_max_diff_meV")
+                    trs_quality, trs_warning = assess_trs_quality(trs_offgrid, trs_dev)
+                    row["trs_quality"] = trs_quality
+                    if trs_warning:
+                        row["trs_warning"] = trs_warning
             except Exception as e:
                 row['error'] = str(e)
                 srv_map = getattr(local,'servers',{})
@@ -197,6 +230,8 @@ def run(args):
             row['total_seconds'] = time.monotonic()-start
             dump(folder/'receipt.json',row)
             print(label,seed,'failed: '+row['error'] if row['failed'] else row['development']['all_target']['RMS_meV'],flush=True)
+            if not row["failed"] and row.get("trs_warning"):
+                print(f"  {row["trs_warning"]}", flush=True)
             return row
 
         def screen(item):
