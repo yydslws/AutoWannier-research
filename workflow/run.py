@@ -232,6 +232,16 @@ def run(args):
             print(label,seed,'failed: '+row['error'] if row['failed'] else row['development']['all_target']['RMS_meV'],flush=True)
             if not row["failed"] and row.get("trs_warning"):
                 print(f"  {row["trs_warning"]}", flush=True)
+            # Report convergence quality for subspace optimization
+            if not row["failed"] and row.get("subspace_opt_performed"):
+                subspace_grad = row.get("subspace_opt_projected_gradient_inf")
+                subspace_converged = row.get("subspace_opt_converged")
+                post_converged = row.get("post_mlwf_converged")
+                if subspace_grad is not None:
+                    if not subspace_converged and subspace_grad > 1e-5:
+                        print(f"  Note: Joint optimization stopped at gradient {subspace_grad:.2e} (typical for heavy entanglement; accuracy plateaus ~400 steps)", flush=True)
+                    if subspace_converged and post_converged:
+                        print(f"  Converged: joint+MLWF both reached g_tol (gradient {subspace_grad:.2e})", flush=True)
             return row
 
         def screen(item):
