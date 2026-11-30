@@ -110,7 +110,7 @@ def make_fig1():
 
     draw_box(ax, 0.348, 0.055, 0.308, 0.360,
              "2. Joint Objective & Gauge-Free\nGrassmann × Unitary Geometry",
-             "• Joint functional (log-spread + fidelity + prox):\n  $J(Q,W)=\\Omega_{\\mathrm{log}}(U)+\\lambda L_{\\mathrm{fid}}(Q)+\\mu_p\\|Q-Q_0\\|_F^2$\n• Grassmann horizontal projection on $Q_k$:\n  $G_Q \\leftarrow G_Q - Q_k(Q_k^\\dagger G_Q)$\n  Eliminates $n_k n_r^2$-dim $U(n_r)$ nullspace\n  between $Q_k$ and $W_k$ (100–1000× tighter grad)\n• Tangent-preserving block SPD preconditioner\n  + zero-alloc Cholesky retraction + CG",
+             "• Joint functional (log-spread + fidelity + prox):\n  $J(Q,W)=\\Omega_{\\mathrm{log}}+\\frac{W_0}{N_k}\\sum_k[\\lambda L_{\\mathrm{fid}}+\\mu_p(n_r-\\|Q_{k,0}^\\dagger Q_k\\|_F^2)]$\n• Grassmann horizontal projection on $Q_k$:\n  $G_Q \\leftarrow G_Q - Q_k(Q_k^\\dagger G_Q)$\n  Eliminates $n_k n_r^2$-dim $U(n_r)$ nullspace\n  between $Q_k$ and $W_k$ (100–1000× tighter grad)\n• Tangent-preserving block SPD preconditioner\n  + zero-alloc Cholesky retraction + CG",
              fc="#FEFCE8", ec="#D97706", title_color="#92400E", title_fs=8.5, body_fs=7.35)
 
     draw_box(ax, 0.686, 0.055, 0.292, 0.360,
