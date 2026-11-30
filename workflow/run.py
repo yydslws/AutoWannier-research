@@ -33,18 +33,28 @@ def assess_trs_quality(offgrid_max_diff_meV, dev_max_diff_meV=None):
             quality_level: "good", "acceptable", "poor", "fail", or "unknown"
             warning_message: str or None
     """
-    max_diff = offgrid_max_diff_meV if offgrid_max_diff_meV is not None else dev_max_diff_meV
-    if max_diff is None:
+    # Take the worse of the two metrics; always use max to avoid under-reporting
+    candidates = [v for v in (offgrid_max_diff_meV, dev_max_diff_meV) if v is not None]
+    if not candidates:
         return "unknown", None
-    
-    if max_diff < 0.01:
+    max_diff = max(candidates)
+
+    if max_diff < 0.005:
         return "good", None
-    elif max_diff < 0.1:
+    elif max_diff < 0.05:
         return "acceptable", None
-    elif max_diff < 0.5:
-        return "poor", f"WARNING: Off-grid TRS error {max_diff:.4f} meV may affect precision applications (topological invariants, spin texture)"
+    elif max_diff < 0.2:
+        return "poor", (
+            f"WARNING: Off-grid TRS error {max_diff:.4f} meV -- use cautiously for "
+            f"topological invariants or spin texture; select the lowest-TRS-error "
+            f"candidate from the pool"
+        )
     else:
-        return "fail", f"CRITICAL: Off-grid TRS error {max_diff:.4f} meV unsuitable for applications requiring strict TRS - consider non-SOC initialization or wait for constrained optimization"
+        return "fail", (
+            f"CRITICAL: Off-grid TRS error {max_diff:.4f} meV -- not suitable for "
+            f"applications requiring strict TRS; prefer the lowest-TRS-error pool "
+            f"candidate and await constrained Sp(nw/2) optimization in a future release"
+        )
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSTRAINTS = ('orthonormality_error', 'final_frozen_projector_error', 'subspace_change_after_MLWF')
@@ -231,17 +241,37 @@ def run(args):
             dump(folder/'receipt.json',row)
             print(label,seed,'failed: '+row['error'] if row['failed'] else row['development']['all_target']['RMS_meV'],flush=True)
             if not row["failed"] and row.get("trs_warning"):
-                print(f"  {row["trs_warning"]}", flush=True)
+                print("  " + row["trs_warning"], flush=True)
             # Report convergence quality for subspace optimization
             if not row["failed"] and row.get("subspace_opt_performed"):
                 subspace_grad = row.get("subspace_opt_projected_gradient_inf")
                 subspace_converged = row.get("subspace_opt_converged")
                 post_converged = row.get("post_mlwf_converged")
                 if subspace_grad is not None:
-                    if not subspace_converged and subspace_grad > 1e-5:
-                        print(f"  Note: Joint optimization stopped at gradient {subspace_grad:.2e} (typical for heavy entanglement; accuracy plateaus ~400 steps)", flush=True)
                     if subspace_converged and post_converged:
+                        cq = "converged"
                         print(f"  Converged: joint+MLWF both reached g_tol (gradient {subspace_grad:.2e})", flush=True)
+                    elif subspace_converged and not post_converged:
+                        post_grad = row.get("post_mlwf_projected_gradient_inf")
+                        cq = "post_mlwf_not_converged"
+                        msg = "  Note: Joint converged but post-MLWF did not reach g_tol"
+                        if post_grad is not None:
+                            msg += f" (gradient {post_grad:.2e})"
+                        print(msg, flush=True)
+                    elif not subspace_converged and subspace_grad <= 5e-5:
+                        cq = "near_plateau"
+                        print(f"  Note: Joint optimization stopped at gradient {subspace_grad:.2e}"
+                              f" (near accuracy plateau; band-interpolation error typically stable)", flush=True)
+                    elif not subspace_converged and subspace_grad <= 1e-3:
+                        cq = "not_converged"
+                        print(f"  Note: Joint optimization stopped at gradient {subspace_grad:.2e}"
+                              f" (typical for heavy entanglement; accuracy plateaus ~400 steps)", flush=True)
+                    else:
+                        cq = "poor_convergence"
+                        print(f"  WARNING: Joint optimization stopped at gradient {subspace_grad:.2e}"
+                              f" -- consider increasing time budget, iteration limit, or capacity (extra)", flush=True)
+                    row["convergence_quality"] = cq
+                dump(folder/'receipt.json', row)
             return row
 
         def screen(item):
