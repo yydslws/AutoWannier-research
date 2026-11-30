@@ -167,9 +167,9 @@ def make_fig4():
 
     ax1.axhline(1.0, color="#DC2626", ls="--", lw=1.1, alpha=0.85)
     ax1.text(len(ordered) - 0.6, 1.18, "1 meV", color="#DC2626", fontsize=8.4, fontweight="bold", ha="right")
-    ax1.text(len(ent) / 2 - 0.5, 4200, "14 Entangled Materials (L7: 12/14 < 1 meV)",
+    ax1.text(len(ent) / 2 - 0.5, 4200, "14 Hard Systems (L2 ≥ 1 meV; L7: 12/14 < 1 meV)",
              ha="center", va="center", fontsize=8.8, fontweight="bold", color="#991B1B")
-    ax1.text(len(ent) + len(iso) / 2 - 0.5, 4200, "12 Isolated TMDs (12/12 < 0.05 meV)",
+    ax1.text(len(ent) + len(iso) / 2 - 0.5, 4200, "12 Easy Systems (L2 < 1 meV; 12/12 < 0.05 meV)",
              ha="center", va="center", fontsize=8.8, fontweight="bold", color="#1E40AF")
 
     ax1.set_yscale("log")

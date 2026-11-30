@@ -50,7 +50,7 @@ def make_fig2():
         ("L4\n+Log-spread", s26["L4_logspread"]["all_mean"], s_ent["L4_logspread"]["all_mean"], s26["L4_logspread"]["ef_mean"], s26["L4_logspread"]["all_median"], s26["L4_logspread"]["all_lt_1meV"], 26),
         ("L5\n+Adaptive\nnw", s26["L5_adaptive_cap"]["all_mean"], s_ent["L5_adaptive_cap"]["all_mean"], s26["L5_adaptive_cap"]["ef_mean"], s26["L5_adaptive_cap"]["all_median"], s26["L5_adaptive_cap"]["all_lt_1meV"], 26),
         ("L6\n+Multiscale", s26["L6_multiscale"]["all_mean"], s_ent["L6_multiscale"]["all_mean"], s26["L6_multiscale"]["ef_mean"], s26["L6_multiscale"]["all_median"], s26["L6_multiscale"]["all_lt_1meV"], 26),
-        ("L7-Pure\n(Fixed nw)", d26["L7_pure_mean"], dent["L7_pure_mean"], def25["L7_pure_mean"], d26["L7_pure_median"], d26["L7_pure_lt_1meV"], 26),
+        ("L7-Pure*\n(Post-hoc)", d26["L7_pure_mean"], dent["L7_pure_mean"], def25["L7_pure_mean"], d26["L7_pure_median"], d26["L7_pure_lt_1meV"], 26),
         ("L7-Full\n(Adaptive)", s26["L7_joint_subspace"]["all_mean"], s_ent["L7_joint_subspace"]["all_mean"], s26["L7_joint_subspace"]["ef_mean"], s26["L7_joint_subspace"]["all_median"], s26["L7_joint_subspace"]["all_lt_1meV"], 26),
     ]
 
@@ -66,7 +66,7 @@ def make_fig2():
 
     ax1.axvspan(5.55, 7.45, color="#F0FDF4", alpha=0.75, zorder=0)
     ax1.plot(x, all_m, "-o", color="#1D4ED8", lw=2.5, ms=7.2, label="All 26 Mean (All-target)", zorder=4)
-    ax1.plot(x, ent_m, "--s", color="#DC2626", lw=2.0, ms=6.2, label="14 Entangled Mean", zorder=3)
+    ax1.plot(x, ent_m, "--s", color="#DC2626", lw=2.0, ms=6.2, label="14 Hard (L2 ≥ 1 meV) Mean", zorder=3)
     ax1.plot(x, ef_m, "-^", color="#0D9488", lw=2.0, ms=6.2, label="25 Valid Mean (Ef ± 2 eV)", zorder=4)
     ax1.plot(x, med_m, ":D", color="#7C3AED", lw=1.7, ms=5.5, label="All 26 Median (All-target)", zorder=3)
 
@@ -120,7 +120,7 @@ def make_fig2():
     vf = [d["holdout_l7_full_all"] for d in drows]
 
     ax2.barh(y - h, v6, height=h, color="#94A3B8", edgecolor="#475569", lw=0.5, label="L6 (Fixed subspace)")
-    ax2.barh(y, vp, height=h, color="#F59E0B", edgecolor="#92400E", lw=0.5, label="L7-Pure (Same nw, same L6 init: 76% of gain)")
+    ax2.barh(y, vp, height=h, color="#F59E0B", edgecolor="#92400E", lw=0.5, label="L7-Pure* (Post-hoc fixed nw, same L6 init: 76% of gain)")
     ax2.barh(y + h, vf, height=h, color="#16A34A", edgecolor="#14532D", lw=0.5, label="L7-Full (Adaptive module: 100% win rate)")
 
     ax2.axvline(1.0, color="#DC2626", ls="--", lw=1.1, alpha=0.85)
