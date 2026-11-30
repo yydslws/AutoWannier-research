@@ -1,0 +1,21 @@
+{
+  "development_seed": 2026113003,
+  "development_count": 224,
+  "disjoint_from_meshes": [
+    [
+      16,
+      16,
+      1
+    ],
+    [
+      24,
+      24,
+      1
+    ]
+  ],
+  "holdout_seed": 202611301003,
+  "holdout_count": 1000,
+  "holdout_generation": "only after all L6 and L7 endpoints are frozen",
+  "holdout_used_for_selection": false,
+  "development_sha256": "bbfa40996584697bad6c1f8ef879bb2199acf97aade0e652f45532ded285b318"
+}
