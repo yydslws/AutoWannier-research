@@ -1,5 +1,5 @@
 module job_scdm_entanglement
-using LinearAlgebra,JSON,HDF5,Random
+using LinearAlgebra,SparseArrays,JSON,HDF5,Random
 import Optim
 using ..scdm_entanglement
 using ..kmesh
@@ -85,13 +85,22 @@ function prepare(config,H_R,S_R,B,pos,deeph)
  offset=get(config,"scdm_exclude_bands",0);n=size(first(values(H_R)),1)
  lastband=get(config,"scdm_last_band",n)
  0<=offset<lastband<=n || throw(ArgumentError("Invalid SCDM input band manifold"))
- full_E=Vector{Float64}[];E=Vector{Float64}[];C=Matrix{ComplexF64}[];S=Matrix{ComplexF64}[]
- for k in axes(ks,2)
-  h=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in H_R)
-  s=sum(Matrix(v)*exp(2pi*im*dot(ks[:,k],r)) for (r,v) in S_R)
+ nk=size(ks,2)
+ full_E=Vector{Vector{Float64}}(undef,nk);E=Vector{Vector{Float64}}(undef,nk)
+ C=Vector{Matrix{ComplexF64}}(undef,nk);S=Vector{Matrix{ComplexF64}}(undef,nk)
+ kmesh.foreach_k(nk) do k,_
+  h=zeros(ComplexF64,n,n); s=zeros(ComplexF64,n,n)
+  @inbounds for (r,v) in H_R
+   ph=exp(2pi*im*dot(ks[:,k],r)); rows=rowvals(v); vals=nonzeros(v)
+   for col in 1:n, idx in nzrange(v,col); h[rows[idx],col]+=vals[idx]*ph; end
+  end
+  @inbounds for (r,v) in S_R
+   ph=exp(2pi*im*dot(ks[:,k],r)); rows=rowvals(v); vals=nonzeros(v)
+   for col in 1:n, idx in nzrange(v,col); s[rows[idx],col]+=vals[idx]*ph; end
+  end
   f=eigen(Hermitian((h+h')/2),Hermitian((s+s')/2))
-  push!(full_E,f.values)
-  push!(E,f.values[offset+1:lastband]);push!(C,f.vectors[:,offset+1:lastband]);push!(S,s)
+  full_E[k]=f.values
+  E[k]=f.values[offset+1:lastband];C[k]=f.vectors[:,offset+1:lastband];S[k]=s
  end
  K=kmesh.get_kpoints(mesh,B,C,S_R,pos;config=config,deeph_dir=deeph)
  return (;E,C,S,K,ks,offset,full_E)
@@ -277,7 +286,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  if mlwf
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf_setup")
   # Square rotations preserve the SCDM subspace; rectangular MLWF would change it.
-  KK=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U[i]'*nb.overlap*U[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
+  KK=kmesh.KPoints(undef,nk); kmesh.foreach_k(nk) do i,_; KK[i]=kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U[i]'*nb.overlap*U[nb.k_index]) for nb in K[i].neighbors]); end
   gauge=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
   if haskey(config,"mlwf_initial_global_seed")
    rng_s = MersenneTwister(config["mlwf_initial_global_seed"])
@@ -422,7 +431,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   if get(config,"subspace_opt_post_mlwf",true)
    post_mlwf_performed_run=true
    U_sub_fixed=deepcopy(U)
-   KK_post=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
+   KK_post=kmesh.KPoints(undef,nk); kmesh.foreach_k(nk) do i,_; KK_post[i]=kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]); end
    g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
    post_cfg=copy(config)
    post_cfg["mlwf_iterations"]=Int(get(config,"subspace_opt_post_mlwf_iters",5000))

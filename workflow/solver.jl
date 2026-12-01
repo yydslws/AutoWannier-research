@@ -1,6 +1,8 @@
 # Registered log/standard solver. Never accesses development or holdout coordinates.
 using LinearAlgebra,SparseArrays,DelimitedFiles,JSON,HDF5,Random,JLD
 const ROOT=normpath(joinpath(@__DIR__,".."))
+# With several Julia threads the solver parallelises over k points; nested BLAS threads would oversubscribe.
+Threads.nthreads()>1 && BLAS.set_num_threads(parse(Int,get(ENV,"AW_BLAS_THREADS","1")))
 for f in ["scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized.jl","scdm_entanglement.jl","subspace_opt.jl","jobs/job_scdm_entanglement.jl"]
  include(joinpath(ROOT,f))
 end

@@ -3,7 +3,7 @@ module subspace_opt
 using LinearAlgebra
 import Optim
 using ..kmesh
-using ..kmesh: KPoints
+using ..kmesh: KPoints, k_chunks, foreach_k
 using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
 
 export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, run_subspace_opt
@@ -326,8 +326,8 @@ struct FrozenJointManifold <: Optim.Manifold
     w_off::Vector{Int}
     total_len::Int
     use_grassmann::Bool
-    A_w::Matrix{ComplexF64}
-    B_w::Matrix{ComplexF64}
+    A_w::Vector{Matrix{ComplexF64}}   # one nw x nw buffer per k chunk (see kmesh.k_chunks)
+    B_w::Vector{Matrix{ComplexF64}}
     A_q::Vector{Matrix{ComplexF64}}
     B_q::Vector{Matrix{ComplexF64}}
 end
@@ -345,8 +345,9 @@ function FrozenJointManifold(nu::Vector{Int}, nr::Vector{Int}, nw::Int; use_gras
         w_off[k] = pos
         pos += nw * nw
     end
-    A_w = Matrix{ComplexF64}(undef, nw, nw)
-    B_w = Matrix{ComplexF64}(undef, nw, nw)
+    nc = length(k_chunks(nk))
+    A_w = [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc]
+    B_w = [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc]
     A_q = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
     B_q = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
     return FrozenJointManifold(nk, nw, nu, nr, q_off, w_off, pos - 1, use_grassmann, A_w, B_w, A_q, B_q)
@@ -391,39 +392,42 @@ function _retract_buf!(X::AbstractMatrix{ComplexF64}, A::Matrix{ComplexF64})
 end
 
 function Optim.project_tangent!(M::FrozenJointManifold, g::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64})
-    nw = M.nw; Aw = M.A_w; Bw = M.B_w
-    @inbounds for k in 1:M.nk
-        nrk = M.nr[k]
-        if nrk > 0
-            Qk = _view_Q(M, x, k); GQk = _view_Q(M, g, k); Aq = M.A_q[k]
-            mul!(Aq, Qk', GQk)
-            if M.use_grassmann
-                # Horizontal Grassmann tangent projection: G_Q <- (I - Q Q') G_Q
-                mul!(GQk, Qk, Aq, -1.0, 1.0)
-            else
-                Bq = M.B_q[k]
-                for j in 1:nrk, i in 1:nrk
-                    Bq[i, j] = 0.5 * (Aq[i, j] + conj(Aq[j, i]))
+    nw = M.nw
+    foreach_k(M.nk) do k, c
+        @inbounds begin
+            Aw = M.A_w[c]; Bw = M.B_w[c]
+            nrk = M.nr[k]
+            if nrk > 0
+                Qk = _view_Q(M, x, k); GQk = _view_Q(M, g, k); Aq = M.A_q[k]
+                mul!(Aq, Qk', GQk)
+                if M.use_grassmann
+                    # Horizontal Grassmann tangent projection: G_Q <- (I - Q Q') G_Q
+                    mul!(GQk, Qk, Aq, -1.0, 1.0)
+                else
+                    Bq = M.B_q[k]
+                    for j in 1:nrk, i in 1:nrk
+                        Bq[i, j] = 0.5 * (Aq[i, j] + conj(Aq[j, i]))
+                    end
+                    mul!(GQk, Qk, Bq, -1.0, 1.0)
                 end
-                mul!(GQk, Qk, Bq, -1.0, 1.0)
             end
+            Wk = _view_W(M, x, k); GWk = _view_W(M, g, k)
+            mul!(Aw, Wk', GWk)
+            for j in 1:nw, i in 1:nw
+                Bw[i, j] = 0.5 * (Aw[i, j] + conj(Aw[j, i]))
+            end
+            mul!(GWk, Wk, Bw, -1.0, 1.0)
         end
-        Wk = _view_W(M, x, k); GWk = _view_W(M, g, k)
-        mul!(Aw, Wk', GWk)
-        for j in 1:nw, i in 1:nw
-            Bw[i, j] = 0.5 * (Aw[i, j] + conj(Aw[j, i]))
-        end
-        mul!(GWk, Wk, Bw, -1.0, 1.0)
     end
     return g
 end
 
 function Optim.retract!(M::FrozenJointManifold, x::AbstractVector{ComplexF64})
-    @inbounds for k in 1:M.nk
+    foreach_k(M.nk) do k, c
         if M.nr[k] > 0
             _retract_buf!(_view_Q(M, x, k), M.A_q[k])
         end
-        _retract_buf!(_view_W(M, x, k), M.A_w)
+        _retract_buf!(_view_W(M, x, k), M.A_w[c])
     end
     return x
 end
@@ -479,13 +483,14 @@ function compress_active_problem(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     old_to_new = Dict{Int, Int}(b => i for (i, b) in enumerate(act_union))
 
     K_c = KPoints(undef, nk)
-    max_sv_before = 0.0
-    max_sv_clamped = 0.0
-    for k in 1:nk
+    sv_bef_k = zeros(Float64, nk)
+    sv_clp_k = zeros(Float64, nk)
+    foreach_k(nk) do k, _
         r_old = active_ids[k]
         r_new = [old_to_new[b] for b in r_old]
         nbs = K[k].neighbors
         new_nbs = Vector{kmesh.Neighbor}(undef, length(nbs))
+        lb = 0.0; lc = 0.0
         for (j, nei) in enumerate(nbs)
             jk = nei.k_index
             c_old = active_ids[jk]
@@ -495,9 +500,9 @@ function compress_active_problem(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                 M_sub = nei.overlap[r_old, c_old]
                 F = svd(M_sub)
                 smax = maximum(F.S)
-                max_sv_before = max(max_sv_before, smax)
+                lb = max(lb, smax)
                 if smax > 1.0 + 1e-12
-                    max_sv_clamped = max(max_sv_clamped, smax)
+                    lc = max(lc, smax)
                     M_new[r_new, c_new] .= F.U * Diagonal(min.(F.S, 1.0)) * F.Vt
                 else
                     M_new[r_new, c_new] .= M_sub
@@ -505,10 +510,13 @@ function compress_active_problem(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
             end
             new_nbs[j] = kmesh.Neighbor(jk, nei.b_vector, nei.weight, M_new)
         end
+        sv_bef_k[k] = lb; sv_clp_k[k] = lc
         K_c[k] = kmesh.KPoint(k, length(new_nbs), new_nbs)
     end
+    max_sv_before = maximum(sv_bef_k)
+    max_sv_clamped = maximum(sv_clp_k)
     U_c = Vector{Matrix{ComplexF64}}(undef, nk)
-    for k in 1:nk
+    foreach_k(nk) do k, _
         Uk = U_init[k][act_union, :]
         if nb_c < nb
             f = svd(Uk)
@@ -692,73 +700,88 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     x0 = pack_state(M, Q0, W0_gauge)
     scale = W0 / nk
 
+    lam_buf = zeros(Float64, nk); prox_buf = zeros(Float64, nk)
     function fg!(F, G, x::AbstractVector{ComplexF64})
         fill!(U_buf, zero(ComplexF64))
-        @inbounds for k in 1:nk
-            frz = frz_c[k]; unfrz = unfrozen_ids[k]; nf = length(frz); nrk = nr[k]
-            Wk = _view_W(M, x, k)
-            for c in 1:nw, (j, r) in enumerate(frz)
-                U_buf[r, c, k] = Wk[j, c]
-            end
-            if nrk > 0
-                Qk = _view_Q(M, x, k)
-                Wqk = @view Wk[nf+1:nw, :]
-                mul!(U_u_buf[k], Qk, Wqk)
-                Uu = U_u_buf[k]
-                for c in 1:nw, (i, r) in enumerate(unfrz)
-                    U_buf[r, c, k] = Uu[i, c]
+        foreach_k(nk) do k, _
+            @inbounds begin
+                frz = frz_c[k]; unfrz = unfrozen_ids[k]; nf = length(frz); nrk = nr[k]
+                Wk = _view_W(M, x, k)
+                for c in 1:nw, (j, r) in enumerate(frz)
+                    U_buf[r, c, k] = Wk[j, c]
+                end
+                if nrk > 0
+                    Qk = _view_Q(M, x, k)
+                    Wqk = @view Wk[nf+1:nw, :]
+                    mul!(U_u_buf[k], Qk, Wqk)
+                    Uu = U_u_buf[k]
+                    for c in 1:nw, (i, r) in enumerate(unfrz)
+                        U_buf[r, c, k] = Uu[i, c]
+                    end
                 end
             end
         end
         omega_val = omega_and_grad!(ws, F, G === nothing ? nothing : GU_buf, U_buf; spread_form=spread_form)
         val = F !== nothing ? omega_val : 0.0
         if F !== nothing
-            @inbounds for k in 1:nk
-                nrk = nr[k]; nrk == 0 && continue
-                Qk = _view_Q(M, x, k)
-                ut = ut_local[k]
-                if lambda > 0.0 && !isempty(ut)
-                    s_ut = 0.0
-                    for j in 1:nrk, idx in ut
-                        s_ut += abs2(Qk[idx, j])
+            # Per-k penalty terms in parallel; added serially in the original order (thread-count independent).
+            foreach_k(nk) do k, _
+                @inbounds begin
+                    nrk = nr[k]
+                    if nrk > 0
+                        Qk = _view_Q(M, x, k)
+                        ut = ut_local[k]
+                        if lambda > 0.0 && !isempty(ut)
+                            s_ut = 0.0
+                            for j in 1:nrk, idx in ut
+                                s_ut += abs2(Qk[idx, j])
+                            end
+                            lam_buf[k] = lambda * scale * (length(ut) - s_ut)
+                        end
+                        if prox > 0.0
+                            mul!(ov_buf[k], Q0[k]', Qk)
+                            prox_buf[k] = prox * scale * (nrk - sum(abs2, ov_buf[k]))
+                        end
                     end
-                    val += lambda * scale * (length(ut) - s_ut)
                 end
-                if prox > 0.0
-                    mul!(ov_buf[k], Q0[k]', Qk)
-                    val += prox * scale * (nrk - sum(abs2, ov_buf[k]))
-                end
+            end
+            @inbounds for k in 1:nk
+                nr[k] == 0 && continue
+                lambda > 0.0 && !isempty(ut_local[k]) && (val += lam_buf[k])
+                prox > 0.0 && (val += prox_buf[k])
             end
         end
         if G !== nothing
             fill!(G, zero(ComplexF64))
-            @inbounds for k in 1:nk
-                frz = frz_c[k]; unfrz = unfrozen_ids[k]; nf = length(frz); nrk = nr[k]
-                GUk = @view GU_buf[:, :, k]
-                GWk = _view_W(M, G, k)
-                for c in 1:nw, (j, r) in enumerate(frz)
-                    GWk[j, c] = GUk[r, c]
-                end
-                if nrk > 0
-                    Qk = _view_Q(M, x, k); Wk = _view_W(M, x, k)
-                    Wqk = @view Wk[nf+1:nw, :]
-                    GUu = GU_u_buf[k]
-                    for c in 1:nw, (i, r) in enumerate(unfrz)
-                        GUu[i, c] = GUk[r, c]
+            foreach_k(nk) do k, _
+                @inbounds begin
+                    frz = frz_c[k]; unfrz = unfrozen_ids[k]; nf = length(frz); nrk = nr[k]
+                    GUk = @view GU_buf[:, :, k]
+                    GWk = _view_W(M, G, k)
+                    for c in 1:nw, (j, r) in enumerate(frz)
+                        GWk[j, c] = GUk[r, c]
                     end
-                    mul!(@view(GWk[nf+1:nw, :]), Qk', GUu)
-                    GQk = _view_Q(M, G, k)
-                    mul!(GQk, GUu, Wqk')
-                    if lambda > 0.0 && !isempty(ut_local[k])
-                        c_lam = -2.0 * lambda * scale
-                        for j in 1:nrk, idx in ut_local[k]
-                            GQk[idx, j] += c_lam * Qk[idx, j]
+                    if nrk > 0
+                        Qk = _view_Q(M, x, k); Wk = _view_W(M, x, k)
+                        Wqk = @view Wk[nf+1:nw, :]
+                        GUu = GU_u_buf[k]
+                        for c in 1:nw, (i, r) in enumerate(unfrz)
+                            GUu[i, c] = GUk[r, c]
                         end
-                    end
-                    if prox > 0.0
-                        c_prox = -2.0 * prox * scale
-                        mul!(ov_buf[k], Q0[k]', Qk)
-                        mul!(GQk, Q0[k], ov_buf[k], c_prox, 1.0)
+                        mul!(@view(GWk[nf+1:nw, :]), Qk', GUu)
+                        GQk = _view_Q(M, G, k)
+                        mul!(GQk, GUu, Wqk')
+                        if lambda > 0.0 && !isempty(ut_local[k])
+                            c_lam = -2.0 * lambda * scale
+                            for j in 1:nrk, idx in ut_local[k]
+                                GQk[idx, j] += c_lam * Qk[idx, j]
+                            end
+                        end
+                        if prox > 0.0
+                            c_prox = -2.0 * prox * scale
+                            mul!(ov_buf[k], Q0[k]', Qk)
+                            mul!(GQk, Q0[k], ov_buf[k], c_prox, 1.0)
+                        end
                     end
                 end
             end

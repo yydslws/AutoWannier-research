@@ -3,6 +3,7 @@ The optional Lowdin-AO representation changes column selection, not the eigenpro
 """
 module scdm_entanglement
 using LinearAlgebra,SpecialFunctions
+using ..kmesh: foreach_k
 export weights, weighted_adjoint, construct, select_columns, select_columns_paired, frozen_indices_soc
 
 function weights(energies,kind,mu,sigma;mix=0.5)
@@ -38,12 +39,25 @@ function select_columns(X,nw;anchor="optimal",fixed_anchor_index=nothing,fixed_c
   row=Dict("anchor_index"=>fixed_anchor_index,"columns"=>columns,"min_eigenvalue"=>score,"fixed"=>true)
   return row,Any[row]
  end
- rows=Any[];best=nothing;cache=Dict{Tuple,Float64}()
- for a in (anchor=="gamma" ? (1:1) : eachindex(X))
-  columns=Vector(qr(X[a],Val(true)).p[1:nw]);key=Tuple(columns)
-  score=get!(cache,key) do
-   minimum(minimum(eigvals(Hermitian(x[:,columns]'*x[:,columns]))) for x in X)
-  end
+ anchors = anchor=="gamma" ? [1] : collect(eachindex(X))
+ col_list = Vector{Vector{Int}}(undef, length(anchors))
+ foreach_k(length(anchors)) do ia, _
+  col_list[ia] = Vector(qr(X[anchors[ia]], Val(true)).p[1:nw])
+ end
+ uniq_keys = Tuple[]; key_seen = Set{Tuple}()
+ for c in col_list
+  k = Tuple(c)
+  if !(k in key_seen); push!(key_seen, k); push!(uniq_keys, k); end
+ end
+ uniq_scores = Vector{Float64}(undef, length(uniq_keys))
+ foreach_k(length(uniq_keys)) do ik, _
+  cols_u = collect(uniq_keys[ik])
+  uniq_scores[ik] = minimum(minimum(eigvals(Hermitian(x[:,cols_u]'*x[:,cols_u]))) for x in X)
+ end
+ cache = Dict{Tuple,Float64}(uniq_keys[i] => uniq_scores[i] for i in eachindex(uniq_keys))
+ rows=Any[];best=nothing
+ for (ia, a) in enumerate(anchors)
+  columns = col_list[ia]; score = cache[Tuple(columns)]
   row=Dict("anchor_index"=>a,"columns"=>columns,"min_eigenvalue"=>score)
   push!(rows,row)
   (best===nothing || score>best["min_eigenvalue"]) && (best=row)
@@ -282,8 +296,12 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
  kind=get(config,"scdm_entanglement","erfc");basis=get(config,"scdm_basis","pao")
  mu=config["scdm_mu"];centers=weight_centers(E,config);sigma=config["scdm_sigma"];nw=config["num_wann"]
  basis=="lowdin" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
- X=[weighted_adjoint(C[k],weights(E[k],kind,centers[k],sigma;mix=get(config,"scdm_weight_mix",0.5));basis=basis,
-      overlap=overlaps===nothing ? nothing : overlaps[k]) for k in eachindex(C)]
+ X=Vector{Matrix{ComplexF64}}(undef,length(C))
+ mix_val=get(config,"scdm_weight_mix",0.5)
+ foreach_k(length(C)) do k,_
+  X[k]=weighted_adjoint(C[k],weights(E[k],kind,centers[k],sigma;mix=mix_val);basis=basis,
+       overlap=overlaps===nothing ? nothing : overlaps[k])
+ end
  pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
  pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&
   length(pool)>=nw && all(1 .<= pool .<= size(X[1],2)) || throw(ArgumentError("Invalid SCDM AO column pool"))
@@ -308,13 +326,17 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
    fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
   for row in anchor_audit;row["columns"]=pool[row["columns"]];end
  end
- U=Matrix{ComplexF64}[];spectra=Any[]
- for x in X
-  A=x[:,selected["columns"]];f=svd(A)
-  # Reject rank loss rather than inventing null-space columns in a polar factor.
-  minimum(f.S)>1e-12*max(1.,maximum(f.S)) || error("SCDM selected columns are numerically rank deficient")
-  push!(U,f.U*f.Vt);push!(spectra,collect(f.S).^2)
+ U=Vector{Matrix{ComplexF64}}(undef,length(X));spectra=Vector{Any}(undef,length(X));ok_rank=trues(length(X))
+ cols=selected["columns"]
+ foreach_k(length(X)) do k,_
+  A=X[k][:,cols];f=svd(A)
+  if minimum(f.S)>1e-12*max(1.,maximum(f.S))
+   U[k]=f.U*f.Vt;spectra[k]=collect(f.S).^2
+  else
+   ok_rank[k]=false
+  end
  end
+ all(ok_rank) || error("SCDM selected columns are numerically rank deficient")
  frozen_audit=nothing;gauge_audit=nothing
  gauge=get(config,"scdm_frozen_gauge","legacy")
  gauge in ("legacy","reselect") || throw(ArgumentError("Invalid frozen gauge"))

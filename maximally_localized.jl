@@ -2,7 +2,7 @@ module maximally_localized
 
 using LinearAlgebra
 using Optim
-using ..kmesh:KPoints
+using ..kmesh:KPoints, k_chunks, foreach_k
 import ..spread_functional
 using ..spread_functional: get_Omega, get_d_Omega_matrix, build_spread_workspace, omega_and_grad!
 
@@ -14,53 +14,62 @@ struct FastPowerStiefel <: Optim.Manifold
     nb::Int
     nw::Int
     nk::Int
-    A::Matrix{ComplexF64}
-    B::Matrix{ComplexF64}
+    A::Vector{Matrix{ComplexF64}}   # one nw x nw buffer per k chunk (see kmesh.k_chunks)
+    B::Vector{Matrix{ComplexF64}}
 end
 
-FastPowerStiefel(nb::Int, nw::Int, nk::Int) =
-    FastPowerStiefel(nb, nw, nk, Matrix{ComplexF64}(undef, nw, nw), Matrix{ComplexF64}(undef, nw, nw))
+function FastPowerStiefel(nb::Int, nw::Int, nk::Int)
+    nc = length(k_chunks(nk))
+    FastPowerStiefel(nb, nw, nk, [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc],
+                     [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc])
+end
 
 function Optim.project_tangent!(M::FastPowerStiefel, G::AbstractArray{ComplexF64, 3}, X::AbstractArray{ComplexF64, 3})
-    nw = M.nw; nk = M.nk; A = M.A; B = M.B
-    @inbounds for ik in 1:nk
-        Xk = @view X[:, :, ik]
-        Gk = @view G[:, :, ik]
-        mul!(A, Xk', Gk)
-        for j in 1:nw, i in 1:nw
-            B[i, j] = 0.5 * (A[i, j] + conj(A[j, i]))
+    nw = M.nw
+    foreach_k(M.nk) do ik, c
+        @inbounds begin
+            A = M.A[c]; B = M.B[c]
+            Xk = @view X[:, :, ik]
+            Gk = @view G[:, :, ik]
+            mul!(A, Xk', Gk)
+            for j in 1:nw, i in 1:nw
+                B[i, j] = 0.5 * (A[i, j] + conj(A[j, i]))
+            end
+            mul!(Gk, Xk, B, -1.0, 1.0)
         end
-        mul!(Gk, Xk, B, -1.0, 1.0)
     end
     return G
 end
 
 function Optim.retract!(M::FastPowerStiefel, X::AbstractArray{ComplexF64, 3})
-    nw = M.nw; nk = M.nk; A = M.A
-    @inbounds for ik in 1:nk
-        Xk = @view X[:, :, ik]
-        mul!(A, Xk', Xk)
-        for j in 1:nw, i in 1:nw
-            v = 0.5 * (A[i, j] + conj(A[j, i]))
-            A[i, j] = v
-            A[j, i] = conj(v)
-        end
-        F = cholesky!(Hermitian(A); check=false)
-        ok = issuccess(F)
-        if ok
-            min_d = Inf
-            for i in 1:nw
-                d = real(F.U[i, i])
-                d < min_d && (min_d = d)
+    nw = M.nw
+    foreach_k(M.nk) do ik, c
+        @inbounds begin
+            A = M.A[c]
+            Xk = @view X[:, :, ik]
+            mul!(A, Xk', Xk)
+            for j in 1:nw, i in 1:nw
+                v = 0.5 * (A[i, j] + conj(A[j, i]))
+                A[i, j] = v
+                A[j, i] = conj(v)
             end
-            ok = isfinite(min_d) && min_d > 1e-4
-        end
-        if ok
-            rdiv!(Xk, UpperTriangular(F.U))
-        else
-            # Fallback to exact polar factor on large / ill-conditioned trial steps
-            f = svd(Matrix(Xk))
-            mul!(Xk, f.U, f.Vt)
+            F = cholesky!(Hermitian(A); check=false)
+            ok = issuccess(F)
+            if ok
+                min_d = Inf
+                for i in 1:nw
+                    d = real(F.U[i, i])
+                    d < min_d && (min_d = d)
+                end
+                ok = isfinite(min_d) && min_d > 1e-4
+            end
+            if ok
+                rdiv!(Xk, UpperTriangular(F.U))
+            else
+                # Fallback to exact polar factor on large / ill-conditioned trial steps
+                f = svd(Matrix(Xk))
+                mul!(Xk, f.U, f.Vt)
+            end
         end
     end
     return X

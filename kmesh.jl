@@ -5,6 +5,34 @@ using SparseArrays
 
 export KPoints
 export constructmeshkpts, get_kpoints, precompute_S_k
+export k_chunks, foreach_k
+
+"""Contiguous index chunks over 1:nk, at most one per Julia thread (a single chunk when single-threaded)."""
+function k_chunks(nk::Int)
+    nt = Threads.nthreads()
+    (nt <= 1 || nk <= 1) && return UnitRange{Int}[1:max(nk, 0)]
+    return collect(Iterators.partition(1:nk, cld(nk, min(nt, nk))))
+end
+
+"""Call f(ik, c) for every ik in 1:nk, where c is the chunk index from k_chunks(nk).
+Chunks run as separate tasks; f may write only ik-local data or buffers owned by chunk c.
+With one thread this is the plain serial loop in index order."""
+function foreach_k(f::F, nk::Int) where {F}
+    ch = k_chunks(nk)
+    if length(ch) <= 1
+        for ik in 1:nk
+            f(ik, 1)
+        end
+    else
+        @sync for c in eachindex(ch)
+            r = ch[c]
+            Threads.@spawn for ik in r
+                f(ik, c)
+            end
+        end
+    end
+    return nothing
+end
 
 
 mutable struct Neighbor
@@ -61,9 +89,18 @@ function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
     delta=rlat[1:dim,1:dim] \ b_vector
     mid=copy(ks[:,i]);mid[1:dim].+=delta/2
     n=size(first(values(S_R)),1);S_mid=zeros(ComplexF64,n,n)
-    for (R,SR) in S_R
-        S_mid .+= Matrix(SR).*exp(2pi*im*dot(mid,R))
+    @inbounds for (R,SR) in S_R
+        ph = exp(2pi*im*dot(mid,R))
+        rows = rowvals(SR); vals = nonzeros(SR)
+        for col in 1:size(SR, 2)
+            for idx in nzrange(SR, col)
+                S_mid[rows[idx], col] += vals[idx] * ph
+            end
+        end
     end
+    # Physical overlap S(k+b/2) is Hermitian; symmetrizing removes ~1e-10 file rounding asymmetry
+    # so exact adjoint edge pairs M(k+b,-b) == M(k,b)' hold to machine precision.
+    S_mid .= 0.5 .* (S_mid .+ S_mid')
     P=phase_b_matrix(b_vector/2,orbital_positions)
     return egvec_vec[i]' * P * S_mid * P * egvec_vec[j]
 end
@@ -111,24 +148,16 @@ function get_kpoints(
 
     kpoints = KPoints(undef, nkpts)
 
-    for ik in 1:nkpts
+    foreach_k(nkpts) do ik, _
         neighbors = Neighbors(undef, nn)
         for j in 1:nn
-            # 根据维度计算目标 k 点
             if nz == 1
                 k_target = rlat[1:2, 1:2] * ks[:, ik][1:2] + b_vectors[j]
             else
                 k_target = rlat[1:3, 1:3] * ks[:, ik][1:3] + b_vectors[j]
             end
-            
-            jk = get_k_index_from_k(
-                ks,
-                k_target,
-                rlat
-            )
-
+            jk = get_k_index_from_k(ks, k_target, rlat)
             overlap = get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j])
-
             neighbors[j] = Neighbor(jk, b_vectors[j], weights[j], overlap)
         end
         kpoints[ik] = KPoint(ik, nn, neighbors)

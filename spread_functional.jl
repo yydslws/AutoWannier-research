@@ -4,7 +4,7 @@ using LinearAlgebra
 using SparseArrays
 using SpecialFunctions
 
-using ..kmesh:KPoints
+using ..kmesh:KPoints, k_chunks, foreach_k
 
 export gen_initial_guess_U, get_Omega, get_d_Omega_matrix
 export get_Omega_I, get_d_Omega_I_matrix
@@ -49,7 +49,8 @@ struct SpreadWorkspace
     all_symmetric::Bool
     canon_edges::Vector{Tuple{Int,Int,Int,Int}} # (ik, j, k_i, j_rev) for half-edge value-only eval
     MU::Array{ComplexF64, 4}         # (nb, nw, nn, nk): cached M_{ik,j} * U_{k_i}
-    MdagU_tmp::Matrix{ComplexF64}    # (nb, nw): fallback buffer when rev_edge == 0
+    MdagU_tmp::Vector{Matrix{ComplexF64}} # per-chunk fallback buffers when rev_edge == 0
+    in_edges::Vector{Vector{Tuple{Int,Int}}} # incoming (k_src, j_in) -> ik for zero-conflict parallel fallback
     N_diag::Array{ComplexF64, 3}     # (nw, nn, nk)
     phases::Array{Float64, 3}        # (nw, nn, nk)
     r_mean::Matrix{Float64}          # (dim, nw)
@@ -131,12 +132,17 @@ function build_spread_workspace(kpoints::KPoints, nb::Int, nw::Int)
     end
 
     MU = Array{ComplexF64, 4}(undef, nb, nw, nn, nk)
-    MdagU_tmp = Matrix{ComplexF64}(undef, nb, nw)
+    nc = length(k_chunks(nk))
+    MdagU_tmp = [Matrix{ComplexF64}(undef, nb, nw) for _ in 1:nc]
+    in_edges = [Tuple{Int,Int}[] for _ in 1:nk]
+    for ik in 1:nk, j in 1:nn
+        push!(in_edges[k_idx[j, ik]], (ik, j))
+    end
     N_diag = Array{ComplexF64, 3}(undef, nw, nn, nk)
     phases = Array{Float64, 3}(undef, nw, nn, nk)
     r_mean = zeros(Float64, dim, nw)
     return SpreadWorkspace(nk, nb, nw, nn, dim, k_idx, weights, b_vecs, overlaps,
-                           rev_edge, all_symmetric, canon_edges, MU, MdagU_tmp, N_diag, phases, r_mean)
+                           rev_edge, all_symmetric, canon_edges, MU, MdagU_tmp, in_edges, N_diag, phases, r_mean)
 end
 
 @inline function _edge_coeff(Nnn::ComplexF64, phase::Float64, dot_rb::Float64, weight::Float64, is_log::Bool)
@@ -164,19 +170,31 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
     # Fast value-only path when G === nothing and all neighbor pairs are conjugate-symmetric:
     # computes only half the directed GEMMs!
     if G === nothing && ws.all_symmetric
-        @inbounds for (ik, j, k_i, jr) in ws.canon_edges
-            M_f = @view ws.overlaps[:, :, j, ik]
-            U_k = @view U_array[:, :, k_i]
-            U_i = @view U_array[:, :, ik]
-            MU_f = @view ws.MU[:, :, j, ik]
-            mul!(MU_f, M_f, U_k)
+        # GEMMs and overlaps in parallel over edges (each edge owns its MU/N_diag slot);
+        # the reduction below stays serial in edge order, so the value is thread-count independent.
+        edges = ws.canon_edges
+        foreach_k(length(edges)) do ie, _
+            @inbounds begin
+                (ik, j, k_i, jr) = edges[ie]
+                M_f = @view ws.overlaps[:, :, j, ik]
+                U_k = @view U_array[:, :, k_i]
+                U_i = @view U_array[:, :, ik]
+                MU_f = @view ws.MU[:, :, j, ik]
+                mul!(MU_f, M_f, U_k)
+                for n in 1:nw
+                    s = zero(ComplexF64)
+                    for m in 1:nb
+                        s += conj(U_i[m, n]) * MU_f[m, n]
+                    end
+                    ws.N_diag[n, j, ik] = s
+                end
+            end
+        end
+        @inbounds for (ik, j, k_i, jr) in edges
             w = ws.weights[j, ik]
             w_inv_nk = w * inv_nk
             for n in 1:nw
-                s = zero(ComplexF64)
-                for m in 1:nb
-                    s += conj(U_i[m, n]) * MU_f[m, n]
-                end
+                s = ws.N_diag[n, j, ik]
                 s_rev = conj(s)
                 p_f = angle(s)
                 p_r = angle(s_rev)
@@ -208,23 +226,34 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
 
     # Pass 1: compute MU = M * U[k_i] once per directed edge, extract diagonal N[n,n],
     # accumulate r_mean (and r_square_mean if F !== nothing).
+    # GEMMs, overlap diagonals and phases in parallel over k (k-local writes only);
+    # the reductions stay serial in the original (ik, j, n) order.
+    foreach_k(nk) do ik, _
+        @inbounds begin
+            U_i = @view U_array[:, :, ik]
+            for j in 1:nn
+                k_i = ws.k_idx[j, ik]
+                M = @view ws.overlaps[:, :, j, ik]
+                U_k = @view U_array[:, :, k_i]
+                MU_ij = @view ws.MU[:, :, j, ik]
+                mul!(MU_ij, M, U_k)
+                for n in 1:nw
+                    s = zero(ComplexF64)
+                    for m in 1:nb
+                        s += conj(U_i[m, n]) * MU_ij[m, n]
+                    end
+                    ws.N_diag[n, j, ik] = s
+                    ws.phases[n, j, ik] = angle(s)
+                end
+            end
+        end
+    end
     @inbounds for ik in 1:nk
-        U_i = @view U_array[:, :, ik]
         for j in 1:nn
-            k_i = ws.k_idx[j, ik]
-            M = @view ws.overlaps[:, :, j, ik]
-            U_k = @view U_array[:, :, k_i]
-            MU_ij = @view ws.MU[:, :, j, ik]
-            mul!(MU_ij, M, U_k)
             w_inv_nk = ws.weights[j, ik] * inv_nk
             for n in 1:nw
-                s = zero(ComplexF64)
-                for m in 1:nb
-                    s += conj(U_i[m, n]) * MU_ij[m, n]
-                end
-                ws.N_diag[n, j, ik] = s
-                p = angle(s)
-                ws.phases[n, j, ik] = p
+                s = ws.N_diag[n, j, ik]
+                p = ws.phases[n, j, ik]
                 if F !== nothing
                     abs2_s = abs2(s)
                     radial = is_log ? -log(abs2_s) : 1.0 - abs2_s
@@ -260,59 +289,73 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
         if ws.all_symmetric
             # Zero write-conflict per-k pass: reuses MU[j, ik] for both forward edge (ik, j)
             # and adjoint reverse edge (k_i, j_rev), requiring ZERO additional GEMMs.
-            @inbounds for ik in 1:nk
-                G_i = @view G[:, :, ik]
-                for j in 1:nn
-                    k_i = ws.k_idx[j, ik]
-                    jr = ws.rev_edge[j, ik]
-                    w_f = ws.weights[j, ik]
-                    w_r = ws.weights[jr, k_i]
-                    MU_ij = @view ws.MU[:, :, j, ik]
-                    for n in 1:nw
-                        dot_f = 0.0
-                        dot_r = 0.0
-                        for d in 1:dim
-                            rm = ws.r_mean[d, n]
-                            dot_f += rm * ws.b_vecs[d, j, ik]
-                            dot_r += rm * ws.b_vecs[d, jr, k_i]
-                        end
-                        c_f = _edge_coeff(ws.N_diag[n, j, ik], ws.phases[n, j, ik], dot_f, w_f, is_log)
-                        c_r = _edge_coeff(ws.N_diag[n, jr, k_i], ws.phases[n, jr, k_i], dot_r, w_r, is_log)
-                        tot = scale * (c_f + conj(c_r))
-                        for m in 1:nb
-                            G_i[m, n] += tot * MU_ij[m, n]
+            foreach_k(nk) do ik, _
+                @inbounds begin
+                    G_i = @view G[:, :, ik]
+                    for j in 1:nn
+                        k_i = ws.k_idx[j, ik]
+                        jr = ws.rev_edge[j, ik]
+                        w_f = ws.weights[j, ik]
+                        w_r = ws.weights[jr, k_i]
+                        MU_ij = @view ws.MU[:, :, j, ik]
+                        for n in 1:nw
+                            dot_f = 0.0
+                            dot_r = 0.0
+                            for d in 1:dim
+                                rm = ws.r_mean[d, n]
+                                dot_f += rm * ws.b_vecs[d, j, ik]
+                                dot_r += rm * ws.b_vecs[d, jr, k_i]
+                            end
+                            c_f = _edge_coeff(ws.N_diag[n, j, ik], ws.phases[n, j, ik], dot_f, w_f, is_log)
+                            c_r = _edge_coeff(ws.N_diag[n, jr, k_i], ws.phases[n, jr, k_i], dot_r, w_r, is_log)
+                            tot = scale * (c_f + conj(c_r))
+                            for m in 1:nb
+                                G_i[m, n] += tot * MU_ij[m, n]
+                            end
                         end
                     end
                 end
             end
         else
-            # General fallback for asymmetric / custom synthetic KPoints
-            @inbounds for ik in 1:nk
-                U_i = @view U_array[:, :, ik]
-                G_i = @view G[:, :, ik]
-                for j in 1:nn
-                    k_i = ws.k_idx[j, ik]
-                    G_k = @view G[:, :, k_i]
-                    w = ws.weights[j, ik]
-                    MU_ij = @view ws.MU[:, :, j, ik]
-                    jr = ws.rev_edge[j, ik]
-                    if jr != 0
-                        MdagU = @view ws.MU[:, :, jr, k_i]
-                    else
-                        M = @view ws.overlaps[:, :, j, ik]
-                        mul!(ws.MdagU_tmp, M', U_i)
-                        MdagU = ws.MdagU_tmp
-                    end
-                    for n in 1:nw
-                        dot_rb = 0.0
-                        for d in 1:dim
-                            dot_rb += ws.r_mean[d, n] * ws.b_vecs[d, j, ik]
+            # General fallback for asymmetric / custom synthetic KPoints (k-local writes, parallel safe)
+            foreach_k(nk) do ik, ch
+                @inbounds begin
+                    G_i = @view G[:, :, ik]
+                    buf = ws.MdagU_tmp[ch]
+                    for j in 1:nn
+                        w = ws.weights[j, ik]
+                        MU_ij = @view ws.MU[:, :, j, ik]
+                        for n in 1:nw
+                            dot_rb = 0.0
+                            for d in 1:dim
+                                dot_rb += ws.r_mean[d, n] * ws.b_vecs[d, j, ik]
+                            end
+                            c = scale * _edge_coeff(ws.N_diag[n, j, ik], ws.phases[n, j, ik], dot_rb, w, is_log)
+                            for m in 1:nb
+                                G_i[m, n] += c * MU_ij[m, n]
+                            end
                         end
-                        c = scale * _edge_coeff(ws.N_diag[n, j, ik], ws.phases[n, j, ik], dot_rb, w, is_log)
-                        cc = conj(c)
-                        for m in 1:nb
-                            G_i[m, n] += c * MU_ij[m, n]
-                            G_k[m, n] += cc * MdagU[m, n]
+                    end
+                    for (ks, js) in ws.in_edges[ik]
+                        w = ws.weights[js, ks]
+                        jr = ws.rev_edge[js, ks]
+                        if jr != 0
+                            MdagU = @view ws.MU[:, :, jr, ik]
+                        else
+                            M = @view ws.overlaps[:, :, js, ks]
+                            U_s = @view U_array[:, :, ks]
+                            mul!(buf, M', U_s)
+                            MdagU = buf
+                        end
+                        for n in 1:nw
+                            dot_rb = 0.0
+                            for d in 1:dim
+                                dot_rb += ws.r_mean[d, n] * ws.b_vecs[d, js, ks]
+                            end
+                            cc = conj(scale * _edge_coeff(ws.N_diag[n, js, ks], ws.phases[n, js, ks], dot_rb, w, is_log))
+                            for m in 1:nb
+                                G_i[m, n] += cc * MdagU[m, n]
+                            end
                         end
                     end
                 end
