@@ -124,14 +124,21 @@ mathematically guaranteeing Omega_I >= 0 and log-spread >= 0.
 function contract_kpoints(K::KPoints, frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
                           U_init::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
                           energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
-                          outer_pad_eV::Float64=25.0)
+                          outer_pad_eV::Float64=25.0,
+                          outer_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
     nk = length(K)
     nb = size(K[1].neighbors[1].overlap, 1)
     active_ids = Vector{Vector{Int}}(undef, nk)
     for k in 1:nk
         keep = Set{Int}(frozen_ids[k])
         union!(keep, target_ids[k])
-        if energies !== nothing
+        if outer_ids !== nothing
+            # Explicit per-k outer manifold (e.g. projectability-selected states); ghosts still dropped.
+            for b in outer_ids[k]
+                ghost = any(norm(@view nei.overlap[b, :]) > 2.5 for nei in K[k].neighbors)
+                (!ghost || b in frozen_ids[k]) && push!(keep, b)
+            end
+        elseif energies !== nothing
             Ek = energies[k]
             t_max = isempty(target_ids[k]) ? maximum(Ek) : maximum(Ek[b] for b in target_ids[k])
             e_cut = t_max + outer_pad_eV
@@ -208,9 +215,10 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                              energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
                              outer_pad_eV::Float64=20.0,
                              lambda::Float64=10.0, prox::Float64=0.5, alpha::Float64=0.2,
-                             iters::Int=50, seconds::Float64=1200.0)
+                             iters::Int=50, seconds::Float64=1200.0,
+                             outer_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
     lambda >= 0.0 && prox >= 0.0 && 0.0 < alpha <= 1.0 || throw(ArgumentError("Invalid damped_smv hyperparameters"))
-    K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
+    K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV, outer_ids=outer_ids)
     nk = length(K); nb, nw = size(U_init[1])
     unfrozen_ids, Q0, _, init_proj_err_max = _decompose_frozen_checked(U_init, frozen_ids)
     ut_local = _ut_local_indices(unfrozen_ids, target_ids)

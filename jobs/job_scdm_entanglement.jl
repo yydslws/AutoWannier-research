@@ -17,6 +17,60 @@ function ao_seed_gauge(U,C,S,W)
  return V,minimum(f.S),norm(C*V-W)/max(norm(W),eps())
 end
 
+"""PDWF initial subspace (Qiao, Pizzi & Marzari, npj Comput. Mater. 9, 208 (2023)) in the nonorthogonal AO basis.
+Projectors are the Lowdin-orthonormalised PAO Bloch sums g = phi_I S_II^{-1/2}, so A[n,j] = <psi_n|g_j> and
+p_n = sum_j |A[n,j]|^2 = (SC)_I^dagger S_II^{-1} (SC)_I. States with p < pmin leave the outer manifold; states with
+p >= pmax or E <= froz_max are frozen. The other nw - nf directions span the frozen-complement projection of A
+onto the kept free states (Wannier90 dis_proj_froz initial subspace). Returns A for the projection gauge."""
+function pdwf_init(E,C,S,config)
+ ids=Int.(config["pdwf_projector_ids"]);nw=config["num_wann"]
+ length(ids)==nw || throw(ArgumentError("PDWF needs one projector per Wannier function"))
+ pmax=Float64(config["pdwf_pmax"]);pmin=Float64(config["pdwf_pmin"]);emax=Float64(config["pdwf_froz_max_eV"])
+ 0<=pmin<pmax<=1 || throw(ArgumentError("Invalid PDWF thresholds"))
+ nk=length(E);U=Matrix{ComplexF64}[];A_all=Matrix{ComplexF64}[];frozen=Vector{Int}[];outer=Vector{Int}[]
+ capped=0;nf_max=0;nf_min=typemax(Int);no_min=typemax(Int);smin=Inf;pmin_seen=1.;pmax_seen=0.
+ for k in 1:nk
+  X=(S[k]*C[k])[ids,:]
+  SII=Hermitian((S[k][ids,ids]+S[k][ids,ids]')/2)
+  f=eigen(SII);minimum(f.values)>1e-10 || error("PDWF projector overlap is singular at k=$k")
+  isq=f.vectors*Diagonal(1 ./ sqrt.(f.values))*f.vectors'
+  A=Matrix((isq*X)')
+  p=vec(sum(abs2,A;dims=2))
+  pmin_seen=min(pmin_seen,minimum(p));pmax_seen=max(pmax_seen,maximum(p))
+  maximum(p)<=1+1e-8 && minimum(p)>=-1e-12 || error("PDWF projectability outside [0,1] at k=$k")
+  fr=sort!(union(findall(p.>=pmax),findall(E[k].<=emax)))
+  if length(fr)>nw
+   # More frozen states than Wannier functions: keep the lowest-energy ones (recorded in the audit).
+   fr=sort!(fr[sortperm(E[k][fr])][1:nw]);capped+=1
+  end
+  ou=sort!(union(findall(p.>=pmin),fr))
+  free=setdiff(ou,fr);nr=nw-length(fr)
+  length(free)>=nr || error("PDWF outer manifold has fewer free states than needed at k=$k")
+  Uk=zeros(ComplexF64,size(C[k],2),nw)
+  for (j,b) in enumerate(fr);Uk[b,j]=1;end
+  if nr>0
+   g=svd(A[free,:]);smin=min(smin,g.S[nr])
+   g.S[nr]>1e-8 || error("PDWF projections are rank deficient on the free states at k=$k")
+   Uk[free,length(fr)+1:nw]=g.U[:,1:nr]
+  end
+  push!(U,Uk);push!(A_all,A);push!(frozen,fr);push!(outer,ou)
+  nf_max=max(nf_max,length(fr));nf_min=min(nf_min,length(fr));no_min=min(no_min,length(ou))
+ end
+ audit=Dict("method"=>"pdwf","projector_ids"=>ids,"pmax"=>pmax,"pmin"=>pmin,"froz_max_eV"=>emax,
+  "frozen_min"=>nf_min,"frozen_max"=>nf_max,"outer_min"=>no_min,"kpoints_frozen_capped"=>capped,
+  "min_free_singular"=>isfinite(smin) ? smin : nothing,"projectability_min"=>pmin_seen,"projectability_max"=>pmax_seen)
+ return U,audit,frozen,outer,A_all
+end
+
+"""Rotate each U[k] to the polar factor of U[k]'A[k] (projection gauge after disentanglement)."""
+function projection_gauge(U,A)
+ out=similar(U);smin=Inf
+ for k in eachindex(U)
+  f=svd(U[k]'*A[k]);smin=min(smin,minimum(f.S));out[k]=U[k]*(f.U*f.Vt)
+ end
+ return out,smin
+end
+
 function resolve_frozen_bounds!(config, full_E)
  if get(config,"scdm_frozen",false) && !haskey(config,"scdm_frozen_bounds") && !haskey(config,"scdm_frozen_halfwidth")
   o=get(config,"common_target_offset",get(config,"scdm_exclude_bands",0))
@@ -146,9 +200,16 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   end
  end
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
- U,audit=scdm_entanglement.construct(E,C,config;overlaps=S,spinful=spinful,site_norbits=site_norbits)
+ pdwf=(get(config,"init_method","scdm")=="pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing
+ if pdwf
+  spinful && error("PDWF baseline supports non-SOC inputs only")
+  get(config,"scdm_frozen",false) && error("PDWF uses its own frozen states; scdm_frozen must be off")
+  U,audit,pd_frozen,pd_outer,pd_A=pdwf_init(E,C,S,config)
+ else
+  U,audit=scdm_entanglement.construct(E,C,config;overlaps=S,spinful=spinful,site_norbits=site_norbits)
+ end
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
- audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]]
+ pdwf || (audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]])
  seed_audit=nothing
  if haskey(config,"mlwf_initial_ao_file")
   !haskey(config,"mlwf_initial_global_seed") || error("AO seed and random rotation are mutually exclusive")
@@ -178,8 +239,9 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
- frozen_ids_vec=get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config))) for k in 1:nk] : [Int[] for _ in 1:nk]
- target_ids_vec=[collect(first_target_idx:first_target_idx+target_cnt-1) for _ in 1:nk]
+ frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config))) for k in 1:nk] : [Int[] for _ in 1:nk])
+ # PDWF disentangles without any knowledge of our target bands.
+ target_ids_vec=pdwf ? [Int[] for _ in 1:nk] : [collect(first_target_idx:first_target_idx+target_cnt-1) for _ in 1:nk]
  sub_frozen_ids_vec=[begin
   u=sort!(union(frozen_ids_vec[k],target_ids_vec[k]))
   (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]
@@ -199,9 +261,13 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  if sub_mode_run=="damped_smv" && sub_performed_run
   omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit_run=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
+  U,sub_audit_run=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds,outer_ids=pd_outer)
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   omega_after_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
+ end
+ if pdwf
+  sub_mode_run in ("none","damped_smv") || error("PDWF baseline uses SMV disentanglement only")
+  U,gs=projection_gauge(U,pd_A);audit["projection_gauge_min_singular"]=gs
  end
 
  g_tol=Float64(get(config,"mlwf_g_tol",1e-6))
@@ -277,7 +343,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   omega_I_final=spread_functional.get_Omega_I(K,Uf)
   sub_drift_max=maximum(norm(Uf[k]*Uf[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
   final_frozen_error=0.
-  if get(config,"scdm_frozen",false)
+  if get(config,"scdm_frozen",false) || pdwf
    for k in 1:nk
     ids=frozen_ids_vec[k]
     F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
@@ -306,7 +372,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
    "post_mlwf" => Dict("performed"=>post_mlwf_performed,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason),
   )
-  report=Dict("AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
+  report=Dict("AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf,"init_method"=>pdwf ? "pdwf" : "scdm",
    "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
    "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,
    "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,
