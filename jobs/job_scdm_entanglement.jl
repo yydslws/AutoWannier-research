@@ -170,7 +170,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sub_optimizer=String(get(config,"subspace_opt_optimizer","cg"))
  sub_optimizer in ("cg","lbfgs") || throw(ArgumentError("Invalid subspace_opt_optimizer: $sub_optimizer"))
  sub_iters=Int(get(config,"subspace_opt_iters",sub_mode_run=="damped_smv" ? 50 : 6000))
- sub_seconds=Float64(get(config,"subspace_opt_seconds",1800.0))
+ sub_seconds=Float64(get(config,"subspace_opt_seconds",5400.0))
  sub_outer_pad=Float64(get(config,"subspace_opt_outer_pad_eV",25.0))
  sub_min_oi_per_w=Float64(get(config,"subspace_opt_min_omega_i_per_wann",0.0))
  sub_require_extra=Bool(get(config,"subspace_opt_require_extra_capacity",false))
@@ -360,7 +360,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
    post_cfg=copy(config)
    post_cfg["mlwf_iterations"]=Int(get(config,"subspace_opt_post_mlwf_iters",5000))
-   post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",600.0))
+   post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",1800.0))
    t_post=time()
    gauge_post,post_res=maximally_localized.optimize_U_on_stiefel_manifold(KK_post,g0_post;maximally_localized.configuration(post_cfg;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
    post_mlwf_seconds_run=time()-t_post

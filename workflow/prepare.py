@@ -150,7 +150,7 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     # Projection/energy targets may cut through valence bands. Capacity and
     # freezing must both use the chosen input manifold, including near its edge.
     if capacity_policy == 'final':
-        s_sec = float(screen_seconds if screen_seconds is not None else config.get('screen_mlwf_seconds', 600.))
+        s_sec = float(screen_seconds if screen_seconds is not None else config.get('screen_mlwf_seconds', 1800.))
         s_iter = int(screen_iterations if screen_iterations is not None else config.get('screen_mlwf_iterations', 10000000))
         cs = candidates(a, b, en, L, U, ef, n, o, clip_to_manifold=projected_target and o>0,
                         kmesh=fine_mesh, extras=EXTRAS_SOC if spinful else EXTRAS_FINAL,
@@ -170,19 +170,16 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     if capacity_policy == 'final':
         info.update(fine_mesh=fine_mesh, coarse_mesh=coarse_mesh, mesh_policy=eff_mesh_policy)
     if capacity_policy != 'legacy':
-        spec = config.get('projection_orbitals') or (config.get('target') or {}).get('orbitals') or auto_spec
-        if not spec:
-            raise ValueError('Capacity rule requires target.orbitals or explicit projection_orbitals')
-        ids = orbital_indices(spec,elements,ao.types,spinful=spinful)
-        highest = float(0.5*(weight[ids,o+n-2].sum()+weight[ids,o+n-1].sum())) if spinful and n >= 2 else float(weight[ids,o+n-1].sum())
+        gap = isolation_gap(en, o, n)
         rule_mode = 'auto' if capacity_policy == 'final' else capacity_policy
-        decision = capacity_decision(highest, rule_mode)
+        decision = capacity_decision(gap, rule_mode)
         if capacity_policy == 'final':
             decision['requested_policy'] = 'final'
-        info['capacity_rule'] = dict(projection_orbitals=spec,AO_indices_0based=ids,
-            definition='sum_I |S^(1/2) C_N|^2, equal-k training mean',
-            training_mesh=list(fine_mesh),training_points=int(np.prod(fine_mesh)),threshold=.25,
-            highest_target_band_mean=highest,**decision)
+        info['capacity_rule'] = dict(
+            definition='min over training k of the direct gap between the target bands and the nearest outside band',
+            training_mesh=list(fine_mesh),training_points=int(len(en)),threshold_eV=GAP_THRESHOLD_EV,
+            isolation_gap_eV=None if np.isinf(gap) else gap,
+            gap_below_eV=_side_gap(en, o-1, o), gap_above_eV=_side_gap(en, o+n-1, o+n),**decision)
         # Fixed mu0/sigma grid only; no historical A/B or second-mu candidates.
         cs = [c for c in cs if c['id'].startswith('grid-') and c['id'].endswith('-mu0')]
         if decision['effective_policy'] == 'none':
@@ -190,13 +187,29 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     return cs, ao, info
 
 
-def capacity_decision(highest, policy='auto'):
-    """The preregistered strict 0.25 boundary, independent of error metrics."""
-    if not np.isfinite(highest) or highest < 0 or highest > 1+1e-8:
-        raise ValueError('Invalid highest-band projectability')
+GAP_THRESHOLD_EV = 0.3
+
+
+def _side_gap(energies, below, above):
+    """Smallest direct gap between two band columns on the training mesh (None if one is absent)."""
+    if below < 0 or above >= energies.shape[1]:
+        return None
+    return float(np.min(energies[:, above] - energies[:, below]))
+
+
+def isolation_gap(energies, offset, count):
+    """Smallest direct gap (eV) between the target bands and any outside band; inf if none exist."""
+    gaps = [g for g in (_side_gap(energies, offset-1, offset), _side_gap(energies, offset+count-1, offset+count)) if g is not None]
+    return min(gaps) if gaps else float('inf')
+
+
+def capacity_decision(gap, policy='auto'):
+    """Isolated targets (gap >= 0.3 eV at every training k) are spanned exactly by N orbitals; entangled ones scan."""
+    if np.isnan(gap) or gap < -1e-9:
+        raise ValueError('Invalid isolation gap')
     if policy not in ('auto','scan','none'):
         raise ValueError('Capacity rule policy must be auto, scan or none')
-    predicted = 'scan' if highest < .25 else 'none'
+    predicted = 'scan' if gap < GAP_THRESHOLD_EV else 'none'
     return dict(requested_policy=policy,predicted_policy=predicted,
                 effective_policy=predicted if policy=='auto' else policy)
 

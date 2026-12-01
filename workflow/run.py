@@ -86,7 +86,7 @@ class Server:
         self.p.stdin.write(json.dumps(dict(config=cfg,out=str(out)))+'\n')
         self.p.stdin.flush()
         if timeout is None:
-            extra = (float(cfg.get('subspace_opt_seconds', 1800.)) + float(cfg.get('subspace_opt_post_mlwf_seconds', 600.))) if cfg.get('subspace_opt_mode', 'none') != 'none' else 0.0
+            extra = (float(cfg.get('subspace_opt_seconds', 5400.)) + float(cfg.get('subspace_opt_post_mlwf_seconds', 1800.))) if cfg.get('subspace_opt_mode', 'none') != 'none' else 0.0
             timeout = cfg['mlwf_seconds'] + extra + 1200
         return self.receive(timeout)
 
@@ -118,9 +118,9 @@ def run(args):
         cli_screen_iter = getattr(args,'screen_iterations',None)
         cli_confirm_sec = getattr(args,'mlwf_seconds',None)
         cli_confirm_iter = getattr(args,'mlwf_iterations',None)
-        eff_screen_sec = float(cli_screen_sec if cli_screen_sec is not None else config.get('screen_mlwf_seconds', 600.))
+        eff_screen_sec = float(cli_screen_sec if cli_screen_sec is not None else config.get('screen_mlwf_seconds', 1800.))
         eff_screen_iter = int(cli_screen_iter if cli_screen_iter is not None else config.get('screen_mlwf_iterations', 10000000))
-        eff_confirm_sec = float(cli_confirm_sec if cli_confirm_sec is not None else config.get('mlwf_seconds', 3600.))
+        eff_confirm_sec = float(cli_confirm_sec if cli_confirm_sec is not None else config.get('mlwf_seconds', 10800.))
         eff_confirm_iter = int(cli_confirm_iter if cli_confirm_iter is not None else config.get('mlwf_iterations', 10000000))
 
         if policy == 'legacy':

@@ -22,11 +22,13 @@ def row(omega,error,converged=False):
 
 class Selection(unittest.TestCase):
     def test_capacity_rule_is_strict_and_forced_arms_preserve_prediction(self):
-        self.assertEqual(capacity_decision(.249999)['effective_policy'],'scan')
-        self.assertEqual(capacity_decision(.25)['effective_policy'],'none')
+        self.assertEqual(capacity_decision(.299999)['effective_policy'],'scan')
+        self.assertEqual(capacity_decision(.3)['effective_policy'],'none')
+        self.assertEqual(capacity_decision(0.)['effective_policy'],'scan')
+        self.assertEqual(capacity_decision(float('inf'))['effective_policy'],'none')
         self.assertEqual(capacity_decision(.7,'scan')['predicted_policy'],'none')
         self.assertEqual(capacity_decision(.7,'scan')['effective_policy'],'scan')
-        for bad in [float('nan'),-.1,1.1]:
+        for bad in [float('nan'),-.1]:
             with self.assertRaises(ValueError):capacity_decision(bad)
 
     def test_training_policy_filters_mu_and_does_not_read_development(self):
@@ -37,13 +39,14 @@ class Selection(unittest.TestCase):
             types=[[0,1]]
             def bands(self,q):raise AssertionError('Prediction must not load development spectra')
         cfg={'target':{'orbitals':'S:s,S:p'}}
-        en=np.tile([-5.,-1.,1.,3.,7.],(256,1))
-        for highest,expected in [(.2,6),(.25,1)]:
-            weight=np.zeros((4,5));weight[:,:4]=np.eye(4);weight[:,3]*=highest
+        for outside,expected in [(3.2,6),(3.5,1),(7.,1)]:
+            en=np.tile([-5.,-1.,1.,3.,outside],(256,1))
+            weight=np.zeros((4,5));weight[:,:4]=np.eye(4)
             with patch.object(prep,'AO',return_value=FakeAO()),patch.object(prep,'training',return_value=(en,weight)),patch.object(prep.np,'loadtxt',return_value=np.array([16])),patch.object(prep,'column_pool',return_value=list(range(1,6))):
                 cs,_,info=prepare_training(cfg,Path('/unused'),'auto')
             self.assertEqual(len(cs),expected)
-            self.assertEqual(info['capacity_rule']['highest_target_band_mean'],highest)
+            self.assertAlmostEqual(info['capacity_rule']['isolation_gap_eV'],outside-3.)
+            self.assertIsNone(info['capacity_rule']['gap_below_eV'])
             self.assertTrue(all(c['id'].endswith('-mu0') for c in cs))
             self.assertTrue(all(c['config']['scdm_mu']==2.2 for c in cs))
             self.assertTrue(all(c['config']['scdm_sigma']==1.6 for c in cs))
@@ -110,7 +113,7 @@ class Selection(unittest.TestCase):
                     '--development-kpoints',str(d/'dev.json'),'--scdm_dir',str(directory),'--workers','1'])
             self.assertEqual(rc,0)
             self.assertEqual(len(calls),18) # shared all-target and Ef+-2 config
-            self.assertEqual([c['mlwf_seconds'] for c in calls],[600]*14+[3600]*4)
+            self.assertEqual([c['mlwf_seconds'] for c in calls],[600]*14+[10800]*4)
             self.assertEqual([c['mlwf_initial_global_seed'] for c in calls[-4:]],SEEDS)
             result=json.loads((directory/'result.json').read_text())
             chosen=result['selected']['all_target']['receipt']
@@ -148,7 +151,7 @@ class Selection(unittest.TestCase):
             with patch.object(driver,'prepare',return_value=(cs,np.zeros((224,3)),np.zeros((224,1)),info)),patch.object(driver,'Server',FakeServer),patch.object(driver,'Model',FakeModel),redirect_stdout(io.StringIO()):
                 rc=autowannier.main(['select','--config',str(d/'cfg.json'),'--deeph_dir',str(d),'--development-kpoints',str(d/'dev.json'),'--scdm_dir',str(out),'--capacity-policy','auto','--workers','1'])
             self.assertEqual(rc,0)
-            self.assertEqual([c['mlwf_seconds'] for c in calls],[3600]*4)
+            self.assertEqual([c['mlwf_seconds'] for c in calls],[10800]*4)
             result=json.loads((out/'result.json').read_text())
             self.assertEqual(result['screen'],[])
             self.assertFalse(result['screen_performed'])
