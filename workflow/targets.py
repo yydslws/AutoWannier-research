@@ -30,27 +30,145 @@ def minimal_valence_shells(z):
     raise ValueError(f'Unsupported atomic number for auto minimal valence basis: {z}')
 
 
-def minimal_valence_orbitals(elements, types):
-    """Derive a canonical comma-separated orbital spec from minimal valence shells present in AO basis."""
+SEMICORE_DEPTH_EV = 15.0
+SEMICORE_WEIGHT_THRESHOLD = 0.50
+
+
+def _shell_deep_fractions(elements, types, energies, weights, ef, *, spinful=False):
+    """Fraction of each (Z, l, radial) shell Lowdin weight lying below ef - SEMICORE_DEPTH_EV."""
+    emean = np.asarray(energies, dtype=float).mean(axis=0) - float(ef)
+    deep_mask = emean < -SEMICORE_DEPTH_EV
+    shells = {}
+    start = 0
+    for z, atom_types in zip(elements, types):
+        zi = int(z)
+        n_sp = sum(2 * int(l) + 1 for l in atom_types)
+        radial = {}
+        loc = 0
+        for l in atom_types:
+            li = int(l)
+            radial[li] = radial.get(li, 0) + 1
+            deg = 2 * li + 1
+            key = (zi, li, radial[li])
+            ids = shells.setdefault(key, [])
+            ids.extend(range(start + loc, start + loc + deg))
+            if spinful:
+                ids.extend(range(start + n_sp + loc, start + n_sp + loc + deg))
+            loc += deg
+        start += n_sp * (2 if spinful else 1)
+    fracs = {}
+    for key, ids in shells.items():
+        ws = weights[ids].sum(axis=0)
+        tot = float(ws.sum())
+        fracs[key] = float(ws[deep_mask].sum() / tot) if tot > 0 else 0.0
+    return fracs
+
+
+def _fmt_shell(sym, lbl, radial):
+    return f'{sym}:{lbl}' if radial == 1 else f'{sym}:{lbl}{radial}'
+
+
+def minimal_valence_orbitals(elements, types, *, energies=None, weights=None, ef=None, spinful=False):
+    """Derive a canonical comma-separated orbital spec from minimal valence shells present in AO basis.
+    When training-mesh (energies, weights, ef) are supplied:
+      - Exclude semicore s1 shells (deep weight >= 0.50 below E_F - 15 eV) on alkali/alkaline-earth
+        elements, falling back to the first non-semicore s radial only if no other element contributes.
+      - For pure d-block metals/intermetallics, include each element's first non-semicore valence s
+        shell alongside its first non-semicore d shell (capturing s-d hybridization, e.g. W:s,W:d).
+    """
     seen_el = []
     present = {}
+    radials = {}
     for z, shells in zip(elements, types):
         zi = int(z)
         if zi not in present:
             seen_el.append(zi)
             present[zi] = set()
-        present[zi].update(int(l) for l in shells)
+            radials[zi] = {}
+        counts = {}
+        for l in shells:
+            li = int(l)
+            present[zi].add(li)
+            counts[li] = counts.get(li, 0) + 1
+        for li, cnt in counts.items():
+            radials[zi][li] = max(radials[zi].get(li, 0), cnt)
+    if energies is None or weights is None or ef is None:
+        tokens = []
+        for zi in seen_el:
+            if not 1 <= zi <= len(SYMBOLS):
+                raise ValueError(f'Unsupported atomic number: {zi}')
+            sym = SYMBOLS[zi - 1]
+            avail = present[zi]
+            chosen = [lbl for lbl in minimal_valence_shells(zi) if 'spdf'.index(lbl) in avail]
+            if not chosen:
+                raise ValueError(f'No minimal valence shell available in AO basis for {sym}')
+            for lbl in chosen:
+                tokens.append(f'{sym}:{lbl}')
+        return ','.join(tokens)
+
+    deep = _shell_deep_fractions(elements, types, energies, weights, ef, spinful=spinful)
+    all_d = bool(seen_el) and all(zi in _D_BLOCK for zi in seen_el)
+
+    def first_non_semicore(zi, li):
+        for r in range(1, radials[zi].get(li, 0) + 1):
+            if deep.get((zi, li, r), 0.0) < SEMICORE_WEIGHT_THRESHOLD:
+                return r
+        return None
+
     tokens = []
+    deferred_s_metals = []
     for zi in seen_el:
         if not 1 <= zi <= len(SYMBOLS):
             raise ValueError(f'Unsupported atomic number: {zi}')
         sym = SYMBOLS[zi - 1]
         avail = present[zi]
-        chosen = [lbl for lbl in minimal_valence_shells(zi) if 'spdf'.index(lbl) in avail]
-        if not chosen:
-            raise ValueError(f'No minimal valence shell available in AO basis for {sym}')
-        for lbl in chosen:
-            tokens.append(f'{sym}:{lbl}')
+        if zi in _S_BLOCK:
+            if 0 not in avail:
+                raise ValueError(f'No minimal valence shell available in AO basis for {sym}')
+            if zi <= 2 or deep.get((zi, 0, 1), 0.0) < SEMICORE_WEIGHT_THRESHOLD:
+                tokens.append(f'{sym}:s')
+            else:
+                deferred_s_metals.append((zi, sym))
+        elif zi in _P_BLOCK:
+            chosen = [lbl for lbl in ('s', 'p') if 'spdf'.index(lbl) in avail]
+            if not chosen:
+                raise ValueError(f'No minimal valence shell available in AO basis for {sym}')
+            for lbl in chosen:
+                tokens.append(f'{sym}:{lbl}')
+        elif zi in _D_BLOCK:
+            added = False
+            if all_d and 0 in avail:
+                rs = first_non_semicore(zi, 0)
+                if rs is not None:
+                    tokens.append(_fmt_shell(sym, 's', rs))
+                    added = True
+            if 2 in avail:
+                rd = first_non_semicore(zi, 2)
+                if rd is not None:
+                    tokens.append(_fmt_shell(sym, 'd', rd))
+                    added = True
+            if not added:
+                raise ValueError(f'No minimal valence shell available in AO basis for {sym}')
+        elif zi in _F_BLOCK:
+            added = False
+            for lbl, li in (('d', 2), ('f', 3)):
+                if li in avail:
+                    r = first_non_semicore(zi, li)
+                    if r is not None:
+                        tokens.append(_fmt_shell(sym, lbl, r))
+                        added = True
+            if not added:
+                raise ValueError(f'No minimal valence shell available in AO basis for {sym}')
+        else:
+            raise ValueError(f'Unsupported atomic number for auto minimal valence basis: {zi}')
+
+    if not tokens and deferred_s_metals:
+        for zi, sym in deferred_s_metals:
+            rs = first_non_semicore(zi, 0)
+            if rs is not None:
+                tokens.append(_fmt_shell(sym, 's', rs))
+    if not tokens:
+        raise ValueError('No valence orbital shell remained after semicore filtering')
     return ','.join(tokens)
 
 
@@ -96,13 +214,13 @@ def resolve_target(config, energies, weights, elements, types, ef, *, spinful=Fa
         if has_legacy:
             target = dict(offset=config.get('target_offset'), count=config.get('target_count'))
         else:
-            target = dict(orbitals=minimal_valence_orbitals(elements, types))
+            target = dict(orbitals=minimal_valence_orbitals(elements, types, energies=energies, weights=weights, ef=ef, spinful=spinful))
     elif has_legacy:
         raise ValueError('Use target or legacy target_offset/count, not both')
     elif set(target) == {'auto'}:
         if target['auto'] is not True:
             raise ValueError('target.auto must be true')
-        target = dict(orbitals=minimal_valence_orbitals(elements, types))
+        target = dict(orbitals=minimal_valence_orbitals(elements, types, energies=energies, weights=weights, ef=ef, spinful=spinful))
     mode = set(target)
     if mode == {'offset', 'count'}:
         offset, count = target['offset'], target['count']

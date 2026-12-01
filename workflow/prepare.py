@@ -137,7 +137,7 @@ def prepare_training(config, pre, capacity_policy='legacy', *, mesh_policy=None,
     has_lower_gap = not o or en[:,o].min()-en[:,o-1].max() > 1e-6
     raw_target = config.get('target')
     auto_target = (raw_target is None and 'target_offset' not in config and 'target_count' not in config) or (isinstance(raw_target, dict) and set(raw_target) == {'auto'})
-    auto_spec = minimal_valence_orbitals(elements, ao.types) if auto_target else None
+    auto_spec = minimal_valence_orbitals(elements, ao.types, energies=en, weights=weight, ef=ef, spinful=spinful) if auto_target else None
     projected_target = auto_target or bool(set(raw_target or {}) & {'orbitals', 'energy'})
     if not has_lower_gap and not projected_target:
         raise ValueError('No global semicore/target gap')

@@ -72,3 +72,31 @@ class Targets(unittest.TestCase):
         w = np.eye(8)
         self.assertEqual(resolve_target({}, en, w, [5, 7], [[0,1], [0,1]], 0.0), (0, 8))
         self.assertEqual(resolve_target({'target': {'auto': True}}, en, w, [5, 7], [[0,1], [0,1]], 0.0), (0, 8))
+
+
+    def test_auto_semicore_filter_and_pure_d_metal(self):
+        from workflow.targets import minimal_valence_orbitals
+        # CaO: Ca:s1 is semicore (-30 eV), O:s1 (-17 eV) and O:p1 (-2 eV) are valence -> O:s,O:p
+        # AO layout: Ca [s1, s2, p1] (5 orbs), O [s1, p1] (4 orbs) => 9 orbs, 9 bands
+        en = np.array([[-30., -20., -20., -20., -17., -3., -2., -1., +8.]])
+        w = np.eye(9)
+        spec_cao = minimal_valence_orbitals([20, 8], [[0, 0, 1], [0, 1]], energies=en, weights=w, ef=0.0)
+        self.assertEqual(spec_cao, 'O:s,O:p')
+        # Pure d-block metal W: W:s1 (valence 6s), W:p1 (semicore 5p), W:d1 (5d) -> W:s,W:d
+        en_w = np.array([[-25., -25., -25., -4., -2., -1., 0., 1., 2.]])
+        w_w = np.zeros((9, 9))
+        w_w[0, 8] = 1.0          # W:s1 at +2 eV (non-semicore)
+        w_w[1:4, 0:3] = np.eye(3) # W:p1 at -25 eV (semicore)
+        w_w[4:9, 3:8] = np.eye(5) # W:d1 at -4..+1 eV
+        self.assertEqual(minimal_valence_orbitals([74], [[0, 1, 2]], energies=en_w, weights=w_w, ef=0.0), 'W:s,W:d')
+        # Pure d-block intermetallic with semicore Sc:s1 -> Sc:s2,Sc:d,Ag:s,Ag:d
+        en_agsc = np.array([[-35., -2., -1., 0., 1., 2., 3., -3., -2., -1., 0., 1., 2.]])
+        w_agsc = np.eye(13)
+        self.assertEqual(
+            minimal_valence_orbitals([21, 47], [[0, 0, 2], [0, 2]], energies=en_agsc, weights=w_agsc, ef=0.0),
+            'Sc:s2,Sc:d,Ag:s,Ag:d'
+        )
+        # Elemental alkali metal Na (s1 semicore, s2 valence) falls back to Na:s2
+        en_na = np.array([[-40., -1.]])
+        w_na = np.eye(2)
+        self.assertEqual(minimal_valence_orbitals([11], [[0, 0]], energies=en_na, weights=w_na, ef=0.0), 'Na:s2')
