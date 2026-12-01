@@ -162,14 +162,14 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   change<1e-8 || error("AO seed changed target subspace")
   seed_audit=Dict("file"=>config["mlwf_initial_ao_file"],"minimum_projected_singular"=>minimum(sig),"max_relative_AO_residual"=>maximum(res),"subspace_change"=>change,"random_rotation"=>false)
  end
- sub_mode=String(get(config,"subspace_opt_mode","none"))
- sub_mode in ("none","damped_smv","joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode"))
+ sub_mode_run=String(get(config,"subspace_opt_mode","none"))
+ sub_mode_run in ("none","damped_smv","joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode_run"))
  sub_lambda=Float64(get(config,"subspace_opt_lambda",10.0))
  sub_prox=Float64(get(config,"subspace_opt_prox",0.5))
  sub_alpha=Float64(get(config,"subspace_opt_alpha",0.2))
  sub_optimizer=String(get(config,"subspace_opt_optimizer","cg"))
  sub_optimizer in ("cg","lbfgs") || throw(ArgumentError("Invalid subspace_opt_optimizer: $sub_optimizer"))
- sub_iters=Int(get(config,"subspace_opt_iters",sub_mode=="damped_smv" ? 50 : 6000))
+ sub_iters=Int(get(config,"subspace_opt_iters",sub_mode_run=="damped_smv" ? 50 : 6000))
  sub_seconds=Float64(get(config,"subspace_opt_seconds",1800.0))
  sub_outer_pad=Float64(get(config,"subspace_opt_outer_pad_eV",25.0))
  sub_min_oi_per_w=Float64(get(config,"subspace_opt_min_omega_i_per_wann",0.0))
@@ -187,21 +187,21 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
 
  U_pre_sub=deepcopy(U)
  omega_I_initial=spread_functional.get_Omega_I(K,U)
- sub_requested=(sub_mode!="none")
- sub_skip_no_extra=(sub_requested && sub_require_extra && nw<=target_cnt)
- sub_skip_oi=(sub_requested && !sub_skip_no_extra && sub_min_oi_per_w>0.0 && (omega_I_initial/nw)<sub_min_oi_per_w)
- sub_skipped=(sub_skip_no_extra || sub_skip_oi)
+ sub_requested_run=(sub_mode_run!="none")
+ sub_skip_no_extra=(sub_requested_run && sub_require_extra && nw<=target_cnt)
+ sub_skip_oi=(sub_requested_run && !sub_skip_no_extra && sub_min_oi_per_w>0.0 && (omega_I_initial/nw)<sub_min_oi_per_w)
+ sub_skipped_run=(sub_skip_no_extra || sub_skip_oi)
  sub_skip_reason=sub_skip_no_extra ? "no_extra_capacity_dof" : (sub_skip_oi ? "omega_I_per_wann_below_threshold" : nothing)
- sub_performed=(sub_requested && !sub_skipped)
- omega_before_sub=nothing; omega_after_sub=nothing; sub_audit=nothing
- if sub_skipped
-  sub_audit=Dict("mode"=>sub_mode,"performed"=>false,"skipped"=>true,"reason"=>sub_skip_reason,"nw"=>nw,"target_count"=>target_cnt,"omega_I_per_wann"=>omega_I_initial/nw,"threshold"=>sub_min_oi_per_w,"require_extra_capacity"=>sub_require_extra,"iterations"=>0,"seconds"=>0.0,"converged"=>nothing,"stop_reason"=>"skipped_by_gate","target_fidelity_loss_final"=>0.0)
+ sub_performed_run=(sub_requested_run && !sub_skipped_run)
+ omega_before_sub_run=nothing; omega_after_sub_run=nothing; sub_audit_run=nothing
+ if sub_skipped_run
+  sub_audit_run=Dict("mode"=>sub_mode_run,"performed"=>false,"skipped"=>true,"reason"=>sub_skip_reason,"nw"=>nw,"target_count"=>target_cnt,"omega_I_per_wann"=>omega_I_initial/nw,"threshold"=>sub_min_oi_per_w,"require_extra_capacity"=>sub_require_extra,"iterations"=>0,"seconds"=>0.0,"converged"=>nothing,"stop_reason"=>"skipped_by_gate","target_fidelity_loss_final"=>0.0)
  end
- if sub_mode=="damped_smv" && sub_performed
-  omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
-  sub_audit["performed"]=true; sub_audit["skipped"]=false
-  omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
+ if sub_mode_run=="damped_smv" && sub_performed_run
+  omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
+  U,sub_audit_run=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds)
+  sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
+  omega_after_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
  end
 
  g_tol=Float64(get(config,"mlwf_g_tol",1e-6))
@@ -238,14 +238,123 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
  pre_mlwf_converged=mlwf ? (pre_mlwf_gradient<=g_tol) : nothing
- post_mlwf_performed=false; post_mlwf_gradient=nothing; post_mlwf_converged=nothing
- post_mlwf_iterations=nothing; post_mlwf_seconds=nothing; post_mlwf_stop_reason=nothing
- if sub_mode=="joint_manifold" && sub_performed
-  omega_before_sub=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer)
-  sub_audit["performed"]=true; sub_audit["skipped"]=false
+ post_mlwf_performed_run=false; post_mlwf_gradient_run=nothing; post_mlwf_converged_run=nothing
+ post_mlwf_iterations_run=nothing; post_mlwf_seconds_run=nothing; post_mlwf_stop_reason_run=nothing
+ # Endpoint writer shared by the final endpoint and the optional pre-joint (L6) snapshot.
+ # as_l6=true reports the state exactly as a run without subspace optimisation would (same checks,
+ # same files); it is called before joint optimisation starts, so it sees the pre-joint U.
+ function _emit_endpoint(Uf,dir,as_l6)
+  local sub_opt_converged,sub_opt_gradient,sub_opt_iterations,sub_opt_seconds,sub_opt_stop_reason,gradient,overall_converged,omega_I_final,sub_drift_max,final_frozen_error,H,ef,coverage,first_target,target_count,near,soc_trs,convergence_stages,report
+  local sub_performed=as_l6 ? false : sub_performed_run
+  local sub_mode=as_l6 ? "none" : sub_mode_run
+  local sub_requested=as_l6 ? false : sub_requested_run
+  local sub_skipped=as_l6 ? false : sub_skipped_run
+  local sub_audit=as_l6 ? nothing : sub_audit_run
+  local post_mlwf_performed=as_l6 ? false : post_mlwf_performed_run
+  local post_mlwf_gradient=as_l6 ? nothing : post_mlwf_gradient_run
+  local post_mlwf_converged=as_l6 ? nothing : post_mlwf_converged_run
+  local post_mlwf_iterations=as_l6 ? nothing : post_mlwf_iterations_run
+  local post_mlwf_seconds=as_l6 ? nothing : post_mlwf_seconds_run
+  local post_mlwf_stop_reason=as_l6 ? nothing : post_mlwf_stop_reason_run
+  local omega_before_sub=as_l6 ? nothing : omega_before_sub_run
+  local omega_after_sub=as_l6 ? nothing : omega_after_sub_run
+  mkpath(dir)
+  sub_opt_converged=sub_performed ? Bool(sub_audit["converged"]) : nothing
+  sub_opt_gradient=(sub_performed && haskey(sub_audit,"projected_gradient_inf")) ? Float64(sub_audit["projected_gradient_inf"]) : nothing
+  sub_opt_iterations=sub_performed ? Int(sub_audit["iterations"]) : 0
+  sub_opt_seconds=sub_performed ? Float64(sub_audit["seconds"]) : 0.0
+  sub_opt_stop_reason=sub_performed ? String(sub_audit["stop_reason"]) : (sub_skipped ? "skipped_by_gate" : nothing)
+  if sub_performed && sub_mode=="joint_manifold"
+   gradient=post_mlwf_performed ? max(sub_opt_gradient,post_mlwf_gradient) : sub_opt_gradient
+   overall_converged=post_mlwf_performed ? (sub_opt_converged && post_mlwf_converged) : sub_opt_converged
+  elseif sub_performed && sub_mode=="damped_smv"
+   gradient=pre_mlwf_gradient
+   overall_converged=(mlwf ? pre_mlwf_converged : true) && sub_opt_converged
+  else
+   gradient=pre_mlwf_gradient
+   overall_converged=pre_mlwf_converged
+  end
+  omega_I_final=spread_functional.get_Omega_I(K,Uf)
+  sub_drift_max=maximum(norm(Uf[k]*Uf[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
+  final_frozen_error=0.
+  if get(config,"scdm_frozen",false)
+   for k in 1:nk
+    ids=frozen_ids_vec[k]
+    F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
+    final_frozen_error=max(final_frozen_error,norm(F-Uf[k]*(Uf[k]'*F)))
+   end
+   final_frozen_error<=1e-8 || error("MLWF/subspace_opt lost exact frozen states")
+  end
+  if !(sub_mode=="joint_manifold" && sub_performed)
+   maximum(norm(Uf[k]*Uf[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
+  end
+  H=cat([Uf[k]'*Diagonal(E[k])*Uf[k] for k in 1:nk]...;dims=3)
+  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_io")
+  h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
+  h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
+  h5open(joinpath(dir,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(Uf...;dims=3);end
+  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("endpoint_diagnostics")
+  # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
+  ef=config["fermi_level"];coverage=[sum(abs2,Uf[k];dims=2)[:] for k in 1:nk]
+  first_target=get(config,"common_target_offset",offset)-offset+1
+  target_count=get(config,"common_target_count",nw)
+  1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
+  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
+  soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
+  convergence_stages = Dict(
+   "pre_mlwf" => Dict("performed"=>mlwf,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason),
+   "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
+   "post_mlwf" => Dict("performed"=>post_mlwf_performed,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason),
+  )
+  report=Dict("AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
+   "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
+   "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,
+   "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,
+   "convergence_stages"=>convergence_stages,
+   "final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,Uf;spread_form=get(config,"spread_form","log")),
+   "subspace_change_after_MLWF"=>maximum(norm(Uf[k]*Uf[k]'-initial[k]*initial[k]') for k in 1:nk),
+   "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
+   "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),
+   "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
+   "orthonormality_error"=>maximum(norm(u'*u-I) for u in Uf),
+   "spinful"=>spinful,
+   "soc_scdm_mode"=>spinful ? get(config,"soc_scdm_mode","paired_qr") : nothing,
+   "trs_optimization_constrained"=>spinful ? false : nothing,
+   "frozen_counts_all_even"=>get(audit,"frozen_counts_all_even",true),
+   "frozen_multiplet_protected_count"=>get(audit,"frozen_multiplet_protected_count",0),
+   "kramers_trim_max_splitting_meV"=>soc_trs===nothing ? nothing : soc_trs["kramers_trim_max_splitting_meV"],
+   "trs_k_minus_k_ongrid_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_ongrid_max_diff_meV"],
+   "trs_k_minus_k_offgrid_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_offgrid_max_diff_meV"],
+   "trs_k_minus_k_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_max_diff_meV"],
+   "trs_offgrid_points"=>soc_trs===nothing ? nothing : soc_trs["trs_offgrid_points"],
+   "subspace_opt_mode"=>sub_mode,"subspace_opt_requested"=>sub_requested,"subspace_opt_skipped"=>sub_skipped,"subspace_opt_performed"=>sub_performed,
+   "subspace_opt_converged"=>sub_opt_converged,"subspace_opt_projected_gradient_inf"=>sub_opt_gradient,
+   "subspace_opt_iterations"=>sub_opt_iterations,"subspace_opt_seconds"=>sub_opt_seconds,"subspace_opt_stop_reason"=>sub_opt_stop_reason,
+   "post_mlwf_performed"=>post_mlwf_performed,"post_mlwf_converged"=>post_mlwf_converged,"post_mlwf_projected_gradient_inf"=>post_mlwf_gradient,
+   "post_mlwf_iterations"=>post_mlwf_iterations,"post_mlwf_seconds"=>post_mlwf_seconds,"post_mlwf_stop_reason"=>post_mlwf_stop_reason,
+   "subspace_opt"=>sub_audit,"Omega_I_basis"=>"raw_K","Omega_I_initial"=>omega_I_initial,"Omega_I_final"=>omega_I_final,
+   "Omega_before_subspace_opt"=>omega_before_sub,"Omega_after_subspace_opt"=>omega_after_sub,
+   "subspace_projector_drift_max"=>sub_drift_max,
+   "target_fidelity_loss_final"=>sub_audit===nothing ? 0.0 : sub_audit["target_fidelity_loss_final"])
+  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
+  open(f->JSON.print(f,report,2),joinpath(dir,"disentangle-report.json"),"w")
+  open(f->JSON.print(f,config,2),joinpath(dir,"scdm_config.json"),"w")
+ if as_l6
+  report["endpoint_role"]="pre_joint_L6"
+  open(f->JSON.print(f,report,2),joinpath(dir,"disentangle-report.json"),"w")
+ end
+  return report
+ end
+ if sub_mode_run=="joint_manifold" && sub_performed_run && get(config,"subspace_opt_keep_pre_joint",false)
+  haskey(config,"pre_joint_out") || error("subspace_opt_keep_pre_joint requires pre_joint_out")
+  _emit_endpoint(U,String(config["pre_joint_out"]),true)
+ end
+ if sub_mode_run=="joint_manifold" && sub_performed_run
+  omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
+  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer)
+  sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   if get(config,"subspace_opt_post_mlwf",true)
-   post_mlwf_performed=true
+   post_mlwf_performed_run=true
    U_sub_fixed=deepcopy(U)
    KK_post=[kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]) for i in 1:nk]
    g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
@@ -254,106 +363,26 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",600.0))
    t_post=time()
    gauge_post,post_res=maximally_localized.optimize_U_on_stiefel_manifold(KK_post,g0_post;maximally_localized.configuration(post_cfg;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
-   post_mlwf_seconds=time()-t_post
+   post_mlwf_seconds_run=time()-t_post
    U=[U_sub_fixed[k]*gauge_post[k] for k in 1:nk]
    G_post=spread_functional.get_d_Omega_matrix(KK_post,gauge_post;spread_form=sform)
-   post_mlwf_gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
-   post_mlwf_iterations=Optim.iterations(post_res)
-   post_mlwf_converged=(post_mlwf_gradient<=g_tol)
-   post_mlwf_stop_reason=post_mlwf_converged ? "optimizer_criterion" : (post_mlwf_seconds>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
-   sub_audit["post_mlwf_performed"]=true
-   sub_audit["post_mlwf_iterations"]=post_mlwf_iterations
-   sub_audit["post_mlwf_seconds"]=post_mlwf_seconds
-   sub_audit["post_mlwf_converged"]=post_mlwf_converged
-   sub_audit["post_mlwf_stop_reason"]=post_mlwf_stop_reason
-   sub_audit["post_mlwf_gradient"]=post_mlwf_gradient
-   sub_audit["post_mlwf_subspace_drift_max"]=maximum(norm(U[k]*U[k]'-U_sub_fixed[k]*U_sub_fixed[k]') for k in 1:nk)
-   sub_audit["post_mlwf_subspace_drift_max"]<=1e-10 || error("Post-MLWF polish altered optimized subspace")
+   post_mlwf_gradient_run=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
+   post_mlwf_iterations_run=Optim.iterations(post_res)
+   post_mlwf_converged_run=(post_mlwf_gradient_run<=g_tol)
+   post_mlwf_stop_reason_run=post_mlwf_converged_run ? "optimizer_criterion" : (post_mlwf_seconds_run>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations_run>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
+   sub_audit_run["post_mlwf_performed"]=true
+   sub_audit_run["post_mlwf_iterations"]=post_mlwf_iterations_run
+   sub_audit_run["post_mlwf_seconds"]=post_mlwf_seconds_run
+   sub_audit_run["post_mlwf_converged"]=post_mlwf_converged_run
+   sub_audit_run["post_mlwf_stop_reason"]=post_mlwf_stop_reason_run
+   sub_audit_run["post_mlwf_gradient"]=post_mlwf_gradient_run
+   sub_audit_run["post_mlwf_subspace_drift_max"]=maximum(norm(U[k]*U[k]'-U_sub_fixed[k]*U_sub_fixed[k]') for k in 1:nk)
+   sub_audit_run["post_mlwf_subspace_drift_max"]<=1e-10 || error("Post-MLWF polish altered optimized subspace")
   else
-   sub_audit["post_mlwf_performed"]=false
+   sub_audit_run["post_mlwf_performed"]=false
   end
-  omega_after_sub=spread_functional.get_Omega(K,U;spread_form=sform)
+  omega_after_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
  end
- sub_opt_converged=sub_performed ? Bool(sub_audit["converged"]) : nothing
- sub_opt_gradient=(sub_performed && haskey(sub_audit,"projected_gradient_inf")) ? Float64(sub_audit["projected_gradient_inf"]) : nothing
- sub_opt_iterations=sub_performed ? Int(sub_audit["iterations"]) : 0
- sub_opt_seconds=sub_performed ? Float64(sub_audit["seconds"]) : 0.0
- sub_opt_stop_reason=sub_performed ? String(sub_audit["stop_reason"]) : (sub_skipped ? "skipped_by_gate" : nothing)
- if sub_performed && sub_mode=="joint_manifold"
-  gradient=post_mlwf_performed ? max(sub_opt_gradient,post_mlwf_gradient) : sub_opt_gradient
-  overall_converged=post_mlwf_performed ? (sub_opt_converged && post_mlwf_converged) : sub_opt_converged
- elseif sub_performed && sub_mode=="damped_smv"
-  gradient=pre_mlwf_gradient
-  overall_converged=(mlwf ? pre_mlwf_converged : true) && sub_opt_converged
- else
-  gradient=pre_mlwf_gradient
-  overall_converged=pre_mlwf_converged
- end
- omega_I_final=spread_functional.get_Omega_I(K,U)
- sub_drift_max=maximum(norm(U[k]*U[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
- final_frozen_error=0.
- if get(config,"scdm_frozen",false)
-  for k in 1:nk
-   ids=frozen_ids_vec[k]
-   F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
-   final_frozen_error=max(final_frozen_error,norm(F-U[k]*(U[k]'*F)))
-  end
-  final_frozen_error<=1e-8 || error("MLWF/subspace_opt lost exact frozen states")
- end
- if !(sub_mode=="joint_manifold" && sub_performed)
-  maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
- end
- H=cat([U[k]'*Diagonal(E[k])*U[k] for k in 1:nk]...;dims=3)
- isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_io")
- h5open(joinpath(out,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
- h5open(joinpath(out,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*U[k] for k in 1:nk]...;dims=3);end
- h5open(joinpath(out,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(U...;dims=3);end
- isdefined(Main,:RunTiming) && Main.RunTiming.phase!("endpoint_diagnostics")
- # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
- ef=config["fermi_level"];coverage=[sum(abs2,U[k];dims=2)[:] for k in 1:nk]
- first_target=get(config,"common_target_offset",offset)-offset+1
- target_count=get(config,"common_target_count",nw)
- 1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
- near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
- soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
- convergence_stages = Dict(
-  "pre_mlwf" => Dict("performed"=>mlwf,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason),
-  "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
-  "post_mlwf" => Dict("performed"=>post_mlwf_performed,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason),
- )
- report=Dict("AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false),
-  "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
-  "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,
-  "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,
-  "convergence_stages"=>convergence_stages,
-  "final_frozen_projector_error"=>final_frozen_error,"Omega_initial"=>omega_initial,"Omega"=>spread_functional.get_Omega(K,U;spread_form=get(config,"spread_form","log")),
-  "subspace_change_after_MLWF"=>maximum(norm(U[k]*U[k]'-initial[k]*initial[k]') for k in 1:nk),
-  "near_Ef_training_projection_min"=>isempty(near) ? nothing : minimum(near),
-  "near_Ef_training_not_exact_fraction"=>isempty(near) ? nothing : count(x->1-x>1e-8,near)/length(near),
-  "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
-  "orthonormality_error"=>maximum(norm(u'*u-I) for u in U),
-  "spinful"=>spinful,
-  "soc_scdm_mode"=>spinful ? get(config,"soc_scdm_mode","paired_qr") : nothing,
-  "trs_optimization_constrained"=>spinful ? false : nothing,
-  "frozen_counts_all_even"=>get(audit,"frozen_counts_all_even",true),
-  "frozen_multiplet_protected_count"=>get(audit,"frozen_multiplet_protected_count",0),
-  "kramers_trim_max_splitting_meV"=>soc_trs===nothing ? nothing : soc_trs["kramers_trim_max_splitting_meV"],
-  "trs_k_minus_k_ongrid_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_ongrid_max_diff_meV"],
-  "trs_k_minus_k_offgrid_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_offgrid_max_diff_meV"],
-  "trs_k_minus_k_max_diff_meV"=>soc_trs===nothing ? nothing : soc_trs["trs_k_minus_k_max_diff_meV"],
-  "trs_offgrid_points"=>soc_trs===nothing ? nothing : soc_trs["trs_offgrid_points"],
-  "subspace_opt_mode"=>sub_mode,"subspace_opt_requested"=>sub_requested,"subspace_opt_skipped"=>sub_skipped,"subspace_opt_performed"=>sub_performed,
-  "subspace_opt_converged"=>sub_opt_converged,"subspace_opt_projected_gradient_inf"=>sub_opt_gradient,
-  "subspace_opt_iterations"=>sub_opt_iterations,"subspace_opt_seconds"=>sub_opt_seconds,"subspace_opt_stop_reason"=>sub_opt_stop_reason,
-  "post_mlwf_performed"=>post_mlwf_performed,"post_mlwf_converged"=>post_mlwf_converged,"post_mlwf_projected_gradient_inf"=>post_mlwf_gradient,
-  "post_mlwf_iterations"=>post_mlwf_iterations,"post_mlwf_seconds"=>post_mlwf_seconds,"post_mlwf_stop_reason"=>post_mlwf_stop_reason,
-  "subspace_opt"=>sub_audit,"Omega_I_basis"=>"raw_K","Omega_I_initial"=>omega_I_initial,"Omega_I_final"=>omega_I_final,
-  "Omega_before_subspace_opt"=>omega_before_sub,"Omega_after_subspace_opt"=>omega_after_sub,
-  "subspace_projector_drift_max"=>sub_drift_max,
-  "target_fidelity_loss_final"=>sub_audit===nothing ? 0.0 : sub_audit["target_fidelity_loss_final"])
- isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
- open(f->JSON.print(f,report,2),joinpath(out,"disentangle-report.json"),"w")
- open(f->JSON.print(f,config,2),joinpath(out,"scdm_config.json"),"w")
- return report
+ return _emit_endpoint(U,out,false)
 end
 end

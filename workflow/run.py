@@ -169,6 +169,61 @@ def run(args):
                     servers.append(s)
             return srv_map[mesh_key]
 
+        def evaluate(r, model_dir, cfg, row):
+            """Validate one endpoint report and score it on the development points (in place)."""
+            active_constraints = ('orthonormality_error', 'final_frozen_projector_error') if r.get('subspace_opt_performed') else CONSTRAINTS
+            if not all(np.isfinite(r[k]) and 0 <= r[k] < 1e-8 for k in active_constraints):
+                raise ValueError('Invalid endpoint constraints')
+            if not np.isfinite(r['Omega']) or not np.isfinite(r['MLWF_projected_gradient_inf']):
+                raise ValueError('Nonfinite objective or gradient')
+            mdl = Model(model_dir,mesh=cfg.get('kmesh', 16))
+            pred = mdl.bands(q)[:,:ref.shape[1]]
+            row.update(failed=False,converged=r['MLWF_converged'],Omega=r['Omega'],
+                gradient=r['MLWF_projected_gradient_inf'],mlwf_seconds=r['MLWF_seconds'],
+                iterations=r['MLWF_iterations_actual'],stop=r['MLWF_stop_reason'],
+                constraints={k:r[k] for k in CONSTRAINTS},
+                endpoint_sha256={n:sha(model_dir/n) for n in
+                    ('H_k_wann.h5','U_optimized.h5','W_AO.h5','disentangle-report.json')},
+                development=metrics(ref,pred,info['fermi_level']))
+            if r.get('convergence_stages') is not None:
+                row['convergence_stages'] = r['convergence_stages']
+            if r.get('subspace_opt_requested') or r.get('subspace_opt_mode', 'none') != 'none':
+                row.update(
+                    subspace_opt_mode=r.get('subspace_opt_mode'),
+                    subspace_opt_performed=bool(r.get('subspace_opt_performed', False)),
+                    subspace_opt_skipped=bool(r.get('subspace_opt_skipped', False)),
+                    subspace_opt_converged=r.get('subspace_opt_converged'),
+                    subspace_opt_projected_gradient_inf=r.get('subspace_opt_projected_gradient_inf'),
+                    post_mlwf_performed=bool(r.get('post_mlwf_performed', False)),
+                    post_mlwf_converged=r.get('post_mlwf_converged'),
+                    post_mlwf_projected_gradient_inf=r.get('post_mlwf_projected_gradient_inf'),
+                    target_fidelity_loss_final=r.get('target_fidelity_loss_final'),
+                )
+            if info.get('spinful'):
+                pred_neg = mdl.bands(-q)[:,:ref.shape[1]]
+                row.update(
+                    spinful=True,
+                    trs_optimization_constrained=r.get('trs_optimization_constrained', False),
+                    kramers_trim_max_splitting_meV=r.get('kramers_trim_max_splitting_meV'),
+                    trs_k_minus_k_offgrid_max_diff_meV=r.get('trs_k_minus_k_offgrid_max_diff_meV'),
+                    trs_dev_k_minus_k_max_diff_meV=float(1000.0 * np.max(np.abs(pred - pred_neg))),
+                )
+                # Assess TRS quality
+                trs_offgrid = row.get("trs_k_minus_k_offgrid_max_diff_meV")
+                trs_dev = row.get("trs_dev_k_minus_k_max_diff_meV")
+                trs_quality, trs_warning = assess_trs_quality(trs_offgrid, trs_dev)
+                row["trs_quality"] = trs_quality
+                if trs_warning:
+                    row["trs_warning"] = trs_warning
+
+        def dual_endpoint(cfg):
+            return (cfg.get('subspace_opt_mode', 'none') == 'joint_manifold'
+                    and bool(cfg.get('subspace_opt_keep_pre_joint', False)))
+
+        def l6_config(cfg):
+            """The configuration an independent L6 run uses: no subspace optimisation keys."""
+            return {k: v for k, v in cfg.items() if not k.startswith('subspace_opt_') and k != 'pre_joint_out'}
+
         def solve(cfg, folder, seed, label, *, source=None):
             folder.mkdir(parents=True,exist_ok=False)
             cfg = dict(cfg)
@@ -176,6 +231,13 @@ def run(args):
                 cfg['mlwf_initial_global_seed'] = seed
             else:
                 cfg.pop('mlwf_initial_global_seed', None)
+            l6_folder = None
+            if dual_endpoint(cfg):
+                # Exact pre-joint snapshot (the L6 endpoint of this very start) is written by the solver.
+                l6_folder = folder.parent/(folder.name+'-l6')
+                l6_folder.mkdir(parents=True,exist_ok=False)
+                cfg['pre_joint_out'] = str(l6_folder/'model')
+                dump(l6_folder/'config.json',l6_config(cfg))
             dump(folder/'config.json',cfg)
             row = dict(label=label,seed=seed,failed=True,converged=False,config_sha256=digest(cfg),output=str(folder))
             if source is not None:
@@ -187,50 +249,7 @@ def run(args):
                 answer = s.invoke(cfg,folder/'model')
                 if not answer['success']:
                     raise RuntimeError(answer['error'])
-                r = answer['report']
-                active_constraints = ('orthonormality_error', 'final_frozen_projector_error') if r.get('subspace_opt_performed') else CONSTRAINTS
-                if not all(np.isfinite(r[k]) and 0 <= r[k] < 1e-8 for k in active_constraints):
-                    raise ValueError('Invalid endpoint constraints')
-                if not np.isfinite(r['Omega']) or not np.isfinite(r['MLWF_projected_gradient_inf']):
-                    raise ValueError('Nonfinite objective or gradient')
-                mdl = Model(folder/'model',mesh=cfg.get('kmesh', 16))
-                pred = mdl.bands(q)[:,:ref.shape[1]]
-                row.update(failed=False,converged=r['MLWF_converged'],Omega=r['Omega'],
-                    gradient=r['MLWF_projected_gradient_inf'],mlwf_seconds=r['MLWF_seconds'],
-                    iterations=r['MLWF_iterations_actual'],stop=r['MLWF_stop_reason'],
-                    constraints={k:r[k] for k in CONSTRAINTS},
-                    endpoint_sha256={n:sha(folder/'model'/n) for n in
-                        ('H_k_wann.h5','U_optimized.h5','W_AO.h5','disentangle-report.json')},
-                    development=metrics(ref,pred,info['fermi_level']))
-                if r.get('convergence_stages') is not None:
-                    row['convergence_stages'] = r['convergence_stages']
-                if r.get('subspace_opt_requested') or r.get('subspace_opt_mode', 'none') != 'none':
-                    row.update(
-                        subspace_opt_mode=r.get('subspace_opt_mode'),
-                        subspace_opt_performed=bool(r.get('subspace_opt_performed', False)),
-                        subspace_opt_skipped=bool(r.get('subspace_opt_skipped', False)),
-                        subspace_opt_converged=r.get('subspace_opt_converged'),
-                        subspace_opt_projected_gradient_inf=r.get('subspace_opt_projected_gradient_inf'),
-                        post_mlwf_performed=bool(r.get('post_mlwf_performed', False)),
-                        post_mlwf_converged=r.get('post_mlwf_converged'),
-                        post_mlwf_projected_gradient_inf=r.get('post_mlwf_projected_gradient_inf'),
-                    )
-                if info.get('spinful'):
-                    pred_neg = mdl.bands(-q)[:,:ref.shape[1]]
-                    row.update(
-                        spinful=True,
-                        trs_optimization_constrained=r.get('trs_optimization_constrained', False),
-                        kramers_trim_max_splitting_meV=r.get('kramers_trim_max_splitting_meV'),
-                        trs_k_minus_k_offgrid_max_diff_meV=r.get('trs_k_minus_k_offgrid_max_diff_meV'),
-                        trs_dev_k_minus_k_max_diff_meV=float(1000.0 * np.max(np.abs(pred - pred_neg))),
-                    )
-                    # Assess TRS quality
-                    trs_offgrid = row.get("trs_k_minus_k_offgrid_max_diff_meV")
-                    trs_dev = row.get("trs_dev_k_minus_k_max_diff_meV")
-                    trs_quality, trs_warning = assess_trs_quality(trs_offgrid, trs_dev)
-                    row["trs_quality"] = trs_quality
-                    if trs_warning:
-                        row["trs_warning"] = trs_warning
+                evaluate(answer['report'], folder/'model', cfg, row)
             except Exception as e:
                 row['error'] = str(e)
                 srv_map = getattr(local,'servers',{})
@@ -238,6 +257,22 @@ def run(args):
                 if s and (isinstance(e,TimeoutError) or s.p.poll() is not None):
                     s.close(); srv_map.pop(mesh_key, None)
             row['total_seconds'] = time.monotonic()-start
+            if l6_folder is not None:
+                l6cfg = l6_config(cfg)
+                l6row = dict(label=label+'-l6',seed=seed,failed=True,converged=False,
+                             config_sha256=digest(l6cfg),output=str(l6_folder),endpoint_role='pre_joint_L6')
+                if source is not None:
+                    l6row['source'] = source
+                try:
+                    rep = l6_folder/'model'/'disentangle-report.json'
+                    if not rep.exists():
+                        raise RuntimeError('No pre-joint endpoint was written')
+                    evaluate(load(rep), l6_folder/'model', l6cfg, l6row)
+                except Exception as e:
+                    l6row['error'] = str(e)
+                dump(l6_folder/'receipt.json',l6row)
+                row['pre_joint'] = l6row
+                print(label+'-l6',seed,'failed: '+l6row['error'] if l6row['failed'] else l6row['development']['all_target']['RMS_meV'],flush=True)
             dump(folder/'receipt.json',row)
             print(label,seed,'failed: '+row['error'] if row['failed'] else row['development']['all_target']['RMS_meV'],flush=True)
             if not row["failed"] and row.get("trs_warning"):
@@ -265,7 +300,7 @@ def run(args):
                     elif not subspace_converged and subspace_grad <= 1e-3:
                         cq = "not_converged"
                         print(f"  Note: Joint optimization stopped at gradient {subspace_grad:.2e}"
-                              f" (typical for heavy entanglement; accuracy plateaus ~400 steps)", flush=True)
+                              f" (typical for heavy entanglement)", flush=True)
                     else:
                         cq = "poor_convergence"
                         print(f"  WARNING: Joint optimization stopped at gradient {subspace_grad:.2e}"
@@ -282,6 +317,133 @@ def run(args):
                 dump(folder/'receipt.json',row)
                 return row
             return solve(c['config'],folder,SEARCH_SEED,c['id'])
+
+        if policy == 'final' and dual_endpoint(cs[0]['config']):
+            # L7 with an exact L6 fallback at both stages (registered 2026-12-01).
+            # Every solve of the joint configuration also writes its exact pre-joint (L6) endpoint.
+            # Screen: L6 picks c6 from the L6 endpoints, L7 picks c7 from the L7 endpoints.
+            # Confirmation: c7 runs dual (fine starts + bootstrap); c6 != c7 additionally runs pure L6.
+            # Coarse runs only seed the bootstrap and are always L6, exactly as in the L6 pipeline.
+            # Final choice: development argmin over [pool5_L6(c6), pool5_L6(c7) if c6 != c7, pool5_L7(c7)],
+            # ties keep the earlier (L6) entry. So the selection can never be worse on the
+            # development points than the L6 pipeline's own choice, which is in the pool.
+            fine_mesh = info['fine_mesh']
+            coarse_mesh = info['coarse_mesh']
+
+            def l6_of(r):
+                return r.get('pre_joint') or dict(failed=True, converged=False, error='No pre-joint endpoint')
+
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                if no_scan:
+                    assert len(cs)==1 and cs[0]['config']['num_wann']==info['target_count']
+                    rows = []
+                    c6 = c7 = 0 if not cs[0]['error'] else None
+                else:
+                    rows = list(pool.map(screen, enumerate(cs)))
+                    c7 = choose_error(rows, 'all_target')
+                    c6 = choose_error([l6_of(r) for r in rows], 'all_target')
+                choices = dict(all_target=c7, all_target_l6=c6)
+                dump(out/'choices.json', dict(indices=choices,
+                     candidate_ids={k:None if i is None else cs[i]['id'] for k,i in choices.items()},
+                     screen_sha256=digest(rows), dual_endpoint=True))
+                groups = []
+                if c7 is not None:
+                    groups.append(('dual', c7))
+                if c6 is not None and c6 != c7:
+                    groups.append(('l6', c6))
+                if not groups:
+                    selected = dict(all_target=dict(failed=True, reason='No valid candidate'),
+                                    min_omega=dict(failed=True, reason='No valid candidate'))
+                    dump(out/'result.json', dict(screen=rows, confirmations={}, coarse={}, selected=selected,
+                         development_only=True, capacity_policy=policy, screen_performed=not no_scan,
+                         dual_endpoint=True, fine_mesh=fine_mesh, coarse_mesh=coarse_mesh))
+                    return 1
+                plan = {}
+                for kind, ci in groups:
+                    fine_cfg = dict(cs[ci]['config'], kmesh=list(fine_mesh),
+                                    mlwf_seconds=eff_confirm_sec, mlwf_iterations=eff_confirm_iter)
+                    if kind == 'l6':
+                        fine_cfg = l6_config(fine_cfg)
+                    key = digest(fine_cfg)
+                    coarse_cfg = l6_config(dict(fine_cfg, kmesh=list(coarse_mesh)))
+                    plan[kind] = dict(index=ci, key=key, fine_cfg=fine_cfg, coarse_cfg=coarse_cfg)
+                fine_tasks = [(kind, s) for kind in plan for s in SEEDS]
+                fine_done = list(pool.map(lambda t: solve(plan[t[0]]['fine_cfg'],
+                    out/'confirmation'/plan[t[0]]['key']/str(t[1]), t[1], plan[t[0]]['key'], source='random'),
+                    fine_tasks))
+                coarse_done = list(pool.map(lambda t: solve(plan[t[0]]['coarse_cfg'],
+                    out/'coarse'/plan[t[0]]['key']/str(t[1]), t[1], f"coarse-{plan[t[0]]['key']}", source='coarse'),
+                    fine_tasks))
+                for kind in plan:
+                    plan[kind]['fine'] = [r for (k, _), r in zip(fine_tasks, fine_done) if k == kind]
+                    plan[kind]['coarse'] = [r for (k, _), r in zip(fine_tasks, coarse_done) if k == kind]
+
+                def bootstrap(kind):
+                    pl = plan[kind]; key = pl['key']
+                    ci = choose_omega(pl['coarse'])
+                    pl['coarse_selected'] = None if ci is None else pl['coarse'][ci]
+                    pl['bootstrap_seed_audit'] = None
+                    if pl['coarse_selected'] is None:
+                        return dict(label=f'bootstrap-{key}', seed=None, source='bootstrap',
+                                    failed=True, converged=False, error='No valid finite coarse endpoint')
+                    boot_dir = out/'bootstrap'/key
+                    try:
+                        seed_h5, pl['bootstrap_seed_audit'] = ao_bloch_seed.prepare(
+                            Path(pl['coarse_selected']['output'])/'model', boot_dir, fine_mesh, source_mesh=coarse_mesh)
+                        boot_cfg = dict(pl['fine_cfg'], mlwf_initial_ao_file=str(seed_h5))
+                        return solve(boot_cfg, boot_dir/'run', None, f'bootstrap-{key}', source='bootstrap')
+                    except Exception as e:
+                        row = dict(label=f'bootstrap-{key}', seed=None, source='bootstrap',
+                                   failed=True, converged=False, error=str(e), output=str(boot_dir/'run'))
+                        dump(boot_dir/'run'/'receipt.json', row)
+                        return row
+                boots = list(pool.map(bootstrap, list(plan)))
+                for kind, b in zip(list(plan), boots):
+                    plan[kind]['bootstrap'] = b
+                    plan[kind]['pool5'] = list(plan[kind]['fine']) + [b]
+
+            pools = []   # (arm, candidate index, rows); order defines the tie-break (L6 first)
+            if 'dual' in plan and plan['dual']['index'] == c6:
+                pools.append(('L6', c6, [l6_of(r) for r in plan['dual']['pool5']]))
+            elif 'l6' in plan:
+                pools.append(('L6', c6, plan['l6']['pool5']))
+            if 'dual' in plan:
+                if plan['dual']['index'] != c6:
+                    pools.append(('L6', c7, [l6_of(r) for r in plan['dual']['pool5']]))
+                pools.append(('L7', c7, plan['dual']['pool5']))
+            flat = [(arm, ci, j, r) for arm, ci, rr in pools for j, r in enumerate(rr)]
+            pick = choose_error([r for *_, r in flat], 'all_target')
+            base_pool = pools[0][2] if pools[0][0] == 'L6' and pools[0][1] == c6 else []
+            base = choose_error(base_pool, 'all_target') if base_pool else None
+            selected = {}
+            if pick is None:
+                selected['all_target'] = dict(failed=True, reason='No valid endpoint')
+                selected['min_omega'] = dict(failed=True, reason='No valid endpoint')
+            else:
+                arm, ci, _, rec = flat[pick]
+                same = next(rr for a, c, rr in pools if a == arm and c == ci)
+                so = choose_omega(same)
+                selected['all_target'] = dict(candidate_index=ci, candidate_id=cs[ci]['id'], arm=arm,
+                                              failed=False, receipt=rec)
+                selected['min_omega'] = dict(candidate_index=ci, candidate_id=cs[ci]['id'], arm=arm,
+                                             failed=so is None, receipt=None if so is None else same[so])
+            selected['baseline_l6'] = (dict(failed=True, reason='No valid L6 endpoint') if base is None else
+                dict(candidate_index=c6, candidate_id=cs[c6]['id'], arm='L6', failed=False, receipt=base_pool[base]))
+            for name, entry in selected.items():
+                if not entry['failed']:
+                    (out/name).symlink_to(Path(entry['receipt']['output'])/'model', target_is_directory=True)
+            result = dict(screen=rows, choices=choices,
+                          confirmations={pl['key']: pl['fine'] for pl in plan.values()},
+                          coarse={pl['key']: pl['coarse'] for pl in plan.values()},
+                          coarse_selected={pl['key']: pl.get('coarse_selected') for pl in plan.values()},
+                          bootstrap={pl['key']: pl['bootstrap'] for pl in plan.values()},
+                          bootstrap_seed_audit={pl['key']: pl.get('bootstrap_seed_audit') for pl in plan.values()},
+                          pools=[dict(arm=a, candidate_index=c, candidate_id=cs[c]['id'], rows=rr) for a, c, rr in pools],
+                          selected=selected, development_only=True, capacity_policy=policy,
+                          screen_performed=not no_scan, dual_endpoint=True,
+                          fine_mesh=fine_mesh, coarse_mesh=coarse_mesh)
+            dump(out/'result.json', result)
+            return 0 if not selected['all_target']['failed'] else 1
 
         if policy == 'final':
             fine_mesh = info['fine_mesh']

@@ -38,6 +38,7 @@ SUBSPACE_OPT_KEYS = (
     'subspace_opt_post_mlwf_seconds',
     'subspace_opt_optimizer',
     'subspace_opt_require_extra_capacity',
+    'subspace_opt_keep_pre_joint',
 )
 
 
@@ -53,4 +54,6 @@ def extract_subspace_opt(config):
         raise ValueError(f"Invalid subspace_opt_optimizer: {out['subspace_opt_optimizer']}")
     if 'subspace_opt_require_extra_capacity' in out and type(out['subspace_opt_require_extra_capacity']) is not bool:
         raise ValueError('subspace_opt_require_extra_capacity must be boolean')
+    if 'subspace_opt_keep_pre_joint' in out and type(out['subspace_opt_keep_pre_joint']) is not bool:
+        raise ValueError('subspace_opt_keep_pre_joint must be boolean')
     return out
