@@ -676,7 +676,8 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  spread_form::String="log", lambda::Float64=10.0, prox::Float64=0.5,
                                  iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
                                  optimizer::String="cg", lbfgs_m::Int=20,
-                                 use_grassmann::Bool=true)
+                                 use_grassmann::Bool=true,
+                                 fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
@@ -685,7 +686,20 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         K, U_init, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV
     )
     nb_c = length(act_union)
-    unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c)
+    target_freeze_fallback = false
+    target_freeze_rejected_err = nothing
+    if fallback_frozen_ids !== nothing && fallback_frozen_ids != frozen_ids
+        unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c; max_proj_err=Inf)
+        if init_proj_err_max > 0.35
+            old_to_new = Dict{Int, Int}(b => i for (i, b) in enumerate(act_union))
+            frz_c = [[old_to_new[b] for b in fallback_frozen_ids[k]] for k in 1:nk]
+            target_freeze_fallback = true
+            target_freeze_rejected_err = init_proj_err_max
+            unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c)
+        end
+    else
+        unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c)
+    end
     ut_local = _ut_local_indices(unfrozen_ids, tgt_c)
     W0 = sum(nb_j.weight for nb_j in K_c[1].neighbors)
     nu = [length(u) for u in unfrozen_ids]
@@ -866,6 +880,8 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "contraction" => cstats,
         "init_projection_frob_max" => init_proj_err_max,
         "init_projection_frob_limit" => 0.35,
+        "target_freeze_fallback" => target_freeze_fallback,
+        "target_freeze_rejected_frob_max" => target_freeze_rejected_err,
     )
     return U_out, audit
 end

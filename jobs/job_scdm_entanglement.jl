@@ -426,7 +426,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  if sub_mode_run=="joint_manifold" && sub_performed_run
   omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer)
+  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,fallback_frozen_ids=frozen_ids_vec)
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   if get(config,"subspace_opt_post_mlwf",true)
    post_mlwf_performed_run=true

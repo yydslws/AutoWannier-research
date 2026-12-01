@@ -132,9 +132,13 @@ def candidates(a, b, energies, lower, upper, ef, count, offset, *, clip_to_manif
     b['scdm_frozen_bounds'] = [lower-.1-ef, u if u is not None else 3.6]
     result = [dict(id='new-A', config=a, error=None), dict(id='B', config=b, error=error, capacity_steps=steps)]
     for extra in extra_list:
+        nw = count + extra
+        sigma = .2 * width
+        e_nw_max = float(energies[:, offset + nw - 1].max()) if (extra > 0 and offset + nw <= energies.shape[1]) else None
         for mi, mu in enumerate((upper-.1*width, upper+.05*width)):
-            u, steps, error = capacity(frozen_energies, lower-.1, ef, count+extra, spinful=spinful, degeneracy_tol=soc_degeneracy_tol_eV)
-            cfg = dict(b, num_wann=count+extra, scdm_mu=mu, scdm_sigma=.2*width,
+            eff_mu = max(mu, e_nw_max - 3.5 * sigma) if e_nw_max is not None else mu
+            u, steps, error = capacity(frozen_energies, lower-.1, ef, nw, spinful=spinful, degeneracy_tol=soc_degeneracy_tol_eV)
+            cfg = dict(b, num_wann=nw, scdm_mu=eff_mu, scdm_sigma=sigma,
                        scdm_frozen_bounds=[lower-.1-ef, u if u is not None else 3.6])
             result.append(dict(id=f'grid-extra{extra}-mu{mi}', config=cfg, error=error, capacity_steps=steps))
     for c in result:
