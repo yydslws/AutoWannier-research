@@ -1,7 +1,0 @@
-{
-  "MoTe2": "release-clean/tests/MoTe2/preprocessed",
-  "MoS2": "round5/round5_supp/outputs/scf-equilibrium/data/preprocessed",
-  "SnSe2": "control/rerun-20261110/outputs/benchmark-method/19/data/SnSe2/preprocessed",
-  "ZrS2": "control/rerun-20261110/outputs/benchmark-method/15/data/ZrS2/preprocessed",
-  "GaS": "control/rerun-20261110/outputs/benchmark-method/7/data/GaS/preprocessed"
-}
