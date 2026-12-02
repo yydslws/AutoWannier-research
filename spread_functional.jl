@@ -9,6 +9,7 @@ using ..kmesh:KPoints, k_chunks, foreach_k
 export gen_initial_guess_U, get_Omega, get_d_Omega_matrix
 export get_Omega_I, get_d_Omega_I_matrix
 export SpreadWorkspace, build_spread_workspace, omega_and_grad!
+export StallMonitor, stall_callback
 
 """Gauge-invariant subspace spread (part of the total get_Omega objective)."""
 function get_Omega_I(K::KPoints,U::Vector{Matrix{ComplexF64}})
@@ -33,6 +34,35 @@ function validate_spread_form(form)
     form in ("standard", "log") || throw(ArgumentError("spread_form must be standard or log"))
     form
 end
+
+"""Relative tolerance for pairing M(k+b,-b) with M(k,b)'. Real overlaps agree to ~1e-10;
+paired blocks are then made exact adjoints inside the workspace."""
+const SYM_RTOL = 1e-8
+
+"""Optim callback that stops when the objective decreased by at most `rtol*|f|` over the
+last `window` iterations. `window <= 0` disables it. Optim only calls it every
+`show_every` iterations, so the effective window is rounded up to that stride."""
+mutable struct StallMonitor
+    window::Int
+    rtol::Float64
+    its::Vector{Int}
+    vals::Vector{Float64}
+    fired::Bool
+end
+StallMonitor(window::Integer, rtol::Real) = StallMonitor(Int(window), Float64(rtol), Int[], Float64[], false)
+function (m::StallMonitor)(os)
+    m.window > 0 || return false
+    it = os.iteration; v = Float64(os.value)
+    push!(m.its, it); push!(m.vals, v)
+    idx = findlast(<=(it - m.window), m.its)
+    idx === nothing && return false
+    if m.vals[idx] - v <= m.rtol * abs(v)
+        m.fired = true
+        return true
+    end
+    return false
+end
+stall_callback(window, rtol) = window > 0 ? StallMonitor(window, rtol) : nothing
 
 """Preallocated zero-allocation workspace for spread value and gradient evaluation."""
 struct SpreadWorkspace
@@ -103,12 +133,17 @@ function build_spread_workspace(kpoints::KPoints, nb::Int, nw::Int)
             M_r = @view overlaps[:, :, jr, k_i]
             adj_match = true
             @inbounds for col in 1:nb, row in 1:nb
-                if abs(M_r[row, col] - conj(M_f[col, row])) > 1e-12 * scale
+                if abs(M_r[row, col] - conj(M_f[col, row])) > SYM_RTOL * scale
                     adj_match = false
                     break
                 end
             end
             if adj_match
+                # Enforce the exact adjoint in the workspace copy so the half-edge fast
+                # path is valid on real data (AO-integral overlaps match only to ~1e-10).
+                @inbounds for col in 1:nb, row in 1:nb
+                    M_r[row, col] = conj(M_f[col, row])
+                end
                 rev_edge[j, ik] = jr
                 rev_edge[jr, k_i] = j
                 used_rev[j, ik] = true

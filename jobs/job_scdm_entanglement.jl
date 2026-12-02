@@ -8,6 +8,9 @@ using ..maximally_localized
 using ..subspace_opt
 
 """Orient a fixed target subspace with AO Bloch sums in the nonorthogonal S metric."""
+# True when Optim stopped on the relative-stall callback (mlwf_stall_window / subspace_opt_stall_window).
+_stalled(res)=hasproperty(res,:stopped_by) && hasproperty(res.stopped_by,:callback) && res.stopped_by.callback
+
 function ao_seed_gauge(U,C,S,W)
  size(W)==(size(C,1),size(U,2)) || throw(DimensionMismatch("AO seed dimensions differ"))
  all(isfinite,W) || error("Nonfinite AO seed")
@@ -307,7 +310,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   mlwf_seconds=time()-t
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
-  mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
+  mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : _stalled(mlwf_result) ? "relative_stall" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
   G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=sform)
   pre_mlwf_gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
   U=[initial[k]*gauge[k] for k in 1:nk]
@@ -426,7 +429,8 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  if sub_mode_run=="joint_manifold" && sub_performed_run
   omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,fallback_frozen_ids=frozen_ids_vec)
+  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,fallback_frozen_ids=frozen_ids_vec,
+   stall_window=Int(get(config,"subspace_opt_stall_window",0)),stall_rtol=Float64(get(config,"subspace_opt_stall_rtol",1e-4)))
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   if get(config,"subspace_opt_post_mlwf",true)
    post_mlwf_performed_run=true
@@ -444,7 +448,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    post_mlwf_gradient_run=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
    post_mlwf_iterations_run=Optim.iterations(post_res)
    post_mlwf_converged_run=(post_mlwf_gradient_run<=g_tol)
-   post_mlwf_stop_reason_run=post_mlwf_converged_run ? "optimizer_criterion" : (post_mlwf_seconds_run>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations_run>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
+   post_mlwf_stop_reason_run=post_mlwf_converged_run ? "optimizer_criterion" : _stalled(post_res) ? "relative_stall" : (post_mlwf_seconds_run>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations_run>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
    sub_audit_run["post_mlwf_performed"]=true
    sub_audit_run["post_mlwf_iterations"]=post_mlwf_iterations_run
    sub_audit_run["post_mlwf_seconds"]=post_mlwf_seconds_run

@@ -78,7 +78,8 @@ end
 
 function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
     iterations=500, g_tol=1e-5, f_tol=1e-5, seconds=Inf, spread_form="standard",
-    optimizer="cg", lbfgs_m=10, anchor_ref=nothing, anchor_gamma::Float64=0.0, show_trace::Bool=true)
+    optimizer="cg", lbfgs_m=10, anchor_ref=nothing, anchor_gamma::Float64=0.0, show_trace::Bool=true,
+    stall_window::Int=0, stall_rtol::Float64=1e-4)
     spread_functional.validate_spread_form(spread_form)
     optimizer in ("cg", "lbfgs", "lbfgs_hz") ||
         throw(ArgumentError("mlwf_optimizer must be cg, lbfgs, or lbfgs_hz, got $(repr(optimizer))"))
@@ -134,8 +135,9 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
         g_tol = g_tol,
         f_tol = f_tol,
         show_trace = show_trace,
-        show_every = 100,
-        extended_trace = false
+        show_every = stall_window > 0 ? min(100, stall_window) : 100,
+        extended_trace = false,
+        callback = spread_functional.stall_callback(stall_window, stall_rtol)
     )
 
     result = Optim.optimize(Optim.only_fg!(fg!), x0, method, options)

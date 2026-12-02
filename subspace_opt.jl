@@ -4,7 +4,7 @@ using LinearAlgebra
 import Optim
 using ..kmesh
 using ..kmesh: KPoints, k_chunks, foreach_k
-using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
+using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form, stall_callback
 
 export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, run_subspace_opt
 
@@ -677,7 +677,8 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
                                  optimizer::String="cg", lbfgs_m::Int=20,
                                  use_grassmann::Bool=true,
-                                 fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
+                                 fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
+                                 stall_window::Int=0, stall_rtol::Float64=1e-4)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
@@ -805,8 +806,9 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
 
     t0 = time()
     init_obj = fg!(1.0, nothing, x0)
+    stall = stall_callback(stall_window, stall_rtol)
     opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
-                         allow_f_increases=false, show_trace=false)
+                         allow_f_increases=false, show_trace=false, callback=stall)
     inv_diag = ones(Float64, M.total_len)
     for k in 1:nk
         nrk = nr[k]
@@ -852,7 +854,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
 
     jm_iters = Optim.iterations(res)
     jm_conv = (grad_inf <= g_tol)
-    jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
+    jm_stop = jm_conv ? "optimizer_criterion" : (stall !== nothing && stall.fired) ? "relative_stall" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
     audit = Dict(
         "mode" => "joint_manifold",
         "optimizer" => optimizer,
