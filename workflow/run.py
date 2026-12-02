@@ -294,13 +294,13 @@ def run(args):
                             msg += f" (gradient {post_grad:.2e})"
                         print(msg, flush=True)
                     elif not subspace_converged and subspace_grad <= 5e-5:
-                        cq = "near_plateau"
+                        cq = "near_converged"
                         print(f"  Note: Joint optimization stopped at gradient {subspace_grad:.2e}"
-                              f" (near accuracy plateau; band-interpolation error typically stable)", flush=True)
+                              f" (below 5e-5; check band-interpolation error before relying on the result)", flush=True)
                     elif not subspace_converged and subspace_grad <= 1e-3:
                         cq = "not_converged"
                         print(f"  Note: Joint optimization stopped at gradient {subspace_grad:.2e}"
-                              f" (typical for heavy entanglement)", flush=True)
+                              f" (not converged; check band-interpolation error, or increase time budget / iteration limit)", flush=True)
                     else:
                         cq = "poor_convergence"
                         print(f"  WARNING: Joint optimization stopped at gradient {subspace_grad:.2e}"

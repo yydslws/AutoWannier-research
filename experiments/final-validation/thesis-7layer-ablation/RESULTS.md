@@ -63,7 +63,7 @@
 - **求解器收敛瓶颈攻关成效**（对比 Stage 2 Task ③）：旧 Stiefel + 全维度零填充 + L-BFGS(`m=10`, 450s) 在重纠缠体系中仅 `2/13` 收敛且残差滞留 `1e-3 ~ 1e-2`；升级为 **活跃带物理压缩 + Grassmann 水平投影（消除 $U(n_r)$ 规范零空间）+ 块对角 SPD 预处理 + 零分配 Cholesky 回缩 + 共轭梯度（Grassmann-CG）** 后：
   - 9 个触发材料中 **5/9** 联合流形阶段严格达到 `<= 1e-6`（`GaN 9.29e-7`、`hBN 9.15e-7`、`BP 9.85e-7`、`GaSe 9.97e-7`、`GaS 1.00e-6`），**8/9** 低于 `1e-5`，全部 **9/9** `<= 1.02e-5`（较旧版下降 **2–3 个数量级**）；
   - `post_mlwf` 阶段 **21/26** 严格达到 `<= 1e-6`，全部 **26/26** `<= 7.75e-6`。
-  - 9 材料控制变量求解器基准表见 [solver-benchmark-9mat.csv](solver-benchmark-9mat.csv)：`Grassmann_CG` **总体表现更优**——严格收敛数最高（`5/9`，高于 `Alt_plus_CG` 的 `4/9` 与 `Grassmann_LBFGS(m=20)` 的 `3/9`），且在全部 4 个最重纠缠体系（`GaSe`/`GaTe`/`InSe`/`InTe`）上将梯度残差压低 `2–10×`；个别较快收敛案例（`GaN` `28.4s` vs `31.9s`、`hBN` `49.5s` vs `59.3s`、`GaS` `504.1s` vs `517.4s`、`InS` `522.1s` vs `691.5s`）上 `Alt_plus_CG` 耗时更短。同时各预算检查点表明，迭代至严格收敛未引起同材料开发集插值精度退化。
+  - 9 材料控制变量求解器基准表见 [solver-benchmark-9mat.csv](solver-benchmark-9mat.csv)：`Grassmann_CG` **总体表现更优**——严格收敛数最高（`5/9`，高于 `Alt_plus_CG` 的 `4/9` 与 `Grassmann_LBFGS(m=20)` 的 `3/9`），且在全部 4 个最重纠缠体系（`GaSe`/`GaTe`/`InSe`/`InTe`）上将梯度残差压低 `2–10×`；个别较快收敛案例（`GaN` `28.4s` vs `31.9s`、`hBN` `49.5s` vs `59.3s`、`GaS` `504.1s` vs `517.4s`、`InS` `522.1s` vs `691.5s`）上 `Alt_plus_CG` 耗时更短。注意时间预算不对等：4 个最重体系上 `Grassmann_CG` 用时 `966–1132 s`，`Alt_plus_CG` 为 `772–842 s`，`LBFGS` 约 `900 s`，残差优势部分来自更长的运行时间。`Grassmann_CG_400/1200/full` 检查点的 `dev_all_meV`/`dev_ef_meV` 列为空，因此本表**不能**说明迭代步数与插值精度的关系（此前“检查点表明精度未退化”的表述无数据支撑，已删除）。
 
 ## 四、同材料离网格泛化核验与适用边界
 

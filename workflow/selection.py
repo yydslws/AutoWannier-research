@@ -38,10 +38,28 @@ def valid(row):
     return not row.get('failed', True) and math.isfinite(row.get('Omega', float('nan')))
 
 
+# Development errors closer than this count as a tie; a strictly converged
+# endpoint is then preferred over an unconverged one (e.g. ZrNCl: 1.0760 meV
+# unconverged vs 1.0761 meV converged).
+TIE_ABS_MEV = 1e-3
+TIE_REL = 1e-3
+
+
 def choose_error(rows, metric):
-    """Choose finite endpoints by development error, breaking ties by input order."""
+    """Choose finite endpoints by development error.
+
+    Among endpoints within a tie tolerance of the best error, prefer strictly
+    converged ones; remaining ties are broken by error, then input order.
+    """
     eligible = [i for i, r in enumerate(rows) if valid(r) and r['development'][metric] is not None]
-    return min(eligible, key=lambda i: (rows[i]['development'][metric]['RMS_meV'], i)) if eligible else None
+    if not eligible:
+        return None
+    err = lambda i: rows[i]['development'][metric]['RMS_meV']
+    best = min(err(i) for i in eligible)
+    tol = max(TIE_ABS_MEV, TIE_REL * best)
+    tied = [i for i in eligible if err(i) <= best + tol]
+    converged = [i for i in tied if rows[i].get('converged') is True]
+    return min(converged or tied, key=lambda i: (err(i), i))
 
 
 def choose_omega(rows):

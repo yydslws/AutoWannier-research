@@ -58,6 +58,15 @@ class Selection(unittest.TestCase):
         self.assertIsNone(choose_error(rows,'Ef_pm2'))
         self.assertIsNone(choose_omega([dict(failed=True)]))
 
+    def test_error_choice_prefers_converged_endpoint_on_tie(self):
+        # ZrNCl prospective case: unconverged 1.0760 vs converged 1.0761 meV.
+        rows=[row(1,1.0766,True),row(1,1.0761,True),row(1,1.0760),row(1,1.0764),row(1,1.1553,True)]
+        self.assertEqual(choose_error(rows,'all_target'),1)
+        # A clearly better unconverged endpoint still wins.
+        self.assertEqual(choose_error([row(1,1.2,True),row(1,1.0)],'all_target'),1)
+        # No converged endpoint in the tie: plain error order.
+        self.assertEqual(choose_error([row(1,1.0001),row(1,1.0)],'all_target'),1)
+
     def test_candidates_keep_order_budget_and_capacity_failures(self):
         a=dict(num_wann=2,scdm_column_pool=[1,2,3,4,5],scdm_mu=2.,scdm_sigma=.2)
         b=dict(a,num_wann=4)
