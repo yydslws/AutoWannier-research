@@ -677,6 +677,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
                                  optimizer::String="cg", lbfgs_m::Int=20,
                                  use_grassmann::Bool=true,
+                                 allow_freeze_fallback::Bool=true,
                                  fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
@@ -690,7 +691,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     target_freeze_rejected_err = nothing
     if fallback_frozen_ids !== nothing && fallback_frozen_ids != frozen_ids
         unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c; max_proj_err=Inf)
-        if init_proj_err_max > 0.35
+        if allow_freeze_fallback && init_proj_err_max > 0.35
             old_to_new = Dict{Int, Int}(b => i for (i, b) in enumerate(act_union))
             frz_c = [[old_to_new[b] for b in fallback_frozen_ids[k]] for k in 1:nk]
             target_freeze_fallback = true

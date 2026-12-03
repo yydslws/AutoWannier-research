@@ -83,6 +83,12 @@ function frozen_indices(e, config; offset=get(config,"scdm_exclude_bands",0))
  if get(config,"scdm_frozen_policy","window")=="window"
   return frozen_indices(e,config["fermi_level"],frozen_bounds(config))
  end
+ if get(config,"scdm_frozen_policy",nothing)=="target_bands"
+  first=config["common_target_offset"]-offset+1
+  last=first+config["common_target_count"]-1
+  1<=first<=last<=length(e) || throw(ArgumentError("Target outside input manifold"))
+  return collect(first:last)
+ end
  get(config,"scdm_frozen_policy",nothing)=="target_gap" || throw(ArgumentError("Unknown frozen policy"))
  delta=config["scdm_frozen_gap_delta"]
  delta isa Real && !(delta isa Bool) && isfinite(delta) && delta>=0 || throw(ArgumentError("Invalid target gap delta"))

@@ -77,7 +77,7 @@
 - 金属 4 个：AgSc（d–d）、AlRe2（sp–d）、B2Hf（硼化物 p–d）、BiNa（sp 金属）。Au2Y 不入选（与 AgSc 同类）。
 - 离子 / 含重元素化合物 3 个：CaI2、Na2Se、PbO（O2Pb2，4 原子 16 带）。FLi、BrLi、HLi 不入选（带数过少、宽隙孤立）。
 - 强色散共价半导体 3 个：现有数据里没有，新做 DFT（与 bulk-literature-20261201 同一套设置）：AlP、GaP、3C-SiC（与开发集 Si、GaAs、InP、AsB 不重复）。若某个 DFT 不收敛或 PBE 无隙，按 ZnS → AlAs 的顺序替补。
-- 目标带、测试 k 点在阶段 1 开始前由 Codex 写入注册表并提交。
+- 阶段 1 前预登记于 `experiments/bulk-3d/holdout/registry.json`（提交 `4b7f707`）：按指定投影轨道在共同训练网上确定连续目标带，一次确定后所有方法共用；10 个材料均使用同目录下已写定的 256 个独立分数坐标。
 
 ## 每轮记录
 
