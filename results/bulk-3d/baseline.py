@@ -187,6 +187,8 @@ def main():
             pick = min(good, key=lambda r:r['development']['all_target']['RMS_meV']) if good else None
             result['methods']['pdwf'] = dict(selected=pick['id'] if pick else None, runs=runs)
         dump(dest / 'result.json', result)
+        if any(row['failed'] for method in result['methods'].values() for row in method['runs']):
+            raise SystemExit(1)
     finally:
         for s in servers:
             if not s.log.closed:
