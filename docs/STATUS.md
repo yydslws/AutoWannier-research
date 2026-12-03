@@ -16,7 +16,8 @@
 
 ## 当前课题
 
-- 大体系与三维材料：`docs/projects/large-system-3d.md`，课题卡**待导师批准**。
+- 大体系先提速、再提精度：`docs/projects/large-system-speed.md`，课题卡**待导师批准**（12-03 导师开题：三维暂停）。
+- 三维部分暂停，已有数字留在 `docs/projects/large-system-3d.md`。
 
 ## 在跑的作业（w003）
 
