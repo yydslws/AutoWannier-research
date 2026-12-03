@@ -1,0 +1,17 @@
+--- a/subspace_opt.jl
++++ b/subspace_opt.jl
+@@ -431,7 +431,13 @@
+     foreach_k(M.nk) do k, c
+         if M.nr[k] > 0
+             Q = _view_Q(M, x, k)
+-            F = svd(Q)
++            F = try
++                svd(Q)
++            catch err
++                err isa LinearAlgebra.LAPACKException && err.info > 0 || rethrow()
++                @warn "Retrying SVD with QR iteration" k info=err.info
++                svd(Q; alg=LinearAlgebra.QRIteration())
++            end
+             Q .= F.U * F.Vt
+         end
+         _retract_buf!(_view_W(M, x, k), M.A_w[c])
