@@ -1,0 +1,1960 @@
+{
+  "BP": [
+    {
+      "nw": 8,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": true,
+      "self_meV": 48.689693955129954,
+      "development": [
+        14.411433210991884,
+        2.175335523067022
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 2421,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 7.108596660969233e-07,
+          "requested": true,
+          "seconds": 176.72886991500854,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1085,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.197660568183802e-07,
+          "seconds": 40.41771101951599
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1498,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.288836699504866e-07,
+          "seconds": 38.95822215080261
+        }
+      }
+    },
+    {
+      "nw": 9,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": true,
+      "self_meV": 28.903855117007364,
+      "development": [
+        6.844545090109247,
+        0.5728509711859816
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3232,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.229857528207117e-07,
+          "requested": true,
+          "seconds": 245.6404550075531,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1369,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.80620586213002e-07,
+          "seconds": 58.2243869304657
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4833,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.622932155520083e-07,
+          "seconds": 146.18366312980652
+        }
+      }
+    },
+    {
+      "nw": 10,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": true,
+      "self_meV": 29.35091837069802,
+      "development": [
+        4.464354297395545,
+        0.5159477442381434
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1128,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.104239596197172e-07,
+          "requested": true,
+          "seconds": 94.40791296958923,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1092,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.663069119036918e-07,
+          "seconds": 55.196999073028564
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 178,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.199960828938655e-07,
+          "seconds": 7.063640117645264
+        }
+      }
+    },
+    {
+      "nw": 12,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": true,
+      "self_meV": 5.69624656182214,
+      "development": [
+        1.2474760814240848,
+        0.5369396238801702
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1713,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.75988785360918e-07,
+          "requested": true,
+          "seconds": 168.3419919013977,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1325,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.8032065210745e-07,
+          "seconds": 77.93494200706482
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 239,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.911229229209136e-07,
+          "seconds": 12.070661067962646
+        }
+      }
+    },
+    {
+      "nw": 14,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": true,
+      "self_meV": 14.156072670706019,
+      "development": [
+        0.8158509213715052,
+        0.1466545848453246
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3414,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.790260045473164e-07,
+          "requested": true,
+          "seconds": 394.62053513526917,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1176,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.531922169870129e-07,
+          "seconds": 99.99311685562134
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 212,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.284802439807467e-07,
+          "seconds": 13.412352085113525
+        }
+      }
+    }
+  ],
+  "hBN": [
+    {
+      "nw": 8,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": true,
+      "self_meV": 46.221363998611615,
+      "development": [
+        34.268214634368896,
+        null
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 313,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 7.107266013670545e-07,
+          "requested": true,
+          "seconds": 18.663898944854736,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 916,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.871474073065958e-07,
+          "seconds": 36.14597201347351
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 295,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.493164210553879e-07,
+          "seconds": 7.896029949188232
+        }
+      }
+    },
+    {
+      "nw": 9,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": true,
+      "self_meV": 25.29214463489771,
+      "development": [
+        3.441984421276973,
+        null
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1548,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.537812681378748e-07,
+          "requested": true,
+          "seconds": 89.72525095939636,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3131,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.303406994101658e-07,
+          "seconds": 114.68669605255127
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 434,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 7.157087572171254e-07,
+          "seconds": 13.351761817932129
+        }
+      }
+    },
+    {
+      "nw": 10,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": true,
+      "self_meV": 29.254542002562072,
+      "development": [
+        2.6890706321535123,
+        null
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 573,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.962759051324493e-07,
+          "requested": true,
+          "seconds": 35.56632995605469,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3574,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.636743256188286e-07,
+          "seconds": 151.11418890953064
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 443,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.54798961431747e-07,
+          "seconds": 15.904331922531128
+        }
+      }
+    },
+    {
+      "nw": 12,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": true,
+      "self_meV": 222.78637347684477,
+      "development": [
+        10.93331291526797,
+        null
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 7168,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.977186836840372e-07,
+          "requested": true,
+          "seconds": 493.8872969150543,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1029,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.428783583223838e-07,
+          "seconds": 63.508533000946045
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 495,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.809661172610293e-07,
+          "seconds": 22.295352935791016
+        }
+      }
+    },
+    {
+      "nw": 14,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": true,
+      "self_meV": 1507.9417934596024,
+      "development": [
+        768.156199428519,
+        null
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 9900,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.563557271856445e-07,
+          "requested": true,
+          "seconds": 900.6665570735931,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4055,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.484911243365638e-07,
+          "seconds": 301.29594802856445
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 705,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.290108112453984e-07,
+          "seconds": 36.581068992614746
+        }
+      }
+    }
+  ],
+  "GaN": [
+    {
+      "nw": 8,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": true,
+      "self_meV": 45.71059064103346,
+      "development": [
+        11.961056305250315,
+        2.0782678998301667
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4686,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.70916221285561e-07,
+          "requested": true,
+          "seconds": 280.72607612609863,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1233,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.68518043385594e-07,
+          "seconds": 44.45218896865845
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 508,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.58959290088133e-07,
+          "seconds": 12.359630107879639
+        }
+      }
+    },
+    {
+      "nw": 9,
+      "converged": false
+    },
+    {
+      "nw": 10,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": true,
+      "self_meV": 5.80916135485751,
+      "development": [
+        0.11641038823421515,
+        0.021736737192849066
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 448,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.350490128129581e-07,
+          "requested": true,
+          "seconds": 30.16301202774048,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 5307,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.882845710459706e-07,
+          "seconds": 219.79109501838684
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 2902,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.94039511663093e-07,
+          "seconds": 102.70242094993591
+        }
+      }
+    },
+    {
+      "nw": 12,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": true,
+      "self_meV": 25.795376525174877,
+      "development": [
+        2.081589220198708,
+        0.8655679081532665
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 8420,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.737710216933286e-07,
+          "requested": true,
+          "seconds": 587.4439780712128,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 7187,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.797925229800382e-07,
+          "seconds": 362.7766740322113
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 606,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.141447183299885e-07,
+          "seconds": 27.299735069274902
+        }
+      }
+    },
+    {
+      "nw": 14,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": true,
+      "self_meV": 35.06020493499903,
+      "development": [
+        1.5249791224447178,
+        0.4011612945948477
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 2707,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.514405441716303e-07,
+          "requested": true,
+          "seconds": 237.64367294311523,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3066,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.996336838420408e-07,
+          "seconds": 231.6337649822235
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1615,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.92695801648862e-07,
+          "seconds": 105.9097671508789
+        }
+      }
+    }
+  ],
+  "GaS": [
+    {
+      "nw": 16,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": true,
+      "self_meV": 14.248736114047059,
+      "development": [
+        5.848220265063943,
+        0.2809491552031769
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 859,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.900223825804153e-07,
+          "requested": true,
+          "seconds": 236.24202799797058,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 5933,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.743514054748263e-07,
+          "seconds": 576.1965131759644
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 672,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 7.078044875093488e-07,
+          "seconds": 62.60512709617615
+        }
+      }
+    },
+    {
+      "nw": 17,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": false,
+      "self_meV": 11.845268010188942,
+      "development": [
+        3.7009662376138523,
+        0.3423243723768258
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 2542,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.97696166623076e-07,
+          "requested": true,
+          "seconds": 708.9937591552734,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4999,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 6.280606633010407e-06,
+          "seconds": 612.1085851192474
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5790,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.1492379899425327e-06,
+          "seconds": 600.2739388942719
+        }
+      }
+    },
+    {
+      "nw": 18,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": true,
+      "self_meV": 5.468302495360471,
+      "development": [
+        0.4451452360103834,
+        0.06908687449176919
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4169,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.83088636571468e-07,
+          "requested": true,
+          "seconds": 1066.349212884903,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5048,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.1349415739303074e-06,
+          "seconds": 611.8342618942261
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 801,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.984303278744828e-07,
+          "seconds": 91.00671315193176
+        }
+      }
+    },
+    {
+      "nw": 20,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": false,
+      "self_meV": 4.467172630297847,
+      "development": [
+        0.2907632655553254,
+        0.08874605347609751
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 6245,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.29377288670258e-06,
+          "requested": true,
+          "seconds": 1801.5729219913483,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4240,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.061636766216317e-06,
+          "seconds": 611.7880859375
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4824,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.7322284751364214e-06,
+          "seconds": 600.2713091373444
+        }
+      }
+    },
+    {
+      "nw": 22,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": false,
+      "self_meV": 5.404641617730506,
+      "development": [
+        0.4639490441232712,
+        0.12764202524689014
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5480,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.199701203294459e-06,
+          "requested": true,
+          "seconds": 1801.7365078926086,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3073,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.433012756141118e-06,
+          "seconds": 611.4036819934845
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3601,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.824663025325129e-06,
+          "seconds": 600.454460144043
+        }
+      }
+    }
+  ],
+  "InSe": [
+    {
+      "nw": 16,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": false,
+      "self_meV": 11.796545757076798,
+      "development": [
+        3.5094691153560698,
+        0.9809850570233635
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5245,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 0.00012356138598240644,
+          "requested": true,
+          "seconds": 1802.0078251361847,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 6613,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.87987864384572e-07,
+          "seconds": 572.1582319736481
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 2425,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.502616702841434e-07,
+          "seconds": 189.86836099624634
+        }
+      }
+    },
+    {
+      "nw": 17,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": false,
+      "self_meV": 6.823778922543546,
+      "development": [
+        0.7906246343580012,
+        0.17489512353931785
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5153,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.1916076497934251e-05,
+          "requested": true,
+          "seconds": 1801.8085010051727,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5328,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.255593407615627e-06,
+          "seconds": 611.9658358097076
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 7059,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.465807060213975e-06,
+          "seconds": 600.2375750541687
+        }
+      }
+    },
+    {
+      "nw": 18,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": false,
+      "self_meV": 5.6083188219235875,
+      "development": [
+        0.6082382793115424,
+        0.20733903532431522
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5554,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.7027558286804034e-06,
+          "requested": true,
+          "seconds": 1801.7431020736694,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5260,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.4172350610306671e-05,
+          "seconds": 611.91077709198
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 570,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.499224438632311e-07,
+          "seconds": 57.74571108818054
+        }
+      }
+    },
+    {
+      "nw": 20,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": false,
+      "self_meV": 5.607126509607391,
+      "development": [
+        1.404597611040961,
+        0.1149183288724903
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4670,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 8.977946689844527e-06,
+          "requested": true,
+          "seconds": 1801.8595049381256,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4223,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.3458154743136248e-05,
+          "seconds": 613.012197971344
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5481,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 6.130830384494296e-06,
+          "seconds": 600.3053760528564
+        }
+      }
+    },
+    {
+      "nw": 22,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": false,
+      "self_meV": 2.5875775910953154,
+      "development": [
+        0.2095714076497284,
+        0.0965773095651955
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4076,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 6.885533606676875e-06,
+          "requested": true,
+          "seconds": 1802.183352947235,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3430,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.2350905412605028e-05,
+          "seconds": 612.5931329727173
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4535,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.28782578179146e-06,
+          "seconds": 600.2656700611115
+        }
+      }
+    }
+  ],
+  "GaSe": [
+    {
+      "nw": 16,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": false,
+      "self_meV": 16.09726917369438,
+      "development": [
+        5.864349748185401,
+        2.0680381897913835
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5532,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.5256153393902705e-05,
+          "requested": true,
+          "seconds": 1801.7146611213684,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4875,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.969611669555585e-07,
+          "seconds": 483.63908982276917
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 6852,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.2294973307055825e-05,
+          "seconds": 600.1929471492767
+        }
+      }
+    },
+    {
+      "nw": 17,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": true,
+      "self_meV": 10.99307516757911,
+      "development": [
+        4.4451500059415805,
+        0.2235410288252407
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 2031,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.149308372510458e-07,
+          "requested": true,
+          "seconds": 703.8663928508759,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4743,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.2687899505890636e-05,
+          "seconds": 612.1665079593658
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3876,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.930204844969604e-07,
+          "seconds": 427.85014390945435
+        }
+      }
+    },
+    {
+      "nw": 18,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": false,
+      "self_meV": 6.070777395118846,
+      "development": [
+        1.5289777848344506,
+        0.11394349255892597
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5641,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.9602496308922784e-06,
+          "requested": true,
+          "seconds": 1801.4278440475464,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5311,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.2923005722664008e-06,
+          "seconds": 611.6571321487427
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5686,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 4.3498411807722e-06,
+          "seconds": 600.2940731048584
+        }
+      }
+    },
+    {
+      "nw": 20,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "confirmation/e79fe18e036ee9287479511576e427ea8e429ca0715e203aff5a12112cf9f7a3/2026112211/receipt.json",
+      "converged": true,
+      "self_meV": 3.3654352289710796,
+      "development": [
+        0.2749906747421996,
+        0.08971240617095254
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4140,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.969580864181246e-07,
+          "requested": true,
+          "seconds": 1531.0686531066895,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4221,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.937474771469914e-07,
+          "seconds": 619.3476829528809
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1186,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.991244170781986e-07,
+          "seconds": 151.1579840183258
+        }
+      }
+    },
+    {
+      "nw": 22,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": false,
+      "self_meV": 3.3231713027930723,
+      "development": [
+        0.27678775159035557,
+        0.13185355081732567
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4209,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.9838919929872194e-06,
+          "requested": true,
+          "seconds": 1801.8041288852692,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3221,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.362096221685047e-05,
+          "seconds": 611.9672331809998
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3468,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.306996144048047e-06,
+          "seconds": 600.3780288696289
+        }
+      }
+    }
+  ],
+  "GaTe": [
+    {
+      "nw": 16,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": false,
+      "self_meV": 15.886320106075887,
+      "development": [
+        4.731601070285999,
+        1.0007234010853208
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5063,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.34751665296872e-05,
+          "requested": true,
+          "seconds": 1801.554813861847,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 6110,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.8545804630286985e-05,
+          "seconds": 611.9367289543152
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3373,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.577734978162167e-07,
+          "seconds": 290.1612629890442
+        }
+      }
+    },
+    {
+      "nw": 17,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": false,
+      "self_meV": 8.864959746780322,
+      "development": [
+        1.7235568927086147,
+        0.7482409257581268
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4724,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 9.94948558796341e-06,
+          "requested": true,
+          "seconds": 1801.630537033081,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4991,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.462284681414246e-06,
+          "seconds": 611.9668052196503
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4624,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.729750601083586e-07,
+          "seconds": 467.5256690979004
+        }
+      }
+    },
+    {
+      "nw": 18,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": false,
+      "self_meV": 6.864468632656293,
+      "development": [
+        1.5831116686456868,
+        0.16796807409525252
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5163,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 7.146381695096525e-06,
+          "requested": true,
+          "seconds": 1801.6747040748596,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5174,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.021760206590917e-05,
+          "seconds": 611.8829650878906
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5859,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.8009446678325929e-06,
+          "seconds": 600.2418529987335
+        }
+      }
+    },
+    {
+      "nw": 20,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": false,
+      "self_meV": 4.601400929269368,
+      "development": [
+        0.8726184232354633,
+        0.2606669567205846
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4343,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.5340416851097376e-06,
+          "requested": true,
+          "seconds": 1801.7470002174377,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4298,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.54137043878873e-05,
+          "seconds": 612.618577003479
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4346,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.546868889511812e-07,
+          "seconds": 562.5452530384064
+        }
+      }
+    },
+    {
+      "nw": 22,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": false,
+      "self_meV": 4.373558509252815,
+      "development": [
+        0.5010860583086101,
+        0.07768449944592185
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 3727,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.0039470023844053e-05,
+          "requested": true,
+          "seconds": 1801.9077370166779,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3245,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.4920204501243476e-05,
+          "seconds": 612.1987519264221
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3705,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 9.295300495963007e-06,
+          "seconds": 600.462005853653
+        }
+      }
+    }
+  ],
+  "InTe": [
+    {
+      "nw": 16,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": false,
+      "self_meV": 13.571177142073866,
+      "development": [
+        4.066132909128007,
+        0.7120048072511375
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4862,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.527450329271921e-05,
+          "requested": true,
+          "seconds": 1801.5305089950562,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 5744,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.504550282117536e-07,
+          "seconds": 513.6185700893402
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 5419,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.015112607345268e-07,
+          "seconds": 398.3468270301819
+        }
+      }
+    },
+    {
+      "nw": 17,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": false,
+      "self_meV": 7.387253946275042,
+      "development": [
+        1.4233727144440198,
+        0.12739050308140917
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4789,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 7.680393218777481e-06,
+          "requested": true,
+          "seconds": 1801.9029049873352,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5536,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.0356923883626417e-06,
+          "seconds": 613.0183520317078
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1717,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.994851753246786e-07,
+          "seconds": 151.96022415161133
+        }
+      }
+    },
+    {
+      "nw": 18,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": false,
+      "self_meV": 4.502725145403561,
+      "development": [
+        0.624696475162777,
+        0.14343031811703713
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4875,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.5451063178198745e-05,
+          "requested": true,
+          "seconds": 1801.9778900146484,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5451,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 6.281394662555955e-06,
+          "seconds": 612.5728590488434
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 3412,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.998564207143982e-07,
+          "seconds": 326.47388100624084
+        }
+      }
+    },
+    {
+      "nw": 20,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": false,
+      "self_meV": 2.3028296098310443,
+      "development": [
+        0.261037509869469,
+        0.045248084593128436
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4178,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.1326680352337063e-05,
+          "requested": true,
+          "seconds": 1801.929915189743,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4237,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.6644996170655505e-05,
+          "seconds": 612.6006112098694
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5478,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 7.608562315770863e-06,
+          "seconds": 600.3028891086578
+        }
+      }
+    },
+    {
+      "nw": 22,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": false,
+      "self_meV": 3.5744509149362043,
+      "development": [
+        0.2872273058969156,
+        0.05317551736016342
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 3709,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.366339797145274e-06,
+          "requested": true,
+          "seconds": 1802.1578948497772,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3382,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.632228809094943e-05,
+          "seconds": 612.3253309726715
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4142,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.0811248159273475e-06,
+          "seconds": 600.3100030422211
+        }
+      }
+    }
+  ],
+  "InS": [
+    {
+      "nw": 16,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/00/receipt.json",
+      "converged": false,
+      "self_meV": 13.170788499084248,
+      "development": [
+        3.8186058726316277,
+        0.5726186803523686
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4958,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.8595728703722866e-05,
+          "requested": true,
+          "seconds": 1801.541090965271,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 6635,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.8181300205157383e-06,
+          "seconds": 611.8496830463409
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 7467,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.960088234510619e-06,
+          "seconds": 600.2074630260468
+        }
+      }
+    },
+    {
+      "nw": 17,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/01/receipt.json",
+      "converged": true,
+      "self_meV": 4.100724288509914,
+      "development": [
+        0.6537088307581883,
+        0.03185639998989002
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 697,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.448095571762509e-07,
+          "requested": true,
+          "seconds": 275.240375995636,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5443,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 6.609652586858155e-06,
+          "seconds": 611.7617299556732
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 1306,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.236014794948877e-07,
+          "seconds": 147.1893949508667
+        }
+      }
+    },
+    {
+      "nw": 18,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/02/receipt.json",
+      "converged": false,
+      "self_meV": 3.4238805451159418,
+      "development": [
+        0.5389491196635205,
+        0.06615162553448539
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 5128,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 4.006945411560519e-06,
+          "requested": true,
+          "seconds": 1801.494432926178,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 5180,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.4182074791753365e-06,
+          "seconds": 611.840765953064
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 896,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 8.376832796510225e-07,
+          "seconds": 92.55367302894592
+        }
+      }
+    },
+    {
+      "nw": 20,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/03/receipt.json",
+      "converged": false,
+      "self_meV": 2.4942577327555426,
+      "development": [
+        0.5606583394555605,
+        0.05121178136670007
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 4402,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 5.038041272378384e-06,
+          "requested": true,
+          "seconds": 1801.7537479400635,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4094,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 8.68190593788608e-06,
+          "seconds": 611.9646871089935
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 4758,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.4580446534644425e-06,
+          "seconds": 600.3178040981293
+        }
+      }
+    },
+    {
+      "nw": 22,
+      "mesh": [
+        24,
+        24,
+        1
+      ],
+      "receipt": "screen/04/receipt.json",
+      "converged": false,
+      "self_meV": 2.5092251593641595,
+      "development": [
+        0.2685342082391487,
+        0.10756253112414971
+      ],
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 3816,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 8.334393233128838e-06,
+          "requested": true,
+          "seconds": 1801.8496677875519,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3166,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 4.2302189588808976e-05,
+          "seconds": 611.9135859012604
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 3599,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.2083086442832454e-06,
+          "seconds": 600.4682970046997
+        }
+      }
+    }
+  ]
+}
