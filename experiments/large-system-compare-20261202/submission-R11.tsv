@@ -1,0 +1,15 @@
+TBG148/ours.pbs 2019521.w003 afterok:2019517.w003
+TBG148/vitale.pbs 2019522.w003 afterok:2019517.w003,afterany:2019521.w003
+TBG148/pdwf.pbs 2019523.w003 afterok:2019517.w003,afterany:2019522.w003
+W54/ours.pbs 2019524.w003 afterok:2019518.w003
+W54/vitale.pbs 2019525.w003 afterok:2019518.w003,afterany:2019524.w003
+W54/pdwf.pbs 2019526.w003 afterok:2019518.w003,afterany:2019525.w003
+MoS74/ours.pbs 2019527.w003 afterok:2019515.w003
+MoS74/vitale.pbs 2019528.w003 afterok:2019515.w003,afterany:2019527.w003
+MoS74/pdwf.pbs 2019529.w003 afterok:2019515.w003,afterany:2019528.w003
+Si63/ours.pbs 2019530.w003 afterok:2019516.w003
+Si63/vitale.pbs 2019531.w003 afterok:2019516.w003,afterany:2019530.w003
+Si63/pdwf.pbs 2019532.w003 afterok:2019516.w003,afterany:2019531.w003
+TBG76/ours.pbs 2019533.w003 afterany:2019529.w003
+TBG76/vitale.pbs 2019534.w003 afterany:2019533.w003
+TBG76/pdwf.pbs 2019535.w003 afterany:2019534.w003
