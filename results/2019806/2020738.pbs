@@ -1,0 +1,28 @@
+#!/bin/bash
+#PBS -N bulkStage1
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+# Put these 4 lines right after #PBS directives in every w003 PBS job script:
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+source /home/dftcourse3/liwensheng/software/autowannier-research/env.sh
+cd "$PBS_O_WORKDIR"
+export PYTHONPATH="$PWD/code" JULIA_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+run_material() {
+ local mat=$1 rc=0
+ for arm in box ws reference old-count plus2 plus4 plus6 plus8 target-top target-bands center width smv joint-off no-fallback mesh14 mesh16; do
+  export R11="$PWD/trace/$mat/$arm"
+  mkdir -p "$R11"
+  "$AW_PYTHON" code/experiments/bulk-3d/stage1.py "$AW_DATA" "$mat" "$arm" "$PWD/out/$mat/$arm" --julia "$AW_JULIA" > "$R11/driver.log" 2>&1 || rc=1
+ done
+ return "$rc"
+}
+pids=()
+for mat in W InPd AsB; do run_material "$mat" & pids+=("$!"); done
+rc=0
+for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+exit "$rc"
