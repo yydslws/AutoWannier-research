@@ -1,0 +1,204 @@
+{
+  "materials": {
+    "InP": {
+      "set": "bulk-sample",
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InP/preprocessed",
+      "config": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/configs/InP.json",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/kpoints/InP-dev224.json",
+      "kmesh": [
+        12,
+        12,
+        12
+      ],
+      "coarse_kmesh": [
+        8,
+        8,
+        8
+      ],
+      "target_offset": 5,
+      "target_count": 8,
+      "projection_orbitals": "In:s,In:p,P:s,P:p",
+      "ao_count": 39,
+      "gap_eV": 0.0042186927316638645,
+      "policy": "scan",
+      "candidates": [
+        "grid-extra0-mu0",
+        "grid-extra1-mu0",
+        "grid-extra2-mu0",
+        "grid-extra4-mu0",
+        "grid-extra6-mu0"
+      ],
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/InP/screen/0/model"
+    },
+    "W": {
+      "set": "bulk-sample",
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/W/preprocessed",
+      "config": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/configs/W.json",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/kpoints/W-dev224.json",
+      "kmesh": [
+        12,
+        12,
+        12
+      ],
+      "coarse_kmesh": [
+        8,
+        8,
+        8
+      ],
+      "target_offset": 3,
+      "target_count": 6,
+      "projection_orbitals": "W:s,W:d",
+      "ao_count": 26,
+      "gap_eV": 0.01540522977678771,
+      "policy": "scan",
+      "candidates": [
+        "grid-extra0-mu0",
+        "grid-extra1-mu0",
+        "grid-extra2-mu0",
+        "grid-extra4-mu0",
+        "grid-extra6-mu0"
+      ],
+      "target_note": "explicit (auto rule replaced, see setup_fix.py)",
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/W/screen/0/model"
+    },
+    "PtS2": {
+      "set": "bulk-sample",
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/PtS2/preprocessed",
+      "config": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/configs/PtS2.json",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/kpoints/PtS2-dev224.json",
+      "kmesh": [
+        14,
+        14,
+        8
+      ],
+      "coarse_kmesh": [
+        10,
+        10,
+        6
+      ],
+      "target_offset": 3,
+      "target_count": 13,
+      "projection_orbitals": "Pt:d,S:s,S:p",
+      "ao_count": 66,
+      "gap_eV": 2.6927470256159296,
+      "policy": "none",
+      "candidates": [
+        "grid-extra0-mu0"
+      ],
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/bulk-PtS2/bootstrap/grid-extra0-mu0/run/model"
+    },
+    "CaO": {
+      "set": "bulk-sample",
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/CaO/preprocessed",
+      "config": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/configs/CaO.json",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/kpoints/CaO-dev224.json",
+      "kmesh": [
+        12,
+        12,
+        12
+      ],
+      "coarse_kmesh": [
+        8,
+        8,
+        8
+      ],
+      "target_offset": 4,
+      "target_count": 4,
+      "projection_orbitals": "O:s,O:p",
+      "ao_count": 27,
+      "gap_eV": 2.9576388470606183,
+      "policy": "none",
+      "candidates": [
+        "grid-extra0-mu0"
+      ],
+      "target_note": "explicit (auto rule replaced, see setup_fix.py)",
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/CaO/confirmation/grid-extra0-mu0/model"
+    },
+    "AsB": {
+      "set": "bulk-sample",
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/AsB/preprocessed",
+      "config": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/configs/AsB.json",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/kpoints/AsB-dev224.json",
+      "kmesh": [
+        12,
+        12,
+        12
+      ],
+      "coarse_kmesh": [
+        8,
+        8,
+        8
+      ],
+      "target_offset": 5,
+      "target_count": 8,
+      "projection_orbitals": "B:s,B:p,As:s,As:p",
+      "ao_count": 32,
+      "gap_eV": 0.2786065223780074,
+      "policy": "scan",
+      "candidates": [
+        "grid-extra0-mu0",
+        "grid-extra1-mu0",
+        "grid-extra2-mu0",
+        "grid-extra4-mu0",
+        "grid-extra6-mu0"
+      ],
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/AsB/screen/0/model"
+    },
+    "InPd": {
+      "set": "bulk-sample",
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InPd/preprocessed",
+      "config": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/configs/InPd.json",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample/kpoints/InPd-dev224.json",
+      "kmesh": [
+        12,
+        12,
+        12
+      ],
+      "coarse_kmesh": [
+        8,
+        8,
+        8
+      ],
+      "target_offset": 8,
+      "target_count": 9,
+      "projection_orbitals": "In:s,In:p,Pd:d",
+      "ao_count": 38,
+      "gap_eV": 9.857874605501138e-08,
+      "policy": "scan",
+      "candidates": [
+        "grid-extra0-mu0",
+        "grid-extra1-mu0",
+        "grid-extra2-mu0",
+        "grid-extra4-mu0",
+        "grid-extra6-mu0"
+      ],
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/InPd/screen/0/model"
+    },
+    "Si": {
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/preprocessed",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/kpoints/Si-dev256.json",
+      "projection_orbitals": "Si:s,Si:p",
+      "target_count": 8,
+      "target_offset": 0,
+      "kmesh": [
+        12,
+        12,
+        12
+      ],
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/runs/Si/screen/00/model"
+    },
+    "GaAs": {
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/GaAs/preprocessed",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/kpoints/GaAs-dev256.json",
+      "projection_orbitals": "Ga:s,Ga:p,As:s,As:p",
+      "target_count": 8,
+      "target_offset": 10,
+      "kmesh": [
+        12,
+        12,
+        12
+      ],
+      "ours_equal_wf_model": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/runs/GaAs/confirmation/ee1c005ce50a50721e6346bb4e52fa53bad47bebe59a011fe9eaee0a769437aa/2026112314/model"
+    }
+  }
+}

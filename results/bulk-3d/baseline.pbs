@@ -1,0 +1,13 @@
+#!/bin/bash
+#PBS -N bulk3d_base
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=12:00:00
+#PBS -j oe
+set -eu
+cd "$PBS_O_WORKDIR"
+source /home/dftcourse3/liwensheng/software/autowannier-research/env.sh
+export PYTHONPATH=$PWD/../large-system-compare-20261202/code JULIA_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+for mat in W InPd AsB InP CaO PtS2 Si GaAs; do
+ "$AW_PYTHON" baseline.py "$mat" --registry registry.json --output runs --workers 3 || echo "$mat failed"
+done
