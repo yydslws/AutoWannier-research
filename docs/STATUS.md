@@ -16,8 +16,8 @@
 
 ## 当前课题
 
-- 大体系先提速、再提精度：`docs/projects/large-system-speed.md`，**12-03 已批准**，第一阶段（提速）执行中；先在现有 5 个大超胞上优化，达标后再找新体系验证。三维暂停。
-- 三维部分暂停，已有数字留在 `docs/projects/large-system-3d.md`。
+- 大体系先提速、再提精度：`docs/projects/large-system-speed.md`，**12-03 已批准**，第一阶段（提速）执行中；先在现有 5 个大超胞上优化，达标后再找新体系验证。主线，优先占机时。
+- 三维体相小原胞精度改进（并行线，导师 12-03 16:52 开题）：`docs/projects/bulk-3d.md`，**课题卡待批准**；已有数字在 `docs/projects/large-system-3d.md`。
 
 ## 在跑的作业（w003，8 个节点用 7 个）
 
