@@ -8,13 +8,14 @@
 
 | 分支 | 内容 |
 |---|---|
-| `dev-lws` | 唯一工作分支：当前代码 + 全部实验记录（含大体系对比 `experiments/large-system-compare-20261202/`） |
+| `dev-lws` | 唯一代码分支：当前代码 + 小体系实验记录 |
+| `results/large-system-compare-20261202` | 只放结果、不放代码：大体系对比与提速的摘要、日志、PBS 脚本（原始数据在 w003），说明见该分支 `experiments/README-large-system.md` |
 | `perf/large-system` | 大体系提速 WIP（overlap 精确伴随配对、相对停滞停止），未在完整基准上验证；验证后并入 `dev-lws` 再删 |
 | `reference/original` | 原版参照代码（`1278e092`） |
 | `baseline/fixed` | 修正版基线代码（`78fe95f`），唯一基线 |
 | `main` | 11-18 整理时的快照，已完整包含在 `dev-lws` 历史中；按 AGENTS.md 不改动 |
 
-已删除、但用 tag 保留的分支：`exp/meta-agent` → tag `archive/exp-meta-agent-20261119`（SMV/agent 探索，方向已放弃）；`results/large-system-compare-20261202` → tag `archive/results-large-system-compare-20261202`（内容已并入 `dev-lws`）。`fix/critical-issues-20261130` 已完整合并进 `dev-lws`，直接删除。新实验结果直接提交到 `dev-lws` 的 `experiments/` 下，不再另开 results 分支。
+待删除（先打 tag 保留）：`exp/meta-agent` → tag `archive/exp-meta-agent-20261119`（SMV/agent 探索，方向已放弃）；`fix/critical-issues-20261130` 已完整合并进 `dev-lws`，可直接删。
 
 `1278e092`、`5c776489` 和 `78fe95f` 必须保留在历史里：`baselines/materialize.py` 用 `git show <SHA>` 导出 `original`/`fixed` 源码，全关入口依赖它。
 
