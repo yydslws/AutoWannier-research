@@ -1,0 +1,413 @@
+{
+  "scores": {
+    "all_target": {
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 14.527280442225782,
+          "max_meV": 327.64720514451716
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3067468439798915,
+          "max_meV": 1.7958204576533632
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 14.843727313013904,
+          "max_meV": 327.64720514451716
+        }
+      },
+      "eta2_meV": 5.960392560081249,
+      "energy_bins": [
+        {
+          "low_eV": -3.0,
+          "count": 3991,
+          "RMS_meV": 0.6411470706051566
+        },
+        {
+          "low_eV": -2.5,
+          "count": 3955,
+          "RMS_meV": 0.3845424419443484
+        },
+        {
+          "low_eV": -2.0,
+          "count": 2645,
+          "RMS_meV": 0.34395199411205657
+        },
+        {
+          "low_eV": -1.5,
+          "count": 1520,
+          "RMS_meV": 0.3263721560519371
+        },
+        {
+          "low_eV": -1.0,
+          "count": 1012,
+          "RMS_meV": 0.3151063497439639
+        },
+        {
+          "low_eV": -0.5,
+          "count": 308,
+          "RMS_meV": 0.28496998556835496
+        },
+        {
+          "low_eV": 0.0,
+          "count": 307,
+          "RMS_meV": 0.2594877866214247
+        },
+        {
+          "low_eV": 0.5,
+          "count": 911,
+          "RMS_meV": 0.25844172182377834
+        },
+        {
+          "low_eV": 1.0,
+          "count": 2312,
+          "RMS_meV": 0.31923036722319204
+        },
+        {
+          "low_eV": 1.5,
+          "count": 3814,
+          "RMS_meV": 0.2755940199115293
+        },
+        {
+          "low_eV": 2.0,
+          "count": 3695,
+          "RMS_meV": 0.2722411182500955
+        },
+        {
+          "low_eV": 2.5,
+          "count": 2724,
+          "RMS_meV": 0.2699304565774962
+        },
+        {
+          "low_eV": 3.0,
+          "count": 2281,
+          "RMS_meV": 0.2818351654307044
+        },
+        {
+          "low_eV": 3.5,
+          "count": 2122,
+          "RMS_meV": 0.3245395013739186
+        },
+        {
+          "low_eV": 4.0,
+          "count": 1977,
+          "RMS_meV": 0.26939204612309187
+        },
+        {
+          "low_eV": 4.5,
+          "count": 1817,
+          "RMS_meV": 0.2659549543143003
+        }
+      ],
+      "num_wann": 304,
+      "single_run": {
+        "label": "equal",
+        "seed": null,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "c7a4d923323dad34abd993dfb3a2a990f63224c964d5431af1758f8faeed9a04",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/speed-flow-r1/TBG76control/ours/bootstrap/run",
+        "source": "bootstrap",
+        "Omega": 1487.966798641537,
+        "gradient": 9.946057898435335e-07,
+        "mlwf_seconds": 10018.741461992264,
+        "iterations": 10003,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.0840993832598736e-12,
+          "final_frozen_projector_error": 7.54341747218919e-14,
+          "subspace_change_after_MLWF": 1.4234587316461663e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "226df4b088bbcad321e8e2b5e58b75823f8b8a3593a7104b13448ed1cca4e7c5",
+          "U_optimized.h5": "dacb9622989fb24168d71d45cca3b8af0e34ed7d6bf771c25cbf1d1084c62624",
+          "W_AO.h5": "4720697e7616b4f0eff0d7f952059cb6f6218e4daefb77025a5c7cf21bace612",
+          "disentangle-report.json": "d39e7ee66323006e2ac31e695458ead3c2ce36b53e679efa39c44437fc9fda58"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 14.31132500548846,
+            "max_meV": 326.8975907734948
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.3151159702918309,
+            "max_meV": 1.6374745157738957
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 14.617826248772625,
+            "max_meV": 326.8975907734948
+          }
+        },
+        "convergence_stages": {
+          "subspace_opt": {
+            "stop_reason": null,
+            "iterations": 0,
+            "mode": "none",
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "requested": false,
+            "seconds": 0.0,
+            "skipped": false
+          },
+          "pre_mlwf": {
+            "stop_reason": "optimizer_criterion",
+            "iterations": 10003,
+            "performed": true,
+            "converged": true,
+            "projected_gradient_inf": 9.946057898435335e-07,
+            "seconds": 10018.741461992264
+          },
+          "post_mlwf": {
+            "stop_reason": null,
+            "iterations": null,
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "seconds": null
+          }
+        },
+        "total_seconds": 10160.260697197169
+      },
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": null,
+          "iterations": 0,
+          "mode": "none",
+          "performed": false,
+          "converged": null,
+          "projected_gradient_inf": null,
+          "requested": false,
+          "seconds": 0.0,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 10003,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.946057898435335e-07,
+          "seconds": 10018.741461992264
+        },
+        "post_mlwf": {
+          "stop_reason": null,
+          "iterations": null,
+          "performed": false,
+          "converged": null,
+          "projected_gradient_inf": null,
+          "seconds": null
+        }
+      },
+      "model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/speed-flow-r1/TBG76control/ours/bootstrap/run"
+    },
+    "equal_wf": {
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 14.527280442225782,
+          "max_meV": 327.64720514451716
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3067468439798915,
+          "max_meV": 1.7958204576533632
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 14.843727313013904,
+          "max_meV": 327.64720514451716
+        }
+      },
+      "eta2_meV": 5.960392560081249,
+      "energy_bins": [
+        {
+          "low_eV": -3.0,
+          "count": 3991,
+          "RMS_meV": 0.6411470706051566
+        },
+        {
+          "low_eV": -2.5,
+          "count": 3955,
+          "RMS_meV": 0.3845424419443484
+        },
+        {
+          "low_eV": -2.0,
+          "count": 2645,
+          "RMS_meV": 0.34395199411205657
+        },
+        {
+          "low_eV": -1.5,
+          "count": 1520,
+          "RMS_meV": 0.3263721560519371
+        },
+        {
+          "low_eV": -1.0,
+          "count": 1012,
+          "RMS_meV": 0.3151063497439639
+        },
+        {
+          "low_eV": -0.5,
+          "count": 308,
+          "RMS_meV": 0.28496998556835496
+        },
+        {
+          "low_eV": 0.0,
+          "count": 307,
+          "RMS_meV": 0.2594877866214247
+        },
+        {
+          "low_eV": 0.5,
+          "count": 911,
+          "RMS_meV": 0.25844172182377834
+        },
+        {
+          "low_eV": 1.0,
+          "count": 2312,
+          "RMS_meV": 0.31923036722319204
+        },
+        {
+          "low_eV": 1.5,
+          "count": 3814,
+          "RMS_meV": 0.2755940199115293
+        },
+        {
+          "low_eV": 2.0,
+          "count": 3695,
+          "RMS_meV": 0.2722411182500955
+        },
+        {
+          "low_eV": 2.5,
+          "count": 2724,
+          "RMS_meV": 0.2699304565774962
+        },
+        {
+          "low_eV": 3.0,
+          "count": 2281,
+          "RMS_meV": 0.2818351654307044
+        },
+        {
+          "low_eV": 3.5,
+          "count": 2122,
+          "RMS_meV": 0.3245395013739186
+        },
+        {
+          "low_eV": 4.0,
+          "count": 1977,
+          "RMS_meV": 0.26939204612309187
+        },
+        {
+          "low_eV": 4.5,
+          "count": 1817,
+          "RMS_meV": 0.2659549543143003
+        }
+      ],
+      "num_wann": 304,
+      "single_run": {
+        "label": "equal",
+        "seed": null,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "c7a4d923323dad34abd993dfb3a2a990f63224c964d5431af1758f8faeed9a04",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/speed-flow-r1/TBG76control/ours/bootstrap/run",
+        "source": "bootstrap",
+        "Omega": 1487.966798641537,
+        "gradient": 9.946057898435335e-07,
+        "mlwf_seconds": 10018.741461992264,
+        "iterations": 10003,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 1.0840993832598736e-12,
+          "final_frozen_projector_error": 7.54341747218919e-14,
+          "subspace_change_after_MLWF": 1.4234587316461663e-14
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "226df4b088bbcad321e8e2b5e58b75823f8b8a3593a7104b13448ed1cca4e7c5",
+          "U_optimized.h5": "dacb9622989fb24168d71d45cca3b8af0e34ed7d6bf771c25cbf1d1084c62624",
+          "W_AO.h5": "4720697e7616b4f0eff0d7f952059cb6f6218e4daefb77025a5c7cf21bace612",
+          "disentangle-report.json": "d39e7ee66323006e2ac31e695458ead3c2ce36b53e679efa39c44437fc9fda58"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 14.31132500548846,
+            "max_meV": 326.8975907734948
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.3151159702918309,
+            "max_meV": 1.6374745157738957
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 14.617826248772625,
+            "max_meV": 326.8975907734948
+          }
+        },
+        "convergence_stages": {
+          "subspace_opt": {
+            "stop_reason": null,
+            "iterations": 0,
+            "mode": "none",
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "requested": false,
+            "seconds": 0.0,
+            "skipped": false
+          },
+          "pre_mlwf": {
+            "stop_reason": "optimizer_criterion",
+            "iterations": 10003,
+            "performed": true,
+            "converged": true,
+            "projected_gradient_inf": 9.946057898435335e-07,
+            "seconds": 10018.741461992264
+          },
+          "post_mlwf": {
+            "stop_reason": null,
+            "iterations": null,
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "seconds": null
+          }
+        },
+        "total_seconds": 10160.260697197169
+      },
+      "stages": {
+        "subspace_opt": {
+          "stop_reason": null,
+          "iterations": 0,
+          "mode": "none",
+          "performed": false,
+          "converged": null,
+          "projected_gradient_inf": null,
+          "requested": false,
+          "seconds": 0.0,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 10003,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.946057898435335e-07,
+          "seconds": 10018.741461992264
+        },
+        "post_mlwf": {
+          "stop_reason": null,
+          "iterations": null,
+          "performed": false,
+          "converged": null,
+          "projected_gradient_inf": null,
+          "seconds": null
+        }
+      },
+      "model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/speed-flow-r1/TBG76control/ours/bootstrap/run"
+    }
+  },
+  "workflow_seconds": 14754.542450275272,
+  "mesh": [
+    6,
+    6,
+    1
+  ],
+  "coarse_mesh": [
+    4,
+    4,
+    1
+  ]
+}
