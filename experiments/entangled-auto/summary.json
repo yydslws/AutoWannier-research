@@ -1,0 +1,275 @@
+{
+  "BP": {
+    "seconds": 54.86,
+    "status": "complete",
+    "completed": 60,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.7261797227569967,
+      0.14933622365172836
+    ],
+    "picks": {
+      "main": null,
+      "raw": {
+        "mu": 11.770810172054338,
+        "sigma": 4.906520803479798,
+        "nw": 8,
+        "anchor": 173,
+        "s": 0.5073823007121331,
+        "columns": [
+          18,
+          16,
+          22,
+          17,
+          26,
+          25,
+          23,
+          14
+        ],
+        "anchor_fractional": [
+          0.2916666666666667,
+          0.16666666666666666,
+          0.0
+        ]
+      },
+      "default": null
+    },
+    "optimizer_budget_node_hours": {
+      "raw": 1.6666666666666667
+    }
+  },
+  "hBN": {
+    "seconds": 48.49,
+    "status": "complete",
+    "completed": 60,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      2.6599219490076687,
+      null
+    ],
+    "picks": {
+      "main": null,
+      "raw": {
+        "mu": 22.73485777502822,
+        "sigma": 13.025419851309026,
+        "nw": 8,
+        "anchor": 30,
+        "s": 0.5314045275971784,
+        "columns": [
+          18,
+          8,
+          5,
+          17,
+          16,
+          14,
+          6,
+          7
+        ],
+        "anchor_fractional": [
+          0.041666666666666664,
+          0.20833333333333334,
+          0.0
+        ]
+      },
+      "default": null
+    },
+    "optimizer_budget_node_hours": {
+      "raw": 1.6666666666666667
+    }
+  },
+  "GaN": {
+    "seconds": 43.21,
+    "status": "complete",
+    "completed": 60,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.1155538162340131,
+      0.02806980790577663
+    ],
+    "picks": {
+      "main": null,
+      "raw": {
+        "mu": 12.586162192623558,
+        "sigma": 8.721177712398266,
+        "nw": 8,
+        "anchor": 118,
+        "s": 0.36261137922550973,
+        "columns": [
+          24,
+          23,
+          22,
+          6,
+          15,
+          21,
+          4,
+          5
+        ],
+        "anchor_fractional": [
+          0.16666666666666666,
+          0.875,
+          0.0
+        ]
+      },
+      "default": null
+    },
+    "optimizer_budget_node_hours": {
+      "raw": 1.6666666666666667
+    }
+  },
+  "GaS": {
+    "seconds": 60.0,
+    "status": "timeout",
+    "completed": 34,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.2903661390545333,
+      0.1130451178486657
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "InSe": {
+    "seconds": 60.01,
+    "status": "timeout",
+    "completed": 16,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.1729929925576901,
+      0.08172988493805075
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "GaSe": {
+    "seconds": 60.0,
+    "status": "timeout",
+    "completed": 15,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.2749906747421996,
+      0.08971240617095254
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "GaTe": {
+    "seconds": 60.01,
+    "status": "timeout",
+    "completed": 11,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.501093232189546,
+      0.07762836534018182
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "InTe": {
+    "seconds": 60.0,
+    "status": "timeout",
+    "completed": 15,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.261044086726635,
+      0.0452435235944911
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "InS": {
+    "seconds": 60.0,
+    "status": "timeout",
+    "completed": 20,
+    "default_completed": 5,
+    "feasible": 0,
+    "reference": [
+      0.25365599579188775,
+      0.07274380342244696
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "TBG76": {
+    "seconds": 60.06,
+    "status": "timeout",
+    "completed": 0,
+    "default_completed": 0,
+    "feasible": 0,
+    "reference": [
+      9.00074157615427,
+      0.13651120829718083
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "TBG148": {
+    "seconds": 60.0,
+    "status": "timeout",
+    "completed": 0,
+    "default_completed": 0,
+    "feasible": 0,
+    "reference": [
+      8.732763514148882,
+      0.29490644186649867
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  },
+  "Si63": {
+    "seconds": 60.06,
+    "status": "timeout",
+    "completed": 0,
+    "default_completed": 0,
+    "feasible": 0,
+    "reference": [
+      19.79638333324704,
+      3.242814977468206
+    ],
+    "picks": {
+      "main": null,
+      "raw": null,
+      "default": null
+    },
+    "optimizer_budget_node_hours": {}
+  }
+}
