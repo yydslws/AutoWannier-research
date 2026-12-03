@@ -1,0 +1,67 @@
+{
+  "materials": {
+    "AgSc": {
+      "target": {
+        "orbitals": "Sc:d,Ag:d"
+      },
+      "count": 10
+    },
+    "AlRe2": {
+      "target": {
+        "orbitals": "Al:s,Al:p,Re:d"
+      },
+      "count": 14
+    },
+    "B2Hf": {
+      "target": {
+        "orbitals": "Hf:d,B:s,B:p"
+      },
+      "count": 13
+    },
+    "BiNa": {
+      "target": {
+        "orbitals": "Na:s,Bi:s,Bi:p"
+      },
+      "count": 5
+    },
+    "CaI2": {
+      "target": {
+        "orbitals": "Ca:s,I:s,I:p"
+      },
+      "count": 9
+    },
+    "Na2Se": {
+      "target": {
+        "orbitals": "Na:s,Se:s,Se:p"
+      },
+      "count": 6
+    },
+    "O2Pb2": {
+      "target": {
+        "orbitals": "O:s,O:p,Pb:s,Pb:p"
+      },
+      "count": 16
+    },
+    "AlP": {
+      "target": {
+        "orbitals": "Al:s,Al:p,P:s,P:p"
+      },
+      "count": 8
+    },
+    "GaP": {
+      "target": {
+        "orbitals": "Ga:s,Ga:p,P:s,P:p"
+      },
+      "count": 8
+    },
+    "3C-SiC": {
+      "target": {
+        "orbitals": "Si:s,Si:p,C:s,C:p"
+      },
+      "count": 8
+    }
+  },
+  "kpoints": "kpoints.json",
+  "coordinates": "fractional reciprocal primitive cell",
+  "selection": "Resolve orbital targets once from training data with workflow.targets.resolve_target on the registered common training mesh. Reuse offset and count across methods. Evaluate once after rule freeze."
+}
