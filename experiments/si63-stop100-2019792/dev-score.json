@@ -1,0 +1,18 @@
+{
+  "workflow_seconds": 21484.19256546721,
+  "development": {
+    "all_target": {
+      "RMS_meV": 27.048080921560437,
+      "max_meV": 292.6367193889039
+    },
+    "Ef_pm2": {
+      "RMS_meV": 3.584090507413925,
+      "max_meV": 24.984689900873214
+    },
+    "outside_Ef_pm2": {
+      "RMS_meV": 29.00147882485842,
+      "max_meV": 292.6367193889039
+    }
+  },
+  "model": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/speed-stop100-r1/Si63/ours/bootstrap/grid-extra0-mu0/run"
+}

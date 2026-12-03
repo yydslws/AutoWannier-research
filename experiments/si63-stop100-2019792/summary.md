@@ -1,0 +1,1 @@
+PBS 2019792 used 05:58:10. The equal-WF endpoint Hamiltonian SHA-256 matches the selected result (5cee7f3435baf676feffdd1b116d2b52b7bb433f70fc9241780976bea405ea46). The solver reported joint optimization gradient stops and completed without an SVD failure.
