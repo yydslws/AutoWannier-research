@@ -4,7 +4,10 @@
 #PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
 #PBS -l walltime=12:00:00
 #PBS -j oe
-set -eu
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
 cd "$PBS_O_WORKDIR"
 source /home/dftcourse3/liwensheng/software/autowannier-research/env.sh
 export PYTHONPATH=$PWD/code JULIA_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
@@ -12,4 +15,15 @@ status=0
 for mat in W InPd AsB InP CaO PtS2 Si GaAs; do
  "$AW_PYTHON" baseline.py "$mat" --registry registry.json --output runs --workers 3 || status=1
 done
+"$AW_PYTHON" - <<'CHECK' || status=1
+import json
+from pathlib import Path
+
+for material in "W InPd AsB InP CaO PtS2 Si GaAs".split():
+    methods = json.loads((Path("runs") / material / "result.json").read_text())["methods"]
+    for method, expected in (("vitale", 1), ("pdwf", 3)):
+        rows = methods[method]["runs"]
+        if len(rows) != expected or any(row["failed"] or not row["development"] for row in rows):
+            raise SystemExit(f"{material} {method}: missing or failed development score")
+CHECK
 exit "$status"
