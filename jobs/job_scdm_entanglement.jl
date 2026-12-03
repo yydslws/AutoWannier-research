@@ -428,9 +428,22 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   _emit_endpoint(U,String(config["pre_joint_out"]),true)
  end
  if sub_mode_run=="joint_manifold" && sub_performed_run
+  function write_checkpoint(label, elapsed, gradient, frames)
+   dir=joinpath(out,"checkpoints",label)
+   mkpath(dir)
+   H=cat([frames[k]'*Diagonal(E[k])*frames[k] for k in 1:nk]...;dims=3)
+   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f
+    f["H_k_wann"]=H
+   end
+   stats=Dict("seconds"=>elapsed,"projected_gradient_inf"=>gradient,
+              "spread"=>spread_functional.get_Omega(K,frames;spread_form=sform))
+   open(f->JSON.print(f,stats),joinpath(dir,"stats.json"),"w")
+  end
+  save_checkpoints=get(config,"subspace_opt_checkpoints",false)
   omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
+  save_checkpoints && write_checkpoint("joint",sub_audit_run["seconds"],sub_audit_run["projected_gradient_inf"],U)
   if get(config,"subspace_opt_post_mlwf",true)
    post_mlwf_performed_run=true
    U_sub_fixed=deepcopy(U)

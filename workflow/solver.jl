@@ -7,20 +7,8 @@ for f in ["scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized
  include(joinpath(ROOT,f))
 end
 pre=ARGS[1];cfg=JSON.parsefile(ARGS[2])
-spinful=isfile(joinpath(pre,"info.json")) ? Bool(get(JSON.parsefile(joinpath(pre,"info.json")),"isspinful",false)) : false
-types=[parse.(Int,split(l)) for l in readlines(joinpath(pre,"orbital_types.dat"))]
-counts=[sum(2l+1 for l in t)*(1+Int(spinful)) for t in types];n=sum(counts);starts=cumsum(vcat(1,counts[1:end-1]))
-H=Dict{Vector{Int},SparseMatrixCSC{ComplexF64,Int}}();S=Dict{Vector{Int},SparseMatrixCSC{ComplexF64,Int}}()
-for (filename,dest,expand_spin) in (("hamiltonians_pred.h5",H,false),("overlaps.h5",S,spinful))
- for (key,block) in scdm_utils._create_dict_h5(joinpath(pre,filename))
-  a=key[1:3];i,j=key[4:5]
-  b=expand_spin ? vcat(hcat(block,zeros(eltype(block),size(block))),hcat(zeros(eltype(block),size(block)),block)) : block
-  matrix=get!(dest,a) do;spzeros(ComplexF64,n,n);end
-  matrix[starts[i]:starts[i]+counts[i]-1,starts[j]:starts[j]+counts[j]-1]=b
- end
-end
-B=Matrix{Float64}(readdlm(joinpath(pre,"rlat.dat")))
-pos=scdm_utils.build_orbital_positions(Matrix{Float64}(readdlm(joinpath(pre,"site_positions.dat"))),counts)
+include("solver_inputs.jl")
+(;spinful,counts,n,H,S,B,pos)=solver_inputs(pre)
 safe=copy(cfg);safe["scdm_frozen"]=false
 data=job_scdm_entanglement.prepare(safe,H,S,B,pos,pre)
 println(JSON.json(Dict("ready"=>true)));flush(stdout)

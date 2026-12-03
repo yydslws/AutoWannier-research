@@ -675,7 +675,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  outer_pad_eV::Float64=25.0,
                                  spread_form::String="log", lambda::Float64=10.0, prox::Float64=0.5,
                                  iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
-                                 optimizer::String="cg", lbfgs_m::Int=20,
+                                 optimizer::String="cg", lbfgs_m::Int=20, checkpoint=nothing,
                                  use_grassmann::Bool=true,
                                  allow_freeze_fallback::Bool=true,
                                  fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
@@ -806,8 +806,6 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
 
     t0 = time()
     init_obj = fg!(1.0, nothing, x0)
-    opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
-                         allow_f_increases=false, show_trace=false)
     inv_diag = ones(Float64, M.total_len)
     for k in 1:nk
         nrk = nr[k]
@@ -821,7 +819,32 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     end
     P_precond = JointBlockPrecond(inv_diag)
     method = optimizer == "cg" ? Optim.ConjugateGradient(manifold=M, P=P_precond) : Optim.LBFGS(manifold=M, m=lbfgs_m, P=P_precond)
-    res = Optim.optimize(Optim.only_fg!(fg!), x0, method, opts)
+    # Capture accepted iterates without copying the full Optim trace at every step.
+    milestones = [600, 1200, 1800]
+    function record(trace)
+        elapsed = time() - t0
+        if !isempty(milestones) && elapsed >= first(milestones)
+            x = state.x
+            frames = map(1:nk) do k
+                V = build_V(nb_c, nw, frz_c[k], unfrozen_ids[k], _view_Q(M, x, k))
+                U = zeros(ComplexF64, nb_orig, nw)
+                U[act_union, :] .= V * _view_W(M, x, k)
+                U
+            end
+            checkpoint(string(popfirst!(milestones)), elapsed, trace.g_norm, frames)
+        end
+        false
+    end
+    opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
+                         allow_f_increases=false, callback=isnothing(checkpoint) ? nothing : record)
+    fg = Optim.only_fg!(fg!)
+    if isnothing(checkpoint)
+        res = Optim.optimize(fg, x0, method, opts)
+    else
+        objective = Optim.OnceDifferentiable(fg, x0)
+        state = Optim.initial_state(method, opts, objective, x0)
+        res = Optim.optimize(objective, x0, method, opts, state)
+    end
     elapsed = time() - t0
     xmin = Optim.minimizer(res)
     final_obj = fg!(1.0, nothing, xmin)
