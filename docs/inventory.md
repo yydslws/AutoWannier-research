@@ -4,13 +4,17 @@
 
 旧仓库：[yydslws/AutoWannier-lws](https://github.com/yydslws/AutoWannier-lws)（整理时 43 个分支，约 100 MB）。本仓库于 2026-11-18 从中整理出来。旧仓库只读归档，下表的提交 SHA 是永久链接，即使旧分支以后被删除，按 SHA 仍然能找到。
 
-## 本仓库的分支
+## 本仓库的分支（2026-12-03 整理）
 
-| 分支 | 内容 | 来源 |
-|---|---|---|
-| `main` | 当前代码 + 实验结论 | 代码来自 `release/structured@8477552`（11-16，已合并 code-review 修正），整理后压缩为一个提交 |
-| `reference/original` | 原版参照代码 + 复现结论 | 代码 = `1278e092`（原样保留的原作者提交） |
-| `baseline/fixed` | 修正版代码 + 原版/修正版对照 | 代码 = `78fe95f` = `decf7dc`（五处修正，原样保留）+ Gram 稳定修正 + 本征配对修正 |
+| 分支 | 内容 |
+|---|---|
+| `dev-lws` | 唯一工作分支：当前代码 + 全部实验记录（含大体系对比 `experiments/large-system-compare-20261202/`） |
+| `perf/large-system` | 大体系提速 WIP（overlap 精确伴随配对、相对停滞停止），未在完整基准上验证；验证后并入 `dev-lws` 再删 |
+| `reference/original` | 原版参照代码（`1278e092`） |
+| `baseline/fixed` | 修正版基线代码（`78fe95f`），唯一基线 |
+| `main` | 11-18 整理时的快照，已完整包含在 `dev-lws` 历史中；按 AGENTS.md 不改动 |
+
+已删除、但用 tag 保留的分支：`exp/meta-agent` → tag `archive/exp-meta-agent-20261119`（SMV/agent 探索，方向已放弃）；`results/large-system-compare-20261202` → tag `archive/results-large-system-compare-20261202`（内容已并入 `dev-lws`）。`fix/critical-issues-20261130` 已完整合并进 `dev-lws`，直接删除。新实验结果直接提交到 `dev-lws` 的 `experiments/` 下，不再另开 results 分支。
 
 `1278e092`、`5c776489` 和 `78fe95f` 必须保留在历史里：`baselines/materialize.py` 用 `git show <SHA>` 导出 `original`/`fixed` 源码，全关入口依赖它。
 
