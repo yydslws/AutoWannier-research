@@ -20,7 +20,7 @@ Explicit baseline=original/fixed exports pinned historical source.
 `evaluate` compares the finished model with the AO bands at random off-grid
 k-points (training mesh points excluded by construction) and writes
 <scdm_dir>/evaluation.json: RMS/max over all target bands and over Ef +- 2 eV,
-eta2, gap and effective-mass errors, and the convergence category. It uses
+gap and effective-mass errors, and the convergence category. It uses
 tools/final/evaluate.py, the same evaluator as the published results.
 """
 from pathlib import Path
@@ -146,7 +146,7 @@ def evaluate(args):
     result = final_evaluate(c)
     target = Path(args.output) if args.output else scdm / 'evaluation.json'
     target.write_text(json.dumps(result, indent=2, allow_nan=False) + '\n')
-    summary = {k: result.get(k) for k in ('Ef_pm2', 'all_target', 'eta2_meV', 'gap_error_meV')}
+    summary = {k: result.get(k) for k in ('Ef_pm2', 'all_target', 'gap_error_meV')}
     print(json.dumps(summary, ensure_ascii=False)); print(f'written: {target}')
     return 0
 

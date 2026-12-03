@@ -19,7 +19,7 @@ python -m unittest discover tests/release     # 评价器
 
 ## 评价器
 
-`python tools/final/evaluate.py CONFIG.json OUTPUT.json` 是统一评价入口（`autowannier.py evaluate` 也调用它）：在固定的离网格 k 点上比较模型能带和原子轨道能带，输出全目标带和 Ef ± 2 eV 的 RMS / max、η₂、带隙和有效质量误差、收敛类别。指标定义见 [evaluation.md](evaluation.md)。
+`python tools/final/evaluate.py CONFIG.json OUTPUT.json` 是统一评价入口（`autowannier.py evaluate` 也调用它）：在固定的离网格 k 点上比较模型能带和原子轨道能带，输出全目标带和 Ef ± 2 eV 的 RMS / max、带隙和有效质量误差、收敛类别。指标定义见 [evaluation.md](evaluation.md)。
 
 SCDM纠缠实现的单位权重精确退化、核函数、全网格锚点、相位不变性与秩不足检查
 包含在 `tests/release/runtests.jl`；Python开关测试在 `tests/structured`。

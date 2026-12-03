@@ -3,7 +3,7 @@ from pathlib import Path
 import sys,json,hashlib,itertools
 import numpy as np,h5py
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from evaluation import AO,Model,eta,extrema,curvature
+from evaluation import AO,Model,extrema,curvature
 
 def load(p):return json.loads(Path(p).read_text())
 def digest(p):
@@ -53,10 +53,8 @@ def evaluate(c):
  if 'common_target_offset' in config and offset!=config['common_target_offset']:raise ValueError('Offset differs from fixed target')
  occupied=c['occupied'];ks=np.array(c['ks']);ref=ao.bands(ks)[:,offset:offset+nw];pred=model.bands(ks)[:,:nw]
  if ref.shape!=pred.shape:raise ValueError(f'target shape {ref.shape} != model {pred.shape}')
- re=extrema(ao,occupied-1,occupied);cut=re[0]['energy_eV']+2
- error=1000*(pred-ref);r=dict(all_target=stats(error),Ef_pm2=stats(error,abs(ref-ao.ef)<=2),outside_Ef_pm2=stats(error,abs(ref-ao.ef)>2),eta2_meV=eta(ref,pred,cut),energy_reference_eV=cut-2,physical_Ef_eV=ao.ef,eta2_cut_eV=cut,eta2_at_physical_Ef_meV=eta(ref,pred,ao.ef+2),reference_extrema=re,reference_gap_eV=re[1]['energy_eV']-re[0]['energy_eV'],convergence=convergence(report,config),Omega=report.get('Omega'),mesh=mesh,offset=offset,nw=nw,model_nw=model_nw)
- wr=report.get('windows',{}).get('energy_reference_eV')
- if wr is not None:r['eta2_at_legacy_window_reference_meV']=eta(ref,pred,wr+2)
+ re=extrema(ao,occupied-1,occupied)
+ error=1000*(pred-ref);r=dict(all_target=stats(error),Ef_pm2=stats(error,abs(ref-ao.ef)<=2),outside_Ef_pm2=stats(error,abs(ref-ao.ef)>2),energy_reference_eV=re[0]['energy_eV'],physical_Ef_eV=ao.ef,reference_extrema=re,reference_gap_eV=re[1]['energy_eV']-re[0]['energy_eV'],convergence=convergence(report,config),Omega=report.get('Omega'),mesh=mesh,offset=offset,nw=nw,model_nw=model_nw)
  iv=occupied-offset-1
  if 0<=iv<nw-1:
   me=extrema(model,iv,iv+1);r['model_extrema']=me;r['model_gap_eV']=me[1]['energy_eV']-me[0]['energy_eV'];r['gap_error_meV']=1000*abs(r['model_gap_eV']-r['reference_gap_eV'])
@@ -84,4 +82,4 @@ def evaluate(c):
  return r
 if __name__=='__main__':
  c=load(sys.argv[1]);r=evaluate(c);p=Path(sys.argv[2]);p.parent.mkdir(parents=True,exist_ok=True)
- p.write_text(json.dumps(r,indent=2,allow_nan=False)+'\n');print(json.dumps({k:r[k] for k in ['all_target','Ef_pm2','eta2_meV','convergence']}))
+ p.write_text(json.dumps(r,indent=2,allow_nan=False)+'\n');print(json.dumps({k:r[k] for k in ['all_target','Ef_pm2','convergence']}))

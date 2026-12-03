@@ -6,9 +6,11 @@ vitale: Vitale et al., npj Comput. Mater. 6, 66 (2020). One Wannier function per
 pdwf:   Qiao, Pizzi & Marzari, npj Comput. Mater. 9, 208 (2023). Lowdin-orthonormalised PAO projectors;
         p < pmin discarded, p >= pmax frozen, plus energy-frozen states below E_F + 2 eV (metals) or
         CBM + 2 eV (insulators); SMV disentanglement (mixing 0.5), projection gauge, MLWF.
-        Default (pmax, pmin) = (0.95, 0.01); if eta_2 > 10 meV, scan pmax 0.99 -> 0.80 (step 0.01) x pmin
-        {0.01, 0.02} until eta_2 <= 10 meV, else keep the minimum-eta_2 run. eta_2 uses development points only.
+        (pmax, pmin) is scanned over pmax 0.99 -> 0.80 (step 0.01) x pmin {0.01, 0.02}, default (0.95, 0.01)
+        included. The published eta_2 stopping rule is replaced by our own selection rule: the run with the
+        lowest all-target RMS on the development points is kept, as for our own candidates.
 
+Every run is scored with our metric (all-target and Ef +- 2 eV RMS on the development points).
 Both use our training mesh (24x24 in 2D, the registered mesh in 3D), midpoint overlaps, the standard (non-log) spread and the same projectors that
 define our target bands (num_wann = target count). Holdout points are never read here.
 """
@@ -35,19 +37,10 @@ def grid(mesh):
     return np.array([[i / n1, j / n2, l / n3] for i in range(n1) for j in range(n2) for l in range(n3)])
 PDWF_DEFAULT = (0.95, 0.01)
 PDWF_GRID = [(round(0.99 - 0.01 * i, 2), pmin) for i in range(20) for pmin in (0.01, 0.02)]
-ETA_THRESHOLD_MEV = 10.0
-SIGMA_FD = 0.1
 
 
-def fermi(e, mu):
-    return 0.5 * (1.0 - np.tanh((e - mu) / (2 * SIGMA_FD)))
-
-
-def eta2(ref, pred, e0):
-    """Qiao et al. Eq. 6-7 with nu = 2 eV, sigma = 0.1 eV, on the given points (meV)."""
-    mu = e0 + 2.0
-    w = np.sqrt(fermi(ref, mu) * fermi(pred, mu)); d = 1000 * (pred - ref)
-    return float(np.sqrt((w * d * d).sum() / w.sum())), float((w * np.abs(d)).max())
+def dev_rms(row):
+    return row['development']['all_target']['RMS_meV']
 
 
 def energy_zero(full, ef):
@@ -117,7 +110,6 @@ def main():
     if len(ids) != count:
         raise ValueError(f'{len(ids)} projectors for {count} target bands')
     dev = np.asarray(load(reg['dev_kpoints'])); full_dev = ao.bands(dev); ref = full_dev[:, offset:offset + count]
-    e0, _, kind_dev = energy_zero(full_dev, ao.ef)
     mesh = [int(x) for x in reg.get('kmesh', MESH)]
     e, p = spectrum(ao, ids, mesh)
     vbm_t, cbm_t, kind = energy_zero(e, ao.ef)
@@ -127,7 +119,7 @@ def main():
     info = dict(material=v.material, kmesh=mesh, projectors=spec, projector_ids_0based=ids, num_wann=count,
                 target_offset=offset, target_count=count, kind_training=kind, E_F=float(ao.ef),
                 VBM_training=vbm_t, CBM_training=cbm_t, pdwf_froz_max_eV=froz_max,
-                eta_energy_zero_dev=e0, erfc_fit=fit, vitale_mu=fit['mu_fit_eV'] - 3 * fit['sigma_fit_eV'],
+                erfc_fit=fit, vitale_mu=fit['mu_fit_eV'] - 3 * fit['sigma_fit_eV'],
                 vitale_sigma=fit['sigma_fit_eV'])
     dump(dest / 'protocol.json', info)
     base = base_config(ao, offset, count, mesh)
@@ -149,12 +141,10 @@ def main():
             if not all(np.isfinite(r[c]) and 0 <= r[c] < 1e-8 for c in CONSTRAINTS):
                 raise ValueError('Endpoint constraints failed')
             pred = Model(folder / 'model', mesh=mesh).bands(dev)[:, :count]
-            x, xm = eta2(ref, pred, e0)
             st = r.get('convergence_stages') or {}
             row.update(failed=False, Omega=r['Omega'], Omega_I=r.get('Omega_I_final'), converged=r['MLWF_converged'],
                        gradient=r['MLWF_projected_gradient_inf'], stop=r['MLWF_stop_reason'],
-                       smv=st.get('subspace_opt'), init=r.get('scdm'), development=metrics(ref, pred, ao.ef),
-                       development_eta2_meV=x, development_eta2max_meV=xm)
+                       smv=st.get('subspace_opt'), init=r.get('scdm'), development=metrics(ref, pred, ao.ef))
         except Exception as ex:
             row['error'] = str(ex)
             s = getattr(local, 'server', None)
@@ -162,7 +152,7 @@ def main():
                 s.close(); local.server = None
         row['seconds'] = time.monotonic() - t
         dump(dest / name / 'receipt.json', row)
-        print(v.material, name, row.get('development_eta2_meV', row.get('error')), flush=True)
+        print(v.material, name, dev_rms(row) if not row['failed'] else row.get('error'), flush=True)
         return row
 
     methods = v.methods.split(',')
@@ -180,22 +170,13 @@ def main():
                             pdwf_pmin=pmin, pdwf_froz_max_eV=froz_max, subspace_opt_mode='damped_smv',
                             subspace_opt_lambda=0., subspace_opt_prox=0., subspace_opt_alpha=0.5,
                             subspace_opt_iters=4000, subspace_opt_seconds=1800.)
-            runs = [solve('pdwf-%.2f-%.2f' % PDWF_DEFAULT, pd(*PDWF_DEFAULT))]
-            ok = lambda r: not r['failed'] and r['development_eta2_meV'] <= ETA_THRESHOLD_MEV
-            if not ok(runs[0]):
-                grid = [g for g in PDWF_GRID if g != PDWF_DEFAULT]
-                with ThreadPoolExecutor(max_workers=v.workers) as pool:
-                    for i in range(0, len(grid), v.workers):
-                        batch = grid[i:i + v.workers]
-                        rows = list(pool.map(lambda g: solve('pdwf-%.2f-%.2f' % g, pd(*g)), batch))
-                        runs += rows
-                        if any(ok(r) for r in rows):
-                            break
+            grid = [PDWF_DEFAULT] + [g for g in PDWF_GRID if g != PDWF_DEFAULT]
+            with ThreadPoolExecutor(max_workers=v.workers) as pool:
+                runs = list(pool.map(lambda g: solve('pdwf-%.2f-%.2f' % g, pd(*g)), grid))
             good = [r for r in runs if not r['failed']]
-            first = next((r for r in runs if ok(r)), None)
-            pick = first or (min(good, key=lambda r: r['development_eta2_meV']) if good else None)
+            pick = min(good, key=dev_rms) if good else None
             result['methods']['pdwf'] = dict(selected=None if pick is None else pick['id'],
-                                             threshold_met=first is not None, runs=runs)
+                                             selection='min development all-target RMS', runs=runs)
         dump(dest / 'result.json', result)
     finally:
         for s in servers:
