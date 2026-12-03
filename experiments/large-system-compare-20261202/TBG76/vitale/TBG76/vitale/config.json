@@ -1,0 +1,32 @@
+{
+  "calc_job": "scdm_entanglement",
+  "methods": {
+    "scdm_entanglement": true
+  },
+  "kmesh": [
+    6,
+    6,
+    1
+  ],
+  "overlap_mode": "midpoint",
+  "init_gauge": "single",
+  "num_wann": 304,
+  "fermi_level": -3.8482219743268646,
+  "scdm_exclude_bands": 0,
+  "common_target_offset": 0,
+  "common_target_count": 304,
+  "scdm_frozen": false,
+  "use_MLWF": true,
+  "mlwf_backend": "native",
+  "spread_form": "standard",
+  "mlwf_seconds": 3600.0,
+  "mlwf_iterations": 10000000,
+  "mlwf_g_tol": 1e-06,
+  "mlwf_f_tol": 0.0,
+  "subspace_opt_mode": "none",
+  "scdm_entanglement": "erfc",
+  "scdm_basis": "lowdin",
+  "scdm_anchor": "gamma",
+  "scdm_mu": -30.365516980588232,
+  "scdm_sigma": 13.988740903555625
+}

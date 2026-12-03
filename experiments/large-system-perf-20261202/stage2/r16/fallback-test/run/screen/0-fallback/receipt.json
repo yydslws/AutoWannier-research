@@ -1,0 +1,83 @@
+{
+  "label": "grid-extra1-mu0",
+  "seed": null,
+  "failed": false,
+  "converged": true,
+  "config_sha256": "677e937c5a0412d39920950d7e6784414fd5cf2df6027cc944ea52d1cca88c01",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/fallback-test/run/screen/0-fallback",
+  "source": "scdm",
+  "Omega": 61.232434821290674,
+  "gradient": 9.945800849133719e-07,
+  "mlwf_seconds": 63.758530139923096,
+  "iterations": 878,
+  "stop": "optimizer_criterion",
+  "constraints": {
+    "orthonormality_error": 1.0848510670943818e-14,
+    "final_frozen_projector_error": 5.538810392613154e-15,
+    "subspace_change_after_MLWF": 1.5323558517989905e-15
+  },
+  "endpoint_sha256": {
+    "H_k_wann.h5": "ef69e452ebc6402616dbdbd6d88fc5e43d822f3e8ca71e82ccdc66cbdd983f28",
+    "U_optimized.h5": "69d4a0267918288d207b8342fb6eb74f6a2166083697e8e7a81068fa4e381444",
+    "W_AO.h5": "e9e09c771f03296c69666ebf2f790fe8cb2632fbb90d67ae555b027df1dae147",
+    "disentangle-report.json": "8e77807f727580beb3d945c5bb806fe695555fd392991c0500540d5654c2d896"
+  },
+  "development": {
+    "all_target": {
+      "RMS_meV": 8.84902072779964,
+      "max_meV": 98.35277693455157
+    },
+    "Ef_pm2": {
+      "RMS_meV": 1.0716552018883685,
+      "max_meV": 3.60631906694886
+    },
+    "outside_Ef_pm2": {
+      "RMS_meV": 9.311733205645924,
+      "max_meV": 98.35277693455157
+    }
+  },
+  "convergence_stages": {
+    "subspace_opt": {
+      "stop_reason": null,
+      "iterations": 0,
+      "mode": "none",
+      "performed": false,
+      "converged": null,
+      "projected_gradient_inf": null,
+      "requested": false,
+      "seconds": 0.0,
+      "skipped": false
+    },
+    "pre_mlwf": {
+      "stop_reason": "optimizer_criterion",
+      "iterations": 878,
+      "performed": true,
+      "converged": true,
+      "projected_gradient_inf": 9.945800849133719e-07,
+      "seconds": 63.758530139923096
+    },
+    "post_mlwf": {
+      "stop_reason": null,
+      "iterations": null,
+      "performed": false,
+      "converged": null,
+      "projected_gradient_inf": null,
+      "seconds": null
+    }
+  },
+  "total_seconds": 71.13843429088593,
+  "rule": "fallback_mlwf_only",
+  "fallback_mlwf_only": true,
+  "joint_attempt": {
+    "label": "grid-extra1-mu0",
+    "seed": null,
+    "failed": true,
+    "converged": false,
+    "config_sha256": "5b8a46d32b852baefd97447516146f7f08203885cc1443aea054d02da91e6aba",
+    "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/fallback-test/run/screen/0",
+    "source": "scdm",
+    "error": "ArgumentError: Invalid subspace_opt_optimizer: invalid_fallback_test",
+    "total_seconds": 32.28384103253484,
+    "rule": "joint"
+  }
+}

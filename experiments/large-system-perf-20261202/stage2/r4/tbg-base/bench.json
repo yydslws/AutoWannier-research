@@ -1,0 +1,23 @@
+{
+ "code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/base",
+ "threads": {
+  "julia": "24",
+  "blas": "1",
+  "aw_blas": "1"
+ },
+ "success": false,
+ "error": "R4_CAPTURE_COMPLETE",
+ "start_s": 45.792487006634474,
+ "solve_s": 185.1379080861807,
+ "report": {
+  "Omega": null,
+  "MLWF_iterations_actual": null,
+  "MLWF_seconds": null,
+  "subspace_opt_iterations": null,
+  "subspace_opt_seconds": null,
+  "post_mlwf_iterations": null,
+  "post_mlwf_seconds": null,
+  "orthonormality_error": null,
+  "Omega_I_final": null
+ }
+}

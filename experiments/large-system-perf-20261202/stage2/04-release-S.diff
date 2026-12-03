@@ -1,0 +1,11 @@
+--- a/jobs/job_scdm_entanglement.jl
++++ b/jobs/job_scdm_entanglement.jl
+@@ -235,6 +235,8 @@
+   change<1e-8 || error("AO seed changed target subspace")
+   seed_audit=Dict("file"=>config["mlwf_initial_ao_file"],"minimum_projected_singular"=>minimum(sig),"max_relative_AO_residual"=>maximum(res),"subspace_change"=>change,"random_rotation"=>false)
+  end
++ # A caller-supplied prepared bundle can be reused for later candidates.
++ prepared === nothing && empty!(S)
+  sub_mode_run=String(get(config,"subspace_opt_mode","none"))
+  sub_mode_run in ("none","damped_smv","joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode_run"))
+  sub_lambda=Float64(get(config,"subspace_opt_lambda",10.0))

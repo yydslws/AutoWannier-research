@@ -1,0 +1,555 @@
+┌ Warning: Frozen SCDM gauge alignment is ill-conditioned; interpolation may be perturbation-sensitive
+│   minimum_singular = 2.4081834127254357e-12
+└ @ Main.scdm_entanglement /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/scdm_entanglement.jl:371
+┌ Warning: Small diagonal element in N: ik=7, neighbor=1, k_i=151, min_diag=5.2309285436345896e-8
+└ @ Main.spread_functional /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/spread_functional.jl:441
+┌ Warning: Small diagonal element in N: ik=7, neighbor=2, k_i=1591, min_diag=5.230927973793492e-8
+└ @ Main.spread_functional /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/spread_functional.jl:441
+┌ Warning: Small diagonal element in N: ik=7, neighbor=3, k_i=19, min_diag=3.9668139351409806e-8
+└ @ Main.spread_functional /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/spread_functional.jl:441
+┌ Warning: Small diagonal element in N: ik=7, neighbor=4, k_i=139, min_diag=3.966814087088343e-8
+└ @ Main.spread_functional /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/spread_functional.jl:441
+┌ Warning: Small diagonal element in N: ik=19, neighbor=4, k_i=7, min_diag=3.966813935140979e-8
+└ @ Main.spread_functional /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/spread_functional.jl:441
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 1728, num_band = 11, num_wann = 11, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 230.41700502559996)
+Iter     Function value   Gradient norm 
+     0     2.304170e+02     9.882015e-01
+ * time: 0.0667870044708252
+   100     8.412642e+01     4.337804e-03
+ * time: 13.00478196144104
+   200     8.190377e+01     3.683579e-03
+ * time: 25.52183508872986
+   300     8.186277e+01     3.564112e-04
+ * time: 38.014890909194946
+   400     8.185979e+01     2.518262e-04
+ * time: 50.51993989944458
+   500     8.185713e+01     3.018640e-04
+ * time: 62.93489408493042
+   600     8.185489e+01     4.935177e-04
+ * time: 75.44035792350769
+   700     8.185377e+01     2.238678e-04
+ * time: 87.90025591850281
+   800     8.185303e+01     1.582910e-04
+ * time: 100.35576105117798
+   900     8.185248e+01     1.116463e-04
+ * time: 112.84187507629395
+  1000     8.185225e+01     9.173699e-05
+ * time: 125.34980988502502
+  1100     8.185209e+01     1.696867e-04
+ * time: 137.80557203292847
+  1200     8.185186e+01     9.217109e-05
+ * time: 150.23741507530212
+  1300     8.185173e+01     4.605125e-05
+ * time: 162.70476007461548
+  1400     8.185166e+01     4.635178e-05
+ * time: 175.21936202049255
+  1500     8.185158e+01     1.150354e-04
+ * time: 187.63223910331726
+  1600     8.185150e+01     5.662010e-05
+ * time: 200.0240490436554
+  1700     8.185145e+01     4.595207e-05
+ * time: 212.41556906700134
+  1800     8.185142e+01     2.823139e-05
+ * time: 224.77404594421387
+  1900     8.185138e+01     4.292585e-05
+ * time: 237.18820190429688
+  2000     8.185136e+01     3.607222e-05
+ * time: 249.6106560230255
+  2100     8.185135e+01     2.181869e-05
+ * time: 261.9599220752716
+  2200     8.185134e+01     1.347073e-05
+ * time: 274.3435959815979
+  2300     8.185134e+01     1.544650e-05
+ * time: 286.7716209888458
+  2400     8.185133e+01     1.987467e-05
+ * time: 299.18872594833374
+  2500     8.185133e+01     1.724099e-05
+ * time: 311.4980869293213
+  2600     8.185132e+01     9.619376e-06
+ * time: 323.94845604896545
+  2700     8.185132e+01     1.035663e-05
+ * time: 336.2841229438782
+  2800     8.185132e+01     1.405805e-05
+ * time: 348.5216898918152
+  2900     8.185132e+01     1.058350e-05
+ * time: 360.8845200538635
+  3000     8.185131e+01     7.773998e-06
+ * time: 373.18867802619934
+  3100     8.185131e+01     3.091844e-06
+ * time: 385.5444359779358
+  3200     8.185131e+01     6.418507e-06
+ * time: 397.86332988739014
+  3300     8.185131e+01     5.944677e-06
+ * time: 410.24482107162476
+  3400     8.185131e+01     4.123706e-06
+ * time: 422.59360909461975
+[ Info: Optimization complete!
+[ Info: ("Converged: ", true)
+[ Info: ("Iterations: ", 3481)
+[ Info: ("Final Objective value: ", 81.85131067603054)
+[ Info: ("Function calls: ", 6963)
+[ Info: ("Gradient calls: ", 3483)
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 1728, num_band = 11, num_wann = 11, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 26.61937905157835)
+Iter     Function value   Gradient norm 
+     0     2.661938e+01     2.084652e-03
+ * time: 0.001947164535522461
+   100     2.645065e+01     1.797641e-04
+ * time: 12.164319038391113
+   200     2.643984e+01     3.891935e-05
+ * time: 24.337722063064575
+   300     2.643894e+01     1.299022e-05
+ * time: 36.50069713592529
+   400     2.643884e+01     4.926405e-06
+ * time: 48.70484018325806
+   500     2.643879e+01     6.285223e-06
+ * time: 60.86643409729004
+   600     2.643872e+01     4.306009e-06
+ * time: 73.02230715751648
+   700     2.643869e+01     2.178923e-06
+ * time: 85.19685196876526
+   800     2.643868e+01     2.038143e-06
+ * time: 97.40825510025024
+   900     2.643865e+01     5.344458e-06
+ * time: 109.54658818244934
+  1000     2.643861e+01     2.818735e-06
+ * time: 121.70728707313538
+  1100     2.643859e+01     2.756271e-06
+ * time: 133.84183502197266
+  1200     2.643856e+01     4.236885e-06
+ * time: 146.0066201686859
+  1300     2.643853e+01     2.835839e-06
+ * time: 158.1772711277008
+  1400     2.643851e+01     3.938317e-06
+ * time: 170.49034810066223
+  1500     2.643843e+01     4.617276e-06
+ * time: 182.60235404968262
+  1600     2.643837e+01     2.105135e-06
+ * time: 194.74566197395325
+  1700     2.643835e+01     3.147584e-06
+ * time: 206.8665361404419
+  1800     2.643834e+01     4.019879e-06
+ * time: 219.02412009239197
+  1900     2.643831e+01     2.259902e-06
+ * time: 231.16763710975647
+
+[21137] signal 15: Terminated
+in expression starting at /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/workflow/solver.jl:27
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+jl_gc_mark_threadfun at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:139
+start_thread at /lib64/libpthread.so.0 (unknown line)
+clone at /lib64/libc.so.6 (unknown line)
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+pthread_cond_wait at /lib64/libpthread.so.0 (unknown line)
+uv_cond_wait at /workspace/srcdir/libuv/src/unix/thread.c:883
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:517
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+task_done_hook at ./task.jl:682
+jfptr_task_done_hook_75468.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:323
+start_task at /cache/build/builder-amdci5-3/julialang/julia-ci/src/task.c:1264
+unknown function (ip: (nil))
+epoll_wait at /lib64/libc.so.6 (unknown line)
+uv__io_poll at /workspace/srcdir/libuv/src/unix/epoll.c:236
+uv_run at /workspace/srcdir/libuv/src/unix/core.c:400
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:478
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+#wait#647 at ./condition.jl:130
+wait at ./condition.jl:125 [inlined]
+wait_readnb at ./stream.jl:416
+eof at ./stream.jl:106
+iterate at ./io.jl:1072
+unknown function (ip: 0x14cb0a83e7e5)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+do_call at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:126
+eval_value at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:223
+eval_body at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:489
+jl_interpret_toplevel_thunk at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:775
+jl_toplevel_eval_flex at /cache/build/builder-amdci5-3/julialang/julia-ci/src/toplevel.c:934
+jl_toplevel_eval_flex at /cache/build/builder-amdci5-3/julialang/julia-ci/src/toplevel.c:877
+ijl_toplevel_eval_in at /cache/build/builder-amdci5-3/julialang/julia-ci/src/toplevel.c:985
+eval at ./boot.jl:385 [inlined]
+include_string at ./loading.jl:2162
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+_include at ./loading.jl:2222
+include at ./Base.jl:495
+jfptr_include_46650.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+exec_options at ./client.jl:316
+_start at ./client.jl:550
+jfptr__start_83239.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+true_main at /cache/build/builder-amdci5-3/julialang/julia-ci/src/jlapi.c:596
+jl_repl_entrypoint at /cache/build/builder-amdci5-3/julialang/julia-ci/src/jlapi.c:745
+main at /cache/build/builder-amdci5-3/julialang/julia-ci/cli/loader_exe.c:58
+__libc_start_main at /lib64/libc.so.6 (unknown line)
+unknown function (ip: 0x4010b8)
+unknown function (ip: (nil))
+Allocations: 142649959 (Pool: 140277834; Big: 2372125); GC: 68
+[ Info: Optimization complete!
+[ Info: ("Converged: ", true)
+[ Info: ("Iterations: ", 1913)
+[ Info: ("Final Objective value: ", 26.438310328340535)
+[ Info: ("Function calls: ", 3827)
+[ Info: ("Gradient calls: ", 1914)

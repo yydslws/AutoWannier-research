@@ -1,0 +1,16 @@
+{
+  "materials": {
+    "W54": {
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/preprocessed",
+      "target_offset": 162,
+      "target_count": 324,
+      "kmesh": [
+        6,
+        6,
+        6
+      ],
+      "projection_orbitals": "W:s,W:d",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/dev.json"
+    }
+  }
+}

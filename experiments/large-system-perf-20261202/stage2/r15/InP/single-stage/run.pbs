@@ -1,0 +1,13 @@
+#!/bin/bash
+#PBS -N r15InPs
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=12:00:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r15/InP/single-stage/job.log
+set -e
+source /home/dftcourse3/liwensheng/software/autowannier-research/env.sh
+export PYTHONPATH=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r14/code JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r15/InP/single-stage
+export R11="$PWD"
+exec /usr/bin/time -v "$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r15/run.py

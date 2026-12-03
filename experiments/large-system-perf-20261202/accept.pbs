@@ -1,0 +1,22 @@
+#!/bin/bash
+#PBS -N ls-equiv
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/equiv.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+B=/home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201
+D=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202
+TPRE=/home/public/dftcourse3/liwensheng/autowannier-data/tbg-13p17-20261201/preprocessed
+IPRE=/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InPd/preprocessed
+run() { # tag code julia pre cfg iters
+  echo "== $1 $(date)"
+  ( cd $D/$2 && env PYTHONPATH=$D/$2 JULIA_NUM_THREADS=$3 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 AW_BLAS_THREADS=1 \
+    /usr/bin/time -f "$1 wall %e user %U sys %S" "$AW_PYTHON" $B/bench.py $D/$2 $4 $5 $D/equiv/$1 $6 )
+}
+run tbg-base-j24 base 24 $TPRE $B/tbg-config.json 40
+run tbg-new-j24  new  24 $TPRE $B/tbg-config.json 40
+run inpd-base-j1 base 1  $IPRE $B/inpd-config.json 200
+run inpd-new-j1  new  1  $IPRE $B/inpd-config.json 200
+echo done $(date)

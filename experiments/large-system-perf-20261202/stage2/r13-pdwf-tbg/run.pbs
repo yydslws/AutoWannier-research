@@ -1,0 +1,12 @@
+#!/bin/bash
+#PBS -N r13-pdwf-tbg
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=02:30:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r13-pdwf-tbg/job.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+set -e
+cd "/home/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r13-pdwf-tbg/source"
+export PYTHONPATH="/home/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r13-pdwf-tbg/source" JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 AW_BLAS_THREADS=1
+exec /usr/bin/time -v "$AW_PYTHON" -u tools/external_baselines.py TBG --methods pdwf --registry "/home/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r13-pdwf-tbg/registry.json" --output "/home/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r13-pdwf-tbg/runs" --workers 1

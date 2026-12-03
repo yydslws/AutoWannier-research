@@ -1,0 +1,16 @@
+{
+  "materials": {
+    "TBG76": {
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/tbg-13p17-20261201/preprocessed",
+      "target_offset": 0,
+      "target_count": 304,
+      "kmesh": [
+        6,
+        6,
+        1
+      ],
+      "projection_orbitals": "C:s,C:p",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/dev.json"
+    }
+  }
+}

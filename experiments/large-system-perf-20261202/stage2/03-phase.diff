@@ -1,0 +1,52 @@
+--- a/kmesh.jl
++++ b/kmesh.jl
+@@ -53,15 +53,8 @@
+ const KPoints = Vector{KPoint}
+ 
+ function phase_b_matrix(b::Vector{Float64}, orbital_positions::Matrix{Float64})
+-    norbits = size(orbital_positions, 2)
+-    ndim_b = length(b)
+-    ndim_pos = size(orbital_positions, 1)
+-
+-    P = Matrix{ComplexF64}(I, norbits, norbits)
+-    for μ in 1:norbits
+-        P[μ, μ] = exp(-im * dot(b, orbital_positions[1:ndim_b, μ]))
+-    end
+-    return P
++    return [cis(-dot(b, @view orbital_positions[1:length(b), μ]))
++            for μ in axes(orbital_positions, 2)]
+ end
+ 
+ function precompute_S_k(
+@@ -102,7 +95,9 @@
+     # so exact adjoint edge pairs M(k+b,-b) == M(k,b)' hold to machine precision.
+     S_mid .= 0.5 .* (S_mid .+ S_mid')
+     P=phase_b_matrix(b_vector/2,orbital_positions)
+-    return egvec_vec[i]' * P * S_mid * P * egvec_vec[j]
++    S_mid .*= P
++    S_mid .*= transpose(P)
++    return egvec_vec[i]' * S_mid * egvec_vec[j]
+ end
+ 
+ function get_kpoints(
+--- a/tests/release/phase.jl
++++ b/tests/release/phase.jl
+@@ -1,5 +1,5 @@
+ @testset "Cartesian b already contains 2pi" begin
+  b=[2pi/3,pi/4];pos=[.2 .7; .4 .1; 0 0]
+- @test kmesh.phase_b_matrix(b,pos) ≈ Diagonal(exp.(-im.*(pos[1:2,:]'*b)))
+- @test kmesh.phase_b_matrix(-b,pos) ≈ kmesh.phase_b_matrix(b,pos)'
++ @test kmesh.phase_b_matrix(b,pos) ≈ exp.(-im.*(pos[1:2,:]'*b))
++ @test kmesh.phase_b_matrix(-b,pos) ≈ conj.(kmesh.phase_b_matrix(b,pos))
+ end
+--- a/tests/release/midpoint.jl
++++ b/tests/release/midpoint.jl
+@@ -5,5 +5,7 @@
+  forward=kmesh.get_overlap(V,1,2,S,ks,B,pos,b)
+  reverse=kmesh.get_overlap(V,2,1,S,ks,B,pos,-b)
+  @test forward ≈ reverse' atol=1e-13
+- @test forward ≈ kmesh.phase_b_matrix(b/2,pos)*sum(Matrix(v)*exp(2pi*im*dot([.875,0.,0.],r)) for (r,v) in S)*kmesh.phase_b_matrix(b/2,pos)
++ phase = kmesh.phase_b_matrix(b/2,pos)
++ midpoint = sum(Matrix(v)*exp(2pi*im*dot([.875,0.,0.],r)) for (r,v) in S)
++ @test forward ≈ phase .* midpoint .* transpose(phase)
+ end

@@ -1,0 +1,26 @@
+#!/bin/bash
+#PBS -N MoS74DFT
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/dft.log
+set -euo pipefail
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+OMX=/home/dftcourse/from_suzhou/software/openmx3.9
+DOCK=/home/zhaobh/.uvenv/deeph-1.0.6/bin/dock
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/raw
+export OMP_NUM_THREADS=24 I_MPI_FABRICS=shm
+start=$(date +%s)
+/usr/bin/time -v $OMX/bin/openmx openmx.dat -nt 24 > scf.log 2> time.log
+echo "scf_seconds $(($(date +%s)-start))"
+python3 ../../verify_scf.py .
+grep 'Maximum resident' time.log
+t2=$(date +%s)
+$DOCK convert openmx to-deeph /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/raw /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/deeph-new -t -1 -j 1 > /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/convert-new.log 2>&1 || { echo CONVERT_NEW_FAILED; exit 1; }
+$DOCK convert deeph downgrade /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/deeph-new /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/preprocessed -t -1 -j 1 > /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/convert-legacy.log 2>&1 || { echo CONVERT_LEGACY_FAILED; exit 1; }
+cp /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/preprocessed/hamiltonians.h5 /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/preprocessed/hamiltonians_pred.h5
+echo "convert_seconds $(($(date +%s)-t2))"
+ls -la /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/preprocessed
+export PYTHONPATH=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/code OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/mpl
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/plot_defect.py /home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74

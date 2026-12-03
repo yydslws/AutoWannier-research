@@ -1,0 +1,195 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+Test Summary:                    | Pass  Total  Time
+Cartesian b already contains 2pi |    2      2  1.1s
+Test Summary:                          | Pass  Total  Time
+Unwrapped midpoint overlap reciprocity |    2      2  4.5s
+Test Summary:                                | Pass  Total  Time
+Spread Euclidean gradient finite differences |    1      1  4.2s
+Test Summary:                                                  | Pass  Total  Time
+Spread forms: gradients, legacy default, near-unit equivalence |   18     18  0.4s
+Test Summary:                                                                         | Pass  Total  Time
+SpreadWorkspace omega_and_grad! matches reference on symmetric and asymmetric KPoints |   21     21  1.0s
+Test Summary:                                                    | Pass  Total  Time
+Near-adjoint overlaps (~1e-10) still use the symmetric fast path |   31     31  0.6s
+Test Summary:                    | Pass  Total  Time
+Relative-stall stopping callback |    5      5  0.0s
+Test Summary:                                        | Pass  Total  Time
+Even Nyquist endpoints split without double counting |   27     27  0.8s
+Test Summary:          | Pass  Total  Time
+Rectangular 2D stencil |    5      5  3.2s
+Test Summary:                    | Pass  Total  Time
+Configurable C2 column selection |    6      6  0.9s
+┌ Warning: multistart: no starting gauge reached g_tol=0.19470917115432523; returning the lowest-Omega unconverged endpoint (unconverged)
+└ @ Main.maximally_localized /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/mlwf_backend.jl:159
+Test Summary:                                                  | Pass  Total  Time
+Common random gauges, safety filter, and convergence selection |   15     15  9.1s
+[ Info: using smearing: double_erfc
+Test Summary:                                            | Pass  Total  Time
+Asymmetric double_erfc window retains original endpoints |    4      4  0.7s
+[ Info: using smearing: Gaussian
+┌ Warning: Ksi'*Ksi has very small eigenvalue at ik=1: min_eig=0.0
+└ @ Main.spread_functional /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/spread_functional.jl:534
+Test Summary:                                    | Pass  Total  Time
+Gram roundoff tolerance and polar initialization |    6      6  0.1s
+Test Summary:                                               | Pass  Total  Time
+Wannier backend supports rectangular band-to-Wannier gauges |    4      4  6.2s
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 9, num_band = 3, num_wann = 2, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 0.17101052121344712)
+Iter     Function value   Gradient norm 
+     0     1.710105e-01     8.026375e+00
+ * time: 0.05248093605041504
+[ Info: Optimization complete!
+[ Info: ("Converged: ", true)
+[ Info: ("Iterations: ", 7)
+[ Info: ("Final Objective value: ", 1.180575882898146e-13)
+[ Info: ("Function calls: ", 15)
+[ Info: ("Gradient calls: ", 10)
+Test Summary:                                     | Pass  Total  Time
+Both backends optimize the selected log objective |    8      8  2.5s
+Test Summary:                                             | Pass  Total  Time
+3D stencils are complete, positive, paired and reciprocal |   17     17  1.7s
+Test Summary:                                                           | Pass  Total  Time
+Unsupported geometry fails explicitly instead of truncating Cartesian b |    4      4  0.0s
+Test Summary:                                                    | Pass  Total  Time
+Shared public configuration preserves scoped historical defaults |    5      5  0.2s
+Test Summary:                                               | Pass  Total  Time
+Explicit MLWF budgets and stopping fields override defaults |    8      8  0.0s
+Test Summary:                    | Pass  Total  Time
+Public spread_form configuration |    3      3  0.0s
+Test Summary:                                              | Pass  Total  Time
+MLWF optimizer configuration and FastPowerStiefel manifold |    9      9  0.2s
+Test Summary:                                 | Pass  Total  Time
+Spin doubling respects atom-local spin blocks |    6      6  0.3s
+Test Summary:                                                        | Pass  Total  Time
+Common reference polar alignment, unchanged P1 formulas, Ef transfer |    3      3  0.4s
+Test Summary:                                | Pass  Total  Time
+eigenpair pairing after S-orthonormalization |    5      5  1.4s
+[ Info: using smearing: Gaussian
+Test Summary:                                                    | Pass  Total  Time
+SCDM entanglement: kernels, anchors and exact isolated reduction |   20     20  3.4s
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 4, num_band = 2, num_wann = 2, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 0.0)
+Iter     Function value   Gradient norm 
+     0     0.000000e+00     0.000000e+00
+ * time: 4.100799560546875e-5
+[ Info: Optimization complete!
+[ Info: ("Converged: ", true)
+[ Info: ("Iterations: ", 0)
+[ Info: ("Final Objective value: ", 0.0)
+[ Info: ("Function calls: ", 1)
+[ Info: ("Gradient calls: ", 1)
+Test Summary:                                  | Pass  Total   Time
+SCDM public export and MLWF preserves subspace |   16     16  10.6s
+Test Summary:                       | Pass  Total  Time
+Noniterative frozen SCDM completion |   10     10  1.5s
+Test Summary:                                                    | Pass  Total  Time
+Completed-subspace common AO gauge is independent of input gauge |    8      8  0.4s
+Test Summary:                                                                      | Pass  Total  Time
+Gauge remedy handles a rank-deficient legacy reference without changing completion |    3      3  0.0s
+Test Summary:                                        | Pass  Total  Time
+Explicit AO column pool and asymmetric frozen bounds |    9      9  0.6s
+Test Summary:                                    | Pass  Total  Time
+Mixture weights and mandatory semicore retention |    5      5  0.0s
+Test Summary:                                          | Pass  Total  Time
+Opt-in unitary completion of singular frozen alignment |   10     10  0.0s
+Test Summary:                                                        | Pass  Total  Time
+Final-method default frozen window and explicit historical overrides |    3      3  0.1s
+Test Summary:         | Pass  Total  Time
+Per-k target policies |    6      6  0.1s
+Test Summary:                                            | Pass  Total  Time
+AO Bloch seed uses overlap metric and preserves subspace |    6      6  0.2s
+Test Summary:                                                            | Pass  Total  Time
+Frozen completion avoids LAPACK leakage on near-singular unfrozen blocks |    4      4  0.1s
+Test Summary:                                                                                | Pass  Total   Time
+Subspace optimization (damped_smv & joint_manifold): FD gradient, frozen invariance & limits |   45     45  12.9s
+Test Summary:                                                                     | Pass  Total  Time
+Subspace opt outer-window contraction clamping blocks ghost-band negative Omega_I |    6      6  1.9s
+Test Summary:                                                                                                             | Pass  Total  Time
+Developer audit: 0.35 Frobenius threshold both sides, |frozen U target|==nw boundary, post-MLWF exact subspace invariance |   12     12  0.4s
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 16, num_band = 15, num_wann = 15, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 45.0204786294317)
+Iter     Function value   Gradient norm 
+     0     4.502048e+01     1.551133e+00
+ * time: 0.0005981922149658203
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 10)
+[ Info: ("Final Objective value: ", 18.95720282046556)
+[ Info: ("Function calls: ", 21)
+[ Info: ("Gradient calls: ", 12)
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 16, num_band = 15, num_wann = 15, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 45.0204786294317)
+Iter     Function value   Gradient norm 
+     0     4.502048e+01     1.551133e+00
+ * time: 0.0005729198455810547
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 10)
+[ Info: ("Final Objective value: ", 18.95720282046556)
+[ Info: ("Function calls: ", 21)
+[ Info: ("Gradient calls: ", 12)
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 16, num_band = 15, num_wann = 15, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 9.476949286260535)
+Iter     Function value   Gradient norm 
+     0     9.476949e+00     1.882103e-01
+ * time: 9.989738464355469e-5
+   100     6.758575e+00     1.789601e-03
+ * time: 0.1586318016052246
+   200     6.749202e+00     3.432592e-04
+ * time: 0.31098198890686035
+[ Info: Optimization complete!
+[ Info: ("Converged: ", true)
+[ Info: ("Iterations: ", 299)
+[ Info: ("Final Objective value: ", 6.746863932349058)
+[ Info: ("Function calls: ", 599)
+[ Info: ("Gradient calls: ", 300)
+Test Summary:                                                     | Pass  Total  Time
+Two-stage convergence separation and skipped-gate audit (P1 & P2) |   19     19  5.2s
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 16, num_band = 13, num_wann = 13, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 4.059516607372011)
+Iter     Function value   Gradient norm 
+     0     4.059517e+00     2.879999e-02
+ * time: 8.392333984375e-5
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 10)
+[ Info: ("Final Objective value: ", 3.9085287884942375)
+[ Info: ("Function calls: ", 22)
+[ Info: ("Gradient calls: ", 12)
+Test Summary:                                                                            | Pass  Total  Time
+Grassmann horizontal projection, CG optimizer, and require_extra_capacity gate (Layer 7) |    9      9  0.5s
+Test Summary:                                                      | Pass  Total  Time
+Anchored spread_functional finite-difference gradient & zero-alloc |   36     36  2.4s
+Test Summary:                                                                    | Pass  Total  Time
+CRAC-Wannier breaks sign/rotation gauge degeneracy and preserves exact reference |   45     45  1.7s
+Test Summary:                                                                      | Pass  Total  Time
+SU(2) geodesic spin rotation: unitarity, Bloch mapping & closed-loop zero holonomy |   17     17  0.7s
+Test Summary:                                           | Pass  Total  Time
+3D stencil shortest-shell completeness and connectivity |   11     11  0.6s
+Test Summary:                                                                    | Pass  Total  Time
+3D stencil Pass-2 low-symmetry triclinic fallback and exhausted-candidates error |    4      4  0.5s
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 16, num_band = 26, num_wann = 26, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 34.5008109005066)
+Iter     Function value   Gradient norm 
+     0     3.450081e+01     9.148047e-01
+ * time: 0.0007798671722412109
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 20)
+[ Info: ("Final Objective value: ", 8.419840895577067)
+[ Info: ("Function calls: ", 43)
+[ Info: ("Gradient calls: ", 24)
+Test Summary:                                                                               | Pass  Total  Time
+Non-magnetic SOC SCDM: paired QR, even multiplet-safe frozen window, complex H(R) & Kramers |   22     22  2.0s
+Test Summary:                                                                                      | Pass  Total  Time
+Reviewer audit: [1,2] parity loop, multi-atom pairing, rank-deficient pair, symplectic U^T J U = J |   11     11  0.5s
+Test Summary:                                                          | Pass  Total  Time
+SOC off-grid (k, -k) TRS audit catches TRS breaking invisible at TRIMs |    3      3  0.0s

@@ -1,0 +1,69 @@
+{
+  "label": "grid-extra6-mu0",
+  "seed": null,
+  "failed": false,
+  "converged": false,
+  "config_sha256": "b80797bc44765edb3feb1e3e3229a2f0d13699379ea1dfa338121ab643865ae9",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/ours/coarse/grid-extra6-mu0",
+  "source": "scdm",
+  "Omega": 24407.311765259714,
+  "gradient": 55.29082109421612,
+  "mlwf_seconds": 303.64901208877563,
+  "iterations": 49,
+  "stop": "optimizer_criterion",
+  "constraints": {
+    "orthonormality_error": 7.690093078236871e-13,
+    "final_frozen_projector_error": 1.0032945685886668e-13,
+    "subspace_change_after_MLWF": 2.1178809844916182e-14
+  },
+  "endpoint_sha256": {
+    "H_k_wann.h5": "98c2cc94434f59e19700df6b6acd7f26c5da1a2e389767dd854ef732de48ea95",
+    "U_optimized.h5": "4c1a615fb604849bb283d5ab3c745f5737d18a761ac76fbf3c4ec25f2ced2e2d",
+    "W_AO.h5": "0fcfbfceb51c1b2f61f40474348e7cfcbbce41b44f4d234a8f6426f17c9a2ce5",
+    "disentangle-report.json": "2ce41bc82a02d26978cfd177cae848cc3cf3019d9fcf3beb63c4521aadbd22bf"
+  },
+  "development": {
+    "all_target": {
+      "RMS_meV": 49.643620745393385,
+      "max_meV": 1516.6949510910365
+    },
+    "Ef_pm2": {
+      "RMS_meV": 6.020351370759373,
+      "max_meV": 288.88454715352907
+    },
+    "outside_Ef_pm2": {
+      "RMS_meV": 50.704200176636775,
+      "max_meV": 1516.6949510910365
+    }
+  },
+  "convergence_stages": {
+    "subspace_opt": {
+      "stop_reason": null,
+      "iterations": 0,
+      "mode": "none",
+      "performed": false,
+      "converged": null,
+      "projected_gradient_inf": null,
+      "requested": false,
+      "seconds": 0.0,
+      "skipped": false
+    },
+    "pre_mlwf": {
+      "stop_reason": "optimizer_criterion",
+      "iterations": 49,
+      "performed": true,
+      "converged": false,
+      "projected_gradient_inf": 55.29082109421612,
+      "seconds": 303.64901208877563
+    },
+    "post_mlwf": {
+      "stop_reason": null,
+      "iterations": null,
+      "performed": false,
+      "converged": null,
+      "projected_gradient_inf": null,
+      "seconds": null
+    }
+  },
+  "total_seconds": 639.5701590962708
+}

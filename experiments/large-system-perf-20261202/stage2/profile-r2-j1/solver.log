@@ -1,0 +1,163 @@
+MEM before_M peak=2415329280 rss_before=2096889856 live_before=1499528373 rss_after=2096889856 live_after=1218173637
+MEM M_and_prepare_done peak=6252142592 rss_before=6252142592 live_before=4654266101 rss_after=5191249920 live_after=4591791733
+PAIR all_symmetric=true paired=216 total=216
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 36, num_band = 306, num_wann = 306, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 9001.865655844893)
+MEM maximally_localized_start peak=8042799104 rss_before=8042799104 live_before=6234087821 rss_after=6912774144 live_after=6226220341
+Iter     Function value   Gradient norm 
+     0     9.001866e+03     3.532538e+00
+ * time: 0.7357518672943115
+STEP maximally_localized iter=0 seconds=6.939495398 gc_s=1.3677584280000001 alloc_bytes=1130431112 svd=0 grad_value_retract_project_s=[1.5088167430000001, 0.0, 0.189550504, 0.190062101] calls=[2, 0, 1, 1]
+     1     8.513512e+03     2.907960e-01
+ * time: 5.05862283706665
+STEP maximally_localized iter=1 seconds=3.3954412510000003 gc_s=0.37640156100000005 alloc_bytes=162229632 svd=0 grad_value_retract_project_s=[0.6560405839999999, 0.6139288620000001, 0.756994151, 0.568673512] calls=[1, 2, 4, 3]
+     2     8.221490e+03     2.149348e-01
+ * time: 8.038933992385864
+STEP maximally_localized iter=2 seconds=2.980241057 gc_s=0.002835035 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.65641047, 0.613950113, 0.756866855, 0.569179235] calls=[1, 2, 4, 3]
+     3     7.985239e+03     2.481868e-01
+ * time: 11.027842044830322
+STEP maximally_localized iter=3 seconds=2.988847916 gc_s=0.0026874060000000003 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6567299370000002, 0.6139540699999999, 0.756763603, 0.5687038050000002] calls=[1, 2, 4, 3]
+     4     7.774715e+03     2.024455e-01
+ * time: 14.008667945861816
+STEP maximally_localized iter=4 seconds=2.980735363 gc_s=0.0028299510000000003 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6565752660000004, 0.6136487719999999, 0.7567654769999996, 0.5692092780000004] calls=[1, 2, 4, 3]
+     5     7.532880e+03     2.858172e-01
+ * time: 16.998574018478394
+STEP maximally_localized iter=5 seconds=2.98987461 gc_s=0.00267078 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6560641690000004, 0.6136465620000005, 0.7568698550000001, 0.5705743970000001] calls=[1, 2, 4, 3]
+     6     7.204194e+03     4.324577e-01
+ * time: 19.978436946868896
+STEP maximally_localized iter=6 seconds=2.9798088380000003 gc_s=0.0028443690000000002 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6566915189999998, 0.6137061070000001, 0.756690475000001, 0.5687698480000001] calls=[1, 2, 4, 3]
+     7     6.804289e+03     3.214418e-01
+ * time: 22.967740058898926
+STEP maximally_localized iter=7 seconds=2.989232468 gc_s=0.002679322 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6562697580000005, 0.6140629920000005, 0.7570394420000008, 0.5690521480000008] calls=[1, 2, 4, 3]
+     8     6.361129e+03     3.140473e-01
+ * time: 25.948899030685425
+STEP maximally_localized iter=8 seconds=2.9811063730000003 gc_s=0.00282116 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6569835270000004, 0.6138730270000003, 0.7567888529999998, 0.5694573660000009] calls=[1, 2, 4, 3]
+     9     5.908798e+03     2.767899e-01
+ * time: 28.939000844955444
+STEP maximally_localized iter=9 seconds=2.990032948 gc_s=0.002697989 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6564686799999997, 0.6139369460000008, 0.7575333320000004, 0.5693219469999997] calls=[1, 2, 4, 3]
+    10     5.494900e+03     2.410814e-01
+ * time: 31.920346975326538
+STEP maximally_localized iter=10 seconds=2.98125571 gc_s=0.002867203 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6565598069999998, 0.6141058670000001, 0.7570934040000008, 0.5695617039999998] calls=[1, 2, 4, 3]
+PERF maximally_localized iterations=10 total_s=37.307768039 grad_fonly_retract_s=[8.073610460000001, 6.138813318000002, 7.758955951000003, 5.882565341000002] calls=[12, 20, 41, 31]
+MEM maximally_localized_end peak=8042799104 rss_before=7649665024 live_before=6875089929 rss_after=7272112128 live_after=6281623745
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 10)
+[ Info: ("Final Objective value: ", 5494.899515254678)
+[ Info: ("Function calls: ", 21)
+[ Info: ("Gradient calls: ", 12)
+PAIR all_symmetric=true paired=216 total=216
+PAIR all_symmetric=true paired=216 total=216
+MEM compression_done peak=8042799104 rss_before=7107440640 live_before=5704820953 rss_after=7099445248 live_after=5637485005
+PAIR all_symmetric=true paired=216 total=216
+MEM subspace_opt_start peak=9840472064 rss_before=9840316416 live_before=7730177889 rss_after=9840373760 live_after=7710959249
+STEP subspace_opt iter=0 seconds=14.774018431000002 gc_s=2.380571245 alloc_bytes=4862294760 svd=0 grad_value_retract_project_s=[9.985736409000001, -3.702923988, 0.184962338, 0.379324639] calls=[2, -1, 1, 2]
+STEP subspace_opt iter=1 seconds=10.246107038 gc_s=1.011060192 alloc_bytes=4117990560 svd=0 grad_value_retract_project_s=[6.610177779000001, 1.6764485290000002, 0.759216084, 0.759317088] calls=[2, 1, 4, 4]
+STEP subspace_opt iter=2 seconds=8.296097981 gc_s=0.854169489 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.282552238000001, 3.2776475220000005, 0.7609435470000001, 0.5692340690000002] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=3 seconds=8.285357274 gc_s=0.85167517 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.283034251, 3.275629799999999, 0.7594052559999998, 0.5691844430000002] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=4 seconds=8.297846404000001 gc_s=0.8509537370000001 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.287477996, 3.276537490999999, 0.7590410800000003, 0.5691791510000002] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=5 seconds=8.293879713 gc_s=0.851925801 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.2877499199999995, 3.2785525890000002, 0.7598238110000004, 0.5695632870000003] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=6 seconds=8.310116736000001 gc_s=0.852879747 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.2904357020000035, 3.2856615310000006, 0.7593889230000008, 0.56896302] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=7 seconds=8.300289094 gc_s=0.8515524170000001 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.287162488, 3.2799313750000003, 0.7594919680000007, 0.5689685199999999] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=8 seconds=8.306152461 gc_s=0.852304809 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.2885071079999975, 3.2789900590000016, 0.7590583310000003, 0.5688794759999993] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=9 seconds=8.296519951 gc_s=0.851754381 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.2897176820000027, 3.278973767, 0.7593590480000003, 0.5701388430000005] calls=[1, 2, 4, 3]
+STEP subspace_opt iter=10 seconds=8.387821088 gc_s=0.923786125 alloc_bytes=3177448720 svd=0 grad_value_retract_project_s=[3.3144625600000026, 3.332756055000001, 0.7624253790000006, 0.5689107699999996] calls=[1, 2, 4, 3]
+PERF subspace_opt iterations=10 total_s=99.694465846 grad_fonly_retract_s=[46.20701413300001, 31.241128718000002, 7.783115765000003, 6.261663306] calls=[13, 19, 41, 33]
+MEM subspace_opt_end peak=10106302464 rss_before=9189519360 live_before=8389358513 rss_after=8755720192 live_after=7766691065
+PAIR all_symmetric=true paired=216 total=216
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 36, num_band = 306, num_wann = 306, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 3064.8272181048596)
+MEM maximally_localized_start peak=10106302464 rss_before=8088371200 live_before=6898427825 rss_after=8088371200 live_after=6898402545
+Iter     Function value   Gradient norm 
+     0     3.064827e+03     1.171400e-01
+ * time: 0.032011985778808594
+STEP maximally_localized iter=0 seconds=2.6533699630000003 gc_s=1.3721802550000002 alloc_bytes=647221280 svd=0 grad_value_retract_project_s=[-7.406140566000001, -6.138813318000002, -7.574295079000002, -5.693074047000002] calls=[-11, -20, -40, -30]
+     1     2.981255e+03     8.092619e-02
+ * time: 3.758635997772217
+STEP maximally_localized iter=1 seconds=3.7265208760000004 gc_s=0.20246914500000002 alloc_bytes=161809264 svd=0 grad_value_retract_project_s=[1.316111695, 0.306780384, 0.737744881, 0.753990193] calls=[2, 1, 4, 4]
+     2     2.850222e+03     1.096295e-01
+ * time: 6.7256269454956055
+STEP maximally_localized iter=2 seconds=2.966898113 gc_s=0.002638779 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.656507806, 0.6139526130000001, 0.73781509, 0.565898396] calls=[1, 2, 4, 3]
+     3     2.749740e+03     1.202312e-01
+ * time: 9.685548067092896
+STEP maximally_localized iter=3 seconds=2.959868798 gc_s=0.0027956580000000003 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.656832064, 0.613870944, 0.7382336430000003, 0.5658353940000003] calls=[1, 2, 4, 3]
+     4     2.629182e+03     1.093279e-01
+ * time: 12.653403043746948
+STEP maximally_localized iter=4 seconds=2.9678116390000002 gc_s=0.0026374470000000002 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6568418149999999, 0.6135580189999998, 0.7389943300000001, 0.5656921400000003] calls=[1, 2, 4, 3]
+     5     2.512146e+03     1.136006e-01
+ * time: 15.613772869110107
+STEP maximally_localized iter=5 seconds=2.960276893 gc_s=0.002793701 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6571786990000001, 0.613563477, 0.7390000810000004, 0.5652844620000002] calls=[1, 2, 4, 3]
+     6     2.411156e+03     9.611677e-02
+ * time: 18.58038091659546
+STEP maximally_localized iter=6 seconds=2.9665716040000003 gc_s=0.0026342790000000002 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6563334679999997, 0.614025947, 0.7381735570000001, 0.5651665430000001] calls=[1, 2, 4, 3]
+     7     2.328385e+03     9.392046e-02
+ * time: 21.541062831878662
+STEP maximally_localized iter=7 seconds=2.960620027 gc_s=0.0028200760000000004 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6573657869999998, 0.6146340889999999, 0.7379399679999992, 0.5655912620000003] calls=[1, 2, 4, 3]
+     8     2.246555e+03     9.530109e-02
+ * time: 24.51323103904724
+STEP maximally_localized iter=8 seconds=2.972091879 gc_s=0.00265428 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6568559399999998, 0.613774941, 0.7380733050000003, 0.5652983379999998] calls=[1, 2, 4, 3]
+     9     2.173894e+03     8.239023e-02
+ * time: 27.47303295135498
+STEP maximally_localized iter=9 seconds=2.959746378 gc_s=0.002804118 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6571301969999999, 0.6136314369999996, 0.7384363150000004, 0.565394382] calls=[1, 2, 4, 3]
+    10     2.111216e+03     7.878407e-02
+ * time: 30.441724061965942
+
+[13346] signal 15: Terminated
+in expression starting at /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/profile-base/workflow/solver.jl:27
+epoll_wait at /lib64/libc.so.6 (unknown line)
+uv__io_poll at /workspace/srcdir/libuv/src/unix/epoll.c:236
+uv_run at /workspace/srcdir/libuv/src/unix/core.c:400
+ijl_task_get_next at /cache/build/builder-amdci5-3/julialang/julia-ci/src/partr.c:478
+poptask at ./task.jl:999
+wait at ./task.jl:1008
+#wait#647 at ./condition.jl:130
+wait at ./condition.jl:125 [inlined]
+wait_readnb at ./stream.jl:416
+eof at ./stream.jl:106
+iterate at ./io.jl:1072
+unknown function (ip: 0x14ffe4733be5)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+do_call at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:126
+eval_value at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:223
+eval_body at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:489
+jl_interpret_toplevel_thunk at /cache/build/builder-amdci5-3/julialang/julia-ci/src/interpreter.c:775
+jl_toplevel_eval_flex at /cache/build/builder-amdci5-3/julialang/julia-ci/src/toplevel.c:934
+jl_toplevel_eval_flex at /cache/build/builder-amdci5-3/julialang/julia-ci/src/toplevel.c:877
+ijl_toplevel_eval_in at /cache/build/builder-amdci5-3/julialang/julia-ci/src/toplevel.c:985
+eval at ./boot.jl:385 [inlined]
+include_string at ./loading.jl:2162
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+_include at ./loading.jl:2222
+include at ./Base.jl:495
+jfptr_include_46650.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+exec_options at ./client.jl:316
+_start at ./client.jl:550
+jfptr__start_83239.1 at /home/public/dftcourse3/liwensheng/software/julia-1.10.13/lib/julia/sys.so (unknown line)
+_jl_invoke at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:2897 [inlined]
+ijl_apply_generic at /cache/build/builder-amdci5-3/julialang/julia-ci/src/gf.c:3081
+jl_apply at /cache/build/builder-amdci5-3/julialang/julia-ci/src/julia.h:1979 [inlined]
+true_main at /cache/build/builder-amdci5-3/julialang/julia-ci/src/jlapi.c:596
+jl_repl_entrypoint at /cache/build/builder-amdci5-3/julialang/julia-ci/src/jlapi.c:745
+main at /cache/build/builder-amdci5-3/julialang/julia-ci/cli/loader_exe.c:58
+__libc_start_main at /lib64/libc.so.6 (unknown line)
+unknown function (ip: 0x4010b8)
+unknown function (ip: (nil))
+Allocations: 1274012606 (Pool: 1273795477; Big: 217129); GC: 3449
+STEP maximally_localized iter=10 seconds=2.968602826 gc_s=0.002660823 alloc_bytes=161809088 svd=0 grad_value_retract_project_s=[0.6566449350000001, 0.6135371850000002, 0.7390010370000004, 0.565520094] calls=[1, 2, 4, 3]
+PERF maximally_localized iterations=10 total_s=32.999595132 grad_fonly_retract_s=[7.895272299999999, 5.831329036, 7.568073079000001, 6.033162498000001] calls=[12, 19, 41, 32]
+MEM maximally_localized_end peak=10106302464 rss_before=8578416640 live_before=7545630553 rss_after=8146927616 live_after=6952337441
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 10)
+[ Info: ("Final Objective value: ", 2111.2161161705626)
+[ Info: ("Function calls: ", 21)
+[ Info: ("Gradient calls: ", 12)
+PAIR all_symmetric=true paired=216 total=216
+PAIR all_symmetric=true paired=216 total=216

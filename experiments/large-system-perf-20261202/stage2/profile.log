@@ -1,0 +1,21 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+Traceback (most recent call last):
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/profile-base/../../../thread-bench-20261201/bench.py", line 14, in <module>
+    t = time.monotonic(); s = Server(pre, out / "config.json", os.environ["AW_JULIA"], out / "solver.log"); t_start = time.monotonic() - t
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/profile-base/workflow/run.py", line 71, in __init__
+    if not self.receive(1800)['ready']:
+           ^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/profile-base/workflow/run.py", line 83, in receive
+    return json.loads(line)
+           ^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/software/aimspy_validation_20260722_213726/python312_base/lib/python3.12/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/software/aimspy_validation_20260722_213726/python312_base/lib/python3.12/json/decoder.py", line 338, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/software/aimspy_validation_20260722_213726/python312_base/lib/python3.12/json/decoder.py", line 356, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)

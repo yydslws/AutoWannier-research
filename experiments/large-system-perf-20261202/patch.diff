@@ -1,0 +1,220 @@
+diff --git a/jobs/job_scdm_entanglement.jl b/jobs/job_scdm_entanglement.jl
+index f61324f..0a92309 100644
+--- a/jobs/job_scdm_entanglement.jl
++++ b/jobs/job_scdm_entanglement.jl
+@@ -8,6 +8,9 @@ using ..maximally_localized
+ using ..subspace_opt
+ 
+ """Orient a fixed target subspace with AO Bloch sums in the nonorthogonal S metric."""
++# True when Optim stopped on the relative-stall callback (mlwf_stall_window / subspace_opt_stall_window).
++_stalled(res)=hasproperty(res,:stopped_by) && hasproperty(res.stopped_by,:callback) && res.stopped_by.callback
++
+ function ao_seed_gauge(U,C,S,W)
+  size(W)==(size(C,1),size(U,2)) || throw(DimensionMismatch("AO seed dimensions differ"))
+  all(isfinite,W) || error("Nonfinite AO seed")
+@@ -307,7 +310,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
+   mlwf_seconds=time()-t
+   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
+   mlwf_iterations_actual=Optim.iterations(mlwf_result)
+-  mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
++  mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : _stalled(mlwf_result) ? "relative_stall" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
+   G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=sform)
+   pre_mlwf_gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
+   U=[initial[k]*gauge[k] for k in 1:nk]
+@@ -426,7 +429,8 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
+  end
+  if sub_mode_run=="joint_manifold" && sub_performed_run
+   omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
+-  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,fallback_frozen_ids=frozen_ids_vec)
++  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,fallback_frozen_ids=frozen_ids_vec,
++   stall_window=Int(get(config,"subspace_opt_stall_window",0)),stall_rtol=Float64(get(config,"subspace_opt_stall_rtol",1e-4)))
+   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
+   if get(config,"subspace_opt_post_mlwf",true)
+    post_mlwf_performed_run=true
+@@ -444,7 +448,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
+    post_mlwf_gradient_run=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
+    post_mlwf_iterations_run=Optim.iterations(post_res)
+    post_mlwf_converged_run=(post_mlwf_gradient_run<=g_tol)
+-   post_mlwf_stop_reason_run=post_mlwf_converged_run ? "optimizer_criterion" : (post_mlwf_seconds_run>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations_run>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
++   post_mlwf_stop_reason_run=post_mlwf_converged_run ? "optimizer_criterion" : _stalled(post_res) ? "relative_stall" : (post_mlwf_seconds_run>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations_run>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
+    sub_audit_run["post_mlwf_performed"]=true
+    sub_audit_run["post_mlwf_iterations"]=post_mlwf_iterations_run
+    sub_audit_run["post_mlwf_seconds"]=post_mlwf_seconds_run
+diff --git a/maximally_localized.jl b/maximally_localized.jl
+index dd2ce67..e7becb5 100644
+--- a/maximally_localized.jl
++++ b/maximally_localized.jl
+@@ -78,7 +78,8 @@ end
+ 
+ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
+     iterations=500, g_tol=1e-5, f_tol=1e-5, seconds=Inf, spread_form="standard",
+-    optimizer="cg", lbfgs_m=10, anchor_ref=nothing, anchor_gamma::Float64=0.0, show_trace::Bool=true)
++    optimizer="cg", lbfgs_m=10, anchor_ref=nothing, anchor_gamma::Float64=0.0, show_trace::Bool=true,
++    stall_window::Int=0, stall_rtol::Float64=1e-4)
+     spread_functional.validate_spread_form(spread_form)
+     optimizer in ("cg", "lbfgs", "lbfgs_hz") ||
+         throw(ArgumentError("mlwf_optimizer must be cg, lbfgs, or lbfgs_hz, got $(repr(optimizer))"))
+@@ -134,8 +135,9 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
+         g_tol = g_tol,
+         f_tol = f_tol,
+         show_trace = show_trace,
+-        show_every = 100,
+-        extended_trace = false
++        show_every = stall_window > 0 ? min(100, stall_window) : 100,
++        extended_trace = false,
++        callback = spread_functional.stall_callback(stall_window, stall_rtol)
+     )
+ 
+     result = Optim.optimize(Optim.only_fg!(fg!), x0, method, options)
+diff --git a/mlwf_backend.jl b/mlwf_backend.jl
+index 0abc09e..d02a66f 100644
+--- a/mlwf_backend.jl
++++ b/mlwf_backend.jl
+@@ -22,7 +22,8 @@ function configuration(config;disentangled=false)
+    iterations,g_tol=get(config,"mlwf_g_tol",disentangled ? 1e-6 : 1e-5),
+    f_tol=disentangled ? 0. : get(config,"mlwf_f_tol",1e-5),seconds,
+    wannier_iterations=get(config,"mlwf_wannier_iterations",iterations),
+-   wannier_seconds=get(config,"mlwf_wannier_seconds",seconds))
++   wannier_seconds=get(config,"mlwf_wannier_seconds",seconds),
++   stall_window=Int(get(config,"mlwf_stall_window",0)),stall_rtol=Float64(get(config,"mlwf_stall_rtol",1e-4)))
+ end
+ 
+ function projected_gradient(K,U;spread_form="standard")
+@@ -77,12 +78,13 @@ All acceptance checks use the native projected gradient, including the 10x rule.
+ """
+ function single_gauge_optimize(K::KPoints,U0::Vector{Matrix{ComplexF64}};
+  iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf,backend="native",optimizer="cg",lbfgs_m=10,
+- wannier_iterations=iterations,wannier_seconds=seconds,audit=Any[],reciprocal_lattice=nothing,kpoints=nothing,spread_form="standard")
++ wannier_iterations=iterations,wannier_seconds=seconds,audit=Any[],reciprocal_lattice=nothing,kpoints=nothing,spread_form="standard",
++ stall_window=0,stall_rtol=1e-4)
+  spread_functional.validate_spread_form(spread_form)
+  backend in ("native","wannierjl","auto") || throw(ArgumentError("mlwf_backend must be native, wannierjl, or auto"))
+  function attempt(which,start,label)
+   ts=time()
+-  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form,optimizer=optimizer,lbfgs_m=lbfgs_m) :
++  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form,optimizer=optimizer,lbfgs_m=lbfgs_m,stall_window=stall_window,stall_rtol=stall_rtol) :
+    wannierjl_optimize(K,start;iterations=wannier_iterations,g_tol=g_tol,f_tol=f_tol,seconds=wannier_seconds,reciprocal_lattice=reciprocal_lattice,kpoints=kpoints,spread_form=spread_form)
+   grad=projected_gradient(K,u;spread_form)
+   push!(audit,Dict("backend"=>which,"optimizer"=>which=="native" ? optimizer : "wannierjl_lbfgs","initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>get_Omega(K,u;spread_form),"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
+diff --git a/spread_functional.jl b/spread_functional.jl
+index a7540c2..6b24243 100644
+--- a/spread_functional.jl
++++ b/spread_functional.jl
+@@ -9,6 +9,7 @@ using ..kmesh:KPoints, k_chunks, foreach_k
+ export gen_initial_guess_U, get_Omega, get_d_Omega_matrix
+ export get_Omega_I, get_d_Omega_I_matrix
+ export SpreadWorkspace, build_spread_workspace, omega_and_grad!
++export StallMonitor, stall_callback
+ 
+ """Gauge-invariant subspace spread (part of the total get_Omega objective)."""
+ function get_Omega_I(K::KPoints,U::Vector{Matrix{ComplexF64}})
+@@ -34,6 +35,35 @@ function validate_spread_form(form)
+     form
+ end
+ 
++"""Relative tolerance for pairing M(k+b,-b) with M(k,b)'. Real overlaps agree to ~1e-10;
++paired blocks are then made exact adjoints inside the workspace."""
++const SYM_RTOL = 1e-8
++
++"""Optim callback that stops when the objective decreased by at most `rtol*|f|` over the
++last `window` iterations. `window <= 0` disables it. Optim only calls it every
++`show_every` iterations, so the effective window is rounded up to that stride."""
++mutable struct StallMonitor
++    window::Int
++    rtol::Float64
++    its::Vector{Int}
++    vals::Vector{Float64}
++    fired::Bool
++end
++StallMonitor(window::Integer, rtol::Real) = StallMonitor(Int(window), Float64(rtol), Int[], Float64[], false)
++function (m::StallMonitor)(os)
++    m.window > 0 || return false
++    it = os.iteration; v = Float64(os.value)
++    push!(m.its, it); push!(m.vals, v)
++    idx = findlast(<=(it - m.window), m.its)
++    idx === nothing && return false
++    if m.vals[idx] - v <= m.rtol * abs(v)
++        m.fired = true
++        return true
++    end
++    return false
++end
++stall_callback(window, rtol) = window > 0 ? StallMonitor(window, rtol) : nothing
++
+ """Preallocated zero-allocation workspace for spread value and gradient evaluation."""
+ struct SpreadWorkspace
+     nk::Int
+@@ -103,12 +133,17 @@ function build_spread_workspace(kpoints::KPoints, nb::Int, nw::Int)
+             M_r = @view overlaps[:, :, jr, k_i]
+             adj_match = true
+             @inbounds for col in 1:nb, row in 1:nb
+-                if abs(M_r[row, col] - conj(M_f[col, row])) > 1e-12 * scale
++                if abs(M_r[row, col] - conj(M_f[col, row])) > SYM_RTOL * scale
+                     adj_match = false
+                     break
+                 end
+             end
+             if adj_match
++                # Enforce the exact adjoint in the workspace copy so the half-edge fast
++                # path is valid on real data (AO-integral overlaps match only to ~1e-10).
++                @inbounds for col in 1:nb, row in 1:nb
++                    M_r[row, col] = conj(M_f[col, row])
++                end
+                 rev_edge[j, ik] = jr
+                 rev_edge[jr, k_i] = j
+                 used_rev[j, ik] = true
+diff --git a/subspace_opt.jl b/subspace_opt.jl
+index 5841e2c..529e0b1 100644
+--- a/subspace_opt.jl
++++ b/subspace_opt.jl
+@@ -4,7 +4,7 @@ using LinearAlgebra
+ import Optim
+ using ..kmesh
+ using ..kmesh: KPoints, k_chunks, foreach_k
+-using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
++using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form, stall_callback
+ 
+ export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, run_subspace_opt
+ 
+@@ -677,7 +677,8 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+                                  iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
+                                  optimizer::String="cg", lbfgs_m::Int=20,
+                                  use_grassmann::Bool=true,
+-                                 fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
++                                 fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
++                                 stall_window::Int=0, stall_rtol::Float64=1e-4)
+     validate_spread_form(spread_form)
+     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
+     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
+@@ -805,8 +806,9 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+ 
+     t0 = time()
+     init_obj = fg!(1.0, nothing, x0)
++    stall = stall_callback(stall_window, stall_rtol)
+     opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
+-                         allow_f_increases=false, show_trace=false)
++                         allow_f_increases=false, show_trace=false, callback=stall)
+     inv_diag = ones(Float64, M.total_len)
+     for k in 1:nk
+         nrk = nr[k]
+@@ -852,7 +854,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+ 
+     jm_iters = Optim.iterations(res)
+     jm_conv = (grad_inf <= g_tol)
+-    jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
++    jm_stop = jm_conv ? "optimizer_criterion" : (stall !== nothing && stall.fired) ? "relative_stall" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
+     audit = Dict(
+         "mode" => "joint_manifold",
+         "optimizer" => optimizer,
+diff --git a/tests/release/runtests.jl b/tests/release/runtests.jl
+index f31f548..7e8e5ad 100644
+--- a/tests/release/runtests.jl
++++ b/tests/release/runtests.jl
+@@ -7,6 +7,7 @@ include("midpoint.jl")
+ include("../../spread_functional.jl")
+ include("gradient.jl")
+ include("spread_form.jl")
++include("large_system.jl")
+ include("../../scdm2hoptb/ft_transform.jl")
+ include("nyquist.jl")
+ include("orthogonal.jl")

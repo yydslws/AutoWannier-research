@@ -1,0 +1,30 @@
+{
+  "target": {
+    "orbitals": "C:s,C:p"
+  },
+  "projection_orbitals": "C:s,C:p",
+  "kmesh": [
+    6,
+    6,
+    1
+  ],
+  "coarse_kmesh": [
+    4,
+    4,
+    1
+  ],
+  "subspace_opt_mode": "joint_manifold",
+  "subspace_opt_optimizer": "cg",
+  "subspace_opt_lambda": 100.0,
+  "subspace_opt_prox": 0.5,
+  "subspace_opt_outer_pad_eV": 25.0,
+  "subspace_opt_require_extra_capacity": false,
+  "subspace_opt_min_omega_i_per_wann": 0.0,
+  "subspace_opt_freeze_targets_when_extra": true,
+  "subspace_opt_iters": 20000,
+  "subspace_opt_seconds": 1800.0,
+  "subspace_opt_post_mlwf": true,
+  "subspace_opt_post_mlwf_iters": 15000,
+  "subspace_opt_post_mlwf_seconds": 600.0,
+  "subspace_opt_keep_pre_joint": true
+}

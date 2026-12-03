@@ -1,0 +1,205 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+Test Summary:                    | Pass  Total  Time
+Cartesian b already contains 2pi |    2      2  1.0s
+Unwrapped midpoint overlap reciprocity: Error During Test at /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/tests/release/midpoint.jl:8
+  Test threw exception
+  Expression: forward ≈ kmesh.phase_b_matrix(b / 2, pos) * sum((Matrix(v) * exp((2pi) * im * dot([0.875, 0.0, 0.0], r)) for (r, v) = S)) * kmesh.phase_b_matrix(b / 2, pos)
+  DimensionMismatch: A has dimensions (2,1) but B has dimensions (2,2)
+  Stacktrace:
+    [1] gemm_wrapper!(C::Matrix{ComplexF64}, tA::Char, tB::Char, A::Matrix{ComplexF64}, B::Matrix{ComplexF64}, _add::LinearAlgebra.MulAddMul{true, true, Bool, Bool})
+      @ LinearAlgebra /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/LinearAlgebra/src/matmul.jl:579
+    [2] generic_matmatmul!
+      @ /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/LinearAlgebra/src/matmul.jl:354 [inlined]
+    [3] mul!
+      @ /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/LinearAlgebra/src/matmul.jl:265 [inlined]
+    [4] mul!
+      @ /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/LinearAlgebra/src/matmul.jl:239 [inlined]
+    [5] *(A::Matrix{ComplexF64}, B::Matrix{ComplexF64})
+      @ LinearAlgebra /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/LinearAlgebra/src/matmul.jl:121
+    [6] *
+      @ /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/LinearAlgebra/src/matmul.jl:63 [inlined]
+    [7] *(::Vector{ComplexF64}, ::Matrix{ComplexF64}, ::Vector{ComplexF64})
+      @ Base ./operators.jl:587
+    [8] macro expansion
+      @ /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/Test/src/Test.jl:670 [inlined]
+    [9] macro expansion
+      @ /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/tests/release/midpoint.jl:8 [inlined]
+   [10] macro expansion
+      @ /home/public/dftcourse3/liwensheng/software/julia-1.10.13/share/julia/stdlib/v1.10/Test/src/Test.jl:1582 [inlined]
+   [11] top-level scope
+      @ /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/tests/release/midpoint.jl:2
+Test Summary:                          | Pass  Error  Total  Time
+Unwrapped midpoint overlap reciprocity |    1      1      2  5.5s
+ERROR: LoadError: Some tests did not pass: 1 passed, 0 failed, 1 errored, 0 broken.
+in expression starting at /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/tests/release/midpoint.jl:1
+in expression starting at /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/tests/release/runtests.jl:6
+warning: method "c2" is deprecated; use "column_select_by_spread"
+fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+.fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+.fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+find_valid_anchors failed (3); log: /tmp/tmpea1gf43j/out/stages/find_valid_anchors.log
+.fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+.fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+..fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+...........done: diag_all_k, find_valid_anchors, anchor, mlwf; manifest: /tmp/tmp052yqgxh/out/stages/run-manifest.json
+done: scdm_entanglement; manifest: /tmp/tmpazhadm0l/out/stages/run-manifest.json
+done: diag_all_k, mlwf; manifest: /tmp/tmp7bxu7b1l/out/stages/run-manifest.json
+done: diag_all_k, find_valid_anchors, anchor, mlwf; manifest: /tmp/tmpzowidp2x/out/stages/run-manifest.json
+done: diag_all_k, find_valid_anchors, anchor, mlwf; manifest: /tmp/tmpzowidp2x/out/stages/run-manifest.json
+done: diag_all_k, find_valid_anchors, anchor, mlwf; manifest: /tmp/tmpftk8_56i/out/stages/run-manifest.json
+{"Ef_pm2": {"RMS_meV": 9.999999999999677, "max_meV": 10.000000000001341, "count": 36}, "all_target": {"RMS_meV": 9.999999999999709, "max_meV": 10.000000000001341, "count": 40}, "eta2_meV": 9.999999999999673, "gap_error_meV": 2.220446049250313e-13}
+written: /tmp/tmphny7ve_d/scdm/evaluation.json
+{"Ef_pm2": {"RMS_meV": 5.201663537083797e-13, "max_meV": 1.3322676295501878e-12, "count": 67}, "all_target": {"RMS_meV": 6.414781305062369e-13, "max_meV": 2.6645352591003757e-12, "count": 80}, "eta2_meV": 5.469239309407665e-13, "gap_error_meV": 1.1102230246251565e-13}
+written: /tmp/tmpctuoey6f/scdm/evaluation.json
+{"Ef_pm2": {"RMS_meV": 9.999999999999154, "max_meV": 10.000000000000009, "count": 20}, "all_target": {"RMS_meV": 9.999999999999154, "max_meV": 10.000000000000009, "count": 20}, "eta2_meV": 9.999999999999154, "gap_error_meV": null}
+written: /tmp/tmp1693ss6h/scdm/evaluation.json
+{"Ef_pm2": {"RMS_meV": 7.216449660063518e-13, "max_meV": 1.1102230246251565e-12, "count": 4}, "all_target": {"RMS_meV": 7.216449660063518e-13, "max_meV": 1.1102230246251565e-12, "count": 4}, "eta2_meV": 7.118513708937173e-13, "gap_error_meV": 1.1102230246251565e-13}
+written: /tmp/tmp8p6n7ik5/scdm/evaluation.json
+grid-extra0-mu0 2026111921 5.0
+grid-extra1-mu0 2026111921 2.0
+e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112211 1.2
+e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112212 1.2
+e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112213 1.2
+e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112314 1.2
+coarse-e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112211 3.0
+coarse-e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112212 3.0
+coarse-e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112213 3.0
+coarse-e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c 2026112314 3.0
+bootstrap-e7fd2a23237df56a72c297859f9daf93e0343d1f9626e34d4745dcbeadc5112c None 0.5
+..333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112211 3.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112211 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112212 3.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112212 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112213 1.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112213 failed: joint optimisation crashed
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112314 3.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112314 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112211 3.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112212 3.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112213 1.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112314 3.0
+bootstrap-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 None 3.0
+bootstrap-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 None 2.0
+.grid-extra0-mu0-l6 2026111921 4.0
+grid-extra0-mu0 2026111921 5.0
+grid-extra1-mu0-l6 2026111921 6.0
+grid-extra1-mu0 2026111921 3.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c-l6 2026112211 2.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112211 9.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c-l6 2026112212 2.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112212 9.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c-l6 2026112213 2.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112213 9.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c-l6 2026112314 2.0
+ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112314 9.0
+e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112211 1.0
+e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112212 1.0
+e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112213 1.0
+e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112314 1.0
+coarse-ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112211 2.0
+coarse-ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112212 2.0
+coarse-ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112213 2.0
+coarse-ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c 2026112314 2.0
+coarse-e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112211 1.0
+coarse-e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112212 1.0
+coarse-e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112213 1.0
+coarse-e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc 2026112314 1.0
+bootstrap-ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c-l6 None 2.0
+bootstrap-ad6d48526afaa1353ed2e4a12ff358bfe1b5d6682552839a900724291760d54c None 9.0
+bootstrap-e24c253cd874e5faa826c33e76b7089e4d56c62a28ab8864426fcfb5d3d48cfc None 1.0
+.333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112211 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112211 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112212 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112212 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112213 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112213 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112314 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112314 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112211 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112212 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112213 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112314 2.0
+bootstrap-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 None 2.0
+bootstrap-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 None 0.5
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112211 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112211 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112212 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112212 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112213 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112213 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 2026112314 2.0
+333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112314 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112211 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112212 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112213 2.0
+coarse-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 2026112314 2.0
+bootstrap-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5-l6 None 2.0
+bootstrap-333530af25fc1aa4df0163101a57de8117ea7aa9eb566fa0a8ebb9d96d9f09d5 None 2.0
+...........b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112211 120.43891739655226
+b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112212 120.6961487822075
+b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112213 110.91133542575112
+b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112314 117.27836897169772
+coarse-b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112211 120.43891739655226
+coarse-b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112212 120.6961487822075
+coarse-b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112213 110.91133542575112
+coarse-b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 2026112314 117.27836897169772
+bootstrap-b3665025eeddba78a1cfee7c22666748c9f652f3e726da95a9f5670c99622497 None 97.19185055357991
+e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112211 100.17751313595323
+  WARNING: Joint optimization stopped at gradient 1.08e-01 -- consider increasing time budget, iteration limit, or capacity (extra)
+e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112212 102.08369820247427
+  WARNING: Joint optimization stopped at gradient 1.02e-01 -- consider increasing time budget, iteration limit, or capacity (extra)
+e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112213 101.6186979657629
+  WARNING: Joint optimization stopped at gradient 9.93e-02 -- consider increasing time budget, iteration limit, or capacity (extra)
+e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112314 100.73086346983908
+  WARNING: Joint optimization stopped at gradient 9.76e-02 -- consider increasing time budget, iteration limit, or capacity (extra)
+coarse-e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112211 100.17751313595323
+  WARNING: Joint optimization stopped at gradient 1.08e-01 -- consider increasing time budget, iteration limit, or capacity (extra)
+coarse-e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112212 102.08369820247427
+  WARNING: Joint optimization stopped at gradient 1.02e-01 -- consider increasing time budget, iteration limit, or capacity (extra)
+coarse-e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112213 101.6186979657629
+  WARNING: Joint optimization stopped at gradient 9.93e-02 -- consider increasing time budget, iteration limit, or capacity (extra)
+coarse-e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac 2026112314 100.73086346983908
+  WARNING: Joint optimization stopped at gradient 9.76e-02 -- consider increasing time budget, iteration limit, or capacity (extra)
+bootstrap-e53352f0673515c0e8f4fcd2dbdbcd699f962914d20ce8e36fe072668eb2f1ac None 97.47354571958303
+  WARNING: Joint optimization stopped at gradient 1.23e-02 -- consider increasing time budget, iteration limit, or capacity (extra)
+...........
+----------------------------------------------------------------------
+Ran 43 tests in 166.375s
+
+OK
+E..............
+======================================================================
+ERROR: setUpClass (test_baselines.Baselines)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/tests/structured/test_baselines.py", line 21, in setUpClass
+    cls.original=materialize('original',t/'original');cls.fixed=materialize('fixed',t/'fixed');cls.before=materialize('fixed-pre-eigpair',t/'before');cls.eigpair=materialize('fixed-eigpair',t/'eigpair')
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/baselines/materialize.py", line 50, in materialize
+    commit=COMMITS[base];require_commit(commit);files=subprocess.check_output(['git','-C',str(ROOT),'ls-tree','-r','--name-only',commit],text=True).splitlines();manifest={}
+                         ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/baselines/materialize.py", line 15, in require_commit
+    raise RuntimeError(f'pinned baseline commit {commit} is not available in {ROOT} (shallow clone or source archive?). '
+RuntimeError: pinned baseline commit 1278e092eec95d5c66f0d78f275e1e7b0ef2ffb8 is not available in /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work (shallow clone or source archive?). Fetch it with: git -C /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work fetch --depth=1 origin 1278e092eec95d5c66f0d78f275e1e7b0ef2ffb8
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.015s
+
+FAILED (errors=1)
+........X once-scored
+....fake scored once
+.......
+----------------------------------------------------------------------
+Ran 19 tests in 0.202s
+
+OK
+exit julia=1 cli=0 structured=1 release=0

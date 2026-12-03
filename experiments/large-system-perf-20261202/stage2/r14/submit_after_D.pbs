@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N r14-submit
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=00:03:00
+#PBS -j oe
+set -eu
+cd "$PBS_O_WORKDIR"
+python3 - <<'PY'
+from pathlib import Path
+import json
+d=Path('D')
+size=(d/'solver.log').stat().st_size
+res=json.loads((d/'result.json').read_text())
+print('D solver.log bytes:',size,flush=True)
+assert 0<size<1000000 and res['success'] and res['report']['MLWF_iterations_actual']>0
+PY
+for variant in A B C E F G; do
+ qsub "$variant/run.pbs" > "$variant/job.id"
+ cat "$variant/job.id"
+done

@@ -1,0 +1,27 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/autowannier-data/tbg-13p17-20261201/raw SCF 27 / 300 dUele 1.51e-10 criterion 1e-08 NormRD 0.000000005927
+TBG76 vitale 0.24325398561060577
+	Command being timed: "/home/public/dftcourse3/liwensheng/software/autowannier-research/python/bin/python run_method.py TBG76 vitale"
+	User time (seconds): 17137.55
+	System time (seconds): 139.64
+	Percent of CPU this job got: 539%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 53:25.23
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 11284424
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 192
+	Minor (reclaiming a frame) page faults: 11888985
+	Voluntary context switches: 1389170
+	Involuntary context switches: 69211
+	Swaps: 0
+	File system inputs: 1914640
+	File system outputs: 803704
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

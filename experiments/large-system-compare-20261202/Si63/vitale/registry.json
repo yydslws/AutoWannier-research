@@ -1,0 +1,16 @@
+{
+  "materials": {
+    "Si63": {
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/preprocessed",
+      "target_offset": 0,
+      "target_count": 252,
+      "kmesh": [
+        4,
+        4,
+        4
+      ],
+      "projection_orbitals": "Si:s,Si:p",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/dev.json"
+    }
+  }
+}

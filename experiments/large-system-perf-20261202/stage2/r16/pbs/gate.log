@@ -1,0 +1,19 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+qsub: Bad UID for job execution
+Traceback (most recent call last):
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/submit.py", line 36, in <module>
+    jid=subprocess.check_output(['qsub',*dep,str(script)],universal_newlines=True).strip()
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/software/aimspy_validation_20260722_213726/python312_base/lib/python3.12/subprocess.py", line 466, in check_output
+    return run(*popenargs, stdout=PIPE, timeout=timeout, check=True,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/software/aimspy_validation_20260722_213726/python312_base/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['qsub', '-W', 'depend=afterok:2019394.w003', '/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/pbs/InP.pbs']' returned non-zero exit status 175.
+Traceback (most recent call last):
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/gate.py", line 10, in <module>
+    subprocess.run([sys.executable,str(r/'submit.py'),'remaining'],check=True)
+  File "/home/public/dftcourse3/liwensheng/software/aimspy_validation_20260722_213726/python312_base/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/home/public/dftcourse3/liwensheng/software/autowannier-research/python/bin/python', '/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/submit.py', 'remaining']' returned non-zero exit status 1.

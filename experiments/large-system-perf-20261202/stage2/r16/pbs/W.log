@@ -1,0 +1,16 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+grid-extra0-mu0 None 134.65169824568613
+grid-extra1-mu0 None 77.13279139818874
+  Converged: joint+MLWF both reached g_tol (gradient 9.98e-07)
+grid-extra2-mu0 None 109.8987626567979
+  Converged: joint+MLWF both reached g_tol (gradient 9.95e-07)
+grid-extra4-mu0 None 218.94067874403265
+  Converged: joint+MLWF both reached g_tol (gradient 9.20e-07)
+grid-extra6-mu0 None failed: SCDM selected columns are numerically rank deficient
+grid-extra6-mu0 None failed: SCDM selected columns are numerically rank deficient
+grid-extra1-mu0 None 91.63630649933782
+grid-extra1-mu0 None 77.13279139818874
+  Converged: joint+MLWF both reached g_tol (gradient 9.98e-07)
+grid-extra1-mu0 None 80.3465682112795
+  Converged: joint+MLWF both reached g_tol (gradient 9.78e-07)

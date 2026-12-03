@@ -1,0 +1,18 @@
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 36, num_band = 306, num_wann = 306, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 9001.865655844882)
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 69)
+[ Info: ("Final Objective value: ", 1615.368671361055)
+[ Info: ("Function calls: ", 139)
+[ Info: ("Gradient calls: ", 71)
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 36, num_band = 306, num_wann = 306, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 1210.8839081985097)
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 23)
+[ Info: ("Final Objective value: ", 1210.129906340244)
+[ Info: ("Function calls: ", 47)
+[ Info: ("Gradient calls: ", 25)

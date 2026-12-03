@@ -1,0 +1,12 @@
+[ Info: Starting optimization on Stiefel manifold...
+[ Info: Parameters: num_k = 36, num_band = 306, num_wann = 306, optimizer = cg, anchor_gamma = 0.0
+[ Info: ("Initial Objective value: ", 9001.865655844882)
+Iter     Function value   Gradient norm 
+     0     9.001866e+03     3.532538e+00
+ * time: 0.18335580825805664
+[ Info: Optimization complete!
+[ Info: ("Converged: ", false)
+[ Info: ("Iterations: ", 10)
+[ Info: ("Final Objective value: ", 5494.89951524738)
+[ Info: ("Function calls: ", 21)
+[ Info: ("Gradient calls: ", 12)

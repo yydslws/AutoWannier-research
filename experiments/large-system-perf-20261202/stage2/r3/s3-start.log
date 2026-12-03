@@ -1,0 +1,36 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+=== diag_real: nthreads=24 blas=1 ===
+
+--- InPd ---
+prepare time: 4.85s
+nk=1728 nn=6 nb_raw=30 nw=11
+┌ Warning: Frozen SCDM gauge alignment is ill-conditioned; interpolation may be perturbation-sensitive
+│   minimum_singular = 2.4081834127254357e-12
+└ @ Main.scdm_entanglement /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r3/before/scdm_entanglement.jl:371
+ws.all_symmetric=true nn=6 canon_edges=5184
+paired_directed=10368/10368
+
+--- TBG ---
+prepare time: 9.45s
+nk=36 nn=6 nb_raw=988 nw=306
+ws.all_symmetric=true nn=6 canon_edges=108
+paired_directed=216/216
+=== diag_real: nthreads=24 blas=1 ===
+
+--- InPd ---
+prepare time: 5.07s
+nk=1728 nn=6 nb_raw=30 nw=11
+┌ Warning: Frozen SCDM gauge alignment is ill-conditioned; interpolation may be perturbation-sensitive
+│   minimum_singular = 2.4081834127254357e-12
+└ @ Main.scdm_entanglement /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/work/scdm_entanglement.jl:371
+ws.all_symmetric=true nn=6 canon_edges=5184
+paired_directed=10368/10368
+EQUIV InPd omega_rel=0.0 grad_rel=0.0
+
+--- TBG ---
+prepare time: 9.64s
+nk=36 nn=6 nb_raw=988 nw=306
+ws.all_symmetric=true nn=6 canon_edges=108
+paired_directed=216/216
+EQUIV TBG omega_rel=0.0 grad_rel=0.0

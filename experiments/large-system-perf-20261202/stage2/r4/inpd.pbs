@@ -1,0 +1,26 @@
+#!/bin/bash
+#PBS -N r4-inpd
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mem=88gb
+#PBS -l walltime=00:30:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/r4-inpd.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+set -e
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2
+export JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/base
+export PYTHONPATH="$PWD" AW_REF_DIR=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref AW_VARIANT=base
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201/bench.py "$PWD" /home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InPd/preprocessed /home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201/inpd-config.json /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-base 50 || true
+test -s /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref/base.txt
+cat /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref/base.txt
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/new
+export PYTHONPATH="$PWD" AW_REF_DIR=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref AW_VARIANT=new
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201/bench.py "$PWD" /home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InPd/preprocessed /home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201/inpd-config.json /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-new 50 || true
+test -s /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref/new.txt
+cat /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref/new.txt
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/before
+export PYTHONPATH="$PWD" AW_REF_DIR=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref AW_VARIANT=before
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201/bench.py "$PWD" /home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InPd/preprocessed /home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201/inpd-config.json /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-before 50 || true
+test -s /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref/before.txt
+cat /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r4/inpd-ref/before.txt

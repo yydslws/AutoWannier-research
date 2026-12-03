@@ -1,0 +1,11 @@
+{
+  "label": "grid-extra6-mu0",
+  "seed": null,
+  "failed": true,
+  "converged": false,
+  "config_sha256": "a97a1f0fbdb7af121aa638496ad0bd70831575a689a2bd344bcf29620c9d6858",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/4",
+  "source": "scdm",
+  "error": "KeyError: key \"R11\" not found",
+  "total_seconds": 40.69538951292634
+}

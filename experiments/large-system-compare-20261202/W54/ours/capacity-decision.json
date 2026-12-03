@@ -1,0 +1,16 @@
+{
+  "definition": "min over training k of the direct gap between the target bands and the nearest outside band",
+  "training_mesh": [
+    6,
+    6,
+    6
+  ],
+  "training_points": 216,
+  "threshold_eV": 0.3,
+  "isolation_gap_eV": 1.8587504557743273e-07,
+  "gap_below_eV": 27.8379788907444,
+  "gap_above_eV": 1.8587504557743273e-07,
+  "requested_policy": "final",
+  "predicted_policy": "scan",
+  "effective_policy": "scan"
+}

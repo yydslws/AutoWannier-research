@@ -1,0 +1,25 @@
+{
+  "label": "grid-extra6-mu0",
+  "seed": null,
+  "failed": true,
+  "converged": false,
+  "config_sha256": "cc0f8184eff3225d8b563d1442ec0cead5a2c24f0fe5c1a170f6db4ec7fe3687",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/W/screen/4-fallback",
+  "source": "scdm",
+  "error": "SCDM selected columns are numerically rank deficient",
+  "total_seconds": 23.1527138389647,
+  "rule": "fallback_mlwf_only",
+  "fallback_mlwf_only": true,
+  "joint_attempt": {
+    "label": "grid-extra6-mu0",
+    "seed": null,
+    "failed": true,
+    "converged": false,
+    "config_sha256": "a40fc1ebd9774ab747482930564f40e0c55ae898c00edcc25c76027e4bcd9ea0",
+    "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/W/screen/4",
+    "source": "scdm",
+    "error": "SCDM selected columns are numerically rank deficient",
+    "total_seconds": 23.157824650406837,
+    "rule": "joint"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "label": "grid-extra4-mu0",
+  "seed": null,
+  "failed": false,
+  "converged": true,
+  "config_sha256": "c0501855d974e6fe4bea8f6be6f27d067172093c27e48dda12176dc0cc250e9b",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/graphene/screen/3",
+  "source": "scdm",
+  "Omega": 14.40276097495235,
+  "gradient": 9.523584396037753e-07,
+  "mlwf_seconds": 0.1282811164855957,
+  "iterations": 0,
+  "stop": "iteration_limit",
+  "constraints": {
+    "orthonormality_error": 3.843101169522138e-15,
+    "final_frozen_projector_error": 1.4026558291478718e-15,
+    "subspace_change_after_MLWF": 1.4136157610401865
+  },
+  "endpoint_sha256": {
+    "H_k_wann.h5": "ce47613b8fb78be75b33ce19a83157c92b707ecbba46e29f9b28509b72c28d0d",
+    "U_optimized.h5": "570231c66d932028200babb57c2eec62a6f514c6c6608e7ce5f9dc3fb82b581e",
+    "W_AO.h5": "e5d12aa3b90a7bc36e9da68c43e3896d2a4c32e886f74df5fbd57f5e4fdb1a4e",
+    "disentangle-report.json": "f32afd52a1d0b9eb7abd7df1f75abab814e536610d2917e20b5348d1b5a81390"
+  },
+  "development": {
+    "all_target": {
+      "RMS_meV": 1.4388563574502327,
+      "max_meV": 12.243637502999505
+    },
+    "Ef_pm2": {
+      "RMS_meV": 0.8324162102720449,
+      "max_meV": 3.1654491483865677
+    },
+    "outside_Ef_pm2": {
+      "RMS_meV": 1.4607635064521352,
+      "max_meV": 12.243637502999505
+    }
+  },
+  "convergence_stages": {
+    "subspace_opt": {
+      "stop_reason": "optimizer_criterion",
+      "iterations": 1464,
+      "mode": "joint_manifold",
+      "performed": true,
+      "converged": true,
+      "projected_gradient_inf": 9.523584396037753e-07,
+      "requested": true,
+      "seconds": 118.8298499584198,
+      "skipped": false
+    },
+    "pre_mlwf": {
+      "stop_reason": "iteration_limit",
+      "iterations": 0,
+      "performed": true,
+      "converged": false,
+      "projected_gradient_inf": 19.31686199103072,
+      "seconds": 0.1282811164855957
+    },
+    "post_mlwf": {
+      "stop_reason": "optimizer_criterion",
+      "iterations": 272,
+      "performed": true,
+      "converged": true,
+      "projected_gradient_inf": 8.032592357485816e-07,
+      "seconds": 14.153745889663696
+    }
+  },
+  "subspace_opt_mode": "joint_manifold",
+  "subspace_opt_performed": true,
+  "subspace_opt_skipped": false,
+  "subspace_opt_converged": true,
+  "subspace_opt_projected_gradient_inf": 9.523584396037753e-07,
+  "post_mlwf_performed": true,
+  "post_mlwf_converged": true,
+  "post_mlwf_projected_gradient_inf": 8.032592357485816e-07,
+  "target_fidelity_loss_final": 0.0,
+  "total_seconds": 137.3797762952745,
+  "convergence_quality": "converged",
+  "rule": "joint"
+}

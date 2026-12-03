@@ -1,0 +1,15 @@
+#!/bin/bash
+#PBS -N r10-PtSe2-polar
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mem=88gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10/PtSe2-polar.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+set -e
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2
+export JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+cd /home/dftcourse3/liwensheng/AutoWannier-polar-retract
+export PYTHONPATH="$PWD" AW_FORCE_GC=0
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r7/convergence.py "$PWD" /home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/PtSe2/preprocessed /home/public/dftcourse3/liwensheng/autowannier-data/final24-rule-validation-20261125/runs/PtSe2/confirmation/6ddac7ada9ed910d7a7e96b556ac914b8f49390db6ee3775ac719a2e16e9efa6/2026112212/config.json /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10/PtSe2-polar 50
+"$AW_PYTHON" -c 'import json; assert json.load(open("/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10/PtSe2-polar/bench.json"))["success"]'

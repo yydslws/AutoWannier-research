@@ -1,0 +1,33 @@
+--- a/subspace_opt.jl
++++ b/subspace_opt.jl
+@@ -683,24 +683,25 @@
+     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
+     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
+     nk = length(K); nb_orig, nw = size(U_init[1])
+-    K_c, U_c, frz_c, tgt_c, act_union, cstats = compress_active_problem(
++    K_c, U_c, chosen_frozen, tgt_c, act_union, cstats = compress_active_problem(
+         K, U_init, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV
+     )
+     nb_c = length(act_union)
+     target_freeze_fallback = false
+     target_freeze_rejected_err = nothing
+     if fallback_frozen_ids !== nothing && fallback_frozen_ids != frozen_ids
+-        unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c; max_proj_err=Inf)
++        chosen_unfrozen, chosen_q, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, chosen_frozen; max_proj_err=Inf)
+         if init_proj_err_max > 0.35
+             old_to_new = Dict{Int, Int}(b => i for (i, b) in enumerate(act_union))
+-            frz_c = [[old_to_new[b] for b in fallback_frozen_ids[k]] for k in 1:nk]
++            chosen_frozen = [[old_to_new[b] for b in fallback_frozen_ids[k]] for k in 1:nk]
+             target_freeze_fallback = true
+             target_freeze_rejected_err = init_proj_err_max
+-            unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c)
++            chosen_unfrozen, chosen_q, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, chosen_frozen)
+         end
+     else
+-        unfrozen_ids, Q0, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, frz_c)
++        chosen_unfrozen, chosen_q, W0_gauge, init_proj_err_max = _decompose_frozen_checked(U_c, chosen_frozen)
+     end
++    frz_c, unfrozen_ids, Q0 = chosen_frozen, chosen_unfrozen, chosen_q
+     ut_local = _ut_local_indices(unfrozen_ids, tgt_c)
+     W0 = sum(nb_j.weight for nb_j in K_c[1].neighbors)
+     nu = [length(u) for u in unfrozen_ids]

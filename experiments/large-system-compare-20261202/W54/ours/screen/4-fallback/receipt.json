@@ -1,0 +1,25 @@
+{
+  "label": "grid-extra6-mu0",
+  "seed": null,
+  "failed": true,
+  "converged": false,
+  "config_sha256": "f9cbc052aab468e633fbace2fc3194c9c3cd7768f69172795f8299a819226157",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/ours/screen/4-fallback",
+  "source": "scdm",
+  "error": "Outer solver deadline",
+  "total_seconds": 3272.7273199111223,
+  "rule": "fallback_mlwf_only",
+  "fallback_mlwf_only": true,
+  "joint_attempt": {
+    "label": "grid-extra6-mu0",
+    "seed": null,
+    "failed": true,
+    "converged": false,
+    "config_sha256": "dcce245cc9dbf614f73e6c414ba003f669b0dd0a3bb42a297590d82f793649da",
+    "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/ours/screen/4",
+    "source": "scdm",
+    "error": "Solver exited: -9",
+    "total_seconds": 1216.1649328358471,
+    "rule": "joint"
+  }
+}

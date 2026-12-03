@@ -1,0 +1,1 @@
+M_max_abs=0.0 omega_rel=0.0 joint_rel=0.0 gradient_rel=7.610501403752587e-16 projected_rel=8.207407184163117e-15

@@ -1,0 +1,11 @@
+{
+  "label": "grid-extra6-mu0",
+  "seed": null,
+  "failed": true,
+  "converged": false,
+  "config_sha256": "a40fc1ebd9774ab747482930564f40e0c55ae898c00edcc25c76027e4bcd9ea0",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/W/screen/4",
+  "source": "scdm",
+  "error": "SCDM selected columns are numerically rank deficient",
+  "total_seconds": 23.157824650406837
+}

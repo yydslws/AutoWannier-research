@@ -1,0 +1,17 @@
+#!/bin/bash
+#PBS -N r10b-NbSe2-base
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mem=88gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/NbSe2-base.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+set -e
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2
+export JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/base
+export PYTHONPATH="$PWD" AW_FORCE_GC=0
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/convergence.py "$PWD" /home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/retries/NbSe2-criterion-1e10/dft/NbSe2/preprocessed /home/public/dftcourse3/liwensheng/autowannier-data/l7-dual-36mat-20261201/runs/NbSe2/bootstrap/3059d99bd524068e0e6daf8f0040b4da34bfd858587fb4cce6084f6523acbf35/run/config.json /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/NbSe2-base 50
+"$AW_PYTHON" -c 'import json; assert json.load(open("/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/NbSe2-base/bench.json"))["success"]'
+
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/eta_score.py NbSe2 base

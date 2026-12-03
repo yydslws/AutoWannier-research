@@ -1,0 +1,12 @@
+--- a/kmesh.jl
++++ b/kmesh.jl
+@@ -109,6 +109,9 @@
+ )
+     mode=get(config,"overlap_mode","midpoint")
+     mode == "midpoint" || error("Only midpoint overlap is supported; exact finite-b overlap is archived")
++    if all(isone, nkmesh) && all(get(config, "periodic", (true, true, true)))
++        throw(ArgumentError("Γ-only 未支持"))
++    end
+     ks = constructmeshkpts(nkmesh)
+     nkpts = size(ks, 2)
+ 

@@ -1,0 +1,756 @@
+{
+  "capacity_policy": "single_stage",
+  "screen": [
+    {
+      "label": "grid-extra0-mu0",
+      "seed": null,
+      "failed": false,
+      "converged": true,
+      "config_sha256": "3d383a115abe3b1a4f75e17bed25d417012eda34c6dd57a7a986521b13520f2f",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/screen/0",
+      "source": "scdm",
+      "Omega": 108.73081085595823,
+      "gradient": 9.896439199206418e-07,
+      "mlwf_seconds": 593.163959980011,
+      "iterations": 8898,
+      "stop": "optimizer_criterion",
+      "constraints": {
+        "orthonormality_error": 5.208319946609128e-14,
+        "final_frozen_projector_error": 9.705678188923379e-15,
+        "subspace_change_after_MLWF": 2.016319381026115e-15
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "bf98892a51f27d87e515a27014cb2ad19d077d4640e75560a4681b6f0da19d99",
+        "U_optimized.h5": "54fb5d9f83771da2546278094135e236e26ba94e56a3823628169f4c513f72b1",
+        "W_AO.h5": "540857e75dcb32d024deedeb4a1cc70dcfde5cba0325a1ae6702608fec3416cc",
+        "disentangle-report.json": "0068e72c49759386f963ad0c02e462ce7356b84962051f3d1ca4ec294c8cab3a"
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.817247700623865,
+          "max_meV": 81.00349285198405
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0431705921573307,
+          "max_meV": 5.690823779108456
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.323347304830997,
+          "max_meV": 81.00349285198405
+        }
+      },
+      "convergence_stages": {
+        "subspace_opt": {
+          "stop_reason": null,
+          "iterations": 0,
+          "mode": "none",
+          "performed": false,
+          "converged": null,
+          "projected_gradient_inf": null,
+          "requested": false,
+          "seconds": 0.0,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 8898,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.896439199206418e-07,
+          "seconds": 593.163959980011
+        },
+        "post_mlwf": {
+          "stop_reason": null,
+          "iterations": null,
+          "performed": false,
+          "converged": null,
+          "projected_gradient_inf": null,
+          "seconds": null
+        }
+      },
+      "total_seconds": 631.581632822752,
+      "rule": "mlwf_only"
+    },
+    {
+      "label": "grid-extra1-mu0",
+      "seed": null,
+      "failed": false,
+      "converged": false,
+      "config_sha256": "4749ffa9ae4f30b008a4898b11cf22b08d3295d2db026fddce540b2f0fab853a",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/screen/1",
+      "source": "scdm",
+      "Omega": 44.4427654514661,
+      "gradient": 7.580934557398025e-06,
+      "mlwf_seconds": 0.20467901229858398,
+      "iterations": 0,
+      "stop": "iteration_limit",
+      "constraints": {
+        "orthonormality_error": 2.7786910896834995e-15,
+        "final_frozen_projector_error": 2.1740044244825382e-15,
+        "subspace_change_after_MLWF": 1.4138378510129572
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "6ae864084018410d6da160e6986f6e109204ec19a92b363ccf8c68ecc96a428e",
+        "U_optimized.h5": "319b58511fe26c9622dec2feaa74900fc8171101b7219c20666c1ab92520bc34",
+        "W_AO.h5": "fe2523eb0525088b2175b9e832c5fa8f35dcf3d0c49a4277fff19b4e5a2102b8",
+        "disentangle-report.json": "34e09b506bd549e282edcd29b2c88ce88597186770fcc60a14226f816a86d3c8"
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.732233700939626,
+          "max_meV": 47.89741217963339
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.7538690052563413,
+          "max_meV": 9.90999287891503
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.8881272067869703,
+          "max_meV": 47.89741217963339
+        }
+      },
+      "convergence_stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 17041,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 7.580934557398025e-06,
+          "requested": true,
+          "seconds": 1801.7987899780273,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "iteration_limit",
+          "iterations": 0,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.3670223986455214,
+          "seconds": 0.20467901229858398
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4214,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.305054653613776e-07,
+          "seconds": 293.52582597732544
+        }
+      },
+      "subspace_opt_mode": "joint_manifold",
+      "subspace_opt_performed": true,
+      "subspace_opt_skipped": false,
+      "subspace_opt_converged": false,
+      "subspace_opt_projected_gradient_inf": 7.580934557398025e-06,
+      "post_mlwf_performed": true,
+      "post_mlwf_converged": true,
+      "post_mlwf_projected_gradient_inf": 9.305054653613776e-07,
+      "target_fidelity_loss_final": 0.0,
+      "total_seconds": 2110.2333265021443,
+      "convergence_quality": "near_plateau",
+      "rule": "joint"
+    },
+    {
+      "label": "grid-extra2-mu0",
+      "seed": null,
+      "failed": false,
+      "converged": false,
+      "config_sha256": "fe53ee6a87db904bd57a92425ff6a4031dd8d222f0d3781c876c89436df8692d",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/screen/2",
+      "source": "scdm",
+      "Omega": 49.21307224723874,
+      "gradient": 4.334235805016028e-06,
+      "mlwf_seconds": 0.16687798500061035,
+      "iterations": 0,
+      "stop": "iteration_limit",
+      "constraints": {
+        "orthonormality_error": 3.308119429921279e-15,
+        "final_frozen_projector_error": 1.9852220265947375e-15,
+        "subspace_change_after_MLWF": 1.1817852593405458
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "dedcb10dc5f86555a24045995ca0957a3b55c930e8bcbe9454c7da7ce53c2ba2",
+        "U_optimized.h5": "b1ddaf91b9ff32931eeafb5e37cf4b31d51f1ed5b098d1f4945e327493ffc515",
+        "W_AO.h5": "8a9668c6eed0f917fdb991e8e00a8aa7aa083b1f4a35a4eb32856f7c1870fffb",
+        "disentangle-report.json": "99a2257acd65fb993c560f6dd18159cf3bf75938cda4432aa18eac231900082f"
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.5567397039442321,
+          "max_meV": 46.702283003591475
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.16623856483523533,
+          "max_meV": 1.3280787863960697
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.7260814291556978,
+          "max_meV": 46.702283003591475
+        }
+      },
+      "convergence_stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 16028,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 4.334235805016028e-06,
+          "requested": true,
+          "seconds": 1800.1757760047913,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "iteration_limit",
+          "iterations": 0,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 4.272713399656508,
+          "seconds": 0.16687798500061035
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4807,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.648726153863249e-07,
+          "seconds": 351.2666301727295
+        }
+      },
+      "subspace_opt_mode": "joint_manifold",
+      "subspace_opt_performed": true,
+      "subspace_opt_skipped": false,
+      "subspace_opt_converged": false,
+      "subspace_opt_projected_gradient_inf": 4.334235805016028e-06,
+      "post_mlwf_performed": true,
+      "post_mlwf_converged": true,
+      "post_mlwf_projected_gradient_inf": 9.648726153863249e-07,
+      "target_fidelity_loss_final": 0.0,
+      "total_seconds": 2159.559331666678,
+      "convergence_quality": "near_plateau",
+      "rule": "joint"
+    },
+    {
+      "label": "grid-extra4-mu0",
+      "seed": null,
+      "failed": false,
+      "converged": false,
+      "config_sha256": "1e300d75390c969501a94e7e8fe5a93fc9675e9eb455349493b59e5966c9f67e",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/screen/3",
+      "source": "scdm",
+      "Omega": 58.333734236304,
+      "gradient": 1.8141707346758826e-06,
+      "mlwf_seconds": 0.1894381046295166,
+      "iterations": 0,
+      "stop": "iteration_limit",
+      "constraints": {
+        "orthonormality_error": 5.303148575561605e-15,
+        "final_frozen_projector_error": 2.3732418902723885e-15,
+        "subspace_change_after_MLWF": 1.3780394408309857
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "14b377a6664e9072e6dd5c6fcbeee18ad8fb536c23d671f399ef55ec78da9af6",
+        "U_optimized.h5": "2e6e8c1e45fda8b48235c6a1e94aa3dfb7898ea240374637a5a1aed214f50561",
+        "W_AO.h5": "03d89fa1ad98c60c59a13a92b54ebd8ac63f3c06500ab84e184519bbc621e3c9",
+        "disentangle-report.json": "0eb7791fc9326e211714df5889fe8606fc23c0d316e61d906740d82f7be1e15f"
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7930882259366495,
+          "max_meV": 22.0936041301103
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.2667350700629632,
+          "max_meV": 3.0056741757054084
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8708786377872136,
+          "max_meV": 22.0936041301103
+        }
+      },
+      "convergence_stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 10822,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.908771229477688e-07,
+          "requested": true,
+          "seconds": 1402.7917940616608,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "iteration_limit",
+          "iterations": 0,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.0706544791205084,
+          "seconds": 0.1894381046295166
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 7301,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 1.8141707346758826e-06,
+          "seconds": 600.2722930908203
+        }
+      },
+      "subspace_opt_mode": "joint_manifold",
+      "subspace_opt_performed": true,
+      "subspace_opt_skipped": false,
+      "subspace_opt_converged": true,
+      "subspace_opt_projected_gradient_inf": 9.908771229477688e-07,
+      "post_mlwf_performed": true,
+      "post_mlwf_converged": false,
+      "post_mlwf_projected_gradient_inf": 1.8141707346758826e-06,
+      "target_fidelity_loss_final": 0.0,
+      "total_seconds": 2012.5193340964615,
+      "convergence_quality": "post_mlwf_not_converged",
+      "rule": "joint"
+    },
+    {
+      "label": "grid-extra6-mu0",
+      "seed": null,
+      "failed": false,
+      "converged": false,
+      "config_sha256": "2a492799ef50c992bc0ac825ccd2c76293d950eba84ec2aff332962b518a9d3f",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/screen/4",
+      "source": "scdm",
+      "Omega": 74.01612280866694,
+      "gradient": 3.3558357546967668e-06,
+      "mlwf_seconds": 0.25376296043395996,
+      "iterations": 0,
+      "stop": "iteration_limit",
+      "constraints": {
+        "orthonormality_error": 6.803283095999863e-15,
+        "final_frozen_projector_error": 2.094543227463611e-15,
+        "subspace_change_after_MLWF": 1.4433245483490647
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "83fef6d032b13c509b9260acf1817497be94537fce7560a7586cd1abd7dadc02",
+        "U_optimized.h5": "ce78a3571f9524a05d0f03804345c049da63cb73d2dae3f220be510046da33d1",
+        "W_AO.h5": "ff63221f9e75146f29027d93eb8befed5a953d0c2cdf1d5dcb81fde2c91e5c6f",
+        "disentangle-report.json": "48764cc808a030c4a2e16a38d273cce4733c92bd2af8a8ee5f80ea7cff9539df"
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5370481610125907,
+          "max_meV": 12.023586522514673
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10427024015081021,
+          "max_meV": 0.733146726875411
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5939887644271851,
+          "max_meV": 12.023586522514673
+        }
+      },
+      "convergence_stages": {
+        "subspace_opt": {
+          "stop_reason": "time_limit",
+          "iterations": 12221,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 3.3558357546967668e-06,
+          "requested": true,
+          "seconds": 1800.3009150028229,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "iteration_limit",
+          "iterations": 0,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 4.224780893263558,
+          "seconds": 0.25376296043395996
+        },
+        "post_mlwf": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 4244,
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.875894028557584e-07,
+          "seconds": 392.6203649044037
+        }
+      },
+      "subspace_opt_mode": "joint_manifold",
+      "subspace_opt_performed": true,
+      "subspace_opt_skipped": false,
+      "subspace_opt_converged": false,
+      "subspace_opt_projected_gradient_inf": 3.3558357546967668e-06,
+      "post_mlwf_performed": true,
+      "post_mlwf_converged": true,
+      "post_mlwf_projected_gradient_inf": 9.875894028557584e-07,
+      "target_fidelity_loss_final": 0.0,
+      "total_seconds": 2204.0752670019865,
+      "convergence_quality": "near_plateau",
+      "rule": "joint"
+    }
+  ],
+  "choices": {
+    "all_target": 4
+  },
+  "development_only": true,
+  "fine_mesh": [
+    24,
+    24,
+    1
+  ],
+  "coarse_mesh": [
+    16,
+    16,
+    1
+  ],
+  "selected": {
+    "all_target": {
+      "candidate_index": 4,
+      "candidate_id": "grid-extra6-mu0",
+      "arm": "L7",
+      "rule": "joint",
+      "source": "bootstrap",
+      "failed": false,
+      "receipt": {
+        "label": "grid-extra6-mu0",
+        "seed": null,
+        "failed": false,
+        "converged": false,
+        "config_sha256": "9e78896f48cdde8f65a1b113f1fb75b4e25a725e4c53ba86bde29127cb3c8392",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/bootstrap/grid-extra6-mu0/run",
+        "source": "bootstrap",
+        "Omega": 74.90038550450723,
+        "gradient": 2.9888347119277784e-06,
+        "mlwf_seconds": 0.6696100234985352,
+        "iterations": 0,
+        "stop": "iteration_limit",
+        "constraints": {
+          "orthonormality_error": 6.398607028642237e-15,
+          "final_frozen_projector_error": 2.16850825457878e-15,
+          "subspace_change_after_MLWF": 1.4603740599841724
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "fe3b03780ac1694c1b920b657605bd0e9077cfef6ba94bc07a0048a8a0f53ba7",
+          "U_optimized.h5": "fce8c08e2d26404937536dcae64a5918b6222c7906e022640a4674c9f712a358",
+          "W_AO.h5": "1ee713fc285b174689c0fce990e6d3891438cc961df8286efadf7a10b9cb9f79",
+          "disentangle-report.json": "2f5f37553f6b45890e793e6e05df76bdb728ff05ebc913ea0d89d4418d320593"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.5076028824992878,
+            "max_meV": 12.344259655237444
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.07727007239684905,
+            "max_meV": 0.4364647799506294
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.5621943274779709,
+            "max_meV": 12.344259655237444
+          }
+        },
+        "convergence_stages": {
+          "subspace_opt": {
+            "stop_reason": "optimizer_criterion",
+            "iterations": 10452,
+            "mode": "joint_manifold",
+            "performed": true,
+            "converged": true,
+            "projected_gradient_inf": 9.714945643491884e-07,
+            "requested": true,
+            "seconds": 1554.8361220359802,
+            "skipped": false
+          },
+          "pre_mlwf": {
+            "stop_reason": "iteration_limit",
+            "iterations": 0,
+            "performed": true,
+            "converged": false,
+            "projected_gradient_inf": 0.16955982730644367,
+            "seconds": 0.6696100234985352
+          },
+          "post_mlwf": {
+            "stop_reason": "time_limit",
+            "iterations": 6373,
+            "performed": true,
+            "converged": false,
+            "projected_gradient_inf": 2.9888347119277784e-06,
+            "seconds": 600.2668170928955
+          }
+        },
+        "subspace_opt_mode": "joint_manifold",
+        "subspace_opt_performed": true,
+        "subspace_opt_skipped": false,
+        "subspace_opt_converged": true,
+        "subspace_opt_projected_gradient_inf": 9.714945643491884e-07,
+        "post_mlwf_performed": true,
+        "post_mlwf_converged": false,
+        "post_mlwf_projected_gradient_inf": 2.9888347119277784e-06,
+        "target_fidelity_loss_final": 0.0,
+        "total_seconds": 2167.090631440282,
+        "convergence_quality": "post_mlwf_not_converged",
+        "rule": "joint"
+      }
+    }
+  },
+  "bootstrap_seed_audit": {
+    "grid-extra6-mu0": {
+      "source_training_reconstruction_max": 9.78418488253937e-15,
+      "source_mesh": [
+        16,
+        16,
+        1
+      ],
+      "target_mesh": [
+        24,
+        24,
+        1
+      ],
+      "real_space_terms": 289,
+      "convention": "W(k)=sum_R exp(+2pi i k.R) W(R); AO coefficient cell convention; symmetric Nyquist splitting"
+    }
+  },
+  "coarse": {
+    "grid-extra6-mu0": [
+      {
+        "label": "grid-extra6-mu0",
+        "seed": null,
+        "failed": false,
+        "converged": true,
+        "config_sha256": "78bc3989571034c695e29f1f01186e612a3c755563ea914eb343e86bac3108cd",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/coarse/grid-extra6-mu0",
+        "source": "scdm",
+        "Omega": 162.08347326866658,
+        "gradient": 9.906741580894399e-07,
+        "mlwf_seconds": 569.3712530136108,
+        "iterations": 11657,
+        "stop": "optimizer_criterion",
+        "constraints": {
+          "orthonormality_error": 5.861690385304162e-14,
+          "final_frozen_projector_error": 9.681808314114462e-15,
+          "subspace_change_after_MLWF": 2.3572702507162416e-15
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "efbc89e488cafc7a92e28e60a6063df2bc5b1374bde07df75d756e40c9482c47",
+          "U_optimized.h5": "0e9a9195999079c42d2e3cd9919b1c187378a5c2ad347ac92c9e6015663e27ea",
+          "W_AO.h5": "cbec710dc0c2044784eef3414d2a4a5c5b281a68dc73f94f2f78bba7bfc6e568",
+          "disentangle-report.json": "40395c834510bdda640212b72ff6a0be531be04a5f634868213edb64eac63584"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 4.50473145929684,
+            "max_meV": 120.46154753183025
+          },
+          "Ef_pm2": {
+            "RMS_meV": 1.8968165494618983,
+            "max_meV": 11.555561905741474
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 4.915935002181942,
+            "max_meV": 120.46154753183025
+          }
+        },
+        "convergence_stages": {
+          "subspace_opt": {
+            "stop_reason": null,
+            "iterations": 0,
+            "mode": "none",
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "requested": false,
+            "seconds": 0.0,
+            "skipped": false
+          },
+          "pre_mlwf": {
+            "stop_reason": "optimizer_criterion",
+            "iterations": 11657,
+            "performed": true,
+            "converged": true,
+            "projected_gradient_inf": 9.906741580894399e-07,
+            "seconds": 569.3712530136108
+          },
+          "post_mlwf": {
+            "stop_reason": null,
+            "iterations": null,
+            "performed": false,
+            "converged": null,
+            "projected_gradient_inf": null,
+            "seconds": null
+          }
+        },
+        "total_seconds": 600.597203951329
+      }
+    ]
+  },
+  "confirmations": {
+    "grid-extra6-mu0": [
+      {
+        "label": "grid-extra6-mu0",
+        "seed": null,
+        "failed": false,
+        "converged": false,
+        "config_sha256": "4a65b6904c169f1774bad0efa5943eff7403cdde178a7ab9a67a0260ffc1dd47",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/confirmation/grid-extra6-mu0",
+        "source": "scdm",
+        "Omega": 74.01604231537925,
+        "gradient": 3.3032422353882663e-06,
+        "mlwf_seconds": 9.566329002380371,
+        "iterations": 0,
+        "stop": "iteration_limit",
+        "constraints": {
+          "orthonormality_error": 6.946017803359942e-15,
+          "final_frozen_projector_error": 2.1399234421740033e-15,
+          "subspace_change_after_MLWF": 1.4433254608138248
+        },
+        "endpoint_sha256": {
+          "H_k_wann.h5": "8e95e2de605a98eb0c31c59c57e6162541f96e34359c8b976df7966bbc4ee585",
+          "U_optimized.h5": "d9265cba6537bd12cbe41c5366610e58bd169d8cc4264a8114a91625dc483c0d",
+          "W_AO.h5": "f9c74c82737816de1bac99464d5e4e9253ff55a98b9682eb941c316f0fdc783a",
+          "disentangle-report.json": "d50db7ef3bc13dc375d91ae55d4ec55a737c5ed585c6143aa0a67555383ff710"
+        },
+        "development": {
+          "all_target": {
+            "RMS_meV": 0.5370476433083338,
+            "max_meV": 12.024371583311044
+          },
+          "Ef_pm2": {
+            "RMS_meV": 0.1042685701627054,
+            "max_meV": 0.7332651619638142
+          },
+          "outside_Ef_pm2": {
+            "RMS_meV": 0.5939882557615285,
+            "max_meV": 12.024371583311044
+          }
+        },
+        "convergence_stages": {
+          "subspace_opt": {
+            "stop_reason": "time_limit",
+            "iterations": 12175,
+            "mode": "joint_manifold",
+            "performed": true,
+            "converged": false,
+            "projected_gradient_inf": 3.3032422353882663e-06,
+            "requested": true,
+            "seconds": 1802.022404909134,
+            "skipped": false
+          },
+          "pre_mlwf": {
+            "stop_reason": "iteration_limit",
+            "iterations": 0,
+            "performed": true,
+            "converged": false,
+            "projected_gradient_inf": 4.224780893263558,
+            "seconds": 9.566329002380371
+          },
+          "post_mlwf": {
+            "stop_reason": "optimizer_criterion",
+            "iterations": 4351,
+            "performed": true,
+            "converged": true,
+            "projected_gradient_inf": 9.325259150129053e-07,
+            "seconds": 403.12501406669617
+          }
+        },
+        "subspace_opt_mode": "joint_manifold",
+        "subspace_opt_performed": true,
+        "subspace_opt_skipped": false,
+        "subspace_opt_converged": false,
+        "subspace_opt_projected_gradient_inf": 3.3032422353882663e-06,
+        "post_mlwf_performed": true,
+        "post_mlwf_converged": true,
+        "post_mlwf_projected_gradient_inf": 9.325259150129053e-07,
+        "target_fidelity_loss_final": 0.0,
+        "total_seconds": 2261.444238591939,
+        "convergence_quality": "near_plateau",
+        "rule": "joint"
+      }
+    ]
+  },
+  "bootstrap": {
+    "grid-extra6-mu0": {
+      "label": "grid-extra6-mu0",
+      "seed": null,
+      "failed": false,
+      "converged": false,
+      "config_sha256": "9e78896f48cdde8f65a1b113f1fb75b4e25a725e4c53ba86bde29127cb3c8392",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/GaTe/bootstrap/grid-extra6-mu0/run",
+      "source": "bootstrap",
+      "Omega": 74.90038550450723,
+      "gradient": 2.9888347119277784e-06,
+      "mlwf_seconds": 0.6696100234985352,
+      "iterations": 0,
+      "stop": "iteration_limit",
+      "constraints": {
+        "orthonormality_error": 6.398607028642237e-15,
+        "final_frozen_projector_error": 2.16850825457878e-15,
+        "subspace_change_after_MLWF": 1.4603740599841724
+      },
+      "endpoint_sha256": {
+        "H_k_wann.h5": "fe3b03780ac1694c1b920b657605bd0e9077cfef6ba94bc07a0048a8a0f53ba7",
+        "U_optimized.h5": "fce8c08e2d26404937536dcae64a5918b6222c7906e022640a4674c9f712a358",
+        "W_AO.h5": "1ee713fc285b174689c0fce990e6d3891438cc961df8286efadf7a10b9cb9f79",
+        "disentangle-report.json": "2f5f37553f6b45890e793e6e05df76bdb728ff05ebc913ea0d89d4418d320593"
+      },
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5076028824992878,
+          "max_meV": 12.344259655237444
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07727007239684905,
+          "max_meV": 0.4364647799506294
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5621943274779709,
+          "max_meV": 12.344259655237444
+        }
+      },
+      "convergence_stages": {
+        "subspace_opt": {
+          "stop_reason": "optimizer_criterion",
+          "iterations": 10452,
+          "mode": "joint_manifold",
+          "performed": true,
+          "converged": true,
+          "projected_gradient_inf": 9.714945643491884e-07,
+          "requested": true,
+          "seconds": 1554.8361220359802,
+          "skipped": false
+        },
+        "pre_mlwf": {
+          "stop_reason": "iteration_limit",
+          "iterations": 0,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 0.16955982730644367,
+          "seconds": 0.6696100234985352
+        },
+        "post_mlwf": {
+          "stop_reason": "time_limit",
+          "iterations": 6373,
+          "performed": true,
+          "converged": false,
+          "projected_gradient_inf": 2.9888347119277784e-06,
+          "seconds": 600.2668170928955
+        }
+      },
+      "subspace_opt_mode": "joint_manifold",
+      "subspace_opt_performed": true,
+      "subspace_opt_skipped": false,
+      "subspace_opt_converged": true,
+      "subspace_opt_projected_gradient_inf": 9.714945643491884e-07,
+      "post_mlwf_performed": true,
+      "post_mlwf_converged": false,
+      "post_mlwf_projected_gradient_inf": 2.9888347119277784e-06,
+      "target_fidelity_loss_final": 0.0,
+      "total_seconds": 2167.090631440282,
+      "convergence_quality": "post_mlwf_not_converged",
+      "rule": "joint"
+    }
+  },
+  "total_seconds": 14153.441923953593
+}

@@ -1,0 +1,15 @@
+#!/bin/bash
+#PBS -N r10-MoS2-base
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mem=88gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10/MoS2-base.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+set -e
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2
+export JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/base
+export PYTHONPATH="$PWD" AW_FORCE_GC=0
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r7/convergence.py "$PWD" /home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/MoS2 /home/public/dftcourse3/liwensheng/autowannier-data/final24-rule-validation-20261125/runs/MoS2/confirmation/a2886e346c38aca9d315e2647fe1e0eee1d739792d709a15837802d677793188/2026112314/config.json /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10/MoS2-base 50
+"$AW_PYTHON" -c 'import json; assert json.load(open("/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10/MoS2-base/bench.json"))["success"]'

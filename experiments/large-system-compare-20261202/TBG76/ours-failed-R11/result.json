@@ -1,0 +1,177 @@
+{
+  "capacity_policy": "single_stage",
+  "screen": [
+    {
+      "label": "grid-extra0-mu0",
+      "seed": null,
+      "failed": true,
+      "converged": false,
+      "config_sha256": "3e57aec02642d95268cd91ae7d9678a0d02fd8e3e1e88fb817b22a307963a43d",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/0",
+      "source": "scdm",
+      "error": "KeyError: key \"R11\" not found",
+      "total_seconds": 95.1344956047833,
+      "rule": "mlwf_only"
+    },
+    {
+      "label": "grid-extra1-mu0",
+      "seed": null,
+      "failed": true,
+      "converged": false,
+      "config_sha256": "60090ea04ade1ea8de0070916a5b161ee9b4f3a654bad36c5cab7608401e1c05",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/1-fallback",
+      "source": "scdm",
+      "error": "KeyError: key \"R11\" not found",
+      "total_seconds": 39.74498189985752,
+      "rule": "fallback_mlwf_only",
+      "fallback_mlwf_only": true,
+      "joint_attempt": {
+        "label": "grid-extra1-mu0",
+        "seed": null,
+        "failed": true,
+        "converged": false,
+        "config_sha256": "b032a85d64ddd11ff05d9177b9193de67328d2c51f47550a14b4bbfc09f938a2",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/1",
+        "source": "scdm",
+        "error": "KeyError: key \"R11\" not found",
+        "total_seconds": 39.86942861229181,
+        "rule": "joint"
+      }
+    },
+    {
+      "label": "grid-extra2-mu0",
+      "seed": null,
+      "failed": true,
+      "converged": false,
+      "config_sha256": "57d55ddb08e346e23a0ff85119ffe6dcd63a8fe90aa935a3c354f82186a0b22c",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/2-fallback",
+      "source": "scdm",
+      "error": "KeyError: key \"R11\" not found",
+      "total_seconds": 39.441506527364254,
+      "rule": "fallback_mlwf_only",
+      "fallback_mlwf_only": true,
+      "joint_attempt": {
+        "label": "grid-extra2-mu0",
+        "seed": null,
+        "failed": true,
+        "converged": false,
+        "config_sha256": "c1a63eef3b05a9868b80b7d08b294f5025751ed1c04f955b2150b58107751660",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/2",
+        "source": "scdm",
+        "error": "KeyError: key \"R11\" not found",
+        "total_seconds": 39.85372398048639,
+        "rule": "joint"
+      }
+    },
+    {
+      "label": "grid-extra4-mu0",
+      "seed": null,
+      "failed": true,
+      "converged": false,
+      "config_sha256": "299adf4aa3bef9397d780d390ebe5c9184a8774e45ef5b8a997a292a869d7257",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/3-fallback",
+      "source": "scdm",
+      "error": "KeyError: key \"R11\" not found",
+      "total_seconds": 39.6231047809124,
+      "rule": "fallback_mlwf_only",
+      "fallback_mlwf_only": true,
+      "joint_attempt": {
+        "label": "grid-extra4-mu0",
+        "seed": null,
+        "failed": true,
+        "converged": false,
+        "config_sha256": "b68991e0a470bfd863f9ed68616864851c0d693d3b58e4e90853ff7d4be9d7e3",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/3",
+        "source": "scdm",
+        "error": "KeyError: key \"R11\" not found",
+        "total_seconds": 39.707698941230774,
+        "rule": "joint"
+      }
+    },
+    {
+      "label": "grid-extra6-mu0",
+      "seed": null,
+      "failed": true,
+      "converged": false,
+      "config_sha256": "b62b3790dc06089632a409d106101b2d11127c4575b1226e6a4ffc38c5e19546",
+      "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/4-fallback",
+      "source": "scdm",
+      "error": "KeyError: key \"R11\" not found",
+      "total_seconds": 39.631103456020355,
+      "rule": "fallback_mlwf_only",
+      "fallback_mlwf_only": true,
+      "joint_attempt": {
+        "label": "grid-extra6-mu0",
+        "seed": null,
+        "failed": true,
+        "converged": false,
+        "config_sha256": "a97a1f0fbdb7af121aa638496ad0bd70831575a689a2bd344bcf29620c9d6858",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/4",
+        "source": "scdm",
+        "error": "KeyError: key \"R11\" not found",
+        "total_seconds": 40.69538951292634,
+        "rule": "joint"
+      }
+    }
+  ],
+  "choices": {
+    "all_target": null
+  },
+  "development_only": true,
+  "fine_mesh": [
+    6,
+    6,
+    1
+  ],
+  "coarse_mesh": [
+    4,
+    4,
+    1
+  ],
+  "selected": {
+    "all_target": {
+      "failed": true,
+      "reason": "No valid endpoint"
+    }
+  },
+  "coarse": {
+    "grid-extra0-mu0": [
+      {
+        "label": "grid-extra0-mu0",
+        "seed": null,
+        "failed": true,
+        "converged": false,
+        "config_sha256": "08bd3d2d249afe6241edec000f360802670dd81ddd67d34473a648775b4a8558",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/coarse/grid-extra0-mu0",
+        "source": "scdm",
+        "error": "KeyError: key \"R11\" not found",
+        "total_seconds": 65.10584113746881
+      }
+    ]
+  },
+  "confirmations": {
+    "grid-extra0-mu0": [
+      {
+        "label": "grid-extra0-mu0",
+        "seed": null,
+        "failed": true,
+        "converged": false,
+        "config_sha256": "31fdc1f5ed1d0eb6b075a6a88088aaad3f041d2db6d70cc487729952e50233ae",
+        "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/confirmation/grid-extra0-mu0",
+        "source": "scdm",
+        "error": "KeyError: key \"R11\" not found",
+        "total_seconds": 95.69878927990794,
+        "rule": "mlwf_only"
+      }
+    ]
+  },
+  "bootstrap": {
+    "grid-extra0-mu0": {
+      "failed": true,
+      "converged": false,
+      "source": "bootstrap",
+      "error": "KeyError: key \"R11\" not found"
+    }
+  },
+  "total_seconds": 776.4561139717698
+}

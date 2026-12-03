@@ -1,0 +1,25 @@
+{
+  "label": "grid-extra4-mu0",
+  "seed": null,
+  "failed": true,
+  "converged": false,
+  "config_sha256": "299adf4aa3bef9397d780d390ebe5c9184a8774e45ef5b8a997a292a869d7257",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/3-fallback",
+  "source": "scdm",
+  "error": "KeyError: key \"R11\" not found",
+  "total_seconds": 39.6231047809124,
+  "rule": "fallback_mlwf_only",
+  "fallback_mlwf_only": true,
+  "joint_attempt": {
+    "label": "grid-extra4-mu0",
+    "seed": null,
+    "failed": true,
+    "converged": false,
+    "config_sha256": "b68991e0a470bfd863f9ed68616864851c0d693d3b58e4e90853ff7d4be9d7e3",
+    "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/ours/screen/3",
+    "source": "scdm",
+    "error": "KeyError: key \"R11\" not found",
+    "total_seconds": 39.707698941230774,
+    "rule": "joint"
+  }
+}

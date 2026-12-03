@@ -1,0 +1,11 @@
+{
+  "label": "grid-extra4-mu0",
+  "seed": null,
+  "failed": true,
+  "converged": false,
+  "config_sha256": "a22da20538abe50f52f4f9879657a4c21b4daea15a13ba48a77fc9bc982c1aa8",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/ours/screen/3",
+  "source": "scdm",
+  "error": "Solver exited: -9",
+  "total_seconds": 944.8932276442647
+}

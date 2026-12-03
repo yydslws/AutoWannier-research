@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -N s2-tests
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mem=48gb
+#PBS -l walltime=00:30:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/verify-r2.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/verify-work || exit 1
+export JULIA_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH="$PWD"
+"$AW_JULIA" --project=. tests/release/runtests.jl
+j=$?
+"$AW_PYTHON" -m unittest discover -s tests/structured
+s=$?
+cd ../verify-base
+export PYTHONPATH="$PWD"
+"$AW_PYTHON" -m unittest discover -s tests/structured
+b=$?
+echo "exit julia=$j structured_work=$s structured_base=$b"
+exit $((j || s || b))

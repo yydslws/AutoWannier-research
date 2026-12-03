@@ -1,0 +1,58 @@
+--- a/subspace_opt.jl
++++ b/subspace_opt.jl
+@@ -330,6 +330,7 @@
+     B_w::Vector{Matrix{ComplexF64}}
+     A_q::Vector{Matrix{ComplexF64}}
+     B_q::Vector{Matrix{ComplexF64}}
++    retract_buffer::Vector{ComplexF64}
+ end
+ 
+ function FrozenJointManifold(nu::Vector{Int}, nr::Vector{Int}, nw::Int; use_grassmann::Bool=true)
+@@ -350,7 +351,7 @@
+     B_w = [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc]
+     A_q = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
+     B_q = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
+-    return FrozenJointManifold(nk, nw, nu, nr, q_off, w_off, pos - 1, use_grassmann, A_w, B_w, A_q, B_q)
++    return FrozenJointManifold(nk, nw, nu, nr, q_off, w_off, pos - 1, use_grassmann, A_w, B_w, A_q, B_q, Vector{ComplexF64}(undef, pos - 1))
+ end
+ 
+ @inline function _view_Q(M::FrozenJointManifold, x::AbstractVector{ComplexF64}, k::Int)
+@@ -422,6 +423,10 @@
+     return g
+ end
+ 
++function Optim.retract(M::FrozenJointManifold, x::Vector{ComplexF64})
++    return Optim.retract!(M, copyto!(M.retract_buffer, x))
++end
++
+ function Optim.retract!(M::FrozenJointManifold, x::AbstractVector{ComplexF64})
+     foreach_k(M.nk) do k, c
+         if M.nr[k] > 0
+--- a/maximally_localized.jl
++++ b/maximally_localized.jl
+@@ -16,12 +16,13 @@
+     nk::Int
+     A::Vector{Matrix{ComplexF64}}   # one nw x nw buffer per k chunk (see kmesh.k_chunks)
+     B::Vector{Matrix{ComplexF64}}
++    retract_buffer::Array{ComplexF64,3}
+ end
+ 
+ function FastPowerStiefel(nb::Int, nw::Int, nk::Int)
+     nc = length(k_chunks(nk))
+     FastPowerStiefel(nb, nw, nk, [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc],
+-                     [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc])
++                     [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc], Array{ComplexF64}(undef, nb, nw, nk))
+ end
+ 
+ function Optim.project_tangent!(M::FastPowerStiefel, G::AbstractArray{ComplexF64, 3}, X::AbstractArray{ComplexF64, 3})
+@@ -41,6 +42,10 @@
+     return G
+ end
+ 
++function Optim.retract(M::FastPowerStiefel, x::Array{ComplexF64,3})
++    return Optim.retract!(M, copyto!(M.retract_buffer, x))
++end
++
+ function Optim.retract!(M::FastPowerStiefel, X::AbstractArray{ComplexF64, 3})
+     nw = M.nw
+     foreach_k(M.nk) do ik, c

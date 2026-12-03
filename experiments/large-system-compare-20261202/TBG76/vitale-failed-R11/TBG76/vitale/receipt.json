@@ -1,0 +1,7 @@
+{
+  "id": "vitale",
+  "failed": true,
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG76/vitale/TBG76/vitale",
+  "error": "KeyError: key \"R11\" not found",
+  "seconds": 74.38219201937318
+}

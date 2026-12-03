@@ -1,0 +1,21 @@
+{
+  "materials": [
+    {
+      "material": "GaSe",
+      "set": "original26",
+      "N": 16,
+      "gap_eV": 1.9127582013726618,
+      "E0": "VBM",
+      "miss": 0.0,
+      "polar": {
+        "eta2": 0.08186628804784982,
+        "eta2max": 1.0723815355895283,
+        "rms_all": 0.3531760377102164,
+        "num_wann": 20,
+        "arm": "polar"
+      }
+    }
+  ],
+  "sigma": 0.1,
+  "nu": 2.0
+}

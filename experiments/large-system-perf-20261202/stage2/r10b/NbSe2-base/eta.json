@@ -1,0 +1,21 @@
+{
+  "materials": [
+    {
+      "material": "NbSe2",
+      "set": "original26",
+      "N": 13,
+      "gap_eV": 0.0,
+      "E0": "Ef",
+      "miss": 0.0,
+      "base": {
+        "eta2": 0.0007042133482253381,
+        "eta2max": 0.006769311518439736,
+        "rms_all": 0.0019016196109719655,
+        "num_wann": 13,
+        "arm": "base"
+      }
+    }
+  ],
+  "sigma": 0.1,
+  "nu": 2.0
+}

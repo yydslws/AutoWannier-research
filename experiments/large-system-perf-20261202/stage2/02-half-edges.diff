@@ -1,0 +1,50 @@
+--- a/kmesh.jl
++++ b/kmesh.jl
+@@ -39,7 +39,7 @@
+     k_index::Int64
+     b_vector::Vector{Float64}
+     weight::Float64
+-    overlap::Matrix{ComplexF64}
++    overlap::Union{Matrix{ComplexF64},Adjoint{ComplexF64,Matrix{ComplexF64}}}
+ end
+ 
+ const Neighbors = Vector{Neighbor}
+@@ -148,19 +148,28 @@
+ 
+     kpoints = KPoints(undef, nkpts)
+ 
++    targets = Matrix{Int}(undef, nn, nkpts)
++    opposite = [findfirst(v -> isapprox(v, -b; atol=1e-12, rtol=0), b_vectors) for b in b_vectors]
++    dim = length(first(b_vectors))
+     foreach_k(nkpts) do ik, _
+-        neighbors = Neighbors(undef, nn)
++        origin = rlat[1:dim, 1:dim] * ks[1:dim, ik]
+         for j in 1:nn
+-            if nz == 1
+-                k_target = rlat[1:2, 1:2] * ks[:, ik][1:2] + b_vectors[j]
+-            else
+-                k_target = rlat[1:3, 1:3] * ks[:, ik][1:3] + b_vectors[j]
+-            end
+-            jk = get_k_index_from_k(ks, k_target, rlat)
++            targets[j, ik] = get_k_index_from_k(ks, origin + b_vectors[j], rlat)
++        end
++        kpoints[ik] = KPoint(ik, nn, Neighbors(undef, nn))
++    end
++    foreach_k(nkpts) do ik, _
++        for j in 1:nn
++            jk = targets[j, ik]
++            rev = opposite[j]
++            paired = rev !== nothing && opposite[rev] == j && targets[rev, jk] == ik
++            paired && (jk, rev) < (ik, j) && continue
+             overlap = get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j])
+-            neighbors[j] = Neighbor(jk, b_vectors[j], weights[j], overlap)
+-        end
+-        kpoints[ik] = KPoint(ik, nn, neighbors)
++            kpoints[ik].neighbors[j] = Neighbor(jk, b_vectors[j], weights[j], overlap)
++            if paired && (ik, j) != (jk, rev)
++                kpoints[jk].neighbors[rev] = Neighbor(ik, b_vectors[rev], weights[rev], overlap')
++            end
++        end
+     end
+ 
+     return kpoints

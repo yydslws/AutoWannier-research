@@ -1,0 +1,17 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+. SCF 22 / 300 dUele 3.542e-09 criterion 1e-08 NormRD 0.000000109511
+	Maximum resident set size (kbytes): 14162516
+convert_seconds 13
+total 103760
+drwxr-xr-x 2 dftcourse3 cmt     4096 Dec  3 01:03 .
+drwxr-xr-x 5 dftcourse3 cmt     4096 Dec  3 01:03 ..
+-rw-r--r-- 1 dftcourse3 cmt      162 Dec  3 01:03 element.dat
+-rw-r--r-- 1 dftcourse3 cmt 35403472 Dec  3 01:03 hamiltonians.h5
+-rw-r--r-- 1 dftcourse3 cmt 35403472 Dec  3 01:03 hamiltonians_pred.h5
+-rw-r--r-- 1 dftcourse3 cmt       92 Dec  3 01:03 info.json
+-rw-r--r-- 1 dftcourse3 cmt      171 Dec  3 01:03 lat.dat
+-rw-r--r-- 1 dftcourse3 cmt     1242 Dec  3 01:03 orbital_types.dat
+-rw-r--r-- 1 dftcourse3 cmt 35403472 Dec  3 01:03 overlaps.h5
+-rw-r--r-- 1 dftcourse3 cmt      171 Dec  3 01:03 rlat.dat
+-rw-r--r-- 1 dftcourse3 cmt     3078 Dec  3 01:03 site_positions.dat

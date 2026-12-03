@@ -1,0 +1,16 @@
+{
+  "materials": {
+    "MoS74": {
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/preprocessed",
+      "target_offset": 100,
+      "target_count": 321,
+      "kmesh": [
+        5,
+        5,
+        1
+      ],
+      "projection_orbitals": "Mo:d,S:s,S:p",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/dev.json"
+    }
+  }
+}

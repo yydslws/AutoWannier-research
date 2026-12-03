@@ -1,0 +1,15 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+== tbg-base-j24 Wed Dec  2 10:57:07 CST 2026
+{"code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/base", "threads": {"julia": "24", "blas": "1", "aw_blas": "1"}, "success": true, "error": null, "start_s": 48.29855716601014, "solve_s": 321.39311803877354, "report": {"Omega": 1251.3131560751135, "MLWF_iterations_actual": 40, "MLWF_seconds": 50.99765491485596, "subspace_opt_iterations": 40, "subspace_opt_seconds": 91.19907021522522, "post_mlwf_iterations": 40, "post_mlwf_seconds": 40.126259088516235, "orthonormality_error": 1.562662738385356e-14, "Omega_I_final": 649.2114440069204}}
+tbg-base-j24 wall 379.50 user 1856.60 sys 143.92
+== tbg-new-j24 Wed Dec  2 11:03:26 CST 2026
+{"code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/new", "threads": {"julia": "24", "blas": "1", "aw_blas": "1"}, "success": true, "error": null, "start_s": 40.22890509292483, "solve_s": 322.3138865083456, "report": {"Omega": 1251.3087183713542, "MLWF_iterations_actual": 40, "MLWF_seconds": 50.861072063446045, "subspace_opt_iterations": 40, "subspace_opt_seconds": 88.91510510444641, "post_mlwf_iterations": 40, "post_mlwf_seconds": 39.441092014312744, "orthonormality_error": 1.5663165071458824e-14, "Omega_I_final": 649.211466865201}}
+tbg-new-j24 wall 365.12 user 1852.16 sys 137.49
+== inpd-base-j1 Wed Dec  2 11:09:31 CST 2026
+{"code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/base", "threads": {"julia": "1", "blas": "1", "aw_blas": "1"}, "success": true, "error": null, "start_s": 15.918516464531422, "solve_s": 154.60132777318358, "report": {"Omega": 27.058095497037655, "MLWF_iterations_actual": 200, "MLWF_seconds": 27.295114994049072, "subspace_opt_iterations": 200, "subspace_opt_seconds": 78.02790594100952, "post_mlwf_iterations": 200, "post_mlwf_seconds": 16.84675097465515, "orthonormality_error": 2.0211350500948913e-15, "Omega_I_final": 17.877123318007868}}
+inpd-base-j1 wall 172.01 user 157.82 sys 12.34
+== inpd-new-j1 Wed Dec  2 11:12:23 CST 2026
+{"code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/new", "threads": {"julia": "1", "blas": "1", "aw_blas": "1"}, "success": true, "error": null, "start_s": 15.621833559125662, "solve_s": 159.4275837391615, "report": {"Omega": 27.061788907639738, "MLWF_iterations_actual": 200, "MLWF_seconds": 28.276772022247314, "subspace_opt_iterations": 200, "subspace_opt_seconds": 80.65392184257507, "post_mlwf_iterations": 200, "post_mlwf_seconds": 17.533880949020386, "orthonormality_error": 2.105896445538879e-15, "Omega_I_final": 17.877139808763992}}
+inpd-new-j1 wall 176.52 user 159.71 sys 14.94
+done Wed Dec 2 11:15:20 CST 2026

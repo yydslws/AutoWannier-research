@@ -1,0 +1,16 @@
+{
+  "config": "/home/public/dftcourse3/liwensheng/autowannier-data/l7-dual-36mat-20261201/runs/MgCl2/confirmation/5718a73072b71403acccccd3735a8f5f02ea5c49516c8a72d5a20fd07c6f5209/2026112314-l6/config.json",
+  "entry": {
+    "set": "prospective10",
+    "group": null,
+    "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgCl2/preprocessed",
+    "config": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/configs/l6/MgCl2.json",
+    "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/points/development224.json"
+  },
+  "bulk": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample",
+  "m": "MgCl2",
+  "registry": "/home/public/dftcourse3/liwensheng/autowannier-data/l7-dual-36mat-20261201/materials.json",
+  "offset": 3,
+  "count": 9,
+  "seed": 2026120200000032
+}

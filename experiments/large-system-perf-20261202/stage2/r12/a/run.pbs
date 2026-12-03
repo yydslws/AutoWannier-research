@@ -1,0 +1,12 @@
+#!/bin/bash
+#PBS -N r12a-tbg
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=02:30:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r12/a/job.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+D=/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202
+export R11=$D/stage2/r12/a
+cd $R11/code && env PYTHONPATH=$R11/code JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 AW_BLAS_THREADS=1 \
+  /usr/bin/time -v "$AW_PYTHON" $R11/tbg_full.py $R11/code $R11 100

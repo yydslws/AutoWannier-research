@@ -1,0 +1,10 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+grid-extra1-mu0 None failed: ArgumentError: Invalid subspace_opt_optimizer: invalid_fallback_test
+grid-extra1-mu0 None 8.84902072779964
+grid-extra1-mu0 None 18.389807865481313
+grid-extra1-mu0 None failed: ArgumentError: Invalid subspace_opt_optimizer: invalid_fallback_test
+grid-extra1-mu0 None 8.84902072779964
+grid-extra1-mu0 None failed: ArgumentError: Invalid subspace_opt_optimizer: invalid_fallback_test
+grid-extra1-mu0 None 8.922179731588486
+{"rule": "fallback_mlwf_only", "failed": false} ArgumentError: Invalid subspace_opt_optimizer: invalid_fallback_test

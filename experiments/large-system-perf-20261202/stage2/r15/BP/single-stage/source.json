@@ -1,0 +1,17 @@
+{
+  "config": "/home/public/dftcourse3/liwensheng/autowannier-data/l7-dual-36mat-20261201/runs/BP/confirmation/122c270145491393b94d63f4d1b3b1dc824276e92ffff1ed3399cce5fc1542ca/2026112212/config.json",
+  "entry": {
+    "set": "original26",
+    "group": "entangled14",
+    "original_l7_reason": "performed",
+    "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/BP/preprocessed",
+    "config": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/layer7-cli-26mat/configs/BP.json",
+    "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/layer7-cli-26mat/kpoints/BP-dev224.json"
+  },
+  "bulk": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/wannier-sample",
+  "m": "BP",
+  "registry": "/home/public/dftcourse3/liwensheng/autowannier-data/l7-dual-36mat-20261201/materials.json",
+  "offset": 0,
+  "count": 8,
+  "seed": 2026120200000002
+}

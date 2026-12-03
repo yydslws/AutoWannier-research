@@ -1,0 +1,126 @@
+{
+  "input_sha256": {
+    "hamiltonians_pred.h5": "a5662a32b4d56b80ba692a2981f09f84c6d49f5b58a7f00998bd137207ed5a3d",
+    "overlaps.h5": "4825108d88a9ac8e0eb64426d1af809c4d1276fc57a9330c85b756b51ecc8e68",
+    "info.json": "fd3e2fbb3dc2ff87b65e8e03a36d20539845b19915dd964ab97f034ca0abb015",
+    "lat.dat": "620c49fea6fcd8c1c9a6b230071d36a16168292f533f0c6d24f470bf3f7ba470",
+    "rlat.dat": "3c4a96e3a6c964f5bd4fc97b5c84bf8af3ec73a3aa6a21cc6e9ab83ebd2b8928",
+    "site_positions.dat": "33c7b7fbf89efb11f136f4afe16010c9fba57ee22655c32db8419acaed96d9c8",
+    "orbital_types.dat": "c64244e69638f18685a61a7e4a258f119aaf9c76226625409609b28da82673a6",
+    "element.dat": "8b092ffe3f3237c45b74482fe0729ecc29e1c46e22e7e10c15fbe0c237bf9827"
+  },
+  "source_sha256": {
+    "runtime_timing.jl": "d8ffd4657efa47ea508007d20d4e06d56f12af61e5220235b84dc17e14d3361a",
+    "selection_rules.jl": "2d524923438eeed953d21f10a61a621db6e033923bf12317f23e038e20ad7904",
+    "scdm_utils.jl": "9b1a23b14cac29f64599c6f65b1647e6ebf89ae35f7df5fe63d90752d9676d65",
+    "spinor_rules.jl": "b8fe5a45c86eff72ad28d48cf4bd2cc5442152ee26b4cd461810b55d36bd45a5",
+    "reference_transport.jl": "c1fc770d4bc22bd2512af2358fbe9edb438489478251d94faab47ecbf830828b",
+    "spread_functional.jl": "bd35976a2d1fae17e683a82f37ad3243ef0368cb6c1143291380991048ea0798",
+    "mlwf_backend.jl": "4d9f6c7c19a1b01b1a95d8230cc5b7e8b630bcc949d2b73f6f1b33ea68526460",
+    "sparse_calc_scdm_frozen_band.jl": "8c3ee747ca8711c43e407f36d30d7afecc27a46d76f4dfc433751e9d22fc0a6e",
+    "kmesh.jl": "51e932a136d149773a4208a12be06f731fc5de95d1fff24d76a5a2f8d6fafb62",
+    "maximally_localized.jl": "594b6cb7f99016ef9815162977983f51ba0571bd334b676c36e65639f58e06e5",
+    "continuous_gauge.jl": "e4074bb20a4384d44394d4b8caf746315cad13a843e89b7853e777f2a0184f70",
+    "subspace_opt.jl": "8dea798c179ab2314bc24469c4a66c001730569130256cdf67bf2a2b660a1c7a",
+    "scdm_entanglement.jl": "ea3c5b8279c79711023fa8c3b98ab16ef5a4e67a18de789a1fd9654b533fafc3",
+    "workflow/configuration.py": "127cd881d4976ad4cfd28ca960d17ec83f199e3c777b9f73244227280b14ec55",
+    "workflow/run.py": "fee75f303a5d0987ccf120878fc3df5a9fd9dbeef49a120291fb3391f7467270",
+    "workflow/targets.py": "9d9c0232ec7a75af14c5bf8065492259566a924a514f58c6fc854722448831bc",
+    "workflow/prepare.py": "2afb2a0e2848628ffba0637ab93cc306dd315641c20e103eb25f6d8359c0a810",
+    "workflow/selection.py": "1201999f8a39ab98ec63dbf801aa774546858a3f9a763cbc64de32e2c8ad253b",
+    "workflow/__init__.py": "ee7a50e4b6cd746a33e84d85f491b62fe5492305807a3c7ab85ae77de11bf5ec",
+    "workflow/solver.jl": "493f9754520d7177164b4b45ab52570e603a9b904e6d7d28f825faf2e025ec27",
+    "jobs/job_scdm_entanglement.jl": "11c90c5d1f8271e9015ecc35a44f8432ff9d2b68330670daa7a3d1e180c9320d",
+    "autowannier.py": "ed86864e809a4e6dedfd1d9e4b612a87a8ca932a3cf68a7703b841eb4b98248d"
+  },
+  "config": {
+    "target": {
+      "offset": 10,
+      "count": 16
+    },
+    "projection_orbitals": "Ga:s,Ga:p,Se:s,Se:p",
+    "kmesh": [
+      24,
+      24,
+      1
+    ],
+    "coarse_kmesh": [
+      16,
+      16,
+      1
+    ],
+    "subspace_opt_mode": "joint_manifold",
+    "subspace_opt_optimizer": "cg",
+    "subspace_opt_lambda": 100.0,
+    "subspace_opt_prox": 0.5,
+    "subspace_opt_outer_pad_eV": 25.0,
+    "subspace_opt_require_extra_capacity": false,
+    "subspace_opt_min_omega_i_per_wann": 0.0,
+    "subspace_opt_freeze_targets_when_extra": true,
+    "subspace_opt_iters": 20000,
+    "subspace_opt_seconds": 1800.0,
+    "subspace_opt_post_mlwf": true,
+    "subspace_opt_post_mlwf_iters": 15000,
+    "subspace_opt_post_mlwf_seconds": 600.0,
+    "subspace_opt_keep_pre_joint": true
+  },
+  "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/GaSe/preprocessed",
+  "development_sha256": "b7090696801b03f746d208cb8853a0f8d4145d5a37c74e2e7cdacee58a758af0",
+  "candidates_sha256": "6cbe23d947dc1950bea9366d0b7a15256f02aefb29da9a389a631d03b26b3092",
+  "search_seed": null,
+  "confirmation_seeds": [],
+  "screen_seconds": 1800.0,
+  "confirmation_seconds": 10800.0,
+  "screen_iterations": 10000000,
+  "confirmation_iterations": 10000000,
+  "capacity_policy": "single_stage",
+  "L": -18.820202808038196,
+  "U": 3.0576079920695545,
+  "fermi_level": -4.494718727056447,
+  "target_offset": 10,
+  "target_count": 16,
+  "spinful": false,
+  "subspace_opt": {
+    "subspace_opt_mode": "joint_manifold",
+    "subspace_opt_lambda": 100.0,
+    "subspace_opt_prox": 0.5,
+    "subspace_opt_iters": 20000,
+    "subspace_opt_seconds": 1800.0,
+    "subspace_opt_outer_pad_eV": 25.0,
+    "subspace_opt_min_omega_i_per_wann": 0.0,
+    "subspace_opt_freeze_targets_when_extra": true,
+    "subspace_opt_post_mlwf": true,
+    "subspace_opt_post_mlwf_iters": 15000,
+    "subspace_opt_post_mlwf_seconds": 600.0,
+    "subspace_opt_optimizer": "cg",
+    "subspace_opt_require_extra_capacity": false,
+    "subspace_opt_keep_pre_joint": true
+  },
+  "fine_mesh": [
+    24,
+    24,
+    1
+  ],
+  "coarse_mesh": [
+    16,
+    16,
+    1
+  ],
+  "mesh_policy": "fixed24",
+  "capacity_rule": {
+    "definition": "min over training k of the direct gap between the target bands and the nearest outside band",
+    "training_mesh": [
+      24,
+      24,
+      1
+    ],
+    "training_points": 576,
+    "threshold_eV": 0.3,
+    "isolation_gap_eV": 0.012465745165999742,
+    "gap_below_eV": 1.146503057150742,
+    "gap_above_eV": 0.012465745165999742,
+    "requested_policy": "final",
+    "predicted_policy": "scan",
+    "effective_policy": "scan"
+  }
+}

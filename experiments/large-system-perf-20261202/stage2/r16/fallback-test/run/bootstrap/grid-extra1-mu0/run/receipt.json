@@ -1,0 +1,11 @@
+{
+  "label": "grid-extra1-mu0",
+  "seed": null,
+  "failed": true,
+  "converged": false,
+  "config_sha256": "439347e0a23ddaf9e5e821faaf097a2722ef90df16a68a01885da47781451ce7",
+  "output": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r16/fallback-test/run/bootstrap/grid-extra1-mu0/run",
+  "source": "bootstrap",
+  "error": "ArgumentError: Invalid subspace_opt_optimizer: invalid_fallback_test",
+  "total_seconds": 1.5819252617657185
+}

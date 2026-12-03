@@ -1,0 +1,16 @@
+{
+  "materials": {
+    "TBG148": {
+      "inputs": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed",
+      "target_offset": 0,
+      "target_count": 592,
+      "kmesh": [
+        4,
+        4,
+        1
+      ],
+      "projection_orbitals": "C:s,C:p",
+      "dev_kpoints": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/dev.json"
+    }
+  }
+}

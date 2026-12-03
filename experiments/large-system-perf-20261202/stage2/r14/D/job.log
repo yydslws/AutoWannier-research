@@ -1,0 +1,76 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+{
+ "code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r14/code",
+ "stall_window": 100,
+ "start_s": 47.208078261464834,
+ "solve_s": 411.8031184449792,
+ "success": true,
+ "error": null,
+ "peak_rss_GB_children": 14.466388,
+ "report": {
+  "Omega": 1215.9428850292315,
+  "Omega_I_final": 649.0230131391816,
+  "MLWF_stop_reason": "time_limit",
+  "MLWF_iterations_actual": 62,
+  "MLWF_seconds": 75.29036784172058,
+  "subspace_opt_iterations": 92,
+  "subspace_opt_seconds": 123.27977085113525,
+  "subspace_opt_stop_reason": "time_limit",
+  "post_mlwf_iterations": 63,
+  "post_mlwf_seconds": 64.40394687652588,
+  "post_mlwf_stop_reason": "time_limit",
+  "orthonormality_error": 1.5545932935889117e-14
+ },
+ "L6_development": {
+  "all_target": {
+   "RMS_meV": 13.560871217681436,
+   "max_meV": 230.75596545115218
+  },
+  "Ef_pm2": {
+   "RMS_meV": 0.5497132922214276,
+   "max_meV": 2.407664299588941
+  },
+  "outside_Ef_pm2": {
+   "RMS_meV": 13.85096715028209,
+   "max_meV": 230.75596545115218
+  }
+ },
+ "L7_development": {
+  "all_target": {
+   "RMS_meV": 11.108447421762554,
+   "max_meV": 216.4980272511876
+  },
+  "Ef_pm2": {
+   "RMS_meV": 0.1149054528821409,
+   "max_meV": 0.7749395401379644
+  },
+  "outside_Ef_pm2": {
+   "RMS_meV": 11.346442608397213,
+   "max_meV": 216.4980272511876
+  }
+ }
+}
+	Command being timed: "/home/public/dftcourse3/liwensheng/software/autowannier-research/python/bin/python /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r14/tbg_full.py /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r14/code /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r14/D 100 60 120 60"
+	User time (seconds): 2648.27
+	System time (seconds): 50.47
+	Percent of CPU this job got: 438%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 10:15.64
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 14466388
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 192
+	Minor (reclaiming a frame) page faults: 6724990
+	Voluntary context switches: 1044900
+	Involuntary context switches: 44433
+	Swaps: 0
+	File system inputs: 1912576
+	File system outputs: 1576216
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

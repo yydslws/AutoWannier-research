@@ -1,0 +1,17 @@
+#!/bin/bash
+#PBS -N r10b-GaN-polar
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mem=88gb
+#PBS -l walltime=03:00:00
+#PBS -j oe
+#PBS -o /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/GaN-polar.log
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
+set -e
+cd /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2
+export JULIA_NUM_THREADS=24 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 AW_BLAS_THREADS=1
+cd /home/dftcourse3/liwensheng/AutoWannier-polar-retract
+export PYTHONPATH="$PWD" AW_FORCE_GC=0
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/convergence.py "$PWD" /home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/GaN/preprocessed /home/public/dftcourse3/liwensheng/autowannier-data/l7-dual-36mat-20261201/runs/GaN/bootstrap/cc19af6c5d9fc846163274085412048df32340b219fa010b935ed5ac769f5b31/run/config.json /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/GaN-polar 50
+"$AW_PYTHON" -c 'import json; assert json.load(open("/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/GaN-polar/bench.json"))["success"]'
+
+"$AW_PYTHON" /home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r10b/eta_score.py GaN polar

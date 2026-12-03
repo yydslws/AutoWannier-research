@@ -1,0 +1,7 @@
+system	method	eta2_meV	Ef_pm2_RMS_meV	all_target_RMS_meV	source
+MoS74	AutoWannier	0.0001622	0.0002257	0.0004314	MoS74/ours/holdout-score.json
+MoS74	SCDM-erfc	0.0001664	0.0002252	0.000434	MoS74/vitale/holdout-score.json
+TBG148	SCDM-erfc	0.8642	0.05869	182.4	TBG148/vitale/holdout-score.json
+TBG76	PDWF	0.2455	0.2422	2651	TBG76/pdwf/holdout-score.json
+TBG76	SCDM-erfc	0.2387	0.01965	181.7	TBG76/vitale/holdout-score.json
+W54	SCDM-erfc	1.492	1.991	27.15	W54/vitale/holdout-score.json

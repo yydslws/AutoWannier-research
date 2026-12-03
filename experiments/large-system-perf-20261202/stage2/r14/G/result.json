@@ -1,0 +1,51 @@
+{
+  "code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r14/code",
+  "stall_window": 100,
+  "start_s": 64.72596842423081,
+  "solve_s": 707.0653315447271,
+  "success": true,
+  "error": null,
+  "peak_rss_GB_children": 14.569484,
+  "report": {
+    "Omega": 1209.7124627083504,
+    "Omega_I_final": 649.3590235265394,
+    "MLWF_stop_reason": "time_limit",
+    "MLWF_iterations_actual": 131,
+    "MLWF_seconds": 133.17540383338928,
+    "subspace_opt_iterations": 239,
+    "subspace_opt_seconds": 303.9077069759369,
+    "subspace_opt_stop_reason": "time_limit",
+    "post_mlwf_iterations": 132,
+    "post_mlwf_seconds": 124.70910096168518,
+    "post_mlwf_stop_reason": "time_limit",
+    "orthonormality_error": 1.5268301240817576e-14
+  },
+  "L6_development": {
+    "all_target": {
+      "RMS_meV": 12.331124288848393,
+      "max_meV": 210.25491428947697
+    },
+    "Ef_pm2": {
+      "RMS_meV": 0.23374026511287968,
+      "max_meV": 1.9568510325189692
+    },
+    "outside_Ef_pm2": {
+      "RMS_meV": 12.595248999159677,
+      "max_meV": 210.25491428947697
+    }
+  },
+  "L7_development": {
+    "all_target": {
+      "RMS_meV": 11.154582697994055,
+      "max_meV": 234.84651451102502
+    },
+    "Ef_pm2": {
+      "RMS_meV": 0.11565208553453565,
+      "max_meV": 0.8240734241837799
+    },
+    "outside_Ef_pm2": {
+      "RMS_meV": 11.393566200909126,
+      "max_meV": 234.84651451102502
+    }
+  }
+}

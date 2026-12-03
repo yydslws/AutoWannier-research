@@ -1,0 +1,12 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+Traceback (most recent call last):
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/thread-bench-20261201/bench.py", line 15, in <module>
+    t = time.monotonic(); ans = s.invoke(cfg, out / "model", timeout=40000); t_solve = time.monotonic() - t
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r6/base/workflow/run.py", line 91, in invoke
+    return self.receive(timeout)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r6/base/workflow/run.py", line 82, in receive
+    raise RuntimeError(f'Solver exited: {self.p.poll()}')
+RuntimeError: Solver exited: None

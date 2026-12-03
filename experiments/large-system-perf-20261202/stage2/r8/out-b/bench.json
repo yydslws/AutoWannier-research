@@ -1,0 +1,23 @@
+{
+ "code": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-perf-20261202/stage2/r8/diag-polar",
+ "threads": {
+  "julia": "24",
+  "blas": "1",
+  "aw_blas": "1"
+ },
+ "success": true,
+ "error": null,
+ "start_s": 64.21612138301134,
+ "solve_s": 348.81709576398134,
+ "report": {
+  "Omega": 2111.235043691104,
+  "MLWF_iterations_actual": 10,
+  "MLWF_seconds": 23.88833498954773,
+  "subspace_opt_iterations": 10,
+  "subspace_opt_seconds": 36.834359884262085,
+  "post_mlwf_iterations": 10,
+  "post_mlwf_seconds": 12.812925100326538,
+  "orthonormality_error": 1.585501007272949e-14,
+  "Omega_I_final": 657.2824157467802
+ }
+}

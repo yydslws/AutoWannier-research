@@ -1,0 +1,16 @@
+bash: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+/home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh: line 19: warning: setlocale: LC_ALL: cannot change locale (C.utf8)
+grid-extra0-mu0 None 18.27798490549474
+grid-extra1-mu0 None 2.6719028629470407
+  Converged: joint+MLWF both reached g_tol (gradient 9.81e-07)
+grid-extra2-mu0 None 1.6819671339654612
+  Converged: joint+MLWF both reached g_tol (gradient 9.66e-07)
+grid-extra4-mu0 None 1.4388563574502327
+  Converged: joint+MLWF both reached g_tol (gradient 9.52e-07)
+grid-extra6-mu0 None 101.90835178460384
+  Converged: joint+MLWF both reached g_tol (gradient 9.96e-07)
+grid-extra4-mu0 None 58.55604431754512
+grid-extra4-mu0 None 1.4388563574502327
+  Converged: joint+MLWF both reached g_tol (gradient 9.52e-07)
+grid-extra4-mu0 None 1.4395255540550054
+  Converged: joint+MLWF both reached g_tol (gradient 9.60e-07)
