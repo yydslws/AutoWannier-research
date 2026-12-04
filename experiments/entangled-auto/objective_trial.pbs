@@ -11,6 +11,10 @@ trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
 cd "$PBS_O_WORKDIR"
 source ~/liwensheng/software/autowannier-research/env.sh
 export PYTHONPATH="$PWD/code" JULIA_NUM_THREADS=4 AW_BLAS_THREADS=1 OPENBLAS_NUM_THREADS=1
+# Render these assignments for each job before qsub on w003.
+MATERIAL=__MATERIAL__
+METHOD=__METHOD__
+WEIGHT=__WEIGHT__
 pids=()
 for tier in 1 2 3 4 5; do
     "$AW_PYTHON" code/experiments/entangled-auto/objective_trial.py "$MATERIAL" "$METHOD" "$WEIGHT" "$tier" &
@@ -19,5 +23,9 @@ done
 rc=0
 for pid in "${pids[@]}"; do
     wait "$pid" || rc=1
+done
+for tier in 1 2 3 4 5; do
+    dest="$PBS_JOBID/$MATERIAL/$METHOD-$WEIGHT/$tier"
+    [[ -s "$dest/development.json" || -s "$dest/failure.json" ]] || rc=1
 done
 exit "$rc"
