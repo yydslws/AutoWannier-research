@@ -1,0 +1,146 @@
+{
+  "AlN": {
+    "job": "2020817.w003",
+    "selected": 5,
+    "best": 4,
+    "rows": [
+      {
+        "tier": 1,
+        "margin": 7,
+        "filtered": false,
+        "score": 1.4997719852533673,
+        "rms": [
+          137.79192660113895,
+          85.25533612798847
+        ],
+        "steps": 1,
+        "converged": false,
+        "stop": "early_stop"
+      },
+      {
+        "tier": 2,
+        "margin": 6,
+        "filtered": false,
+        "score": 1.5625014842664637,
+        "rms": [
+          1.262230267620239,
+          0.6189272173884194
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      },
+      {
+        "tier": 3,
+        "margin": 5,
+        "filtered": false,
+        "score": 1.456750514669511,
+        "rms": [
+          1.0603647518014947,
+          0.7097999786068913
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      },
+      {
+        "tier": 4,
+        "margin": 3,
+        "filtered": false,
+        "score": 1.176306068873767,
+        "rms": [
+          0.256964131386847,
+          0.769062865060878
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      },
+      {
+        "tier": 5,
+        "margin": 1,
+        "filtered": false,
+        "score": 0.8670374713420721,
+        "rms": [
+          31.30161759754132,
+          1.2253462386998886
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      }
+    ]
+  },
+  "SnS2": {
+    "job": "2020818.w003",
+    "selected": 4,
+    "best": 4,
+    "rows": [
+      {
+        "tier": 1,
+        "margin": 25,
+        "filtered": false,
+        "score": 2.8129876880632287,
+        "rms": [
+          0.8059707783166637,
+          0.24322499177956253
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      },
+      {
+        "tier": 2,
+        "margin": 24,
+        "filtered": false,
+        "score": 0.6935622860324735,
+        "rms": [
+          0.3772655923878379,
+          0.11296869190314444
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      },
+      {
+        "tier": 3,
+        "margin": 23,
+        "filtered": false,
+        "score": -0.058580965958894615,
+        "rms": [
+          0.4627478473511724,
+          0.2955396045526165
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      },
+      {
+        "tier": 4,
+        "margin": 21,
+        "filtered": false,
+        "score": -0.30297609107051976,
+        "rms": [
+          0.1763887650606655,
+          0.07044003150878368
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      },
+      {
+        "tier": 5,
+        "margin": 19,
+        "filtered": false,
+        "score": -0.24093218345660145,
+        "rms": [
+          0.9445928834710116,
+          0.14932426897373838
+        ],
+        "steps": 400,
+        "converged": false,
+        "stop": "iteration_limit"
+      }
+    ]
+  }
+}
