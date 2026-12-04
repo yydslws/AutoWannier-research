@@ -1,0 +1,17 @@
+material,shell,epsilon,metric,groups,wins,ties,losses,lead_exceeds_range
+GaN,1,0.0001,all,4,0,0,4,0
+GaN,1,0.0001,ef2,4,4,0,0,2
+GaN,1,0.001,all,4,0,0,4,0
+GaN,1,0.001,ef2,4,4,0,0,2
+GaN,2,0.0001,all,4,0,0,4,0
+GaN,2,0.0001,ef2,4,4,0,0,3
+GaN,2,0.001,all,4,0,0,4,0
+GaN,2,0.001,ef2,4,3,0,1,2
+graphene,1,0.0001,all,4,4,0,0,4
+graphene,1,0.0001,ef2,4,4,0,0,4
+graphene,1,0.001,all,4,4,0,0,4
+graphene,1,0.001,ef2,4,4,0,0,4
+graphene,2,0.0001,all,4,4,0,0,4
+graphene,2,0.0001,ef2,4,4,0,0,4
+graphene,2,0.001,all,4,4,0,0,4
+graphene,2,0.001,ef2,4,4,0,0,4

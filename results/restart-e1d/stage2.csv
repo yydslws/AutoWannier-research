@@ -1,0 +1,17 @@
+material,shell,epsilon,scope,fits,all_worse,ef2_worse
+GaN,1,0.0001,all_nw,36,0,0
+GaN,1,0.0001,same_nw,12,0,0
+GaN,1,0.001,all_nw,36,0,1
+GaN,1,0.001,same_nw,12,0,1
+GaN,2,0.0001,all_nw,36,8,6
+GaN,2,0.0001,same_nw,12,2,0
+GaN,2,0.001,all_nw,36,23,14
+GaN,2,0.001,same_nw,12,10,2
+graphene,1,0.0001,all_nw,36,0,24
+graphene,1,0.0001,same_nw,12,0,12
+graphene,1,0.001,all_nw,36,11,24
+graphene,1,0.001,same_nw,12,11,12
+graphene,2,0.0001,all_nw,36,22,22
+graphene,2,0.0001,same_nw,12,12,12
+graphene,2,0.001,all_nw,36,24,30
+graphene,2,0.001,same_nw,12,12,12
