@@ -675,7 +675,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  outer_pad_eV::Float64=25.0,
                                  spread_form::String="log", lambda::Float64=10.0, prox::Float64=0.5,
                                  iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
-                                 optimizer::String="cg", lbfgs_m::Int=20, checkpoint=nothing,
+                                 optimizer::String="cg", lbfgs_m::Int=20, checkpoint=nothing, checkpoint_iters=Int[],
                                  use_grassmann::Bool=true,
                                  allow_freeze_fallback::Bool=true,
                                  fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
@@ -820,10 +820,11 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     P_precond = JointBlockPrecond(inv_diag)
     method = optimizer == "cg" ? Optim.ConjugateGradient(manifold=M, P=P_precond) : Optim.LBFGS(manifold=M, m=lbfgs_m, P=P_precond)
     # Capture accepted iterates without copying the full Optim trace at every step.
-    milestones = [600, 1200, 1800]
+    milestones = isempty(checkpoint_iters) ? [600, 1200, 1800] : copy(checkpoint_iters)
     function record(trace)
         elapsed = time() - t0
-        if !isempty(milestones) && elapsed >= first(milestones)
+        progress = isempty(checkpoint_iters) ? elapsed : trace.iteration
+        if !isempty(milestones) && progress >= first(milestones)
             x = state.x
             frames = map(1:nk) do k
                 V = build_V(nb_c, nw, frz_c[k], unfrozen_ids[k], _view_Q(M, x, k))
