@@ -13,7 +13,7 @@ from workflow.selection import EXTRAS_FINAL, EXTRAS_SOC, candidates, dump, load,
 from window_capacity import select_tier, window_margin
 
 
-def validate(name, min_margin, spinor):
+def validate(name, min_margin, spinor, phase, tier_number):
     src = Path(os.environ["AW_DATA"]) / "l7-dual-36mat-20261201/runs" / name
     out = Path(os.environ["PBS_JOBID"]) / name
     out.mkdir(parents=True)
@@ -38,7 +38,7 @@ def validate(name, min_margin, spinor):
     end = offset + n
     gap = float(np.min(energies[:, end] - energies[:, end-1]))
     try:
-        for i, tier in enumerate(tiers, 1):
+        for i, tier in enumerate(tiers if phase != "checkpoints" else [], 1):
             if tier["error"]:
                 raise ValueError(tier["error"])
             cfg = dict(tier["config"], use_MLWF=False, mlwf_initial_global_seed=run["search_seed"],
@@ -58,16 +58,37 @@ def validate(name, min_margin, spinor):
             feat = [gap, window_margin(available,cfg["num_wann"],spinor=spinor,input_spinful=ao.spinful),sigma,residual]
             score = float(np.mean([np.dot(m["coef"],feat)+m["intercept"] for m in models]))
             rows.append(dict(tier=i,features=feat,score=score))
-        pick = select_tier(rows,min_margin)
-        dump(out/"selection.json",dict(rows=rows,selected=pick,min_margin=min_margin,spinor=spinor))
+        if rows:
+            eligible = sorted((r for r in rows if r["features"][1] >= min_margin), key=lambda r: r["score"])
+            dump(out/"selection.json",dict(rows=rows,selected=select_tier(rows,min_margin),
+                 top_two=[r["tier"] for r in eligible[:2]], min_margin=min_margin,spinor=spinor))
+        if phase == "predict":
+            return
         ref = np.load(src/"development-reference.npz")
         for i,tier in enumerate(tiers,1):
+            if tier_number and i != tier_number:
+                continue
             cfg = dict(tier["config"], mlwf_initial_global_seed=run["search_seed"],use_MLWF=False,
                        subspace_opt_iters=400,subspace_opt_post_mlwf=False,subspace_opt_keep_pre_joint=False)
+            if phase == "checkpoints":
+                cfg.update(subspace_opt_checkpoints=True, subspace_opt_checkpoint_iters=[50,100,200,400])
             folder = out / f"short-{i}"
             answer = server.invoke(cfg,folder)
             if not answer["success"]:
                 raise RuntimeError(answer["error"])
+            if phase == "checkpoints":
+                steps = answer["report"]["subspace_opt_iterations"]
+                records = {}
+                for step in cfg["subspace_opt_checkpoint_iters"]:
+                    checkpoint = folder/"checkpoints"/str(step)
+                    if steps < step:
+                        checkpoint = folder/"checkpoints/joint"
+                    pred = Model(checkpoint,mesh=mesh).bands(ref["k"])[:,:n]
+                    records[step] = dict(actual_steps=min(steps,step),
+                        development=metrics(ref["reference"],pred,cfg["fermi_level"]),
+                        seconds=load(checkpoint/"stats.json")["seconds"])
+                dump(folder/"development.json",records)
+                continue
             pred = Model(folder,mesh=mesh).bands(ref["k"])[:,:n]
             dump(folder/"development.json",metrics(ref["reference"],pred,cfg["fermi_level"]))
     finally:
@@ -79,5 +100,7 @@ if __name__ == "__main__":
     parser.add_argument("name")
     parser.add_argument("--min-margin", type=int, default=1)
     parser.add_argument("--spinor", action="store_true")
+    parser.add_argument("--phase", choices=["both","predict","checkpoints"], default="both")
+    parser.add_argument("--tier", type=int, choices=range(1,6))
     args = parser.parse_args()
-    validate(args.name,args.min_margin,args.spinor)
+    validate(args.name,args.min_margin,args.spinor,args.phase,args.tier)
