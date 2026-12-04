@@ -6,12 +6,9 @@ from pathlib import Path
 
 
 def main():
-    smoke = Path('fits/GaN-main-0-2-1-0-1.0-warm/result.json')
-    if not smoke.exists():
-        raise SystemExit('Missing smoke result')
     template = Path('e1c.pbs').read_text()
     for material, (arm, mu), shell in itertools.product(
-            ['GaN', 'graphene'], [('main', .1), ('main', 1.), ('control', 0.)], [1, 2]):
+            ['GaN', 'graphene'], [('main', 1.), ('main', 10.), ('control', 0.)], [1, 2]):
         group = f'{material}-{arm}-{mu}-{shell}'
         jobs = Path(group+'.jobs')
         attempts = jobs.read_text().splitlines() if jobs.exists() else []

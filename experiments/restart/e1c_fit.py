@@ -15,6 +15,9 @@ from e1 import Fit, matrices
 from tools.evaluation import AO, Model
 
 
+STEP_LIMIT = 15000
+
+
 def adj(a):
     return a.conj().swapaxes(-1, -2)
 
@@ -104,8 +107,8 @@ def main():
     directory.mkdir(parents=True, exist_ok=True)
     if (directory/'result.json').exists():
         return
-    if args.stage == 'warm':
-        first = directory.with_name(directory.name[:-5] + '-fidelity')
+    if args.stage in ('warm', 'control'):
+        first = directory.with_name(directory.name.rsplit('-', 1)[0] + '-fidelity')
         if not (first/'result.json').exists():
             subprocess.run([sys.executable, __file__, *sys.argv[1:8], '--stage', 'fidelity'], check=True)
     start = time.monotonic()
@@ -127,7 +130,7 @@ def main():
     initial = np.zeros(fit.mask.shape)
     initial[np.where((fit.r==0).all(axis=1))[0][0], centers, np.arange(nw)] = 1
     x = initial[fit.mask] + np.random.default_rng(args.seed).normal(0, .02, fit.mask.sum())
-    if args.stage == 'warm':
+    if args.stage in ('warm', 'control'):
         with np.load(first/'model.npz') as model:
             x = model['x'].copy()
     weights = np.where(abs(target-ao.ef)<=2, args.weight, 1)
@@ -152,7 +155,7 @@ def main():
     def objective(x):
         c, norms, b = amplitudes(x)
         metric = adj(b)@b
-        if args.arm == 'main':
+        if args.stage == 'fidelity' or args.arm == 'main':
             pinv = np.linalg.solve(metric, adj(b))
             coeff = pinv[:, :, sl]
             y = b @ coeff
@@ -207,7 +210,7 @@ def main():
     def record(current):
         nonlocal steps
         steps += 1
-        if steps%25 == 0 or steps == 4999:
+        if steps < STEP_LIMIT and (steps % 25 == 0 or steps == STEP_LIMIT - 1):
             save(current)
     if not checkpoint.exists():
         direction = np.random.default_rng(30).normal(size=x.size)
@@ -217,36 +220,40 @@ def main():
         np.testing.assert_allclose(fd, g@direction, rtol=1e-4, atol=1e-7)
     while True:
         res = minimize(objective, x, jac=True, method='L-BFGS-B', callback=record,
-                       options=dict(maxiter=5000-steps, maxfun=100000, ftol=1e-13, gtol=1e-6))
+                       options=dict(maxiter=STEP_LIMIT-steps, maxfun=100000, ftol=1e-13, gtol=1e-6))
         x = res.x
-        if args.arm == 'main':
+        if args.stage != 'control':
             break
         updated = select(x, fixed)
         changed = np.any(updated!=fixed, axis=1).mean()
-        if changed < .01 or cycle+1 == 20:
+        if changed < .01 or cycle+1 == 20 or steps >= STEP_LIMIT:
             break
         fixed = updated
         cycle += 1
-        steps = 0
         save(x)
     c = fit.normalized(x)[0]
     counts, radius = block_counts(ao, fit.r, c)
     out = dict(parameters=vars(args), blocks_nnz=counts, radius_A=radius,
-               outer_cycles=cycle+1 if args.arm=='control' else 0,
-               final_steps=steps, hit_limit=steps>=5000, optimizer=str(res.message))
+               outer_cycles=cycle+1 if args.stage=='control' else 0,
+               final_steps=steps, hit_limit=steps>=STEP_LIMIT, optimizer=str(res.message))
     indices = dict(final_optimized_selection=fixed)
     folder = src/'all_target'
     baseline = Model(folder, mesh=json.loads((folder/'scdm_config.json').read_text())['kmesh'])
-    same_basis = baseline.h.shape[-1] == nw and offset == meta['target_offset']
+    baseline_nw = baseline.h.shape[-1]
+    out.update(B0_nw=baseline_nw, B0_same_nw=baseline_nw == nw)
+    common = slice(meta['target_offset'], end)
+    if args.stage in ('warm', 'control'):
+        out['fidelity_result'] = str(first/'result.json')
     keep = np.linalg.norm(baseline.r@ao.lat.T, axis=1)<=radius+1e-8
     baseline.r, baseline.h, baseline.s = baseline.r[keep], baseline.h[keep], baseline.s[keep]
     for name, points in [('development', data), ('validation', sample(ao, True))]:
         stats, indices[name] = score(points, fit.r, c, sl, ao.ef)
-        ref = points[3][:, sl]
-        stats['B0_meV'] = rms(baseline.bands(points[0])[:, :n]-ref, ref, ao.ef) if same_basis else None
+        ref = points[3][:, common]
+        b0 = rms(baseline.bands(points[0])[:, :ref.shape[1]]-ref, ref, ao.ef)
+        stats['B0_original_targets_meV'] = b0
+        stats['B0_meV'] = b0 if offset == common.start else None
         if offset != meta['target_offset']:
             # Report original eight targets separately for cross-arm comparisons.
-            common = slice(meta['target_offset'], end)
             stats['original_targets'], indices[name+'_original'] = score(
                 points, fit.r, c, common, ao.ef)
         out[name] = stats
