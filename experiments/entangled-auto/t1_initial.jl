@@ -72,6 +72,8 @@ function measure(name)
  G=[x'*x for x in X];c=greedy(G,n)
  choices=(gamma=asindices(first(r["candidates"])),anchor=asindices(r["selected"]),t1=c,exchange=exchange(X,G,c))
  rows=Dict(key=>(;cols=pool[v],assess(X,v)...) for (key,v) in pairs(choices))
+ archived=minimum(sqrt(minimum(v)) for v in r["gram_eigenvalues"])
+ isapprox(rows[:anchor].worst,archived;atol=1e-7,rtol=1e-5) || error("Archived anchor mismatch for $name")
  println(JSON.json((;name,rows)));flush(stdout)
 end
 for name in ARGS
