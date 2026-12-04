@@ -8,7 +8,8 @@ set -euo pipefail
 STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
 echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
 trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+# Submit a material-specific copy with MATERIAL_NAME replaced before qsub.
 cd "$PBS_O_WORKDIR"
 source ~/liwensheng/software/autowannier-research/env.sh
 export JULIA_NUM_THREADS=4 AW_BLAS_THREADS=1 PYTHONPATH="$PWD/code"
-"$AW_PYTHON" code/experiments/entangled-auto/validate_tiers.py "$MATERIAL"
+"$AW_PYTHON" code/experiments/entangled-auto/validate_tiers.py "MATERIAL_NAME"

@@ -9,7 +9,7 @@ import h5py
 import numpy as np
 from tools.evaluation import AO, Model, read_complex
 from workflow.run import Server
-from workflow.selection import EXTRAS_FINAL, candidates, dump, load, metrics
+from workflow.selection import EXTRAS_FINAL, EXTRAS_SOC, candidates, dump, load, metrics
 from window_capacity import select_tier, window_margin
 
 
@@ -26,7 +26,9 @@ def validate(name, min_margin, spinor):
     n, offset = run["target_count"], run["target_offset"]
     if len(tiers) == 1:
         generated = candidates(base, base, energies, run["L"], run["U"], run["fermi_level"],
-                               n, offset, kmesh=mesh, extras=EXTRAS_FINAL,
+                               n, offset, kmesh=mesh, extras=EXTRAS_SOC if spinor else EXTRAS_FINAL,
+                               spinful=spinor, soc_scdm_mode=base.get("soc_scdm_mode","paired_qr"),
+                               soc_degeneracy_tol_eV=base.get("soc_degeneracy_tol_eV",0.005),
                                clip_to_manifold=base.get("scdm_frozen_clip_to_manifold", False))
         tiers = [t for t in generated if t["id"].endswith("-mu0")]
     assert len(tiers) == 5
