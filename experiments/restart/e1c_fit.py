@@ -161,7 +161,7 @@ def main():
         return np.sort(np.argsort(-rank, kind='stable')[:, :n], axis=1)
 
     fixed = select(x) if args.arm == 'control' else np.empty((0, 0), dtype=int)
-    def objective(x):
+    def objective(x, component="total"):
         c, norms, b = amplitudes(x)
         metric = adj(b)@b
         if args.stage == 'fidelity' or args.arm == 'main':
@@ -189,11 +189,15 @@ def main():
             diff = e-target
             value = (weights*diff**2).sum()
             grad = ((2*weights*diff)[:, None, :]*(energies[:, :, None]-e[:, None, :])*states)@adj(v)
-        vals, vecs = np.linalg.eigh(metric)
-        i = np.argmin(vals[:, 0])
-        vec = vecs[i, :, :1]
-        value -= 1e-5*np.log(vals[i, 0])
-        grad[i] -= 1e-5*(b[i]@vec@adj(vec))/vals[i, 0]
+        if component == "barrier":
+            value = 0.
+            grad = np.zeros_like(grad)
+        if component != "main":
+            vals, vecs = np.linalg.eigh(metric)
+            i = np.argmin(vals[:, 0])
+            vec = vecs[i, :, :1]
+            value -= 1e-5*np.log(vals[i, 0])
+            grad[i] -= 1e-5*(b[i]@vec@adj(vec))/vals[i, 0]
         gw = adj(transform)@grad
         g = (2*(adj(fit.phase)@gw.reshape(len(k), -1)).real).reshape(c.shape)
         for j, gram in enumerate(fit.grams):
@@ -237,16 +241,25 @@ def main():
     if not checkpoint.exists() or not check_path.exists():
         direction = np.random.default_rng(30).normal(size=x.size)
         direction /= np.linalg.norm(direction)
-        value, g = objective(x)
-        analytic = float(g@direction)
-        grad_norm = float(np.linalg.norm(g))
-        checks = []
-        for h in (1e-4, 1e-5, 1e-6):
-            fd = (objective(x+h*direction)[0]-objective(x-h*direction)[0])/(2*h)
-            error = abs(fd-analytic)/max(grad_norm, np.finfo(float).eps)
-            checks.append(dict(h=h, numeric=float(fd), relative_error=float(error)))
-        best = min(checks, key=lambda item: item['relative_error'])
-        check = dict(step=steps, analytic=analytic, grad_norm=grad_norm, trials=checks, best=best)
+        def directional_check(component):
+            value, g = objective(x, component)
+            analytic = float(g@direction)
+            grad_norm = float(np.linalg.norm(g))
+            trials = []
+            for h in (1e-4, 1e-5, 1e-6):
+                plus = objective(x+h*direction, component)[0]
+                minus = objective(x-h*direction, component)[0]
+                fd = (plus-minus)/(2*h)
+                error = abs(fd-analytic)/max(grad_norm, np.finfo(float).eps)
+                trials.append(dict(h=h, numeric=float(fd), relative_error=float(error)))
+            best = min(trials, key=lambda item: item['relative_error'])
+            return value, dict(analytic=analytic, grad_norm=grad_norm, trials=trials, best=best)
+
+        main_value, check = directional_check("main")
+        barrier_value, check["barrier"] = directional_check("barrier")
+        check.update(step=steps, checked_component="main")
+        best = check["best"]
+        value = main_value + barrier_value
         check_path.write_text(json.dumps(check, allow_nan=False))
         if best['relative_error'] > .01:
             raise ValueError(f'Directional derivative check failed: {best}')
