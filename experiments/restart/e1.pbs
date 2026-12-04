@@ -1,0 +1,23 @@
+#!/bin/bash
+#PBS -N restartE1
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=00:06:00
+#PBS -j oe
+set -eu
+cd "$PBS_O_WORKDIR"
+sentinel=".$PBS_JOBID.status"
+echo "STARTED $(date -Is) $(hostname)" > "$sentinel"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$sentinel"' EXIT
+source ~/liwensheng/software/autowannier-research/env.sh
+export PYTHONPATH="$PWD/code" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+mkdir -p "$PBS_JOBID"
+MATERIAL=__MATERIAL__
+pids=()
+for arm in B0 B1 B2 V1 V2 V3a V3b V4 V5; do
+    timeout 300 "$AW_PYTHON" code/experiments/restart/e1.py "$MATERIAL" "$arm" > "$PBS_JOBID/$arm.log" 2>&1 &
+    pids+=("$!")
+done
+rc=0
+for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+exit "$rc"
