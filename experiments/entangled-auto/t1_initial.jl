@@ -61,7 +61,7 @@ function measure(name)
  d=first(filter(isdir,dirs));e=joinpath(d,"screen",isdir(joinpath(d,"screen","00")) ? "00" : "0")
  cfg=JSON.parsefile(joinpath(e,"config.json"));run=JSON.parsefile(joinpath(d,"run.json"))
  pre=run["inputs"];(;spinful,H,S,B,pos)=solver_inputs(pre);@assert !spinful
- data=job_scdm_entanglement.prepare(cfg,H,S,B,pos,pre)
+ data=job_scdm_entanglement.prepare(cfg,H,S,B,pos,pre;build_neighbors=false)
  centers=scdm_entanglement.weight_centers(data.E,cfg);pool=Int.(cfg["scdm_column_pool"])
  X=[scdm_entanglement.weighted_adjoint(data.C[k],scdm_entanglement.weights(data.E[k],cfg["scdm_entanglement"],centers[k],cfg["scdm_sigma"]);overlap=data.S[k],basis="lowdin")[:,pool] for k in eachindex(centers)]
  data=nothing;GC.gc()

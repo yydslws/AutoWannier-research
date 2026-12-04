@@ -80,7 +80,7 @@ function resolve_frozen_bounds!(config, full_E)
  end
 end
 
-function prepare(config,H_R,S_R,B,pos,deeph)
+function prepare(config,H_R,S_R,B,pos,deeph; build_neighbors=true)
  mesh=Int.(config["kmesh"]);ks=kmesh.constructmeshkpts(mesh)
  offset=get(config,"scdm_exclude_bands",0);n=size(first(values(H_R)),1)
  lastband=get(config,"scdm_last_band",n)
@@ -102,7 +102,7 @@ function prepare(config,H_R,S_R,B,pos,deeph)
   full_E[k]=f.values
   E[k]=f.values[offset+1:lastband];C[k]=f.vectors[:,offset+1:lastband];S[k]=s
  end
- K=kmesh.get_kpoints(mesh,B,C,S_R,pos;config=config,deeph_dir=deeph)
+ K=build_neighbors ? kmesh.get_kpoints(mesh,B,C,S_R,pos;config=config,deeph_dir=deeph) : nothing
  return (;E,C,S,K,ks,offset,full_E)
 end
 
