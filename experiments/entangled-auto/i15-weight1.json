@@ -1,0 +1,6722 @@
+{
+  "2020845.w003/BP/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 19.553973415774234,
+          "max_meV": 380.14843609813573
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4401702457913363,
+          "max_meV": 2.798355772982042
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.590767637564166,
+          "max_meV": 380.14843609813573
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 15.468999285919802,
+          "max_meV": 229.55629176803183
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.5009455934742468,
+          "max_meV": 2.093821034125476
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 16.288765716815696,
+          "max_meV": 229.55629176803183
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 12.01013661941935,
+          "max_meV": 140.52434293262195
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4959267344517035,
+          "max_meV": 2.791522384777867
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.646195907701191,
+          "max_meV": 140.52434293262195
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 12.237497054693874,
+          "max_meV": 140.57825283766556
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3438133721537307,
+          "max_meV": 2.1487996914664187
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.886176929748963,
+          "max_meV": 140.57825283766556
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.007343024480361636,
+      "spread": 97.11610910552186,
+      "seconds": 45.60055208206177
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020845.w003/BP/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.125499812342396,
+          "max_meV": 114.07778573946281
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.14903392541558827,
+          "max_meV": 0.5357888354229345
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.503334840277327,
+          "max_meV": 114.07778573946281
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.722488575237912,
+          "max_meV": 113.02212887287943
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.041012805652347016,
+          "max_meV": 0.13647088313284428
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.079092766171602,
+          "max_meV": 113.02212887287943
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.88344585916982,
+          "max_meV": 91.58781651354353
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04411360513324077,
+          "max_meV": 0.16382063310160788
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.248586892843898,
+          "max_meV": 91.58781651354353
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.285257687329176,
+          "max_meV": 105.72268418496745
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.025618626108093207,
+          "max_meV": 0.1192870647086508
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.618675027071952,
+          "max_meV": 105.72268418496745
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00017129056962112723,
+      "spread": 38.880834644451596,
+      "seconds": 58.66345691680908
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020845.w003/BP/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 1,
+      "development": {
+        "all_target": {
+          "RMS_meV": 56.65649417874081,
+          "max_meV": 975.2703256558881
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.315938544061737,
+          "max_meV": 31.306687035247638
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 59.64502524410814,
+          "max_meV": 975.2703256558881
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 1,
+      "development": {
+        "all_target": {
+          "RMS_meV": 56.65649417874081,
+          "max_meV": 975.2703256558881
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.315938544061737,
+          "max_meV": 31.306687035247638
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 59.64502524410814,
+          "max_meV": 975.2703256558881
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 1,
+      "development": {
+        "all_target": {
+          "RMS_meV": 56.65649417874081,
+          "max_meV": 975.2703256558881
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.315938544061737,
+          "max_meV": 31.306687035247638
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 59.64502524410814,
+          "max_meV": 975.2703256558881
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 1,
+      "development": {
+        "all_target": {
+          "RMS_meV": 56.65649417874081,
+          "max_meV": 975.2703256558881
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.315938544061737,
+          "max_meV": 31.306687035247638
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 59.64502524410814,
+          "max_meV": 975.2703256558881
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 113772.17416894434,
+      "spread": 218.5380790627774,
+      "seconds": 15.730762004852295
+    },
+    "stop_reason": "early_stop"
+  },
+  "2020845.w003/BP/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.4133264264448384,
+          "max_meV": 20.90795908275478
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.13883032343575857,
+          "max_meV": 0.6955246526114678
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.4875957257665964,
+          "max_meV": 20.90795908275478
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.292915995849449,
+          "max_meV": 25.752008430744766
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.08488328012680219,
+          "max_meV": 0.31886238417344615
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.3612148825954062,
+          "max_meV": 25.752008430744766
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.480460379808865,
+          "max_meV": 38.69550167957758
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.041839973231429795,
+          "max_meV": 0.14608277677208292
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.5589352562008483,
+          "max_meV": 38.69550167957758
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.1685211275005802,
+          "max_meV": 21.51079407659262
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.02125864242228894,
+          "max_meV": 0.06599597991252537
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.2304892805236776,
+          "max_meV": 21.51079407659262
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0004956707443248188,
+      "spread": 32.63257005265394,
+      "seconds": 69.898432970047
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020845.w003/BP/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.8378672583419519,
+          "max_meV": 14.096162948965318
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.016775105731171643,
+          "max_meV": 0.06167952931823706
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8822973911277161,
+          "max_meV": 14.096162948965318
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6614180469653606,
+          "max_meV": 11.222825864709574
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.021677535273248717,
+          "max_meV": 0.09953923224337302
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.696468462240598,
+          "max_meV": 11.222825864709574
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6740178856010579,
+          "max_meV": 15.507570655930003
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01749280375563415,
+          "max_meV": 0.05325109663711913
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7097499654028078,
+          "max_meV": 15.507570655930003
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.563984939639175,
+          "max_meV": 11.823118293927237
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.007137544007325893,
+          "max_meV": 0.019749244054789727
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5938987559963814,
+          "max_meV": 11.823118293927237
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00020335670244204788,
+      "spread": 47.753343801229406,
+      "seconds": 78.58453488349915
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020846.w003/BP/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 51.8070015789385,
+          "max_meV": 574.2544047729126
+        },
+        "Ef_pm2": {
+          "RMS_meV": 15.691662339582697,
+          "max_meV": 95.16916136417919
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 54.30894527949057,
+          "max_meV": 574.2544047729126
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 81.99199867225245,
+          "max_meV": 836.4317395303065
+        },
+        "Ef_pm2": {
+          "RMS_meV": 21.281178676186556,
+          "max_meV": 193.7768273693985
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 86.05543139657924,
+          "max_meV": 836.4317395303065
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 40.38503948382823,
+          "max_meV": 441.8593965042956
+        },
+        "Ef_pm2": {
+          "RMS_meV": 5.310222986075092,
+          "max_meV": 20.905475827954323
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 42.49127752432625,
+          "max_meV": 441.8593965042956
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 19.391131592932037,
+          "max_meV": 386.6971009625277
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.497627999468301,
+          "max_meV": 27.870346161625648
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.36578255942992,
+          "max_meV": 386.6971009625277
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.004052848725278685,
+      "spread": 98.15617106860435,
+      "seconds": 47.38042402267456
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020846.w003/BP/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 38.789376178966606,
+          "max_meV": 493.6364868233625
+        },
+        "Ef_pm2": {
+          "RMS_meV": 8.024595057642467,
+          "max_meV": 35.03306009823915
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 40.761152091607165,
+          "max_meV": 493.6364868233625
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 27.1598062850171,
+          "max_meV": 360.72214503886977
+        },
+        "Ef_pm2": {
+          "RMS_meV": 6.968416677325802,
+          "max_meV": 42.86455869955974
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 28.50798420945917,
+          "max_meV": 360.72214503886977
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 19.514472196115033,
+          "max_meV": 318.0899416904781
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.454582073543242,
+          "max_meV": 18.89159269652385
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.51803420709576,
+          "max_meV": 318.0899416904781
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 18.001527630406574,
+          "max_meV": 417.93685199023224
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.4476068822240622,
+          "max_meV": 7.211462967839477
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 18.950458717149342,
+          "max_meV": 417.93685199023224
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.008497621082784337,
+      "spread": 50.990547556340815,
+      "seconds": 60.39322113990784
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020846.w003/BP/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 49.8779778865351,
+          "max_meV": 889.8299045465876
+        },
+        "Ef_pm2": {
+          "RMS_meV": 5.301946530684824,
+          "max_meV": 19.073406839428486
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 52.49477135060743,
+          "max_meV": 889.8299045465876
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 27.816799595516304,
+          "max_meV": 711.4204517820895
+        },
+        "Ef_pm2": {
+          "RMS_meV": 8.949141006897285,
+          "max_meV": 38.47228954815485
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 29.143171283462806,
+          "max_meV": 711.4204517820895
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 21.708921234781005,
+          "max_meV": 589.7614837407907
+        },
+        "Ef_pm2": {
+          "RMS_meV": 6.805260809838945,
+          "max_meV": 31.39237302722897
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 22.749959401625933,
+          "max_meV": 589.7614837407907
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 17.706186982970614,
+          "max_meV": 492.3666797268602
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.431782486258441,
+          "max_meV": 20.213964758209357
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 18.588020943246132,
+          "max_meV": 492.3666797268602
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0060299829953690395,
+      "spread": 52.89075037049555,
+      "seconds": 54.63915705680847
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020846.w003/BP/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.4658450019280416,
+          "max_meV": 74.72754563413098
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0326557734872641,
+          "max_meV": 3.388242909237782
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.6337567218273237,
+          "max_meV": 74.72754563413098
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.510152550717143,
+          "max_meV": 74.29773776866978
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0813309698601226,
+          "max_meV": 3.7565979576017483
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.679094137258928,
+          "max_meV": 74.29773776866978
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.774118607034038,
+          "max_meV": 72.62004548984535
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.424432767088567,
+          "max_meV": 6.3166961524396825
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.005351842019981,
+          "max_meV": 72.62004548984535
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 12.129398270281524,
+          "max_meV": 161.0889747168649
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.832671513656261,
+          "max_meV": 21.833404142864943
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.710062587366693,
+          "max_meV": 161.0889747168649
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.22944338837520145,
+      "spread": 169.63652395460784,
+      "seconds": 62.25851392745972
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020846.w003/BP/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.1490471902203554,
+          "max_meV": 56.43708689295224
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03752592114128581,
+          "max_meV": 0.1674621840273005
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.3160759181016077,
+          "max_meV": 56.43708689295224
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.1499239672928754,
+          "max_meV": 54.34778107945348
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.039746442828120086,
+          "max_meV": 0.19348021728671227
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.3169963962890208,
+          "max_meV": 54.34778107945348
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.440115792231877,
+          "max_meV": 99.70512636598272
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.1127588872983975,
+          "max_meV": 0.9104197096485578
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 10.993884046109834,
+          "max_meV": 99.70512636598272
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 11.9513954962532,
+          "max_meV": 118.32714700614844
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.37090221697427606,
+          "max_meV": 1.647994393684904
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.584802413110548,
+          "max_meV": 118.32714700614844
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.21532236229104304,
+      "spread": 155.2626642092246,
+      "seconds": 76.37578392028809
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020847.w003/hBN/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.56261133660028,
+          "max_meV": 102.93489139754897
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 8.56261133660028,
+          "max_meV": 102.93489139754897
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.658370551321453,
+          "max_meV": 104.331203663234
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.658370551321453,
+          "max_meV": 104.331203663234
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.946817273369664,
+          "max_meV": 103.16522756268398
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.946817273369664,
+          "max_meV": 103.16522756268398
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.916885992470456,
+          "max_meV": 102.3739616525372
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.916885992470456,
+          "max_meV": 102.3739616525372
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00037555080230177275,
+      "spread": 40.94347660458381,
+      "seconds": 43.386411905288696
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020847.w003/hBN/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.8721937884489792,
+          "max_meV": 9.445129880704783
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8721937884489792,
+          "max_meV": 9.445129880704783
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7357240492350485,
+          "max_meV": 10.563471724168494
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7357240492350485,
+          "max_meV": 10.563471724168494
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7456027201046511,
+          "max_meV": 10.52927935588599
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7456027201046511,
+          "max_meV": 10.52927935588599
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7266949404086596,
+          "max_meV": 10.362198583607096
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7266949404086596,
+          "max_meV": 10.362198583607096
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 3.581860830670858e-05,
+      "spread": 21.09552809337485,
+      "seconds": 45.94176411628723
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020847.w003/hBN/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6430855456588188,
+          "max_meV": 8.448852076167412
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6430855456588188,
+          "max_meV": 8.448852076167412
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6079094772539575,
+          "max_meV": 8.78753395490861
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6079094772539575,
+          "max_meV": 8.78753395490861
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.885919343457146,
+          "max_meV": 75.3348582010478
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.885919343457146,
+          "max_meV": 75.3348582010478
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.0111008137776745,
+          "max_meV": 78.28458495136736
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.0111008137776745,
+          "max_meV": 78.28458495136736
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 7.582834470408135e-05,
+      "spread": 22.22205461362044,
+      "seconds": 51.09538197517395
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020847.w003/hBN/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.425134244024893,
+          "max_meV": 64.41768953993687
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.425134244024893,
+          "max_meV": 64.41768953993687
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.4962652949775515,
+          "max_meV": 47.128584710844024
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.4962652949775515,
+          "max_meV": 47.128584710844024
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0220563219072405,
+          "max_meV": 9.19444680711301
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.0220563219072405,
+          "max_meV": 9.19444680711301
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6847523030058073,
+          "max_meV": 7.93101238184768
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6847523030058073,
+          "max_meV": 7.93101238184768
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00020542573513455088,
+      "spread": 25.960902733349116,
+      "seconds": 61.99332094192505
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020847.w003/hBN/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.0874770873177417,
+          "max_meV": 27.244700997574256
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.0874770873177417,
+          "max_meV": 27.244700997574256
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.2107358364416998,
+          "max_meV": 12.344418687149528
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.2107358364416998,
+          "max_meV": 12.344418687149528
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7495832093387323,
+          "max_meV": 10.998633973573035
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7495832093387323,
+          "max_meV": 10.998633973573035
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4531478189501191,
+          "max_meV": 9.403968779709615
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4531478189501191,
+          "max_meV": 9.403968779709615
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0004380353133970826,
+      "spread": 93.9922791357411,
+      "seconds": 78.49801707267761
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020848.w003/hBN/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 54.222905504245915,
+          "max_meV": 1129.04102265429
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 54.222905504245915,
+          "max_meV": 1129.04102265429
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 54.97723395706522,
+          "max_meV": 560.7663402674685
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 54.97723395706522,
+          "max_meV": 560.7663402674685
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 40.16249576053471,
+          "max_meV": 540.3606987212975
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 40.16249576053471,
+          "max_meV": 540.3606987212975
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 41.84640769236844,
+          "max_meV": 699.9330329865962
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 41.84640769236844,
+          "max_meV": 699.9330329865962
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.008439378077726963,
+      "spread": 43.86960281500845,
+      "seconds": 46.028400182724
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020848.w003/hBN/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.818895487093637,
+          "max_meV": 60.848115730060215
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.818895487093637,
+          "max_meV": 60.848115730060215
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.751701943188934,
+          "max_meV": 71.43137163407154
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.751701943188934,
+          "max_meV": 71.43137163407154
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.642492209424661,
+          "max_meV": 75.7980214640046
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.642492209424661,
+          "max_meV": 75.7980214640046
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 14.850056758877853,
+          "max_meV": 201.3121299202396
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 14.850056758877853,
+          "max_meV": 201.3121299202396
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.10719869181496305,
+      "spread": 29.898800933895405,
+      "seconds": 53.393397092819214
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020848.w003/hBN/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 34.619119653972874,
+          "max_meV": 454.5732222848642
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 34.619119653972874,
+          "max_meV": 454.5732222848642
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 30.40566171405366,
+          "max_meV": 392.2436396954332
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 30.40566171405366,
+          "max_meV": 392.2436396954332
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 16.563017542911396,
+          "max_meV": 178.08938557873333
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 16.563017542911396,
+          "max_meV": 178.08938557873333
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.820735199132384,
+          "max_meV": 72.17902033509382
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 8.820735199132384,
+          "max_meV": 72.17902033509382
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.06811364512859015,
+      "spread": 26.86150293755872,
+      "seconds": 51.38296389579773
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020848.w003/hBN/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 122.98615294595818,
+          "max_meV": 1949.4745544028494
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 122.98615294595818,
+          "max_meV": 1949.4745544028494
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 99.10656254282797,
+          "max_meV": 1472.1258958106312
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 99.10656254282797,
+          "max_meV": 1472.1258958106312
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 42.0719267894918,
+          "max_meV": 490.71290248781804
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 42.0719267894918,
+          "max_meV": 490.71290248781804
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 39.62584709885575,
+          "max_meV": 538.2606778745255
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 39.62584709885575,
+          "max_meV": 538.2606778745255
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.014985316268500352,
+      "spread": 57.84657836720329,
+      "seconds": 63.4031138420105
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020848.w003/hBN/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.253452225966242,
+          "max_meV": 68.77270249041523
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.253452225966242,
+          "max_meV": 68.77270249041523
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.569393142435683,
+          "max_meV": 73.03342990205763
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.569393142435683,
+          "max_meV": 73.03342990205763
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 63.70694394821692,
+          "max_meV": 1218.8040771764558
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 63.70694394821692,
+          "max_meV": 1218.8040771764558
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 120.10914757162848,
+          "max_meV": 2360.0080004512697
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 120.10914757162848,
+          "max_meV": 2360.0080004512697
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.13960370096063326,
+      "spread": 136.66359733189006,
+      "seconds": 74.16755795478821
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020849.w003/GaN/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 19.923608244004416,
+          "max_meV": 372.54077445638336
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3358121689176544,
+          "max_meV": 2.0903908195779586
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 20.65688792542291,
+          "max_meV": 372.54077445638336
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.810448490769362,
+          "max_meV": 114.68544400880099
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3907886178700079,
+          "max_meV": 2.2397228980999273
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.134176880617805,
+          "max_meV": 114.68544400880099
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.248126699561706,
+          "max_meV": 112.20528987663414
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.047391701610326444,
+          "max_meV": 0.26571156711430177
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 8.551770279991553,
+          "max_meV": 112.20528987663414
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.241637473265596,
+          "max_meV": 112.09569210240033
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.023706476852329534,
+          "max_meV": 0.12501296087386038
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 8.545049534809628,
+          "max_meV": 112.09569210240033
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.003354675616723996,
+      "spread": 67.83592248905471,
+      "seconds": 44.86066198348999
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020849.w003/GaN/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 20.409050071297752,
+          "max_meV": 458.9047789812439
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.12943726924055438,
+          "max_meV": 0.43850407780965384
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 21.160376206105596,
+          "max_meV": 458.9047789812439
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.53329057198855,
+          "max_meV": 134.82672640042637
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.19677848704696974,
+          "max_meV": 1.3012320050211912
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.810441550649699,
+          "max_meV": 134.82672640042637
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.2066431053567572,
+          "max_meV": 61.08522358338497
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.08379211670330074,
+          "max_meV": 0.4304710906617437
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.3246159656932512,
+          "max_meV": 61.08522358338497
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.592361184767186,
+          "max_meV": 22.963591822713347
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03162074414895437,
+          "max_meV": 0.20761621618436976
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.6509609933273275,
+          "max_meV": 22.963591822713347
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.004102078028320379,
+      "spread": 57.57762050313566,
+      "seconds": 50.8360710144043
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020849.w003/GaN/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.2560498716577389,
+          "max_meV": 3.6106068991443863
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.09607261593519067,
+          "max_meV": 0.35299875521221935
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.2641695689596276,
+          "max_meV": 3.6106068991443863
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.15819452259506794,
+          "max_meV": 2.0832674081390223
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03197567202152025,
+          "max_meV": 0.22441196355726944
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.16378454371052417,
+          "max_meV": 2.0832674081390223
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.1752651374002663,
+          "max_meV": 2.3391666811845013
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04594272047311364,
+          "max_meV": 0.233225476489185
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.1812814785864124,
+          "max_meV": 2.3391666811845013
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.15083487879798016,
+          "max_meV": 1.8701978347852588
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.024848586476498336,
+          "max_meV": 0.10810447648523791
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.15623974159499923,
+          "max_meV": 1.8701978347852588
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00047179643338395667,
+      "spread": 20.409291002317794,
+      "seconds": 48.81588792800903
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020849.w003/GaN/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.46731755266983904,
+          "max_meV": 8.193208840200583
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05152256171813477,
+          "max_meV": 0.28860717280654313
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4843163158139847,
+          "max_meV": 8.193208840200583
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4518541808132301,
+          "max_meV": 7.899559547544399
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.08993126924421714,
+          "max_meV": 0.49224988687113225
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4678414289081369,
+          "max_meV": 7.899559547544399
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4479528063157601,
+          "max_meV": 8.042593754550964
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04071251036493766,
+          "max_meV": 0.2344649807319854
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.46431029262108936,
+          "max_meV": 8.042593754550964
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.3955673866978698,
+          "max_meV": 7.292292084376761
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.007016560902722898,
+          "max_meV": 0.04013373520894703
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4101256343124481,
+          "max_meV": 7.292292084376761
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00015215488227596566,
+      "spread": 28.379818388144407,
+      "seconds": 65.59763813018799
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020849.w003/GaN/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.945233576835324,
+          "max_meV": 15.390675348464278
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.5790228074909014,
+          "max_meV": 1.6273351240019274
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.9671210245896241,
+          "max_meV": 15.390675348464278
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.3196470550794397,
+          "max_meV": 2.767674635203221
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05620575180448626,
+          "max_meV": 0.15778939892818755
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.33105723279672344,
+          "max_meV": 2.767674635203221
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.22016520176724844,
+          "max_meV": 2.6130415681455688
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.059179362741576494,
+          "max_meV": 0.24185151451483478
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.227694599361546,
+          "max_meV": 2.6130415681455688
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.11935820019053396,
+          "max_meV": 1.7910565352767804
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.023852976119498083,
+          "max_meV": 0.11737608676698486
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.12357985674752114,
+          "max_meV": 1.7910565352767804
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00010953557898139561,
+      "spread": 68.00752832881314,
+      "seconds": 76.61533308029175
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020850.w003/GaN/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 97.08996871904081,
+          "max_meV": 1901.8897496278994
+        },
+        "Ef_pm2": {
+          "RMS_meV": 30.988966142478613,
+          "max_meV": 144.71757527322814
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 100.30601183036829,
+          "max_meV": 1901.8897496278994
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 64.94981805891172,
+          "max_meV": 773.0246623618839
+        },
+        "Ef_pm2": {
+          "RMS_meV": 88.05846867272494,
+          "max_meV": 664.2438465740419
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 62.875637289601535,
+          "max_meV": 773.0246623618839
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 34.43157185715173,
+          "max_meV": 526.3405198373495
+        },
+        "Ef_pm2": {
+          "RMS_meV": 10.324447110141122,
+          "max_meV": 63.41377090950928
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 35.58703948965401,
+          "max_meV": 526.3405198373495
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 45.65652404253954,
+          "max_meV": 578.1454939357178
+        },
+        "Ef_pm2": {
+          "RMS_meV": 8.622436717201488,
+          "max_meV": 52.2470880419883
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 47.27844037246336,
+          "max_meV": 578.1454939357178
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.016506042566191252,
+      "spread": 71.47318481112833,
+      "seconds": 46.10097694396973
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020850.w003/GaN/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 115.90207101708636,
+          "max_meV": 2288.797495798573
+        },
+        "Ef_pm2": {
+          "RMS_meV": 25.502528886415774,
+          "max_meV": 80.88330746685024
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 119.96589803860114,
+          "max_meV": 2288.797495798573
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 71.7790495011003,
+          "max_meV": 982.4263537009518
+        },
+        "Ef_pm2": {
+          "RMS_meV": 57.30001426934811,
+          "max_meV": 323.70330908703517
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 72.74870749493402,
+          "max_meV": 982.4263537009518
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 34.780516375865524,
+          "max_meV": 408.4215893395151
+        },
+        "Ef_pm2": {
+          "RMS_meV": 19.310279693505503,
+          "max_meV": 115.06370640585395
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 35.671158885509456,
+          "max_meV": 408.4215893395151
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 82.56314928889375,
+          "max_meV": 801.4933002525381
+        },
+        "Ef_pm2": {
+          "RMS_meV": 22.963650942230537,
+          "max_meV": 167.23409741995886
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 85.37142452771796,
+          "max_meV": 801.4933002525381
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.02772844153551058,
+      "spread": 118.83378200095433,
+      "seconds": 55.87465310096741
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020850.w003/GaN/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.918336271568513,
+          "max_meV": 77.2715206999135
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.6887093464116616,
+          "max_meV": 11.20983733882408
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.9902295375156176,
+          "max_meV": 77.2715206999135
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.884559195494948,
+          "max_meV": 77.77800450829942
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.5847170775340806,
+          "max_meV": 11.7253763593963
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.9591039428638632,
+          "max_meV": 77.77800450829942
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.7843003970239018,
+          "max_meV": 77.48248882999232
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.636437263023143,
+          "max_meV": 35.66851029879636
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.7125281861260144,
+          "max_meV": 77.48248882999232
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.404518014395151,
+          "max_meV": 74.63207905806613
+        },
+        "Ef_pm2": {
+          "RMS_meV": 6.847026468739101,
+          "max_meV": 47.98081309239599
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.28049318455047,
+          "max_meV": 74.63207905806613
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.13374340049266192,
+      "spread": 44.72848095319939,
+      "seconds": 48.34277606010437
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020850.w003/GaN/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.3797444317161864,
+          "max_meV": 18.89552472814593
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.9670567248040869,
+          "max_meV": 4.42278655423145
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.4058155538357928,
+          "max_meV": 18.89552472814593
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.3794657002672503,
+          "max_meV": 18.94007719784163
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.9715076001952645,
+          "max_meV": 4.403999512763157
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.4052912970928022,
+          "max_meV": 18.94007719784163
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.4368442337397285,
+          "max_meV": 19.20103999022249
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.9973797229864265,
+          "max_meV": 4.447323163360828
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.4644920405825443,
+          "max_meV": 19.20103999022249
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.669970491604236,
+          "max_meV": 114.39478805464314
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.2992035442959375,
+          "max_meV": 15.062191400814662
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 11.025832876364294,
+          "max_meV": 114.39478805464314
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.023720730695765257,
+      "spread": 58.60407440053499,
+      "seconds": 57.72301197052002
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020850.w003/GaN/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.5577138776370225,
+          "max_meV": 12.16222423288471
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.48021521459954847,
+          "max_meV": 1.9037509677977127
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.609698584704578,
+          "max_meV": 12.16222423288471
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.5578380211830816,
+          "max_meV": 12.079209479554542
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4919775159681785,
+          "max_meV": 1.945527156638427
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.609561381661882,
+          "max_meV": 12.079209479554542
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.578439654583778,
+          "max_meV": 12.05525072017899
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.5153261632856191,
+          "max_meV": 1.9816944986272844
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.6304544344517313,
+          "max_meV": 12.05525072017899
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.8548186065118053,
+          "max_meV": 13.387738889424128
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.8839608010528056,
+          "max_meV": 4.595541039369877
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.907808844971648,
+          "max_meV": 13.387738889424128
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.30109028887258654,
+      "spread": 553.9276747739422,
+      "seconds": 69.53795003890991
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020851.w003/GaS/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.131214749246833,
+          "max_meV": 96.93187927217383
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.09282041558530664,
+          "max_meV": 0.5115958403112408
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.40165999769874,
+          "max_meV": 96.93187927217383
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.155905948987149,
+          "max_meV": 94.96596984089845
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.060550512912934056,
+          "max_meV": 0.4593126102605538
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.427702740679978,
+          "max_meV": 94.96596984089845
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.017938036051718,
+          "max_meV": 96.75352438116525
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.02913771206526535,
+          "max_meV": 0.12993717076259514
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.282488640626734,
+          "max_meV": 96.75352438116525
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.387772431891813,
+          "max_meV": 104.41862703986659
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.032018326439108506,
+          "max_meV": 0.11091174937982728
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.6718206250371175,
+          "max_meV": 104.41862703986659
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0004489711269856588,
+      "spread": 102.35102368823047,
+      "seconds": 129.36518096923828
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020851.w003/GaS/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.375964527677039,
+          "max_meV": 154.42800367772148
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10405640380865772,
+          "max_meV": 0.7618193729976852
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.6592964261237135,
+          "max_meV": 154.42800367772148
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.019975358790985,
+          "max_meV": 199.80517540128238
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.0560013759517644,
+          "max_meV": 0.25854801518931936
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.390064533481428,
+          "max_meV": 199.80517540128238
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.965487479355587,
+          "max_meV": 121.36522619632429
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.021862153034929794,
+          "max_meV": 0.2540765843539461
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.174552537952826,
+          "max_meV": 121.36522619632429
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.6416590952940666,
+          "max_meV": 97.28779768974816
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.011025594637845278,
+          "max_meV": 0.12627677636611878
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.8336555228552007,
+          "max_meV": 97.28779768974816
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00016998961910626517,
+      "spread": 62.30722050448924,
+      "seconds": 113.25673413276672
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020851.w003/GaS/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.419630490858008,
+          "max_meV": 51.08334520471214
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10178149146065564,
+          "max_meV": 0.8428249100873586
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.546979886746169,
+          "max_meV": 51.08334520471214
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0918700583880026,
+          "max_meV": 32.368321113900755
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.030155841971521102,
+          "max_meV": 0.11609990482241983
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.1493935970882694,
+          "max_meV": 32.368321113900755
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.8101816918553645,
+          "max_meV": 30.490759218786856
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.020187932914751565,
+          "max_meV": 0.10346800341531903
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8528708099907714,
+          "max_meV": 30.490759218786856
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5217449765261885,
+          "max_meV": 13.646835646971667
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.00892246452802768,
+          "max_meV": 0.04127560378863748
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5492449433328884,
+          "max_meV": 13.646835646971667
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00019922075577306236,
+      "spread": 78.25100543822255,
+      "seconds": 121.99385809898376
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020851.w003/GaS/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.768778051793323,
+          "max_meV": 19.891344858617543
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07803476852174891,
+          "max_meV": 0.7701181389943024
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8089028584806677,
+          "max_meV": 19.891344858617543
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4800539155003699,
+          "max_meV": 11.95747811675929
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03478135451620536,
+          "max_meV": 0.1729906999456965
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5052341082321523,
+          "max_meV": 11.95747811675929
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.35708406936355014,
+          "max_meV": 8.384385948954076
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.0167328409462717,
+          "max_meV": 0.07410076946312572
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.3758702032848276,
+          "max_meV": 8.384385948954076
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.3377657030887076,
+          "max_meV": 7.5626046701708916
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.007672559119146159,
+          "max_meV": 0.027494911842840253
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.35556466805932807,
+          "max_meV": 7.5626046701708916
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0002277940389180278,
+      "spread": 77.00969968967318,
+      "seconds": 143.8533058166504
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020851.w003/GaS/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.49664250663129594,
+          "max_meV": 8.031495942616651
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.053086354148707604,
+          "max_meV": 0.2926129908642494
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5225350855043931,
+          "max_meV": 8.031495942616651
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.46790052653411784,
+          "max_meV": 11.530733932676895
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.035894059733913256,
+          "max_meV": 0.199794286680266
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.49242795201576195,
+          "max_meV": 11.530733932676895
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4777075856835509,
+          "max_meV": 12.706497416075102
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.02177909632350861,
+          "max_meV": 0.11498456221614717
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5028425835865307,
+          "max_meV": 12.706497416075102
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.2676818122600292,
+          "max_meV": 6.340714318453955
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.0150512210135182,
+          "max_meV": 0.05853292439228497
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.2817512180381551,
+          "max_meV": 6.340714318453955
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00016602300432312284,
+      "spread": 83.27215841778641,
+      "seconds": 149.75491094589233
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020852.w003/GaS/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 12.349912776463649,
+          "max_meV": 144.15045417619066
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.3121071907408357,
+          "max_meV": 16.99875631983705
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 12.978764287016952,
+          "max_meV": 144.15045417619066
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 9.16161058017455,
+          "max_meV": 105.71543398311967
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.9499858514058828,
+          "max_meV": 14.32164733625596
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.623277747912502,
+          "max_meV": 105.71543398311967
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.182109959065298,
+          "max_meV": 119.98941311499856
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.3021308420042257,
+          "max_meV": 7.196915843434848
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.548625478666908,
+          "max_meV": 119.98941311499856
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.335519084882757,
+          "max_meV": 101.49330690756386
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.284276095508263,
+          "max_meV": 7.593260736397767
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.656149454315474,
+          "max_meV": 101.49330690756386
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.004565625005480974,
+      "spread": 106.78369253785173,
+      "seconds": 116.47889494895935
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020852.w003/GaS/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.877793942693147,
+          "max_meV": 116.50050922801026
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.1901963641219564,
+          "max_meV": 9.671905304568185
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.204469714649939,
+          "max_meV": 116.50050922801026
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.3074691994072305,
+          "max_meV": 102.85550032499246
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.3198091689504428,
+          "max_meV": 17.760340221829374
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.59601383857974,
+          "max_meV": 102.85550032499246
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.324628375659833,
+          "max_meV": 68.57479636485486
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.7886681601449244,
+          "max_meV": 27.558543254436074
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.529773832715914,
+          "max_meV": 68.57479636485486
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.291127802106252,
+          "max_meV": 92.57179412459936
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.2737507288167589,
+          "max_meV": 9.05289813686938
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.497890846463307,
+          "max_meV": 92.57179412459936
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.011069381880366307,
+      "spread": 80.7065033949119,
+      "seconds": 115.92500686645508
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020852.w003/GaS/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.569974844976896,
+          "max_meV": 158.69000680101286
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.1836317144845068,
+          "max_meV": 16.925752781412395
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 11.077853280417003,
+          "max_meV": 158.69000680101286
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 9.420973912456331,
+          "max_meV": 105.45412068581683
+        },
+        "Ef_pm2": {
+          "RMS_meV": 6.036535045962377,
+          "max_meV": 52.199190625803915
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.716817655860389,
+          "max_meV": 105.45412068581683
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.435946275461243,
+          "max_meV": 107.18660043575312
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.0541357813687275,
+          "max_meV": 22.532131113655485
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.475314752288081,
+          "max_meV": 107.18660043575312
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.7841474523765855,
+          "max_meV": 62.762830131632974
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.655576394489697,
+          "max_meV": 28.62713089050617
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.6774743284772806,
+          "max_meV": 62.762830131632974
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.008041428435815838,
+      "spread": 87.43925334531147,
+      "seconds": 123.20256495475769
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020852.w003/GaS/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.1552574123949975,
+          "max_meV": 49.48099346612267
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0783227438908263,
+          "max_meV": 4.755300598496159
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.302613901250562,
+          "max_meV": 49.48099346612267
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.2972331922652245,
+          "max_meV": 64.31342514915129
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.091327273434712,
+          "max_meV": 5.120739032000721
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.4524552283352814,
+          "max_meV": 64.31342514915129
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.985720678784972,
+          "max_meV": 65.83036737617309
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.83791164598536,
+          "max_meV": 12.62778826979405
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.152066281530856,
+          "max_meV": 65.83036737617309
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.523166122274085,
+          "max_meV": 76.63521826010955
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.955457854488096,
+          "max_meV": 19.944700414980865
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.661319070318961,
+          "max_meV": 76.63521826010955
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.031376373218442784,
+      "spread": 131.1121322497562,
+      "seconds": 138.32856798171997
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020852.w003/GaS/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.2654699432280492,
+          "max_meV": 24.54461090714055
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.586692175527084,
+          "max_meV": 3.447725101060062
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.3181333329053995,
+          "max_meV": 24.54461090714055
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.2704780302467358,
+          "max_meV": 24.676739691377847
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.6445896920230125,
+          "max_meV": 3.257510159393906
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.3205434669471923,
+          "max_meV": 24.676739691377847
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.3084566253863645,
+          "max_meV": 36.118673365498566
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.309877210649289,
+          "max_meV": 9.579573727766189
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.4561271047289015,
+          "max_meV": 36.118673365498566
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.129169036455867,
+          "max_meV": 52.483801252179774
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.9265282677996503,
+          "max_meV": 5.057808643911699
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.280015271619384,
+          "max_meV": 52.483801252179774
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.007298771489602554,
+      "spread": 123.77670950931474,
+      "seconds": 168.4635238647461
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020853.w003/InSe/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.638224272842227,
+          "max_meV": 41.98209211484549
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07181177517360926,
+          "max_meV": 0.25940646208200135
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.920136765041185,
+          "max_meV": 41.98209211484549
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.5852380611256467,
+          "max_meV": 43.25409490846965
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05488795059720905,
+          "max_meV": 0.3870951971540748
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.861564950094543,
+          "max_meV": 43.25409490846965
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.5761924686684607,
+          "max_meV": 43.77269974103504
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05367893738546334,
+          "max_meV": 0.25408038783369946
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.8515568604083215,
+          "max_meV": 43.77269974103504
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.5754732276038093,
+          "max_meV": 43.46318947325312
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04886361755433457,
+          "max_meV": 0.27181194659942065
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.8507801892095843,
+          "max_meV": 43.46318947325312
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00017319104393651814,
+      "spread": 180.3952463255419,
+      "seconds": 130.26708102226257
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020853.w003/InSe/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.49822483803580764,
+          "max_meV": 10.367772748721027
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.06833932515878462,
+          "max_meV": 0.859031255140863
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5505463983225374,
+          "max_meV": 10.367772748721027
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6658088278788243,
+          "max_meV": 20.100097532620875
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05801602958379777,
+          "max_meV": 0.7432261335793555
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7364906621520279,
+          "max_meV": 20.100097532620875
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6063534888185894,
+          "max_meV": 17.51971263000085
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.0388028379073378,
+          "max_meV": 0.5178418141009722
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6709395196871256,
+          "max_meV": 17.51971263000085
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.613478169481557,
+          "max_meV": 17.73455468325258
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.0366971444530004,
+          "max_meV": 0.43076752571913346
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6788553770499967,
+          "max_meV": 17.73455468325258
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0003354493329152539,
+      "spread": 46.41034996585671,
+      "seconds": 151.5530641078949
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020853.w003/InSe/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7473762246768341,
+          "max_meV": 23.26846047076625
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.049796303973428636,
+          "max_meV": 0.2663077488649357
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8269571766317154,
+          "max_meV": 23.26846047076625
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7343645119993402,
+          "max_meV": 24.925620115145097
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.02567396768046444,
+          "max_meV": 0.19413079502150765
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.812800458052338,
+          "max_meV": 24.925620115145097
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.9344898788944562,
+          "max_meV": 31.098071318315768
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01568644747592158,
+          "max_meV": 0.18060016713450366
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.03439024585205,
+          "max_meV": 31.098071318315768
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5058247149146982,
+          "max_meV": 10.670661567024453
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.021851626145072158,
+          "max_meV": 0.2574442544012179
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5598176459666575,
+          "max_meV": 10.670661567024453
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0010108674411641256,
+      "spread": 64.89607284227785,
+      "seconds": 145.11951303482056
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020853.w003/InSe/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4536828150572493,
+          "max_meV": 10.179520983331969
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03501977514616192,
+          "max_meV": 0.2605484729505392
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5019209972940873,
+          "max_meV": 10.179520983331969
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.3940071842467128,
+          "max_meV": 10.216183622086206
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01620820912543273,
+          "max_meV": 0.17580488144286477
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.43607142463454796,
+          "max_meV": 10.216183622086206
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.33863835887744054,
+          "max_meV": 10.733700095046927
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.006258295721388562,
+          "max_meV": 0.03146939310116892
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.37483797141982755,
+          "max_meV": 10.733700095046927
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.3739588760503062,
+          "max_meV": 9.953086080745965
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.0068015177649875845,
+          "max_meV": 0.10102152123891983
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4139345742499687,
+          "max_meV": 9.953086080745965
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 7.746719204585911e-05,
+      "spread": 82.35778433689487,
+      "seconds": 167.31670904159546
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020853.w003/InSe/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4988347903852637,
+          "max_meV": 12.725463065447418
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.08905153693131491,
+          "max_meV": 0.6039384413560889
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.550556134883836,
+          "max_meV": 12.725463065447418
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5773223399125417,
+          "max_meV": 22.463128214397887
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04848370473331921,
+          "max_meV": 0.3149933242108105
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6386422548608663,
+          "max_meV": 22.463128214397887
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.46529078080384567,
+          "max_meV": 22.986941318076326
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01613244247725895,
+          "max_meV": 0.09505813431243126
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5149884744693501,
+          "max_meV": 22.986941318076326
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4470674908693271,
+          "max_meV": 22.764416537977894
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.012210146492447472,
+          "max_meV": 0.07676461896410913
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4948395132293653,
+          "max_meV": 22.764416537977894
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00022204197092715248,
+      "spread": 83.27332445703365,
+      "seconds": 178.4712290763855
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020854.w003/InSe/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.630013937401394,
+          "max_meV": 134.02414467179602
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.1668204098352872,
+          "max_meV": 9.836525983367927
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.536772969636193,
+          "max_meV": 134.02414467179602
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.77731322365131,
+          "max_meV": 94.36395505605044
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.3765016585526035,
+          "max_meV": 10.873308669332005
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 8.584130322295751,
+          "max_meV": 94.36395505605044
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 12.235070223390052,
+          "max_meV": 200.54866717047793
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.2552816015317276,
+          "max_meV": 6.575805278887792
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 13.530281804775294,
+          "max_meV": 200.54866717047793
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 9.105831977446748,
+          "max_meV": 171.18499381702134
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0154344712476826,
+          "max_meV": 7.412412114807587
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 10.06800933765088,
+          "max_meV": 171.18499381702134
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00909883538943178,
+      "spread": 186.48943616391483,
+      "seconds": 131.19254899024963
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020854.w003/InSe/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7291459764885863,
+          "max_meV": 17.547156513318285
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10359707515365346,
+          "max_meV": 1.1743884816102224
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8056159283329771,
+          "max_meV": 17.547156513318285
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 74,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7289431055260651,
+          "max_meV": 17.51905308270807
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10333104744824795,
+          "max_meV": 1.170366560340863
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8053986454421506,
+          "max_meV": 17.51905308270807
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 74,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7289431055260651,
+          "max_meV": 17.51905308270807
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10333104744824795,
+          "max_meV": 1.170366560340863
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8053986454421506,
+          "max_meV": 17.51905308270807
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 74,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7289431055260651,
+          "max_meV": 17.51905308270807
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10333104744824795,
+          "max_meV": 1.170366560340863
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8053986454421506,
+          "max_meV": 17.51905308270807
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.030153987863947653,
+      "spread": 58.886802505443185,
+      "seconds": 37.41782307624817
+    },
+    "stop_reason": "early_stop"
+  },
+  "2020854.w003/InSe/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.125021919904843,
+          "max_meV": 70.28768935286234
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4979466961571698,
+          "max_meV": 2.6639886021651016
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.451103693466332,
+          "max_meV": 70.28768935286234
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.273691173846926,
+          "max_meV": 68.64217330090571
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.7909744102471685,
+          "max_meV": 6.568067499775232
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.6042531420547803,
+          "max_meV": 68.64217330090571
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.4186617035022495,
+          "max_meV": 94.24620378666759
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.1143684352902898,
+          "max_meV": 10.81198193594135
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.862474694441064,
+          "max_meV": 94.24620378666759
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.2839951885711045,
+          "max_meV": 53.092261939915005
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.5634548640470741,
+          "max_meV": 3.20616323260392
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.514042347168551,
+          "max_meV": 53.092261939915005
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.009012887385404702,
+      "spread": 113.44003265962056,
+      "seconds": 130.31278014183044
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020854.w003/InSe/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.771799469832942,
+          "max_meV": 11.569331999114807
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.249070845099502,
+          "max_meV": 1.5952011130915267
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8461102986722405,
+          "max_meV": 11.569331999114807
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.7754572650754207,
+          "max_meV": 11.568978099045557
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.2673142021497582,
+          "max_meV": 1.5927965772668529
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.8489492475040414,
+          "max_meV": 11.568978099045557
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.00582522743861,
+          "max_meV": 32.28003108169175
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3682098899132492,
+          "max_meV": 1.8706931872758403
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.213423370947439,
+          "max_meV": 32.28003108169175
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.6288298236384806,
+          "max_meV": 42.78761200409198
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.46713976867396084,
+          "max_meV": 2.4996170939495244
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.90147665545245,
+          "max_meV": 42.78761200409198
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.1362323700449828,
+      "spread": 170.5940036820623,
+      "seconds": 153.1276559829712
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020854.w003/InSe/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0382295114897933,
+          "max_meV": 40.19551290400125
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.20605535645107248,
+          "max_meV": 1.4100287462253114
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.1450804148474876,
+          "max_meV": 40.19551290400125
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.049174787327442,
+          "max_meV": 40.08058095483369
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.296674992058427,
+          "max_meV": 2.4230648835059654
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.1527965228284216,
+          "max_meV": 40.08058095483369
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.6168824121639793,
+          "max_meV": 35.67836813519665
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.1968780470146816,
+          "max_meV": 16.095826447972694
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.6972228460461074,
+          "max_meV": 35.67836813519665
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.8106498013364212,
+          "max_meV": 35.26250614247106
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.3449392317182582,
+          "max_meV": 18.132242597707293
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.8998816638762472,
+          "max_meV": 35.26250614247106
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.16786435526271162,
+      "spread": 245.00707620259647,
+      "seconds": 187.44783091545105
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020855.w003/GaSe/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.736451535760976,
+          "max_meV": 90.17014135576318
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.163509677861599,
+          "max_meV": 0.7753061703126285
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.1030860874595065,
+          "max_meV": 90.17014135576318
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.741573102666626,
+          "max_meV": 90.0004569582351
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.1445971203450319,
+          "max_meV": 1.0999892564709235
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.1086968306465295,
+          "max_meV": 90.0004569582351
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.683119798127111,
+          "max_meV": 88.86525984811033
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.13150354071798565,
+          "max_meV": 0.769170092657312
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.045767189152105,
+          "max_meV": 88.86525984811033
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.6911873355723035,
+          "max_meV": 89.24333244650606
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.12061335296992508,
+          "max_meV": 0.6267649137861042
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.054504130403483,
+          "max_meV": 89.24333244650606
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0002981204500320488,
+      "spread": 127.86757220927525,
+      "seconds": 123.33639597892761
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020855.w003/GaSe/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.685296518305263,
+          "max_meV": 152.62565436146858
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.1227980427571111,
+          "max_meV": 1.3831503573551451
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.048148026928155,
+          "max_meV": 152.62565436146858
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.374343303420093,
+          "max_meV": 141.12207886419625
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07235048047512743,
+          "max_meV": 0.9402995563498884
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.713248217748066,
+          "max_meV": 141.12207886419625
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.8912518962694214,
+          "max_meV": 125.15637135184399
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05455840138431957,
+          "max_meV": 0.5102444746243329
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.1927513888375785,
+          "max_meV": 125.15637135184399
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.623610067652137,
+          "max_meV": 111.33728090957362
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05115487976855887,
+          "max_meV": 0.42474723823637817
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.904371573383011,
+          "max_meV": 111.33728090957362
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0002605152367487354,
+      "spread": 49.77937359516521,
+      "seconds": 129.6409788131714
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020855.w003/GaSe/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.9470512401925522,
+          "max_meV": 37.969065880629316
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.1459304688651976,
+          "max_meV": 1.0479904078346536
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.0971227311472815,
+          "max_meV": 37.969065880629316
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.4784713330271737,
+          "max_meV": 32.233626744182956
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.057539052796181094,
+          "max_meV": 0.44807429674653676
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.5928797125301204,
+          "max_meV": 32.233626744182956
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.450361899842347,
+          "max_meV": 32.57485736150967
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.026483003859412473,
+          "max_meV": 0.1525091798000311
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.562723087115946,
+          "max_meV": 32.57485736150967
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.400344511413034,
+          "max_meV": 32.50584112041955
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.023163555337450008,
+          "max_meV": 0.19772369731141382
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.508837050673576,
+          "max_meV": 32.50584112041955
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00017283134192393505,
+      "spread": 55.30720651462839,
+      "seconds": 132.38814496994019
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020855.w003/GaSe/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.40462637335686885,
+          "max_meV": 8.654901661552916
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10465143521254036,
+          "max_meV": 0.5613169696210285
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.43395647113083985,
+          "max_meV": 8.654901661552916
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.3139321971678946,
+          "max_meV": 6.720833959938499
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04500889099524791,
+          "max_meV": 0.18658229320323017
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.3377782601401647,
+          "max_meV": 6.720833959938499
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.2851636581703179,
+          "max_meV": 6.162533584297414
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.017459915260700006,
+          "max_meV": 0.10920038382256081
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.30718283778298294,
+          "max_meV": 6.162533584297414
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.28788613052960765,
+          "max_meV": 5.94647227506373
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.014032216982032109,
+          "max_meV": 0.10111119709588223
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.31014506533550823,
+          "max_meV": 5.94647227506373
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 7.705127506303786e-05,
+      "spread": 68.29531741054372,
+      "seconds": 161.6550920009613
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020855.w003/GaSe/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5262168297724794,
+          "max_meV": 14.04494396589362
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.060710185566901255,
+          "max_meV": 0.2831413934307747
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5664730345452158,
+          "max_meV": 14.04494396589362
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.48021937183771185,
+          "max_meV": 14.012489498272718
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03208234554123501,
+          "max_meV": 0.16883240518916764
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5172743225548436,
+          "max_meV": 14.012489498272718
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.3650589997091891,
+          "max_meV": 13.087341172775435
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01803684037343817,
+          "max_meV": 0.11903648766153907
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.3932830454801495,
+          "max_meV": 13.087341172775435
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.2714286603756846,
+          "max_meV": 7.678222963301451
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.010178433199868997,
+          "max_meV": 0.046983177828252565
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.2924347918983823,
+          "max_meV": 7.678222963301451
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00021336123196522905,
+      "spread": 76.74638567443561,
+      "seconds": 177.1864459514618
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020856.w003/GaSe/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.148258919138746,
+          "max_meV": 205.13340448661043
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.2096614301012587,
+          "max_meV": 14.101522195304916
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 10.898704971632924,
+          "max_meV": 205.13340448661043
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.750796082350094,
+          "max_meV": 125.88555100241993
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.4264967839784806,
+          "max_meV": 14.823753615731405
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 11.542951795871508,
+          "max_meV": 125.88555100241993
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.57407792471445,
+          "max_meV": 121.81813210970249
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.0671758092936168,
+          "max_meV": 11.653958972940526
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 11.363295442650331,
+          "max_meV": 121.81813210970249
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 13.834661011932283,
+          "max_meV": 214.93175752130523
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.2887038523608543,
+          "max_meV": 14.270217396359808
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 14.878478808765353,
+          "max_meV": 214.93175752130523
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.02021671263469951,
+      "spread": 138.61152626875275,
+      "seconds": 124.71154499053955
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020856.w003/GaSe/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.6414829439550547,
+          "max_meV": 33.59699551467177
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.22417804812054679,
+          "max_meV": 2.9738136539170235
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.7664025993801928,
+          "max_meV": 33.59699551467177
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.6462196466541679,
+          "max_meV": 33.64377034815335
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.22568524995657252,
+          "max_meV": 2.9929951974905222
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.7714821612093903,
+          "max_meV": 33.64377034815335
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.656672151454617,
+          "max_meV": 34.063238914049606
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.2349792802639518,
+          "max_meV": 2.850614199273682
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.7825659716564504,
+          "max_meV": 34.063238914049606
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.1000632529513283,
+          "max_meV": 37.49572929075873
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.42478006164528265,
+          "max_meV": 3.6145956006317093
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.256381686022211,
+          "max_meV": 37.49572929075873
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.03653953971006934,
+      "spread": 57.24896119393212,
+      "seconds": 125.86454200744629
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020856.w003/GaSe/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.5468592775844145,
+          "max_meV": 48.63581331314526
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.7618596563456618,
+          "max_meV": 4.360746317166875
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.8094813559121046,
+          "max_meV": 48.63581331314526
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.530725159302767,
+          "max_meV": 48.629795684432594
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.7339774319048604,
+          "max_meV": 4.379582287938888
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.7929260428574163,
+          "max_meV": 48.629795684432594
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.7039257056481865,
+          "max_meV": 47.83651515372078
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0919740295081959,
+          "max_meV": 6.989962905061375
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.9668412146803718,
+          "max_meV": 47.83651515372078
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.659413625817622,
+          "max_meV": 161.358236448626
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.569411385408371,
+          "max_meV": 8.783821686619842
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.1478064914791215,
+          "max_meV": 161.358236448626
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.06023736666128373,
+      "spread": 123.3592973061047,
+      "seconds": 136.0882978439331
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020856.w003/GaSe/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.8302138762078934,
+          "max_meV": 50.386194213507984
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.7065170910399662,
+          "max_meV": 4.624449491349658
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.036339171974879,
+          "max_meV": 50.386194213507984
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.6941439913447556,
+          "max_meV": 48.15931385058647
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.8498809722928692,
+          "max_meV": 4.579233884101974
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.8828304507554496,
+          "max_meV": 48.15931385058647
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.494642256487079,
+          "max_meV": 33.21459882626998
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.6449263572729251,
+          "max_meV": 11.865014287641529
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.6056750817675507,
+          "max_meV": 33.21459882626998
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.13353472843105,
+          "max_meV": 69.34390287639225
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.939427524923963,
+          "max_meV": 33.29975691827247
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.163939965736978,
+          "max_meV": 69.34390287639225
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.030567741065264598,
+      "spread": 160.43616208310584,
+      "seconds": 164.35035681724548
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020856.w003/GaSe/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.619575473120037,
+          "max_meV": 49.62482880915697
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4116837275792441,
+          "max_meV": 2.235381767359712
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.7372504961060122,
+          "max_meV": 49.62482880915697
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.063964076903787,
+          "max_meV": 47.08864264462554
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.712476861269324,
+          "max_meV": 11.744333510709914
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.1151007978834944,
+          "max_meV": 47.08864264462554
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.9750609402155828,
+          "max_meV": 79.88675536773071
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.8348958953931036,
+          "max_meV": 14.733173709589487
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.219359927095923,
+          "max_meV": 79.88675536773071
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.388445283365692,
+          "max_meV": 57.93738007807603
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.7361828963712462,
+          "max_meV": 19.76289733084302
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.5839595883431485,
+          "max_meV": 57.93738007807603
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.005761789494208034,
+      "spread": 140.39976934076645,
+      "seconds": 164.94654202461243
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020857.w003/GaTe/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.519830833136078,
+          "max_meV": 89.67676176545436
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.3852892086065606,
+          "max_meV": 3.9287199695130504
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.013452873377961,
+          "max_meV": 89.67676176545436
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.265349654750465,
+          "max_meV": 82.84027772428959
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.13946259677488798,
+          "max_meV": 0.8429025777556554
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.733943304758084,
+          "max_meV": 82.84027772428959
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.199852161596701,
+          "max_meV": 83.72452114944772
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.13291712944638928,
+          "max_meV": 1.0613326433883685
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.661279842981535,
+          "max_meV": 83.72452114944772
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.085850011183775,
+          "max_meV": 79.43471495677667
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.09983781310722084,
+          "max_meV": 0.7157703705331642
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.534925325510987,
+          "max_meV": 79.43471495677667
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0013759893052718965,
+      "spread": 128.53216588237697,
+      "seconds": 148.28396081924438
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020857.w003/GaTe/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.6689441269404057,
+          "max_meV": 43.28603829560418
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.155361278959457,
+          "max_meV": 1.0232507289198445
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.8509694433131154,
+          "max_meV": 43.28603829560418
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.5690149120188874,
+          "max_meV": 42.58226494690875
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.08861111030436603,
+          "max_meV": 0.7151327300589649
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.74103992921851,
+          "max_meV": 42.58226494690875
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.4597076566815212,
+          "max_meV": 41.538671885191114
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.06666765702637274,
+          "max_meV": 0.35440326139690725
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.6199167698306167,
+          "max_meV": 41.538671885191114
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.2153214110496147,
+          "max_meV": 30.15997709345042
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07431885180549565,
+          "max_meV": 0.583809091378118
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.3484979810861066,
+          "max_meV": 30.15997709345042
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0004613778298331294,
+      "spread": 68.956560261254,
+      "seconds": 137.61297392845154
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020857.w003/GaTe/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.686405949665536,
+          "max_meV": 65.79470939910648
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.1724324931898606,
+          "max_meV": 1.4128973291684943
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.9806790896287954,
+          "max_meV": 65.79470939910648
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.596492295015148,
+          "max_meV": 77.25140219651917
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.11603139059843842,
+          "max_meV": 0.7290877949088781
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.8814924888848483,
+          "max_meV": 77.25140219651917
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.1920263225495118,
+          "max_meV": 33.00395197305184
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04292846438978967,
+          "max_meV": 0.28471525099860173
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.3229545929572781,
+          "max_meV": 33.00395197305184
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.1080712916555469,
+          "max_meV": 29.748787431409074
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.022362704904448624,
+          "max_meV": 0.18259500542905371
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.229881262896242,
+          "max_meV": 29.748787431409074
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00020780234690662844,
+      "spread": 79.77174922779093,
+      "seconds": 149.54876708984375
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020857.w003/GaTe/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.505448448603685,
+          "max_meV": 46.19505229955401
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.13224045856841507,
+          "max_meV": 0.8443108275923983
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.669791458399018,
+          "max_meV": 46.19505229955401
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.2687729260704195,
+          "max_meV": 38.85125745987228
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.06826346969494604,
+          "max_meV": 0.4559654502029886
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.4079188539351033,
+          "max_meV": 38.85125745987228
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.2044073168427347,
+          "max_meV": 38.490879856485364
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03166089331760238,
+          "max_meV": 0.239620035169974
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.336771759450935,
+          "max_meV": 38.490879856485364
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0006307384399287,
+          "max_meV": 32.31063416303881
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.02303894157007239,
+          "max_meV": 0.17202221294576603
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.110616952444989,
+          "max_meV": 32.31063416303881
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00011018240002900096,
+      "spread": 89.41311548004353,
+      "seconds": 163.4065659046173
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020857.w003/GaTe/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.047160233038058,
+          "max_meV": 31.456090999423925
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07973513142096196,
+          "max_meV": 0.3616711782128412
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.1616840703289655,
+          "max_meV": 31.456090999423925
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.1010254884037767,
+          "max_meV": 33.47768750442448
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.044908833350888896,
+          "max_meV": 0.2884694241718222
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.2219163133019155,
+          "max_meV": 33.47768750442448
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.912148470514098,
+          "max_meV": 30.012518961850976
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01666441158193242,
+          "max_meV": 0.09949693783806168
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.0124277106142998,
+          "max_meV": 30.012518961850976
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.9670304578322017,
+          "max_meV": 35.100034919302026
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.013463598384763336,
+          "max_meV": 0.08856471821250267
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.0733574258870944,
+          "max_meV": 35.100034919302026
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0001282222135856791,
+      "spread": 113.9887747030233,
+      "seconds": 178.16239500045776
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020858.w003/GaTe/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.660749125424353,
+          "max_meV": 239.04119571640248
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.3473634937292007,
+          "max_meV": 20.73194339218487
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 11.722762366208565,
+          "max_meV": 239.04119571640248
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 10.524921906454223,
+          "max_meV": 210.55742145132993
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.8619420322282267,
+          "max_meV": 21.987642532749874
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 11.600743472320197,
+          "max_meV": 210.55742145132993
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.125223170405908,
+          "max_meV": 134.42119655561257
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.1710665145450836,
+          "max_meV": 13.232752318772967
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 8.95793164524491,
+          "max_meV": 134.42119655561257
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.062992900971182,
+          "max_meV": 107.94574113378941
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.2493225808251702,
+          "max_meV": 5.530864319180484
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.70279223588628,
+          "max_meV": 107.94574113378941
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.012634947489461567,
+      "spread": 126.18523876139767,
+      "seconds": 126.66465210914612
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020858.w003/GaTe/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.0707473490774415,
+          "max_meV": 108.02943739705961
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.2471439254140657,
+          "max_meV": 23.760212976765782
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.523318669464904,
+          "max_meV": 108.02943739705961
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 58,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.070369306323668,
+          "max_meV": 108.03141008620321
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.2470028283757357,
+          "max_meV": 23.759022471324
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.522904390205576,
+          "max_meV": 108.03141008620321
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 58,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.070369306323668,
+          "max_meV": 108.03141008620321
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.2470028283757357,
+          "max_meV": 23.759022471324
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.522904390205576,
+          "max_meV": 108.03141008620321
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 58,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.070369306323668,
+          "max_meV": 108.03141008620321
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.2470028283757357,
+          "max_meV": 23.759022471324
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.522904390205576,
+          "max_meV": 108.03141008620321
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.021890390427794833,
+      "spread": 128.24932463632047,
+      "seconds": 38.388346910476685
+    },
+    "stop_reason": "early_stop"
+  },
+  "2020858.w003/GaTe/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.858664602773836,
+          "max_meV": 111.76787050284487
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.5953979023427283,
+          "max_meV": 33.601306695618675
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.38164530241904,
+          "max_meV": 111.76787050284487
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.903166508735981,
+          "max_meV": 75.31284741921995
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.313199511426747,
+          "max_meV": 27.937610679141578
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.355010094779774,
+          "max_meV": 75.31284741921995
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.843383644402783,
+          "max_meV": 105.95107485691629
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.209471526171874,
+          "max_meV": 25.554521567002997
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.436971345651199,
+          "max_meV": 105.95107485691629
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.127452499723546,
+          "max_meV": 207.81050131460344
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.9111541775446845,
+          "max_meV": 21.617370946124925
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.785999304025601,
+          "max_meV": 207.81050131460344
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.020703993820897045,
+      "spread": 121.78689693731403,
+      "seconds": 142.97195506095886
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020858.w003/GaTe/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.2031022577725925,
+          "max_meV": 36.11653160240724
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.743013273131352,
+          "max_meV": 3.8354905801649686
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.419048211208056,
+          "max_meV": 36.11653160240724
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.4265414397766323,
+          "max_meV": 36.30453138924628
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.7552727369298848,
+          "max_meV": 18.26020707314502
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.5572374749661626,
+          "max_meV": 36.30453138924628
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.586917401593344,
+          "max_meV": 93.28596524036791
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.511959559764281,
+          "max_meV": 19.265511165873495
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.94547351666308,
+          "max_meV": 93.28596524036791
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.842738899422495,
+          "max_meV": 141.81793221126958
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.9337043509847416,
+          "max_meV": 11.522271029465792
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.293984658631047,
+          "max_meV": 141.81793221126958
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.011199041960492673,
+      "spread": 155.44665485888007,
+      "seconds": 154.6384928226471
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020858.w003/GaTe/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0212306476105717,
+          "max_meV": 18.293698691668414
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.38231051393543314,
+          "max_meV": 1.8986900076543023
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.1184778609881676,
+          "max_meV": 18.293698691668414
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0607529642555498,
+          "max_meV": 18.32193644250113
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4421219040450899,
+          "max_meV": 2.2641910502354534
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.1579848287777579,
+          "max_meV": 18.32193644250113
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.349763070321039,
+          "max_meV": 211.90361188901775
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0781239181692328,
+          "max_meV": 9.706357734711624
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.253443651128741,
+          "max_meV": 211.90361188901775
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 15.54325278565364,
+          "max_meV": 435.61601271841437
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.947111703135714,
+          "max_meV": 16.28571455052885
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 17.227065979370945,
+          "max_meV": 435.61601271841437
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.34372065811440616,
+      "spread": 286.21970970772895,
+      "seconds": 172.0833580493927
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020859.w003/InTe/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.3175869591149265,
+          "max_meV": 85.6382375609308
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.42665702335403255,
+          "max_meV": 3.3222398469332504
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.846198215198227,
+          "max_meV": 85.6382375609308
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.390223861706996,
+          "max_meV": 85.96218117410137
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.1885797097286012,
+          "max_meV": 1.2674406147712425
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.931791078133446,
+          "max_meV": 85.96218117410137
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.652949017772689,
+          "max_meV": 79.68154318713694
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.10494673850764775,
+          "max_meV": 0.6638875393281118
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.104002874900684,
+          "max_meV": 79.68154318713694
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.5463382276141022,
+          "max_meV": 75.90549556433413
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.09173272430526293,
+          "max_meV": 0.640692961566991
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.984292867884275,
+          "max_meV": 75.90549556433413
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0008758972727168738,
+      "spread": 161.08880415627735,
+      "seconds": 137.7873878479004
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020859.w003/InTe/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.8748267078317058,
+          "max_meV": 59.373427563365055
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.16297479981199461,
+          "max_meV": 1.0229321362773547
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.1048496707820594,
+          "max_meV": 59.373427563365055
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.589372224807366,
+          "max_meV": 65.98126030429086
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.09371904244572243,
+          "max_meV": 0.5489276106680485
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.7851303011537203,
+          "max_meV": 65.98126030429086
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.1698752330497435,
+          "max_meV": 34.16970363545113
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.022963046509131134,
+          "max_meV": 0.12070086988513751
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.31438761854499,
+          "max_meV": 34.16970363545113
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0795630772576967,
+          "max_meV": 32.78570221658627
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.019816176702162104,
+          "max_meV": 0.1183582317083598
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.2129254755107206,
+          "max_meV": 32.78570221658627
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0006860588784673959,
+      "spread": 55.65856189908743,
+      "seconds": 160.65235805511475
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020859.w003/InTe/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.157085983597086,
+          "max_meV": 173.07878752592697
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.19535764096044042,
+          "max_meV": 1.4050482612479875
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.669717462740515,
+          "max_meV": 173.07878752592697
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.444014847975321,
+          "max_meV": 69.6162469550965
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07603320724683611,
+          "max_meV": 0.5235400152345804
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.745752918772572,
+          "max_meV": 69.6162469550965
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.139020916862145,
+          "max_meV": 89.1448831859456
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07294234801009075,
+          "max_meV": 0.46028080969007235
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.5267212872970224,
+          "max_meV": 89.1448831859456
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.5027781151828092,
+          "max_meV": 54.49447431510279
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.0384892351554009,
+          "max_meV": 0.30603178618227034
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.6883658316962373,
+          "max_meV": 54.49447431510279
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.001203230995438048,
+      "spread": 96.64844304314042,
+      "seconds": 149.96495699882507
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020859.w003/InTe/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.8131028632442322,
+          "max_meV": 16.48366614210639
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.13983739934595416,
+          "max_meV": 0.8366528021839237
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.9107677025465457,
+          "max_meV": 16.48366614210639
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.8129071743890414,
+          "max_meV": 17.45874531695124
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07684754139267326,
+          "max_meV": 0.4522017646291232
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.9125118222120242,
+          "max_meV": 17.45874531695124
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6624023839233226,
+          "max_meV": 17.990086002489747
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.03205332808152142,
+          "max_meV": 0.20182212523778276
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7440763012865849,
+          "max_meV": 17.990086002489747
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4989809174177877,
+          "max_meV": 8.725326039722425
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.027843361225624697,
+          "max_meV": 0.22045641741597066
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5604600355946476,
+          "max_meV": 8.725326039722425
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 9.549204826142915e-05,
+      "spread": 98.38842319051005,
+      "seconds": 169.4357509613037
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020859.w003/InTe/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.9363902803630404,
+          "max_meV": 27.663435996577945
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.09708302662008869,
+          "max_meV": 0.7278047570795643
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.0509267933268396,
+          "max_meV": 27.663435996577945
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.9228573813983268,
+          "max_meV": 33.84563431977217
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04862311671844908,
+          "max_meV": 0.3170442491287062
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.036598452157137,
+          "max_meV": 33.84563431977217
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4232909643497121,
+          "max_meV": 11.057734834830413
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.028566114186188356,
+          "max_meV": 0.21315881121353186
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4753731316219479,
+          "max_meV": 11.057734834830413
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4006422003283742,
+          "max_meV": 10.142924314028523
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01386917119317589,
+          "max_meV": 0.062028600445351856
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4500946991416107,
+          "max_meV": 10.142924314028523
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0001107382333377381,
+      "spread": 115.9555984706098,
+      "seconds": 190.89801812171936
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020860.w003/InTe/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.586419711534743,
+          "max_meV": 100.1680272851373
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.4483764527212255,
+          "max_meV": 22.697085357115565
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.293265460079482,
+          "max_meV": 100.1680272851373
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.309988647910166,
+          "max_meV": 137.28242349433197
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.213589284607902,
+          "max_meV": 15.221340233713576
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.998462712780269,
+          "max_meV": 137.28242349433197
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.470016277080596,
+          "max_meV": 119.99057110277622
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.8450110705297964,
+          "max_meV": 15.499772280874957
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.0728556270218,
+          "max_meV": 119.99057110277622
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.08047452900162,
+          "max_meV": 85.23276840375082
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.4454788925097466,
+          "max_meV": 21.72256405447115
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.716020120233706,
+          "max_meV": 85.23276840375082
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.008810270498980033,
+      "spread": 169.25260449504577,
+      "seconds": 155.3727729320526
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020860.w003/InTe/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.61700831590731,
+          "max_meV": 45.04750869887375
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.4716292526619839,
+          "max_meV": 19.422480515725482
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.8421187036330906,
+          "max_meV": 45.04750869887375
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.5037595816541165,
+          "max_meV": 41.71370547163189
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.3334842180043809,
+          "max_meV": 17.253183531630523
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.728960835694121,
+          "max_meV": 41.71370547163189
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.5454908779357246,
+          "max_meV": 33.56403304013256
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.3140974930089175,
+          "max_meV": 12.331163624697439
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.779694679477458,
+          "max_meV": 33.56403304013256
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.7092377424441443,
+          "max_meV": 68.74730282136542
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.3085902208846403,
+          "max_meV": 14.704032924384602
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.96929841361501,
+          "max_meV": 68.74730282136542
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.024208217551778575,
+      "spread": 81.72121318407208,
+      "seconds": 143.6599349975586
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020860.w003/InTe/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.293381087587389,
+          "max_meV": 168.5293311487741
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.485391601062136,
+          "max_meV": 55.50448330299717
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.865922808476851,
+          "max_meV": 168.5293311487741
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.65928007730704,
+          "max_meV": 186.19599487662254
+        },
+        "Ef_pm2": {
+          "RMS_meV": 4.611807250799794,
+          "max_meV": 68.42819158609936
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.438149120355021,
+          "max_meV": 186.19599487662254
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 7.380425370768584,
+          "max_meV": 164.16739434424764
+        },
+        "Ef_pm2": {
+          "RMS_meV": 5.001282318182147,
+          "max_meV": 53.84229981841315
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.886754779409935,
+          "max_meV": 164.16739434424764
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.684838263238141,
+          "max_meV": 129.38616098363931
+        },
+        "Ef_pm2": {
+          "RMS_meV": 3.8881736618852103,
+          "max_meV": 55.40602233574843
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 6.068839575569438,
+          "max_meV": 129.38616098363931
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.005766537993515953,
+      "spread": 130.517671245483,
+      "seconds": 150.06986808776855
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020860.w003/InTe/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.990851768925743,
+          "max_meV": 42.70394123195742
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4761684892547475,
+          "max_meV": 2.426196902511002
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.2235278672007035,
+          "max_meV": 42.70394123195742
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.222058560440529,
+          "max_meV": 39.84236971425492
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.5403193531577848,
+          "max_meV": 18.56632849742823
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.3686772283100237,
+          "max_meV": 39.84236971425492
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.6377458557906994,
+          "max_meV": 52.366239835606514
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.3615341705420068,
+          "max_meV": 15.292735474787822
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.880461299647194,
+          "max_meV": 52.366239835606514
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.4026703885849097,
+          "max_meV": 65.43144575168358
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.8646388503418565,
+          "max_meV": 16.773972915258284
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.701901684228633,
+          "max_meV": 65.43144575168358
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.020549581651871204,
+      "spread": 213.29455239675633,
+      "seconds": 166.1848599910736
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020860.w003/InTe/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.9324903861058784,
+          "max_meV": 10.362923763347576
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.332183964702938,
+          "max_meV": 1.602406393317768
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.0338098201089638,
+          "max_meV": 10.362923763347576
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.9716331906404474,
+          "max_meV": 10.349247519835902
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4336864010868928,
+          "max_meV": 3.108551713528307
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.0688566060646127,
+          "max_meV": 10.349247519835902
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.1980203369345537,
+          "max_meV": 39.623993207552054
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.4567171709752252,
+          "max_meV": 1.8810444930146275
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.458529270909163,
+          "max_meV": 39.623993207552054
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 9.904633903289993,
+          "max_meV": 229.4592509895505
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.5186499970640681,
+          "max_meV": 8.541534401255824
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 11.101354468898222,
+          "max_meV": 229.4592509895505
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.07121169581857449,
+      "spread": 336.92677983766157,
+      "seconds": 190.63360619544983
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020861.w003/InS/I5-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.6363021674487293,
+          "max_meV": 56.73003544112021
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07941222730821802,
+          "max_meV": 0.298138334407394
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.844111237113326,
+          "max_meV": 56.73003544112021
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.64063123113156,
+          "max_meV": 57.70003962510772
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.06432431840018325,
+          "max_meV": 0.2099685644849636
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.848844568777069,
+          "max_meV": 57.70003962510772
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.589627198772274,
+          "max_meV": 57.041205220275785
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05473148867166714,
+          "max_meV": 0.18194216767364324
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.793847753933175,
+          "max_meV": 57.041205220275785
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.592366520776501,
+          "max_meV": 56.923377768779645
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04827546986115996,
+          "max_meV": 0.17663408423862492
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.796822786820555,
+          "max_meV": 56.923377768779645
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.0001419933453890786,
+      "spread": 145.66091093824258,
+      "seconds": 136.5598430633545
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020861.w003/InS/I5-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6134050160076024,
+          "max_meV": 12.63080465602151
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.050474350586316316,
+          "max_meV": 0.6840902383422609
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6614837979998801,
+          "max_meV": 12.63080465602151
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5908191609326346,
+          "max_meV": 13.891981572095702
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.018319532594099738,
+          "max_meV": 0.12928978457926732
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6373886249620033,
+          "max_meV": 13.891981572095702
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5988608647165071,
+          "max_meV": 13.52841937816951
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.009964611102804409,
+          "max_meV": 0.04618555399282798
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6460953534419401,
+          "max_meV": 13.52841937816951
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.6041466365878061,
+          "max_meV": 14.063786974270798
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01585585314007959,
+          "max_meV": 0.09086832110050125
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.6517791173842795,
+          "max_meV": 14.063786974270798
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00020973315343572174,
+      "spread": 43.90285425647849,
+      "seconds": 142.72479605674744
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020861.w003/InS/I5-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5337863159151681,
+          "max_meV": 10.527480124282729
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.05420326805395955,
+          "max_meV": 0.3062699775377986
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5754808372365967,
+          "max_meV": 10.527480124282729
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5428716809438817,
+          "max_meV": 12.07247629450725
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01880541276253541,
+          "max_meV": 0.15298678752495576
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5856519917525232,
+          "max_meV": 12.07247629450725
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5296904403866606,
+          "max_meV": 12.53886581289887
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.008478633882806761,
+          "max_meV": 0.04413612242970544
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5714700197287076,
+          "max_meV": 12.53886581289887
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.5175351794154158,
+          "max_meV": 12.512467843897035
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.008184336543959173,
+          "max_meV": 0.035431430968735356
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.5583562481309953,
+          "max_meV": 12.512467843897035
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00013073811095895476,
+      "spread": 57.698268529385004,
+      "seconds": 159.6377079486847
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020861.w003/InS/I5-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.452466907710425,
+          "max_meV": 96.48188154424852
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.16219554855959675,
+          "max_meV": 1.334985172159353
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.6451386542655553,
+          "max_meV": 96.48188154424852
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.269015713616119,
+          "max_meV": 88.78542236003017
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.04995964953292733,
+          "max_meV": 0.2593364386345165
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.4479459565084354,
+          "max_meV": 88.78542236003017
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.2879289959765254,
+          "max_meV": 52.89164565556659
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01781253374128395,
+          "max_meV": 0.12708821894014122
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.3895213505544175,
+          "max_meV": 52.89164565556659
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 1.0222286217910037,
+          "max_meV": 36.809118501179405
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.01281408735931226,
+          "max_meV": 0.05710461265318045
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 1.102865077379982,
+          "max_meV": 36.809118501179405
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 6.93325825496583e-05,
+      "spread": 81.91184001736752,
+      "seconds": 161.91948318481445
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020861.w003/InS/I5-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.725713053693814,
+          "max_meV": 13.268328017085551
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.07552374019360014,
+          "max_meV": 0.5041210060641177
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.7823705001471111,
+          "max_meV": 13.268328017085551
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.557808027885294,
+          "max_meV": 18.771449453231615
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.039023124694969345,
+          "max_meV": 0.23043768017760868
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.601608716104932,
+          "max_meV": 18.771449453231615
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.37333687869152854,
+          "max_meV": 10.26210746021583
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.018478173549199714,
+          "max_meV": 0.08712422804402209
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4027217463345246,
+          "max_meV": 10.26210746021583
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4076621911979819,
+          "max_meV": 16.502424510619118
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.007469317257846914,
+          "max_meV": 0.036147991157253756
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.43981427255363414,
+          "max_meV": 16.502424510619118
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00016381617211059884,
+      "spread": 86.99258808246036,
+      "seconds": 176.06068110466003
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020862.w003/InS/I1-1/1/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.858759299507414,
+          "max_meV": 145.0613313223279
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.4644213499493792,
+          "max_meV": 11.367167195185601
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.539252241607311,
+          "max_meV": 145.0613313223279
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 8.530288030166526,
+          "max_meV": 136.94544157458165
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.4530864903496747,
+          "max_meV": 10.84725368647721
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 9.184450856317422,
+          "max_meV": 136.94544157458165
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 6.6214856810071305,
+          "max_meV": 92.04760333292006
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0591073671393727,
+          "max_meV": 6.075136498953526
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 7.130999289840827,
+          "max_meV": 92.04760333292006
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 5.525074070922071,
+          "max_meV": 131.33774923186348
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.9504410600615899,
+          "max_meV": 8.992378477695961
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.948533943741328,
+          "max_meV": 131.33774923186348
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.00894727288166302,
+      "spread": 148.68224271983968,
+      "seconds": 135.20169591903687
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020862.w003/InS/I1-1/2/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.4256016113824382,
+          "max_meV": 5.9159430732687035
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.14269790162893675,
+          "max_meV": 0.8984318622866638
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4555282337773746,
+          "max_meV": 5.9159430732687035
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.42331617331264393,
+          "max_meV": 5.92532784416866
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.14468562530237739,
+          "max_meV": 0.8666624272475332
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.4529392003504368,
+          "max_meV": 5.92532784416866
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 0.681582685136307,
+          "max_meV": 8.415676230154546
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.38027445591310227,
+          "max_meV": 5.684174405957698
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 0.719048483191561,
+          "max_meV": 8.415676230154546
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.292425933874031,
+          "max_meV": 39.914725125638206
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.0220016167219772,
+          "max_meV": 9.811569126456199
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.4384085895880525,
+          "max_meV": 39.914725125638206
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.02328808215650855,
+      "spread": 57.34719221562203,
+      "seconds": 138.47578406333923
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020862.w003/InS/I1-1/3/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.393440461893816,
+          "max_meV": 78.07205909627513
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.8421048208043024,
+          "max_meV": 4.850112537094109
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.727776018345089,
+          "max_meV": 78.07205909627513
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.353864737223729,
+          "max_meV": 60.93657579451961
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.356157734995435,
+          "max_meV": 27.430660346249525
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.599423198981617,
+          "max_meV": 60.93657579451961
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.8180407268075545,
+          "max_meV": 77.7713916511083
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.490420548234514,
+          "max_meV": 31.173544394828667
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.099374112657219,
+          "max_meV": 77.7713916511083
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.873161228882305,
+          "max_meV": 50.170843009076926
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.5977181218073933,
+          "max_meV": 23.963017146609644
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.0315545030314985,
+          "max_meV": 50.170843009076926
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.052838952369028115,
+      "spread": 91.41209601333495,
+      "seconds": 141.7936611175537
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020862.w003/InS/I1-1/4/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.6553358405603067,
+          "max_meV": 60.83275924807951
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.5895984798236374,
+          "max_meV": 3.4427767469771275
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.854860079696437,
+          "max_meV": 60.83275924807951
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.676148733927929,
+          "max_meV": 56.26476147271164
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.1050584140506194,
+          "max_meV": 5.2393756515964895
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.8523881718746713,
+          "max_meV": 56.26476147271164
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.701112601317734,
+          "max_meV": 43.71914550051614
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.926508324173595,
+          "max_meV": 28.571432949724418
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.931587832991509,
+          "max_meV": 43.71914550051614
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.2851767511147094,
+          "max_meV": 49.75190655555828
+        },
+        "Ef_pm2": {
+          "RMS_meV": 2.8592140629025464,
+          "max_meV": 43.01088990373137
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 3.349874297555737,
+          "max_meV": 49.75190655555828
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.06463967527126058,
+      "spread": 170.82316620789726,
+      "seconds": 176.5200958251953
+    },
+    "stop_reason": "iteration_limit"
+  },
+  "2020862.w003/InS/I1-1/5/development.json": {
+    "50": {
+      "actual_steps": 50,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.5813649266889676,
+          "max_meV": 76.68966274066324
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.2520497810276891,
+          "max_meV": 2.051522900542224
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.7831502636155614,
+          "max_meV": 76.68966274066324
+        }
+      }
+    },
+    "100": {
+      "actual_steps": 100,
+      "development": {
+        "all_target": {
+          "RMS_meV": 2.5724942444379626,
+          "max_meV": 76.5274391465729
+        },
+        "Ef_pm2": {
+          "RMS_meV": 0.272614091114431,
+          "max_meV": 2.0049568554143526
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2.7732542417284294,
+          "max_meV": 76.5274391465729
+        }
+      }
+    },
+    "200": {
+      "actual_steps": 200,
+      "development": {
+        "all_target": {
+          "RMS_meV": 3.9906780173715735,
+          "max_meV": 75.55545539105532
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.4566165581008996,
+          "max_meV": 15.291429454260541
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 4.264918298719049,
+          "max_meV": 75.55545539105532
+        }
+      }
+    },
+    "400": {
+      "actual_steps": 400,
+      "development": {
+        "all_target": {
+          "RMS_meV": 4.787939809555878,
+          "max_meV": 105.56065724508534
+        },
+        "Ef_pm2": {
+          "RMS_meV": 1.6471574528789488,
+          "max_meV": 16.036288704906365
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 5.122431043629779,
+          "max_meV": 105.56065724508534
+        }
+      }
+    },
+    "endpoint": {
+      "projected_gradient_inf": 0.15040931582192452,
+      "spread": 209.64798598315474,
+      "seconds": 177.59157800674438
+    },
+    "stop_reason": "iteration_limit"
+  }
+}
