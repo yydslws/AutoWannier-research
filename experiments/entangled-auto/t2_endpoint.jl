@@ -18,11 +18,13 @@ function extract(name)
  target=firstband:firstband+run["target_count"]-1
  for p in dirs
   model=joinpath(p,"model"); isfile(joinpath(model,"U_optimized.h5"))||continue
-  u=h5read(joinpath(model,"U_optimized.h5"),"U_optimized")
+  # Re-express archived AO coefficients in the freshly diagonalized band gauge.
+  w=h5read(joinpath(model,"W_AO.h5"),"W_AO")
+  u=[data.C[k]'*(data.S[k]*view(w,:,:,k)) for k in eachindex(z)]
   sc=JSON.parsefile(joinpath(model,"disentangle-report.json"))["scdm"]
   cols=Int.(sc["selected"]["columns"])
-  ao=[minimum(svdvals(u[:,:,k]'*z[k][:,cols])) for k in eachindex(z)]
-  lk=[minimum(minimum(svdvals(u[:,:,j.k_index]'*j.overlap[target,:]')) for j in data.K[k].neighbors) for k in eachindex(z)]
+  ao=[minimum(svdvals(u[k]'*z[k][:,cols])) for k in eachindex(z)]
+  lk=[minimum(minimum(svdvals(u[j.k_index]'*j.overlap[target,:]')) for j in data.K[k].neighbors) for k in eachindex(z)]
   println(JSON.json((;name,tier=parse(Int,basename(p))+1,ao,link=lk)));flush(stdout)
  end
 end
