@@ -1,0 +1,76 @@
+{
+  "source": "stage1a.json; available screen endpoints only",
+  "reference": "lowest available all-target RMS; max(1.2 * reference, reference + 0.5 meV) per metric; null = incomplete",
+  "ascending_candidate": {
+    "BP": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ],
+    "hBN": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "GaN": [
+      false,
+      null,
+      true,
+      false,
+      false
+    ],
+    "GaS": [
+      false,
+      false,
+      true,
+      true,
+      true
+    ],
+    "InSe": [
+      false,
+      false,
+      true,
+      false,
+      true
+    ],
+    "GaSe": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ],
+    "GaTe": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ],
+    "InTe": [
+      false,
+      false,
+      true,
+      true,
+      true
+    ],
+    "InS": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "confirmed": [
+    0,
+    1,
+    5,
+    6,
+    7
+  ]
+}
