@@ -1,0 +1,14 @@
+#!/bin/bash
+#PBS -N T1initial
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+cd "$PBS_O_WORKDIR"
+source /home/dftcourse3/liwensheng/software/autowannier-research/env.sh
+export JULIA_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 AW_BLAS_THREADS=4
+julia --project=. experiments/entangled-auto/t1_initial.jl W InPd AsB BP hBN GaN GaS InSe GaSe GaTe InTe InS TBG76 Si63 TBG148 > "t1-${PBS_JOBID}.jsonl"
