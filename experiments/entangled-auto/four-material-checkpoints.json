@@ -1,0 +1,2010 @@
+{
+  "AlN": {
+    "job": "2020823.w003",
+    "tiers": {
+      "1": {
+        "steps": 1,
+        "reason": "early_stop",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": true,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "early_stop",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 1,
+            "development": {
+              "all_target": {
+                "RMS_meV": 137.79192660113895,
+                "max_meV": 1775.5519930061093
+              },
+              "Ef_pm2": {
+                "RMS_meV": 85.25533612798847,
+                "max_meV": 97.16369259304503
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 137.8394280796431,
+                "max_meV": 1775.5519930061093
+              }
+            },
+            "seconds": 12.688880920410156
+          },
+          "100": {
+            "actual_steps": 1,
+            "development": {
+              "all_target": {
+                "RMS_meV": 137.79192660113895,
+                "max_meV": 1775.5519930061093
+              },
+              "Ef_pm2": {
+                "RMS_meV": 85.25533612798847,
+                "max_meV": 97.16369259304503
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 137.8394280796431,
+                "max_meV": 1775.5519930061093
+              }
+            },
+            "seconds": 12.688880920410156
+          },
+          "200": {
+            "actual_steps": 1,
+            "development": {
+              "all_target": {
+                "RMS_meV": 137.79192660113895,
+                "max_meV": 1775.5519930061093
+              },
+              "Ef_pm2": {
+                "RMS_meV": 85.25533612798847,
+                "max_meV": 97.16369259304503
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 137.8394280796431,
+                "max_meV": 1775.5519930061093
+              }
+            },
+            "seconds": 12.688880920410156
+          },
+          "400": {
+            "actual_steps": 1,
+            "development": {
+              "all_target": {
+                "RMS_meV": 137.79192660113895,
+                "max_meV": 1775.5519930061093
+              },
+              "Ef_pm2": {
+                "RMS_meV": 85.25533612798847,
+                "max_meV": 97.16369259304503
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 137.8394280796431,
+                "max_meV": 1775.5519930061093
+              }
+            },
+            "seconds": 12.688880920410156
+          }
+        }
+      },
+      "2": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.3279705731014835,
+                "max_meV": 18.658600846965356
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.8205243447651593,
+                "max_meV": 0.8348180266815053
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.3284291454870822,
+                "max_meV": 18.658600846965356
+              }
+            },
+            "seconds": 14.570739030838013
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.2172304495706594,
+                "max_meV": 16.33414631089991
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.5557471231975487,
+                "max_meV": 0.6674757847944246
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.2177685958141988,
+                "max_meV": 16.33414631089991
+              }
+            },
+            "seconds": 20.692659854888916
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.2443885085512265,
+                "max_meV": 17.07194933901235
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.8740307852771476,
+                "max_meV": 0.8971032107505383
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.2447406870636866,
+                "max_meV": 17.07194933901235
+              }
+            },
+            "seconds": 28.411823987960815
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.262230267620239,
+                "max_meV": 17.829477772409064
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.6189272173884194,
+                "max_meV": 0.6560685668837163
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.262765764605562,
+                "max_meV": 17.829477772409064
+              }
+            },
+            "seconds": 43.52647686004639
+          }
+        }
+      },
+      "3": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.2276198441380801,
+                "max_meV": 29.120637709409536
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.7631110216281998,
+                "max_meV": 0.8289730084749536
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.2280405854625773,
+                "max_meV": 29.120637709409536
+              }
+            },
+            "seconds": 15.506633043289185
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.3158949041996337,
+                "max_meV": 34.93961602697837
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.6935049654880732,
+                "max_meV": 0.694287262764437
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.316425748436394,
+                "max_meV": 34.93961602697837
+              }
+            },
+            "seconds": 21.234822034835815
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.0791492532697635,
+                "max_meV": 25.202652656961533
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.4694536607639789,
+                "max_meV": 0.5652040605590436
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.0796379284273339,
+                "max_meV": 25.202652656961533
+              }
+            },
+            "seconds": 30.532099962234497
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.0603647518014947,
+                "max_meV": 21.756624229828603
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.7097999786068913,
+                "max_meV": 0.7225973391888907
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.0606916456178097,
+                "max_meV": 21.756624229828603
+              }
+            },
+            "seconds": 47.56309509277344
+          }
+        }
+      },
+      "4": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.688532009258597,
+                "max_meV": 4.952002734135874
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.26190805802573064,
+                "max_meV": 0.3347087807428206
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.6888609283507249,
+                "max_meV": 4.952002734135874
+              }
+            },
+            "seconds": 15.399190902709961
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.45279310613283524,
+                "max_meV": 3.058598788360456
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.9666444003482971,
+                "max_meV": 1.0846151794605685
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.45189229631017025,
+                "max_meV": 3.058598788360456
+              }
+            },
+            "seconds": 21.65479302406311
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.38304942902160877,
+                "max_meV": 2.9272346938888916
+              },
+              "Ef_pm2": {
+                "RMS_meV": 1.1109640432432117,
+                "max_meV": 1.2531145195107118
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.38146004425619984,
+                "max_meV": 2.9272346938888916
+              }
+            },
+            "seconds": 31.685243844985962
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.256964131386847,
+                "max_meV": 2.5651451435955153
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.769062865060878,
+                "max_meV": 0.808198769547186
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.2558192631631221,
+                "max_meV": 2.5651451435955153
+              }
+            },
+            "seconds": 49.24151682853699
+          }
+        }
+      },
+      "5": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 15.964021274018481,
+                "max_meV": 313.85245147300367
+              },
+              "Ef_pm2": {
+                "RMS_meV": 1.909997164914534,
+                "max_meV": 2.5552569788025448
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 15.972809638122966,
+                "max_meV": 313.85245147300367
+              }
+            },
+            "seconds": 15.413022994995117
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 16.535042714340086,
+                "max_meV": 308.27709744074025
+              },
+              "Ef_pm2": {
+                "RMS_meV": 2.66492392523063,
+                "max_meV": 3.5268986006919967
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 16.544037776948326,
+                "max_meV": 308.27709744074025
+              }
+            },
+            "seconds": 22.065361976623535
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 24.751769826145974,
+                "max_meV": 565.3184511243943
+              },
+              "Ef_pm2": {
+                "RMS_meV": 2.1314511655374044,
+                "max_meV": 2.7972683809991405
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 24.765491287615585,
+                "max_meV": 565.3184511243943
+              }
+            },
+            "seconds": 32.02840209007263
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 31.30161759754132,
+                "max_meV": 1049.1527621142502
+              },
+              "Ef_pm2": {
+                "RMS_meV": 1.2253462386998886,
+                "max_meV": 1.721547311960947
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 31.319072870081897,
+                "max_meV": 1049.1527621142502
+              }
+            },
+            "seconds": 50.40533995628357
+          }
+        }
+      }
+    },
+    "comparison": {
+      "shortlist": [
+        5,
+        4
+      ],
+      "hybrid": {
+        "tier": 4,
+        "all": 0.256964131386847,
+        "near": 0.769062865060878,
+        "seconds": 71.30687880516052,
+        "percent": 35.05310077935947
+      },
+      "race": {
+        "tier": 4,
+        "all": 0.256964131386847,
+        "near": 0.769062865060878,
+        "seconds": 113.14898180961609,
+        "percent": 55.62188008946124
+      },
+      "best": {
+        "tier": 4,
+        "all": 0.256964131386847,
+        "near": 0.769062865060878,
+        "seconds": 203.42530965805054,
+        "percent": 100.0
+      }
+    }
+  },
+  "SnS2": {
+    "job": "2020824.w003",
+    "tiers": {
+      "1": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.837450400834621,
+                "max_meV": 24.892551137069617
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2949266762580031,
+                "max_meV": 3.0059520158163267
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.9717923517569699,
+                "max_meV": 24.892551137069617
+              }
+            },
+            "seconds": 18.090753078460693
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.861399103078481,
+                "max_meV": 25.50457502415801
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2948833588213362,
+                "max_meV": 3.0834655337752537
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.0005860167953942,
+                "max_meV": 25.50457502415801
+              }
+            },
+            "seconds": 28.459009170532227
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.8194760794235185,
+                "max_meV": 24.795200841560728
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.28298059813487136,
+                "max_meV": 2.6106127730205486
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.9516021571839937,
+                "max_meV": 24.795200841560728
+              }
+            },
+            "seconds": 43.96548509597778
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.8059707783166637,
+                "max_meV": 24.816004880868963
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.24322499177956253,
+                "max_meV": 2.3976429855823156
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.9397797660952932,
+                "max_meV": 24.816004880868963
+              }
+            },
+            "seconds": 74.2570390701294
+          }
+        }
+      },
+      "2": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.3826826235846156,
+                "max_meV": 4.569495876374674
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.1410268924521282,
+                "max_meV": 0.8677250545852111
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.44330236749726876,
+                "max_meV": 4.569495876374674
+              }
+            },
+            "seconds": 18.46492910385132
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.37692103664060905,
+                "max_meV": 4.443033480761471
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.10857390099268936,
+                "max_meV": 0.7607030346625798
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.44001560621300273,
+                "max_meV": 4.443033480761471
+              }
+            },
+            "seconds": 27.943382024765015
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.38348254752072936,
+                "max_meV": 4.6529254356748595
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.10909925424859512,
+                "max_meV": 0.7986284993326542
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.4478078658043794,
+                "max_meV": 4.6529254356748595
+              }
+            },
+            "seconds": 43.76704120635986
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.3772655923878379,
+                "max_meV": 4.444855990556107
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.11296869190314444,
+                "max_meV": 0.8531525680162133
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.43998999587181653,
+                "max_meV": 4.444855990556107
+              }
+            },
+            "seconds": 74.81777620315552
+          }
+        }
+      },
+      "3": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.5898584664489248,
+                "max_meV": 5.015504809477989
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.14559370154736492,
+                "max_meV": 0.7342435518786772
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.69079822645384,
+                "max_meV": 5.015504809477989
+              }
+            },
+            "seconds": 20.10971689224243
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.6723497690964143,
+                "max_meV": 7.861673970747773
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2672065150769046,
+                "max_meV": 1.4776334238186806
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.776309210968229,
+                "max_meV": 7.861673970747773
+              }
+            },
+            "seconds": 30.201430797576904
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.49227724626060043,
+                "max_meV": 5.027935677315298
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.39167805552160667,
+                "max_meV": 2.7994936960178407
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.526800841569631,
+                "max_meV": 5.027935677315298
+              }
+            },
+            "seconds": 48.49827289581299
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.4627478473511724,
+                "max_meV": 4.940386785769135
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2955396045526165,
+                "max_meV": 1.745803800443646
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.5141005238686867,
+                "max_meV": 4.940386785769135
+              }
+            },
+            "seconds": 82.27162194252014
+          }
+        }
+      },
+      "4": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.6674920714866368,
+                "max_meV": 4.709261361537195
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.33470380994174836,
+                "max_meV": 1.2280368034716105
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.7599333361757569,
+                "max_meV": 4.709261361537195
+              }
+            },
+            "seconds": 23.294083833694458
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.5671704652902384,
+                "max_meV": 5.421788035953057
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2644902606523291,
+                "max_meV": 0.9222470843699426
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.649057282816469,
+                "max_meV": 5.421788035953057
+              }
+            },
+            "seconds": 36.40390992164612
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.199361726771503,
+                "max_meV": 1.7949530180771944
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.08340791451257039,
+                "max_meV": 0.4707819514964129
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.22960266480840386,
+                "max_meV": 1.7949530180771944
+              }
+            },
+            "seconds": 60.28773093223572
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.1763887650606655,
+                "max_meV": 1.7959798699358487
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.07044003150878368,
+                "max_meV": 0.4935797751315363
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.20361586561215606,
+                "max_meV": 1.7959798699358487
+              }
+            },
+            "seconds": 103.0833649635315
+          }
+        }
+      },
+      "5": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 1.3967107592986396,
+                "max_meV": 29.616971516436053
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.4038319051057671,
+                "max_meV": 2.0589514701159217
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.630365703543283,
+                "max_meV": 29.616971516436053
+              }
+            },
+            "seconds": 22.206517934799194
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.9306523561133517,
+                "max_meV": 12.97958601726279
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.1878165367798379,
+                "max_meV": 0.9130674957642526
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.0930808363050502,
+                "max_meV": 12.97958601726279
+              }
+            },
+            "seconds": 35.46515107154846
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.9524970601315074,
+                "max_meV": 14.227646760801349
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.15625331597417708,
+                "max_meV": 1.2259662124014525
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.1209524953194399,
+                "max_meV": 14.227646760801349
+              }
+            },
+            "seconds": 59.53565692901611
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.9445928834710116,
+                "max_meV": 14.05041610438218
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.14932426897373838,
+                "max_meV": 1.1626387496743718
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 1.1119553487137788,
+                "max_meV": 14.05041610438218
+              }
+            },
+            "seconds": 106.57986688613892
+          }
+        }
+      }
+    },
+    "comparison": {
+      "shortlist": [
+        4,
+        5
+      ],
+      "hybrid": {
+        "tier": 4,
+        "all": 0.1763887650606655,
+        "near": 0.07044003150878368,
+        "seconds": 138.54851603507996,
+        "percent": 31.416208249735686
+      },
+      "race": {
+        "tier": 2,
+        "all": 0.3772655923878379,
+        "near": 0.11296869190314444,
+        "seconds": 168.61056184768677,
+        "percent": 38.232849226408604
+      },
+      "best": {
+        "tier": 4,
+        "all": 0.1763887650606655,
+        "near": 0.07044003150878368,
+        "seconds": 441.00966906547546,
+        "percent": 100.0
+      }
+    }
+  },
+  "MoSe2": {
+    "job": "2020825.w003",
+    "tiers": {
+      "1": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.0509460067986702,
+                "max_meV": 0.37332415806901054
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.05427502976726883,
+                "max_meV": 0.26476247137052766
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.049437284063523414,
+                "max_meV": 0.37332415806901054
+              }
+            },
+            "seconds": 14.579499959945679
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.016450610719297272,
+                "max_meV": 0.08977868296788927
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.017602149837009473,
+                "max_meV": 0.07534778901341355
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.01592696422634149,
+                "max_meV": 0.08977868296788927
+              }
+            },
+            "seconds": 20.78042984008789
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.00883254803412435,
+                "max_meV": 0.05418507821097762
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.00894322234885572,
+                "max_meV": 0.04785089991798941
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.008784264456974103,
+                "max_meV": 0.05418507821097762
+              }
+            },
+            "seconds": 28.725586891174316
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.007537895042129185,
+                "max_meV": 0.053112465004945264
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.0076085239864365955,
+                "max_meV": 0.04637179283673021
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.007507151731260822,
+                "max_meV": 0.053112465004945264
+              }
+            },
+            "seconds": 43.95817589759827
+          }
+        }
+      },
+      "2": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.11365871979319869,
+                "max_meV": 1.2918128127248352
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.13446315852540663,
+                "max_meV": 1.2918128127248352
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.10337512150519201,
+                "max_meV": 1.0619044216761964
+              }
+            },
+            "seconds": 18.251250982284546
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.12604663907507152,
+                "max_meV": 1.3436637697350484
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.1428595395955373,
+                "max_meV": 1.3436637697350484
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.11803808102672673,
+                "max_meV": 1.2713161835069542
+              }
+            },
+            "seconds": 27.005220890045166
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.12777814866695952,
+                "max_meV": 1.3239151207811162
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.1461761452014419,
+                "max_meV": 1.3239151207811162
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.11894553362260052,
+                "max_meV": 1.21178087822571
+              }
+            },
+            "seconds": 41.10114097595215
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.1223654161263221,
+                "max_meV": 1.3927473220425313
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.14490146446050192,
+                "max_meV": 1.3927473220425313
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.11121643148113648,
+                "max_meV": 1.1990992330410677
+              }
+            },
+            "seconds": 70.06845688819885
+          }
+        }
+      },
+      "3": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.13238399946980642,
+                "max_meV": 1.6311327230482675
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.13498613928011982,
+                "max_meV": 0.8536041086637525
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.13124294802851008,
+                "max_meV": 1.6311327230482675
+              }
+            },
+            "seconds": 18.63641905784607
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.11347597761944996,
+                "max_meV": 1.4553032710473701
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.11841560157122742,
+                "max_meV": 0.8217468214537504
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.11127237210299507,
+                "max_meV": 1.4553032710473701
+              }
+            },
+            "seconds": 28.269071102142334
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.11466759939343675,
+                "max_meV": 1.4236691440743243
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.11954932850708898,
+                "max_meV": 0.8243986575404705
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.1124913250109622,
+                "max_meV": 1.4236691440743243
+              }
+            },
+            "seconds": 43.98084092140198
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.11478674928988908,
+                "max_meV": 1.3458696236909873
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.12010637383004609,
+                "max_meV": 0.8664918164953406
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.11240879794629309,
+                "max_meV": 1.3458696236909873
+              }
+            },
+            "seconds": 73.29366302490234
+          }
+        }
+      },
+      "4": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.5527017730437849,
+                "max_meV": 5.861995343868998
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.37520545618103696,
+                "max_meV": 1.5202658733213248
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.6137507423853603,
+                "max_meV": 5.861995343868998
+              }
+            },
+            "seconds": 22.160470008850098
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.24400223192738058,
+                "max_meV": 1.5558548433389774
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.20663148022281314,
+                "max_meV": 0.9968213301916329
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.2584924700154093,
+                "max_meV": 1.5558548433389774
+              }
+            },
+            "seconds": 35.52572703361511
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.20560789244469183,
+                "max_meV": 1.3633478853680714
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.20814929147664782,
+                "max_meV": 1.041687972991756
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.2044992984553095,
+                "max_meV": 1.3633478853680714
+              }
+            },
+            "seconds": 56.66513800621033
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.1865136633465686,
+                "max_meV": 0.9535729092213785
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.16978316341729802,
+                "max_meV": 0.9535729092213785
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.19329948397281266,
+                "max_meV": 0.9500543630771574
+              }
+            },
+            "seconds": 93.8936870098114
+          }
+        }
+      },
+      "5": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.5026817912005032,
+                "max_meV": 4.119532598117814
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.35104387459651465,
+                "max_meV": 1.9198125481438844
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.5555734531933336,
+                "max_meV": 4.119532598117814
+              }
+            },
+            "seconds": 20.875973224639893
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.27026959324470085,
+                "max_meV": 3.248573057842208
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.17453092861688194,
+                "max_meV": 0.9431455825814616
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.3024198869394896,
+                "max_meV": 3.248573057842208
+              }
+            },
+            "seconds": 33.11659622192383
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.31342069934403316,
+                "max_meV": 3.498463450704037
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.22884906191915977,
+                "max_meV": 1.4715538413030416
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.3436002258430151,
+                "max_meV": 3.498463450704037
+              }
+            },
+            "seconds": 54.29830622673035
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.40720390211592306,
+                "max_meV": 7.048125159215601
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.20852492342379034,
+                "max_meV": 2.1073211633999556
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.4676616004253452,
+                "max_meV": 7.048125159215601
+              }
+            },
+            "seconds": 94.54033708572388
+          }
+        }
+      }
+    },
+    "comparison": {
+      "shortlist": [
+        3,
+        2
+      ],
+      "hybrid": {
+        "tier": 3,
+        "all": 0.11478674928988908,
+        "near": 0.12010637383004609,
+        "seconds": 100.29888391494751,
+        "percent": 26.692676198633183
+      },
+      "race": {
+        "tier": 1,
+        "all": 0.007537895042129185,
+        "near": 0.0076085239864365955,
+        "seconds": 132.6362590789795,
+        "percent": 35.29866512568036
+      },
+      "best": {
+        "tier": 1,
+        "all": 0.007537895042129185,
+        "near": 0.0076085239864365955,
+        "seconds": 375.75431990623474,
+        "percent": 100.0
+      }
+    }
+  },
+  "MoTe2": {
+    "job": "2020826.w003",
+    "tiers": {
+      "1": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.03434988807679912,
+                "max_meV": 0.6414634684279719
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.030836652433931744,
+                "max_meV": 0.30745569657764094
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.035956861354735456,
+                "max_meV": 0.6414634684279719
+              }
+            },
+            "seconds": 14.422353029251099
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.03037813050907069,
+                "max_meV": 0.6531196057242283
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.021359435084024138,
+                "max_meV": 0.25871765902563126
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.03395618918514601,
+                "max_meV": 0.6531196057242283
+              }
+            },
+            "seconds": 20.98852801322937
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.03343045443352217,
+                "max_meV": 0.6283599587642019
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.027423428616500517,
+                "max_meV": 0.2867912038215792
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.03602684695143197,
+                "max_meV": 0.6283599587642019
+              }
+            },
+            "seconds": 29.20441699028015
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.02717551237068455,
+                "max_meV": 0.6374964120112736
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.018599404610817508,
+                "max_meV": 0.2658009491054436
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.030531568015806934,
+                "max_meV": 0.6374964120112736
+              }
+            },
+            "seconds": 43.96556496620178
+          }
+        }
+      },
+      "2": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.08619725484788156,
+                "max_meV": 1.1629513696509441
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.13451560052758527,
+                "max_meV": 1.1629513696509441
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.04657062653573339,
+                "max_meV": 0.6446802857662526
+              }
+            },
+            "seconds": 18.19352698326111
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.09069207119237851,
+                "max_meV": 1.2335897246997796
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.1394825145687219,
+                "max_meV": 1.2335897246997796
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.05181467486301532,
+                "max_meV": 0.6458465525538415
+              }
+            },
+            "seconds": 27.752063989639282
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.08926452754309314,
+                "max_meV": 1.2285815771124753
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.14007731906513274,
+                "max_meV": 1.2285815771124753
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.047107283452347826,
+                "max_meV": 0.643222759697526
+              }
+            },
+            "seconds": 43.40678691864014
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.08976133959524635,
+                "max_meV": 1.2576845847149798
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.14055413854285126,
+                "max_meV": 1.2576845847149798
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.04781112126526765,
+                "max_meV": 0.6437742245739564
+              }
+            },
+            "seconds": 71.41729092597961
+          }
+        }
+      },
+      "3": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.18047653961391424,
+                "max_meV": 2.1571896299943383
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.1585443517742059,
+                "max_meV": 1.3839803123616434
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.19036792399882962,
+                "max_meV": 2.1571896299943383
+              }
+            },
+            "seconds": 17.31588101387024
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.15380909782708985,
+                "max_meV": 2.1257850328939565
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.11092321830182858,
+                "max_meV": 0.646127920664874
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.1710502533202384,
+                "max_meV": 2.1257850328939565
+              }
+            },
+            "seconds": 26.45222306251526
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.15927430000671647,
+                "max_meV": 2.1005153581687974
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.12051943137128786,
+                "max_meV": 0.6525099996990136
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.17526465178756911,
+                "max_meV": 2.1005153581687974
+              }
+            },
+            "seconds": 40.95031714439392
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.1539365914155963,
+                "max_meV": 2.0578555780552676
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.11155386931913217,
+                "max_meV": 0.672089033221468
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.17101919091776258,
+                "max_meV": 2.0578555780552676
+              }
+            },
+            "seconds": 67.84953093528748
+          }
+        }
+      },
+      "4": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.3058026267801398,
+                "max_meV": 3.183681520488202
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.20391430573951924,
+                "max_meV": 1.446119070974472
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.3451610055603507,
+                "max_meV": 3.183681520488202
+              }
+            },
+            "seconds": 19.18490695953369
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.2916506069648801,
+                "max_meV": 2.8641750382566444
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.20114601264919713,
+                "max_meV": 1.5799404767551373
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.32720470640138544,
+                "max_meV": 2.8641750382566444
+              }
+            },
+            "seconds": 29.629204034805298
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.31621569479240913,
+                "max_meV": 3.50020110309468
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2415916971346075,
+                "max_meV": 1.7068843022043367
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.3471710946166477,
+                "max_meV": 3.50020110309468
+              }
+            },
+            "seconds": 46.68170785903931
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.26885562589090173,
+                "max_meV": 2.9931215793264077
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.17021495563894587,
+                "max_meV": 1.2452224057510897
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.3060224191490962,
+                "max_meV": 2.9931215793264077
+              }
+            },
+            "seconds": 79.71011805534363
+          }
+        }
+      },
+      "5": {
+        "steps": 400,
+        "reason": "iteration_limit",
+        "native": {
+          "optimizer_stopped_by": {
+            "f_limit_reached": false,
+            "g_limit_reached": false,
+            "time_limit": false,
+            "callback": false,
+            "f_increased": false,
+            "h_limit_reached": false
+          },
+          "optimizer_g_converged": false,
+          "optimizer_line_search_success": true,
+          "optimizer_f_converged": false,
+          "optimizer_x_converged": false,
+          "joint_stop_reason": "iteration_limit",
+          "optimizer_termination_code": null
+        },
+        "checkpoints": {
+          "50": {
+            "actual_steps": 50,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.5021544772356235,
+                "max_meV": 5.108295420320985
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.31026364619149477,
+                "max_meV": 1.9026305679750166
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.5736441488518134,
+                "max_meV": 5.108295420320985
+              }
+            },
+            "seconds": 20.943418979644775
+          },
+          "100": {
+            "actual_steps": 100,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.4283296895152908,
+                "max_meV": 3.523566258202493
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2970224129403385,
+                "max_meV": 3.2806409990380203
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.48005558784902397,
+                "max_meV": 3.523566258202493
+              }
+            },
+            "seconds": 32.20000195503235
+          },
+          "200": {
+            "actual_steps": 200,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.3688936839376267,
+                "max_meV": 3.4875950940351785
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2413203061889086,
+                "max_meV": 2.0247038507834603
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.41771653017916716,
+                "max_meV": 3.4875950940351785
+              }
+            },
+            "seconds": 51.403589963912964
+          },
+          "400": {
+            "actual_steps": 400,
+            "development": {
+              "all_target": {
+                "RMS_meV": 0.3636113798673021,
+                "max_meV": 3.8150591421972635
+              },
+              "Ef_pm2": {
+                "RMS_meV": 0.2394454517529422,
+                "max_meV": 2.1047075022195827
+              },
+              "outside_Ef_pm2": {
+                "RMS_meV": 0.41128286749660226,
+                "max_meV": 3.8150591421972635
+              }
+            },
+            "seconds": 91.58289694786072
+          }
+        }
+      }
+    },
+    "comparison": {
+      "shortlist": [
+        3,
+        2
+      ],
+      "hybrid": {
+        "tier": 2,
+        "all": 0.08976133959524635,
+        "near": 0.14055413854285126,
+        "seconds": 97.86951398849487,
+        "percent": 27.605783248005135
+      },
+      "race": {
+        "tier": 1,
+        "all": 0.02717551237068455,
+        "near": 0.018599404610817508,
+        "seconds": 129.16183590888977,
+        "percent": 36.432321983681
+      },
+      "best": {
+        "tier": 1,
+        "all": 0.02717551237068455,
+        "near": 0.018599404610817508,
+        "seconds": 354.5254018306732,
+        "percent": 100.0
+      }
+    }
+  }
+}
