@@ -2,6 +2,8 @@
 import argparse
 import json
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -67,7 +69,8 @@ def score(data, r, c, target_slice, ef):
     diff = np.take_along_axis(levels, idx, axis=1)-target
     chosen = np.take_along_axis(overlap.sum(axis=1), idx, axis=1)
     principal = np.linalg.svd(states[:, target_slice], compute_uv=False)**2
-    return dict(rms_meV=rms(diff, target, ef), overlap_min=float(chosen.min()),
+    return dict(rms_meV=rms(diff, target, ef), band_projection_mean=overlap.sum(axis=2).mean(axis=0).tolist(),
+                overlap_min=float(chosen.min()),
                 overlap_median=float(np.median(chosen)), first_band_mean=float(chosen[:, 0].mean()),
                 principal_min=float(principal.min()), principal_median=float(np.median(principal))), idx
 
@@ -94,11 +97,17 @@ def main():
     for key, typ in [('material', str), ('arm', str), ('extra', int), ('shell', int),
                      ('weight', int), ('seed', int), ('mu', float)]:
         parser.add_argument(key, type=typ)
+    parser.add_argument('--stage', choices=['fidelity', 'cold', 'warm'])
     args = parser.parse_args()
+    args.stage = args.stage or ('warm' if args.arm == 'main' else 'control')
     directory = Path('fits') / '-'.join(map(str, vars(args).values()))
     directory.mkdir(parents=True, exist_ok=True)
     if (directory/'result.json').exists():
         return
+    if args.stage == 'warm':
+        first = directory.with_name(directory.name[:-5] + '-fidelity')
+        if not (first/'result.json').exists():
+            subprocess.run([sys.executable, __file__, *sys.argv[1:8], '--stage', 'fidelity'], check=True)
     start = time.monotonic()
     src = Path(os.environ['AW_DATA'])/'l7-dual-36mat-20261201/runs'/args.material
     meta = json.loads((src/'run.json').read_text())
@@ -118,6 +127,9 @@ def main():
     initial = np.zeros(fit.mask.shape)
     initial[np.where((fit.r==0).all(axis=1))[0][0], centers, np.arange(nw)] = 1
     x = initial[fit.mask] + np.random.default_rng(args.seed).normal(0, .02, fit.mask.sum())
+    if args.stage == 'warm':
+        with np.load(first/'model.npz') as model:
+            x = model['x'].copy()
     weights = np.where(abs(target-ao.ef)<=2, args.weight, 1)
     weights = weights/weights.sum()
     identity = np.eye(energies.shape[1])[:, sl]
@@ -145,9 +157,17 @@ def main():
             coeff = pinv[:, :, sl]
             y = b @ coeff
             miss = y-identity
-            fidelity_weight = args.mu/len(k)
-            value = (factors*abs(y)**2).sum()+fidelity_weight*(abs(miss)**2).sum()
-            z = factors*y + fidelity_weight*miss
+            # o = ||P u||^2. Use the same positive guard in the
+            # denominator and logarithm, including their derivatives.
+            o = np.sum(abs(y)**2, axis=1) + np.finfo(float).tiny
+            scale = (1.0 if args.stage == 'fidelity' else args.mu) / o.size
+            value = -scale * np.log(o).sum()
+            z = -y * (scale/o)[:, None, :]
+            if args.stage != 'fidelity':
+                numerator = (factors * abs(y)**2).sum(axis=1)
+                ratio = numerator / o
+                value += ratio.sum()
+                z += (factors-ratio[:, None, :]) * (y/o[:, None, :])
             grad = (z-b@(pinv@z))@adj(coeff) - miss@adj(pinv@z)
         else:
             levels, states, vectors = projected(b, energies)
@@ -230,7 +250,7 @@ def main():
             stats['original_targets'], indices[name+'_original'] = score(
                 points, fit.r, c, common, ao.ef)
         out[name] = stats
-    np.savez(directory/'model.npz', c=c, r=fit.r, centers=centers, **indices)
+    np.savez(directory/'model.npz', x=x, c=c, r=fit.r, centers=centers, **indices)
     out['seconds'] = elapsed+time.monotonic()-start
     tmp = directory/'result.tmp'
     tmp.write_text(json.dumps(out, indent=2, allow_nan=False))

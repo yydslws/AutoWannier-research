@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def main():
-    smoke = Path('fits/GaN-main-0-2-1-0-1.0/result.json')
+    smoke = Path('fits/GaN-main-0-2-1-0-1.0-warm/result.json')
     if not smoke.exists():
         raise SystemExit('Missing smoke result')
     template = Path('e1c.pbs').read_text()
@@ -22,7 +22,8 @@ def main():
         lines = []
         for extra, weight, seed in itertools.product([0, 2, 4], [1, 4], range(3)):
             args = [material, arm, extra, shell, weight, seed, mu]
-            result = Path('fits')/'-'.join(map(str, args))/'result.json'
+            stage = 'warm' if arm == 'main' else 'control'
+            result = Path('fits')/'-'.join(map(str, [*args, stage]))/'result.json'
             if not result.exists():
                 lines.append(' '.join(map(str, args)))
         if not lines:
