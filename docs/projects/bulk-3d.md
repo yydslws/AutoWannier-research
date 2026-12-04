@@ -95,3 +95,7 @@
   - 解除退回、SMV 外窗解纠缠、+2 个函数：与现行完全相同（未触发或无作用）；+4 个函数反而变差（InPd 46、AsB 9.4）；放宽展宽只对 W 有用（77→58）。
   - **触发阶段 1 闸门**：主因要求加密 k 网格且耗时 >2×，须先报导师。即使 16³，W 仍 14.4 meV，金属目标（≤5 meV）看来达不到；网格加密与折回方式对 SCDM-erfc 同样适用，必须三方同网格比较，不算方法增益。
   - AlP / GaP / 3C-SiC 的 DFT（`2020769/72/73`）已完成。W 无可用外部对照（SCDM-erfc 秩不足，PDWF 未收敛）。
+- **12-04 10:20 复核（Gemini，核查 `b4c7425`、`2019806` 及 w003 `stage1-r1` 原始回执/日志）**：
+  - **关键消融未实际生效（求解器版本滞后于 `2674b25`）**：① `target-bands` 三材料均报 `Unknown frozen policy` 失败；② `W/no-fallback` 虽设 `allow_freeze_fallback=False`，但回执里 `target_freeze_fallback` 仍为 `True`（标志被旧求解器静默忽略）；③ 三材料 `smv` 均无 `pre_joint_smv` 执行记录（同样被静默忽略）；④ 三材料 `old-count` 因与误重交 `2020739` 目录冲突报 `FileExistsError`；⑤ `W/InPd` 的 `target-top` 报 `Frozen count exceeds num_wann`（印证统一能量窗不可行，必须测逐 k 点的 `target-bands`）；⑥ `InPd/AsB` 原参考本就是 +2（11、10 个函数），故 `plus2` 与 `reference` 同一配置。因此"解除退回、SMV 无作用"不成立——这两项与 `target-bands` 根本没测到。
+  - **"主因是 k 网格"只部分成立**：12³→16³ 的大幅下降属实（W 77.1→14.4、InPd 10.4→4.4、AsB 6.8→3.0），且确实触发了 >2× 耗时的阶段 1 闸门（W 6.5×、AsB 2.3×）。但对 W 而言，12³ 下仅放宽展宽 `width` 已从 77.1→57.9 meV，且 16³ 下仍有 14.4 meV（Ef±2 反从 14³ 的 4.94 升至 6.98 meV）；在补测正确版本的 `target-bands`、`no-fallback`、`smv` 前，不能断定主因仅在 k 网格或 5 meV 不可达。
+  - **16³ 对 SCDM-erfc 的影响须拆清**：方法学上，加密 k 网格改善傅里叶插值误差，不算方法增益，三方必须同网格、同函数个数对比；但物理上，12³ 基线 `2019806` 中 SCDM-erfc 在 AsB/InPd 误差高达 360.6 / 847.0 meV、W 选列秩亏（PDWF 亦 160 / 597 / 1767 meV），主因是无冻结窗的目标带漏出而非网格离散误差，加密至 16³ 不会自动消除该差距。
