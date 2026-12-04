@@ -1,0 +1,22 @@
+#!/bin/bash
+#PBS -N E1cFit
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+set -eu
+cd "$PBS_O_WORKDIR"
+status=".$PBS_JOBID.status"
+echo "STARTED $(date -Is) $(hostname)" > "$status"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$status"' EXIT
+source ~/liwensheng/software/autowannier-research/env.sh
+export PYTHONPATH="$AW_DATA/restart-e1/code:$AW_DATA/restart-e1/code/experiments/restart"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+pids=()
+while read -r material arm extra shell weight seed mu; do
+    "$AW_PYTHON" e1c_fit.py "$material" "$arm" "$extra" "$shell" "$weight" "$seed" "$mu" &
+    pids+=("$!")
+done < "$MANIFEST"
+rc=0
+for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+exit "$rc"
