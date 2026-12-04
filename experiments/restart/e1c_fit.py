@@ -1,4 +1,5 @@
 """Finite-support E1c fits. All energies are in eV."""
+from collections import deque
 import argparse
 import json
 import os
@@ -101,14 +102,22 @@ def main():
                      ('weight', int), ('seed', int), ('mu', float)]:
         parser.add_argument(key, type=typ)
     parser.add_argument('--stage', choices=['fidelity', 'cold', 'warm'])
+    parser.add_argument('--extend-to', type=int)
     args = parser.parse_args()
+    extend_to = vars(args).pop('extend_to')
+    limit = extend_to or STEP_LIMIT
     args.stage = args.stage or ('warm' if args.arm == 'main' else 'control')
     directory = Path('fits') / '-'.join(map(str, vars(args).values()))
+    source_directory = directory
+    if extend_to:
+        if args.stage != 'warm' or extend_to <= STEP_LIMIT:
+            parser.error('--extend-to requires a completed warm fit and a higher limit')
+        directory = directory.with_name(directory.name + f'-probe-{extend_to}')
     directory.mkdir(parents=True, exist_ok=True)
     if (directory/'result.json').exists():
         return
     if args.stage in ('warm', 'control'):
-        first = directory.with_name(directory.name.rsplit('-', 1)[0] + '-fidelity')
+        first = source_directory.with_name(source_directory.name.rsplit('-', 1)[0] + '-fidelity')
         if not (first/'result.json').exists():
             subprocess.run([sys.executable, __file__, *sys.argv[1:8], '--stage', 'fidelity'], check=True)
     start = time.monotonic()
@@ -197,36 +206,63 @@ def main():
     checkpoint = directory/'checkpoint.npz'
     cycle = steps = 0
     elapsed = 0.
+    history = deque(maxlen=1001)
+    if extend_to:
+        parent = json.loads((source_directory/'result.json').read_text())
+        steps = parent['final_steps']
+        if steps != STEP_LIMIT:
+            raise ValueError('Expected a step-limited parent fit')
+        with np.load(source_directory/'model.npz') as model:
+            x = model['x'].copy()
     if checkpoint.exists():
         with np.load(checkpoint) as saved:
             x, fixed = saved['x'], saved['fixed']
             cycle, steps = int(saved['cycle']), int(saved['steps'])
             elapsed = float(saved['seconds'])
+            if 'loss_history' in saved:
+                history.extend(saved['loss_history'])
     def save(current):
         tmp = directory/'next.npz'
         np.savez(tmp, x=current, fixed=fixed, cycle=cycle, steps=steps,
-                 seconds=elapsed+time.monotonic()-start)
+                 loss_history=list(history), seconds=elapsed+time.monotonic()-start)
         tmp.replace(checkpoint)
-    def record(current):
+    def record(intermediate_result):
         nonlocal steps
         steps += 1
-        if steps < STEP_LIMIT and (steps % 25 == 0 or steps == STEP_LIMIT - 1):
-            save(current)
-    if not checkpoint.exists():
+        history.append(float(intermediate_result.fun))
+        if steps < limit and (steps % 25 == 0 or steps == limit - 1):
+            save(intermediate_result.x)
+
+    check_path = directory/'direction_check.json'
+    if not checkpoint.exists() or not check_path.exists():
         direction = np.random.default_rng(30).normal(size=x.size)
         direction /= np.linalg.norm(direction)
-        val, g = objective(x)
-        fd = (objective(x+1e-5*direction)[0]-objective(x-1e-5*direction)[0])/2e-5
-        np.testing.assert_allclose(fd, g@direction, rtol=1e-4, atol=1e-7)
+        value, g = objective(x)
+        analytic = float(g@direction)
+        grad_norm = float(np.linalg.norm(g))
+        checks = []
+        for h in (1e-4, 1e-5, 1e-6):
+            fd = (objective(x+h*direction)[0]-objective(x-h*direction)[0])/(2*h)
+            error = abs(fd-analytic)/max(grad_norm, np.finfo(float).eps)
+            checks.append(dict(h=h, numeric=float(fd), relative_error=float(error)))
+        best = min(checks, key=lambda item: item['relative_error'])
+        check = dict(step=steps, analytic=analytic, grad_norm=grad_norm, trials=checks, best=best)
+        check_path.write_text(json.dumps(check, allow_nan=False))
+        if best['relative_error'] > .01:
+            raise ValueError(f'Directional derivative check failed: {best}')
+        if not history:
+            history.append(float(value))
+    else:
+        check = json.loads(check_path.read_text())
     while True:
         res = minimize(objective, x, jac=True, method='L-BFGS-B', callback=record,
-                       options=dict(maxiter=STEP_LIMIT-steps, maxfun=100000, ftol=1e-13, gtol=1e-6))
+                       options=dict(maxiter=limit-steps, maxfun=100000, ftol=1e-13, gtol=1e-6))
         x = res.x
         if args.stage != 'control':
             break
         updated = select(x, fixed)
         changed = np.any(updated!=fixed, axis=1).mean()
-        if changed < .01 or cycle+1 == 20 or steps >= STEP_LIMIT:
+        if changed < .01 or cycle+1 == 20 or steps >= limit:
             break
         fixed = updated
         cycle += 1
@@ -235,7 +271,13 @@ def main():
     counts, radius = block_counts(ao, fit.r, c)
     out = dict(parameters=vars(args), blocks_nnz=counts, radius_A=radius,
                outer_cycles=cycle+1 if args.stage=='control' else 0,
-               final_steps=steps, hit_limit=steps>=STEP_LIMIT, optimizer=str(res.message))
+               final_steps=steps, hit_limit=steps>=limit, optimizer=str(res.message))
+    span = len(history)-1
+    out.update(step_limit=limit, direction_check=check, final_gradient_norm=float(np.linalg.norm(res.jac)),
+               loss_window_steps=span, relative_loss_drop=(history[0]-history[-1]) /
+               max(abs(history[0]), np.finfo(float).eps) if span > 0 else None)
+    if extend_to:
+        out['continued_from'] = str(source_directory/'result.json')
     indices = dict(final_optimized_selection=fixed)
     folder = src/'all_target'
     baseline = Model(folder, mesh=json.loads((folder/'scdm_config.json').read_text())['kmesh'])

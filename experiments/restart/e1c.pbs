@@ -8,7 +8,7 @@ set -eu
 cd "$PBS_O_WORKDIR"
 status=".$PBS_JOBID.status"
 echo "STARTED $(date -Is) $(hostname)" > "$status"
-trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$status"' EXIT
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$status"; exit "$rc"' EXIT
 source ~/liwensheng/software/autowannier-research/env.sh
 export PYTHONPATH="$AW_DATA/restart-e1/code:$AW_DATA/restart-e1/code/experiments/restart"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
