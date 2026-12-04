@@ -28,6 +28,8 @@ function extract(name)
   println(JSON.json((;name,tier=parse(Int,basename(p))+1,ao,link=lk)));flush(stdout)
  end
 end
-for name in ARGS
- extract(name);GC.gc()
+if abspath(PROGRAM_FILE)==@__FILE__
+ for name in ARGS
+  extract(name);GC.gc()
+ end
 end
