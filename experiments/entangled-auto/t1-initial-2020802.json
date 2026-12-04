@@ -1,0 +1,338 @@
+{
+  "job": "2020802.w003",
+  "exit_code": 0,
+  "seconds": 426,
+  "configuration": "smallest tier, archived training mesh",
+  "results": {
+    "W": {
+      "gamma": {
+        "worst": 1.1690916307141577e-06,
+        "weak": 943,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 4.742157192819219e-06,
+        "weak": 943,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 4.742157192819219e-06,
+        "weak": 943,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 1.1690916307141577e-06,
+        "weak": 943,
+        "rank_deficient": 0
+      }
+    },
+    "InPd": {
+      "gamma": {
+        "worst": 0.0024403464192693557,
+        "weak": 79,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.006211716720872327,
+        "weak": 7,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.006211716720872327,
+        "weak": 7,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.08965106761569024,
+        "weak": 871,
+        "rank_deficient": 0
+      }
+    },
+    "AsB": {
+      "gamma": {
+        "worst": 0.0007196410611844449,
+        "weak": 976,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.14420800826281954,
+        "weak": 943,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.14420800826281954,
+        "weak": 943,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.1442080082628194,
+        "weak": 943,
+        "rank_deficient": 0
+      }
+    },
+    "BP": {
+      "gamma": {
+        "worst": 0.007028317895061747,
+        "weak": 401,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.07723986534183364,
+        "weak": 311,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.07723986534183364,
+        "weak": 311,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.06910760146915738,
+        "weak": 289,
+        "rank_deficient": 0
+      }
+    },
+    "hBN": {
+      "gamma": {
+        "worst": 0.022994586577768802,
+        "weak": 319,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.09975738763921485,
+        "weak": 401,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.09975738763921485,
+        "weak": 401,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.09975738763921489,
+        "weak": 401,
+        "rank_deficient": 0
+      }
+    },
+    "GaN": {
+      "gamma": {
+        "worst": 0.010094091213061616,
+        "weak": 13,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.047735053237704425,
+        "weak": 401,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.047735053237704425,
+        "weak": 401,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.047735053237704425,
+        "weak": 401,
+        "rank_deficient": 0
+      }
+    },
+    "GaS": {
+      "gamma": {
+        "worst": 0.00011200358010456285,
+        "weak": 401,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.07122892777743432,
+        "weak": 301,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.048650212159446704,
+        "weak": 301,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.04865021215944678,
+        "weak": 301,
+        "rank_deficient": 0
+      }
+    },
+    "InSe": {
+      "gamma": {
+        "worst": 0.10239430454734752,
+        "weak": 289,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.1057099791239275,
+        "weak": 60,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.10239430454734742,
+        "weak": 289,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.10239430454734749,
+        "weak": 289,
+        "rank_deficient": 0
+      }
+    },
+    "GaSe": {
+      "gamma": {
+        "worst": 0.022625652644226685,
+        "weak": 40,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.0947158649053878,
+        "weak": 60,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.0947158649053878,
+        "weak": 60,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.09471586490538782,
+        "weak": 60,
+        "rank_deficient": 0
+      }
+    },
+    "GaTe": {
+      "gamma": {
+        "worst": 0.043318016345402825,
+        "weak": 13,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.07852621723745622,
+        "weak": 542,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.07171310766128865,
+        "weak": 244,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.07606583966817672,
+        "weak": 201,
+        "rank_deficient": 0
+      }
+    },
+    "InTe": {
+      "gamma": {
+        "worst": 0.03622053945055648,
+        "weak": 13,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.08917794776804781,
+        "weak": 60,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.07795601648982772,
+        "weak": 335,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.06839397104933553,
+        "weak": 401,
+        "rank_deficient": 0
+      }
+    },
+    "InS": {
+      "gamma": {
+        "worst": 0.020812786714085107,
+        "weak": 237,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.11334834404574283,
+        "weak": 13,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.11334834404574283,
+        "weak": 13,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.11334834404574283,
+        "weak": 13,
+        "rank_deficient": 0
+      }
+    },
+    "TBG76": {
+      "gamma": {
+        "worst": 0.04130133136851228,
+        "weak": 21,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.05042559782982173,
+        "weak": 22,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.04703287504300983,
+        "weak": 4,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.04910831238102156,
+        "weak": 18,
+        "rank_deficient": 0
+      }
+    },
+    "Si63": {
+      "gamma": {
+        "worst": 0.03027197148845063,
+        "weak": 1,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.030271971488483485,
+        "weak": 1,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.030271971488483485,
+        "weak": 1,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.03027197148845063,
+        "weak": 1,
+        "rank_deficient": 0
+      }
+    },
+    "TBG148": {
+      "gamma": {
+        "worst": 0.04282744343933455,
+        "weak": 3,
+        "rank_deficient": 0
+      },
+      "exchange": {
+        "worst": 0.043052371539401335,
+        "weak": 3,
+        "rank_deficient": 0
+      },
+      "t1": {
+        "worst": 0.038231548878363115,
+        "weak": 3,
+        "rank_deficient": 0
+      },
+      "anchor": {
+        "worst": 0.045344706442898584,
+        "weak": 11,
+        "rank_deficient": 0
+      }
+    }
+  }
+}
