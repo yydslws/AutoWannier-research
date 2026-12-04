@@ -1,6 +1,8 @@
 module subspace_opt
 
 using LinearAlgebra
+using Random
+include("hamiltonian_objective.jl")
 import Optim
 using ..kmesh
 using ..kmesh: KPoints, k_chunks, foreach_k
@@ -676,6 +678,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  spread_form::String="log", lambda::Float64=10.0, prox::Float64=0.5,
                                  iters::Int=6000, seconds::Float64=1800.0, g_tol::Float64=1e-6,
                                  optimizer::String="cg", lbfgs_m::Int=20, checkpoint=nothing, checkpoint_iters=Int[],
+                                 extra_weight=0.0, probe=nothing, check_extra=false,
                                  use_grassmann::Bool=true,
                                  allow_freeze_fallback::Bool=true,
                                  fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
@@ -715,6 +718,10 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     x0 = pack_state(M, Q0, W0_gauge)
     scale = W0 / nk
 
+    extra_energies = extra_weight == 0 ? nothing : [e[act_union] for e in energies]
+    extra_grad = extra_weight == 0 ? nothing : similar(GU_buf)
+    base_factor = 1.0
+    extra_factor = 0.0
     lam_buf = zeros(Float64, nk); prox_buf = zeros(Float64, nk)
     function fg!(F, G, x::AbstractVector{ComplexF64})
         fill!(U_buf, zero(ComplexF64))
@@ -766,6 +773,11 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                 prox > 0.0 && (val += prox_buf[k])
             end
         end
+        if extra_factor != 0
+            extra = hamiltonian_term!(isnothing(G) ? nothing : extra_grad, U_buf, extra_energies, K_c, probe)
+            val += extra_factor * extra
+            isnothing(G) || (GU_buf .+= extra_factor .* extra_grad)
+        end
         if G !== nothing
             fill!(G, zero(ComplexF64))
             foreach_k(nk) do k, _
@@ -801,11 +813,48 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                 end
             end
         end
+        if base_factor != 1
+            val *= base_factor
+            isnothing(G) || (G .*= base_factor)
+        end
         return F !== nothing ? val : nothing
     end
 
     t0 = time()
     init_obj = fg!(1.0, nothing, x0)
+    if extra_weight != 0
+        extra0 = hamiltonian_term!(nothing, U_buf, extra_energies, K_c, probe)
+        all(v -> isfinite(v) && v > 0, (init_obj, extra0)) || error("Invalid initial objective normalization")
+        base_factor = inv(init_obj)
+        extra_factor = extra_weight * init_obj / extra0
+        if check_extra
+            # Isolate the new packed gradient by subtracting the baseline.
+            rng = MersenneTwister(20261204)
+            g = similar(x0)
+            function extra_only(x, grad)
+                saved = extra_factor
+                total = fg!(1.0, grad, x)
+                extra_factor = 0.0
+                gb = isnothing(grad) ? nothing : similar(grad)
+                base = fg!(1.0, gb, x)
+                extra_factor = saved
+                isnothing(grad) || (grad .-= gb)
+                return total-base
+            end
+            extra_only(x0, g)
+            for trial in 1:3
+                direction = randn(rng, ComplexF64, length(x0))
+                direction ./= norm(direction)
+                h = 1e-5
+                fd = (extra_only(x0+h*direction,nothing)-extra_only(x0-h*direction,nothing))/(2h)
+                analytic = real(dot(g,direction))
+                err = abs(fd-analytic)/max(abs(fd),abs(analytic),eps())
+                println(stderr,"EXTRA_GRADIENT_RELATIVE_ERROR ",err)
+                err < 1e-5 || error("BP gradient mismatch: $err")
+            end
+        end
+        init_obj = fg!(1.0, nothing, x0)
+    end
     inv_diag = ones(Float64, M.total_len)
     for k in 1:nk
         nrk = nr[k]

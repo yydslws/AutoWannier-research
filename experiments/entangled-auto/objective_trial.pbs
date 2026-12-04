@@ -1,0 +1,23 @@
+#!/bin/bash
+#PBS -N jointobj
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=00:10:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+cd "$PBS_O_WORKDIR"
+source ~/liwensheng/software/autowannier-research/env.sh
+export PYTHONPATH="$PWD/code" JULIA_NUM_THREADS=4 AW_BLAS_THREADS=1 OPENBLAS_NUM_THREADS=1
+pids=()
+for tier in 1 2 3 4 5; do
+    "$AW_PYTHON" code/experiments/entangled-auto/objective_trial.py "$MATERIAL" "$METHOD" "$WEIGHT" "$tier" &
+    pids+=("$!")
+done
+rc=0
+for pid in "${pids[@]}"; do
+    wait "$pid" || rc=1
+done
+exit "$rc"
