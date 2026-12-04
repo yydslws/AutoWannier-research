@@ -112,7 +112,9 @@ def main():
         parser.add_argument(name, type=typ)
     parser.add_argument('--interval', type=int, choices=(0, 1000, 5000))
     parser.add_argument('--check-only', action='store_true')
+    parser.add_argument('--warm-dir', type=Path, help='directory containing fidelity fit folders')
     args = parser.parse_args()
+    warm_dir = vars(args).pop('warm_dir')
     check_only = vars(args).pop('check_only')
     interval = vars(args).pop('interval')
     start = time.monotonic()
@@ -124,6 +126,8 @@ def main():
         if args.seed >= 3:
             first = Path('warm/fits')/first.name
         key += f'-K{interval}'
+    if warm_dir is not None:
+        first = warm_dir/first.name
     dest = Path('fits')/key
     dest.mkdir(parents=True, exist_ok=True)
     if (dest/'result.json').exists():

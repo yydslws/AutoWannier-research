@@ -60,7 +60,8 @@ def projected(b, energies):
 def rms(diff, target, ef):
     def calc(d):
         return float(1000*np.sqrt(np.mean(d**2)))
-    return [calc(diff), calc(diff[abs(target-ef) <= 2])]
+    window = diff[abs(target-ef) <= 2]
+    return [calc(diff), calc(window) if window.size else None]
 
 
 def score(data, r, c, target_slice, ef):
@@ -103,7 +104,9 @@ def main():
         parser.add_argument(key, type=typ)
     parser.add_argument('--stage', choices=['fidelity', 'cold', 'warm'])
     parser.add_argument('--extend-to', type=int)
+    parser.add_argument('--check-only', action='store_true', help='save the checked initial model for preflight')
     args = parser.parse_args()
+    check_only = vars(args).pop('check_only')
     extend_to = vars(args).pop('extend_to')
     limit = extend_to or STEP_LIMIT
     args.stage = args.stage or ('warm' if args.arm == 'main' else 'control')
@@ -267,6 +270,9 @@ def main():
             history.append(float(value))
     else:
         check = json.loads(check_path.read_text())
+    if check_only:
+        np.savez(directory/'initial.npz', x=x, c=fit.normalized(x)[0], r=fit.r, centers=centers)
+        return
     while True:
         res = minimize(objective, x, jac=True, method='L-BFGS-B', callback=record,
                        options=dict(maxiter=limit-steps, maxfun=100000, ftol=1e-13, gtol=1e-6))
