@@ -1,0 +1,9 @@
+# E1b development validation
+
+324 final JSON/coefficient pairs on w003, jobs 2020938–2020955 and 2020976–2020988. Each material has the full product of 3 orbital counts, 3 shells, 3 penalty strengths, 2 weights and 3 seeds. Each row scores its own frozen coefficients on the same 512 development points (seed 6120401, kz=0). No holdout data are used.
+
+- stable counts final changed <0.01 within 20 outer cycles. A loss-based stop alone does not count. changed is the fraction of points where the selected index set changed in the last cycle. With eight orbitals all eight Ritz values are selected.
+- any_cap and last_cap use recorded inner iteration counts (5000) for any cycle and for the last cycle respectively.
+- all_meV and ef2_meV are unweighted RMS against the eight energy-ordered reference bands. The second uses the reference-energy window. At evaluation, rank Ritz states by target-subspace overlap, with low-subspace weight above 0.5 ineligible unless needed to fill eight slots (fill by smallest low weight). Order selected energies before taking differences. The fit's 0.05 previous-selection bonus requires history and final indices were not archived in the coefficient files. Use no previous-selection bonus for this stateless evaluation. Both weighted MSEs (eV squared) are provided. In 142/324 rows they differ by more than 1e-8 eV squared.
+- b0_cut_A is the largest cell translation length of projected D1 Hamiltonian blocks with maximum absolute entry above 1e-10 eV. Keep B0 Hamiltonian and overlap blocks within this radius, including the boundary. Use the first eight B0 eigenvalues, as in the original B0 evaluation. B0 columns are populated only for matching orbital counts (GaN 10, graphene 12).
+- seconds is the successful fit's recorded runtime, including checkpoint time carried by that fit, excluding failed earlier attempts and queue time.
