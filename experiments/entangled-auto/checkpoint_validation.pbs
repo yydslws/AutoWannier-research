@@ -11,6 +11,8 @@ trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
 cd "$PBS_O_WORKDIR"
 source ~/liwensheng/software/autowannier-research/env.sh
 export PYTHONPATH="$PWD/code" JULIA_NUM_THREADS=4 AW_BLAS_THREADS=1 OPENBLAS_NUM_THREADS=1
+# Replace MATERIAL_NAME with the material before submitting this template.
+MATERIAL=MATERIAL_NAME
 pids=()
 for tier in 1 2 3 4 5; do
     mkdir -p "$PBS_JOBID/tier-$tier"
