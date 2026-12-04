@@ -37,6 +37,41 @@ def active_guard_check():
     return error
 
 
+def assign_bands(overlaps, previous=None):
+    if previous is not None:
+        indices = previous[..., None]
+        np.put_along_axis(overlaps, indices,
+                          np.take_along_axis(overlaps, indices, axis=2)+.05, axis=2)
+    return np.stack([linear_sum_assignment(-p)[1] for p in overlaps])
+
+
+def optimize(x, fixed, value, objective, select, dest):
+    history = deque([value], maxlen=1001)
+    changes = []
+    steps = 0
+    def record(intermediate_result):
+        history.append(float(intermediate_result.fun))
+    while steps < 15000:
+        res = minimize(objective, x, args=(fixed,), jac=True, method='L-BFGS-B', callback=record,
+                       options=dict(maxiter=15000-steps, maxfun=100000, ftol=1e-13, gtol=1e-6))
+        x = res.x
+        steps += res.nit
+        if not res.success and steps < 15000:
+            raise RuntimeError(res.message)
+        if steps == 15000:
+            break
+        updated = select(x, fixed)
+        swaps = (updated!=fixed).sum(axis=1)
+        changes.append(dict(step=steps, changed_pairs=int(swaps.sum()), changed_k=int((swaps>0).sum())))
+        fixed = updated
+        if not swaps.any():
+            break
+        if res.nit == 0 and len(changes)>1 and changes[-2]['step']==steps:
+            raise RuntimeError('Band reassignment stalled')
+        np.savez(dest/'checkpoint.npz', x=x, steps=steps, fixed=fixed)
+    return x, fixed, history, changes, steps, res
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name, typ in [('material', str), ('extra', int), ('shell', int), ('weight', int),
@@ -71,12 +106,9 @@ def main():
         b = transform @ frame(fit.phase, c)
         _, states, _ = projected(b, energies)
         overlaps = abs(states[:, sl])**2
-        if previous is not None:
-            np.put_along_axis(overlaps, previous,
-                              np.take_along_axis(overlaps, previous, axis=2)+.05, axis=2)
-        return np.stack([linear_sum_assignment(-p)[1] for p in overlaps])
+        return assign_bands(overlaps, previous)
 
-    def objective(x):
+    def objective(x, fixed):
         c, norms = fit.normalized(x)
         b = transform @ frame(fit.phase, c)
         chol = np.linalg.cholesky(adj(b)@b)
@@ -109,39 +141,17 @@ def main():
     fixed = select(x)
     direction = np.random.default_rng(30).normal(size=x.size)
     direction /= np.linalg.norm(direction)
-    value, grad = objective(x)
+    value, grad = objective(x, fixed)
     analytic = float(grad@direction)
     trials = []
     for delta in (1e-4, 1e-5, 1e-6):
-        numeric = (objective(x+delta*direction)[0]-objective(x-delta*direction)[0])/(2*delta)
+        numeric = (objective(x+delta*direction, fixed)[0]-objective(x-delta*direction, fixed)[0])/(2*delta)
         trials.append(abs(numeric-analytic)/max(np.linalg.norm(grad), np.finfo(float).eps))
     error = min(trials)
     (dest/'direction_check.json').write_text(json.dumps(dict(relative_error=error, active_guard_error=active_guard_check(), trials=trials), allow_nan=False))
     if not error <= .01:
         raise ValueError(f'Full objective derivative check failed: {error}')
-    history = deque([value], maxlen=1001)
-    changes = []
-    steps = 0
-    def record(intermediate_result):
-        history.append(float(intermediate_result.fun))
-    while steps < 15000:
-        res = minimize(objective, x, jac=True, method='L-BFGS-B', callback=record,
-                       options=dict(maxiter=15000-steps, maxfun=100000, ftol=1e-13, gtol=1e-6))
-        x = res.x
-        steps += res.nit
-        if not res.success and steps < 15000:
-            raise RuntimeError(res.message)
-        if steps == 15000:
-            break
-        updated = select(x, fixed)
-        swaps = (updated!=fixed).sum(axis=1)
-        changes.append(dict(step=steps, changed_pairs=int(swaps.sum()), changed_k=int((swaps>0).sum())))
-        fixed = updated
-        if not swaps.any():
-            break
-        if res.nit == 0 and len(changes)>1 and changes[-2]['step']==steps:
-            raise RuntimeError('Band reassignment stalled')
-        np.savez(dest/'checkpoint.npz', x=x, steps=steps, fixed=fixed)
+    x, fixed, history, changes, steps, res = optimize(x, fixed, value, objective, select, dest)
     c = fit.normalized(x)[0]
     counts, radius = block_counts(ao, fit.r, c)
     folder = src/'all_target'
