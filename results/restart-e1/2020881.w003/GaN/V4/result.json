@@ -1,0 +1,29 @@
+{
+  "material": "GaN",
+  "arm": "V4",
+  "rows": [
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.002067906783150669,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 176.383235820951,
+          "max_meV": 1372.758057508892
+        },
+        "Ef_pm2": {
+          "RMS_meV": 74.26115920396653,
+          "max_meV": 460.87953561704165
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 182.79282473431985,
+          "max_meV": 1372.758057508892
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 11.784549089486497
+    }
+  ],
+  "seconds": 0.6292593404650688
+}

@@ -1,0 +1,29 @@
+{
+  "material": "graphene",
+  "arm": "V4",
+  "rows": [
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.06476821961718071,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 417.2098122280375,
+          "max_meV": 5572.89045765751
+        },
+        "Ef_pm2": {
+          "RMS_meV": 37.68168026741631,
+          "max_meV": 67.18771798384893
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 427.59038072626174,
+          "max_meV": 5572.89045765751
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 9.868925041725413
+    }
+  ],
+  "seconds": 0.6474537216126919
+}

@@ -1,0 +1,117 @@
+{
+  "rows": [
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 2025.3965134573266,
+          "max_meV": 6187.421984459174
+        },
+        "Ef_pm2": {
+          "RMS_meV": 351.9485997170195,
+          "max_meV": 583.0223429232994
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2078.6588037561414,
+          "max_meV": 6187.421984459174
+        }
+      },
+      "params": 96,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        35,
+        7.40169378129406
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 455.31540821889956,
+          "max_meV": 1650.4076556751634
+        },
+        "Ef_pm2": {
+          "RMS_meV": 27.354178665203726,
+          "max_meV": 38.81590528531209
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 467.6128571171602,
+          "max_meV": 1650.4076556751634
+        }
+      },
+      "params": 408,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        59,
+        9.868925041725413
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 172.34714277118462,
+          "max_meV": 659.0283773017394
+        },
+        "Ef_pm2": {
+          "RMS_meV": 11.706368612843358,
+          "max_meV": 19.81164371437316
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 176.99737429985922,
+          "max_meV": 659.0283773017394
+        }
+      },
+      "params": 1032,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        89,
+        12.336156302156766
+      ],
+      "delta": 0.0,
+      "offset": 0
+    }
+  ],
+  "trace": [
+    {
+      "nit": 29,
+      "reason": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "success": true
+    },
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    }
+  ]
+}

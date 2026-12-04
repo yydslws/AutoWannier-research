@@ -1,0 +1,202 @@
+{
+  "rows": [
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 120.90366731608002,
+          "max_meV": 454.34395633562195
+        },
+        "Ef_pm2": {
+          "RMS_meV": 28.594145701129293,
+          "max_meV": 43.02165172402184
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 123.9997679953492,
+          "max_meV": 454.34395633562195
+        }
+      },
+      "params": 510,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        59,
+        9.868925041725413
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 312.8033162447171,
+          "max_meV": 1152.4092143919765
+        },
+        "Ef_pm2": {
+          "RMS_meV": 26.519682517612207,
+          "max_meV": 44.863048142294026
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 321.2217634394441,
+          "max_meV": 1152.4092143919765
+        }
+      },
+      "params": 459,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        59,
+        9.868925041725413
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 602.3839933320454,
+          "max_meV": 2237.4786649476823
+        },
+        "Ef_pm2": {
+          "RMS_meV": 30.719601846502812,
+          "max_meV": 50.55361380029133
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 618.6698170569058,
+          "max_meV": 2237.4786649476823
+        }
+      },
+      "params": 408,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        59,
+        9.868925041725413
+      ],
+      "delta": 0.0,
+      "offset": 0
+    }
+  ],
+  "trace": [
+    {
+      "nit": 12,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 5,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    }
+  ]
+}

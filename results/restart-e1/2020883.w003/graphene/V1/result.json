@@ -1,0 +1,73 @@
+{
+  "material": "graphene",
+  "arm": "V1",
+  "rows": [
+    {
+      "shell": 0,
+      "spread": 0.0,
+      "loss": 4.102251238996747,
+      "termination": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 2005.5382794765815,
+          "max_meV": 6326.900759019626
+        },
+        "Ef_pm2": {
+          "RMS_meV": 352.1577932523341,
+          "max_meV": 723.5956194509209
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 2054.3106772218784,
+          "max_meV": 6326.900759019626
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 7.40169378129406
+    },
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.20735728297291417,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 749.6783059589632,
+          "max_meV": 8825.675173556689
+        },
+        "Ef_pm2": {
+          "RMS_meV": 33.14999681287512,
+          "max_meV": 63.864467528018665
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 768.4462125622421,
+          "max_meV": 8825.675173556689
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 9.868925041725413
+    },
+    {
+      "shell": 2,
+      "spread": 0.0,
+      "loss": 0.02975063937498862,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 920.9401260722126,
+          "max_meV": 19087.28299224406
+        },
+        "Ef_pm2": {
+          "RMS_meV": 13.041161691661728,
+          "max_meV": 35.94998596539689
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 944.0355469118316,
+          "max_meV": 19087.28299224406
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 12.336156302156766
+    }
+  ],
+  "seconds": 1.700377780944109
+}

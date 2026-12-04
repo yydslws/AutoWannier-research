@@ -1,0 +1,26 @@
+{
+  "material": "hBN",
+  "arm": "V4",
+  "rows": [
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.32433120843999963,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 650.6626530327276,
+          "max_meV": 3743.2649328651078
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 650.6626530327276,
+          "max_meV": 3743.2649328651078
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 10.041067977236374
+    }
+  ],
+  "seconds": 0.6431957334280014
+}

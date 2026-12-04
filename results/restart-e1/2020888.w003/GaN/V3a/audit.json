@@ -1,0 +1,43 @@
+{
+  "rows": [
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 43.51537419222486,
+          "max_meV": 138.28966668948172
+        },
+        "Ef_pm2": {
+          "RMS_meV": 10.804333244256672,
+          "max_meV": 20.8670098563557
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 45.21248337918161,
+          "max_meV": 138.28966668948172
+        }
+      },
+      "params": 504,
+      "data": 192,
+      "raw": [
+        23,
+        8.647494882679645
+      ],
+      "b0": [
+        625,
+        67.93337120849611
+      ],
+      "size": [
+        45,
+        11.784549089486497
+      ],
+      "delta": 0.0,
+      "offset": 5
+    }
+  ],
+  "trace": [
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    }
+  ]
+}

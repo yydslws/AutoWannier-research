@@ -1,0 +1,64 @@
+{
+  "material": "hBN",
+  "arm": "V1",
+  "rows": [
+    {
+      "shell": 0,
+      "spread": 0.0,
+      "loss": 2.3498484204426933,
+      "termination": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 1500.6519353496794,
+          "max_meV": 4369.010181347439
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1500.6519353496794,
+          "max_meV": 4369.010181347439
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 7.530800982927279
+    },
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.2520197774375118,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 587.0891763419841,
+          "max_meV": 3531.7050994201973
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 587.0891763419841,
+          "max_meV": 3531.7050994201973
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 10.041067977236374
+    },
+    {
+      "shell": 2,
+      "spread": 0.0,
+      "loss": 0.17870625526335066,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 525.9205968152401,
+          "max_meV": 3628.9637698813094
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 525.9205968152401,
+          "max_meV": 3628.9637698813094
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 12.551334971545467
+    }
+  ],
+  "seconds": 1.611716564744711
+}

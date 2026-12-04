@@ -1,0 +1,73 @@
+{
+  "material": "GaN",
+  "arm": "V1",
+  "rows": [
+    {
+      "shell": 0,
+      "spread": 0.0,
+      "loss": 0.047897881361903885,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 294.110765134926,
+          "max_meV": 1381.8851418481195
+        },
+        "Ef_pm2": {
+          "RMS_meV": 216.8877261496625,
+          "max_meV": 672.491073243725
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 300.0838368470103,
+          "max_meV": 1381.8851418481195
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 8.647494882679645
+    },
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.00182603458432564,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 143.11787497365918,
+          "max_meV": 1040.4500242393838
+        },
+        "Ef_pm2": {
+          "RMS_meV": 35.109379167853476,
+          "max_meV": 164.38721230623355
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 149.04396797996412,
+          "max_meV": 1040.4500242393838
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 11.784549089486497
+    },
+    {
+      "shell": 2,
+      "spread": 0.0,
+      "loss": 0.000508894404391088,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 179.7696368843538,
+          "max_meV": 1606.4282102303275
+        },
+        "Ef_pm2": {
+          "RMS_meV": 19.766916312774534,
+          "max_meV": 92.75933265677861
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 187.5863229041043,
+          "max_meV": 1606.4282102303275
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 14.977900494993014
+    }
+  ],
+  "seconds": 1.8990532159805298
+}

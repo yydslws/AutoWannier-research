@@ -1,0 +1,73 @@
+{
+  "material": "graphene",
+  "arm": "V2",
+  "rows": [
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.20735728297291417,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 749.6783059589632,
+          "max_meV": 8825.675173556689
+        },
+        "Ef_pm2": {
+          "RMS_meV": 33.14999681287512,
+          "max_meV": 63.864467528018665
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 768.4462125622421,
+          "max_meV": 8825.675173556689
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 9.868925041725413
+    },
+    {
+      "shell": 1,
+      "spread": 0.0001,
+      "loss": 0.20835497700082456,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 749.7668510804729,
+          "max_meV": 8858.68529512495
+        },
+        "Ef_pm2": {
+          "RMS_meV": 32.369179277868646,
+          "max_meV": 62.03943775055176
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 768.5386735760914,
+          "max_meV": 8858.68529512495
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 9.868925041725413
+    },
+    {
+      "shell": 1,
+      "spread": 0.001,
+      "loss": 0.21174733602948256,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 752.187553732703,
+          "max_meV": 8854.50186171921
+        },
+        "Ef_pm2": {
+          "RMS_meV": 29.364098269687695,
+          "max_meV": 53.918058058124
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 771.0263171382583,
+          "max_meV": 8854.50186171921
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 9.868925041725413
+    }
+  ],
+  "seconds": 1.43143105879426
+}

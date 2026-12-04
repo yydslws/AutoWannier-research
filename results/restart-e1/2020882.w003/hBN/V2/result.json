@@ -1,0 +1,64 @@
+{
+  "material": "hBN",
+  "arm": "V2",
+  "rows": [
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.2520197774375118,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 587.0891763419841,
+          "max_meV": 3531.7050994201973
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 587.0891763419841,
+          "max_meV": 3531.7050994201973
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 10.041067977236374
+    },
+    {
+      "shell": 1,
+      "spread": 0.0001,
+      "loss": 0.252398510427862,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 587.0369880171655,
+          "max_meV": 3531.7178875258683
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 587.0369880171655,
+          "max_meV": 3531.7178875258683
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 10.041067977236374
+    },
+    {
+      "shell": 1,
+      "spread": 0.001,
+      "loss": 0.2541785378889716,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 586.7586167854497,
+          "max_meV": 3533.14050267716
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 586.7586167854497,
+          "max_meV": 3533.14050267716
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 10.041067977236374
+    }
+  ],
+  "seconds": 1.4094233140349388
+}

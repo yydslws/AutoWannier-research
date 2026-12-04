@@ -1,0 +1,108 @@
+{
+  "rows": [
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 1532.9146464673513,
+          "max_meV": 4356.962334328543
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 1532.9146464673513,
+          "max_meV": 4356.962334328543
+        }
+      },
+      "params": 96,
+      "data": 192,
+      "raw": [
+        35,
+        7.530800982927279
+      ],
+      "b0": [
+        625,
+        52.174919696478746
+      ],
+      "size": [
+        35,
+        7.530800982927279
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 501.9752788300332,
+          "max_meV": 2131.6059513344358
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 501.9752788300332,
+          "max_meV": 2131.6059513344358
+        }
+      },
+      "params": 408,
+      "data": 192,
+      "raw": [
+        35,
+        7.530800982927279
+      ],
+      "b0": [
+        625,
+        52.174919696478746
+      ],
+      "size": [
+        59,
+        10.041067977236374
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 422.6969579714935,
+          "max_meV": 2007.9255153284982
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 422.6969579714935,
+          "max_meV": 2007.9255153284982
+        }
+      },
+      "params": 1032,
+      "data": 192,
+      "raw": [
+        35,
+        7.530800982927279
+      ],
+      "b0": [
+        625,
+        52.174919696478746
+      ],
+      "size": [
+        89,
+        12.551334971545467
+      ],
+      "delta": 0.0,
+      "offset": 0
+    }
+  ],
+  "trace": [
+    {
+      "nit": 16,
+      "reason": "CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH",
+      "success": true
+    },
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    }
+  ]
+}

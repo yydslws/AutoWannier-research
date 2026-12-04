@@ -1,0 +1,117 @@
+{
+  "rows": [
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 455.31540821889956,
+          "max_meV": 1650.4076556751634
+        },
+        "Ef_pm2": {
+          "RMS_meV": 27.354178665203726,
+          "max_meV": 38.81590528531209
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 467.6128571171602,
+          "max_meV": 1650.4076556751634
+        }
+      },
+      "params": 408,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        59,
+        9.868925041725413
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 455.93892182204206,
+          "max_meV": 1640.0684038140696
+        },
+        "Ef_pm2": {
+          "RMS_meV": 26.753983069142347,
+          "max_meV": 37.535965148694395
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 468.2552366298397,
+          "max_meV": 1640.0684038140696
+        }
+      },
+      "params": 408,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        59,
+        9.868925041725413
+      ],
+      "delta": 0.0,
+      "offset": 0
+    },
+    {
+      "dev": {
+        "all_target": {
+          "RMS_meV": 455.4546547130017,
+          "max_meV": 1609.6198391782882
+        },
+        "Ef_pm2": {
+          "RMS_meV": 25.050174850104856,
+          "max_meV": 33.25870225510119
+        },
+        "outside_Ef_pm2": {
+          "RMS_meV": 467.76298266587037,
+          "max_meV": 1609.6198391782882
+        }
+      },
+      "params": 408,
+      "data": 192,
+      "raw": [
+        35,
+        7.40169378129406
+      ],
+      "b0": [
+        625,
+        51.280438765071544
+      ],
+      "size": [
+        59,
+        9.868925041725413
+      ],
+      "delta": 0.0,
+      "offset": 0
+    }
+  ],
+  "trace": [
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    },
+    {
+      "nit": 35,
+      "reason": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "success": false
+    }
+  ]
+}

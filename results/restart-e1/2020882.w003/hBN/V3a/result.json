@@ -1,0 +1,36 @@
+{
+  "material": "hBN",
+  "arm": "V3a",
+  "rows": [
+    {
+      "shell": 1,
+      "spread": 0.0,
+      "loss": 0.26139492312729434,
+      "termination": "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT",
+      "radii_A": [
+        1.449303,
+        1.449303,
+        1.449303,
+        1.449303,
+        1.449303,
+        1.449303,
+        1.449303,
+        1.449303
+      ],
+      "metrics": {
+        "all_target": {
+          "RMS_meV": 586.5665311700984,
+          "max_meV": 3533.546833080395
+        },
+        "Ef_pm2": null,
+        "outside_Ef_pm2": {
+          "RMS_meV": 586.5665311700984,
+          "max_meV": 3533.546833080395
+        }
+      },
+      "N_w": 8,
+      "max_R_A": 10.041067977236374
+    }
+  ],
+  "seconds": 1.1923272758722305
+}
