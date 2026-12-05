@@ -2,6 +2,37 @@
 
 ---
 
+## 第四轮：E5-0 专题查新——几何保真短程模型（S2+）（2026-12-06）
+
+> **一票否决核查结论：未发现“联合拟合短程 $\mathbf{H}_W(\mathbf{R})$（含本征矢/几何保真约束）与非对角/跨格点位置算符 $\mathbf{A}_W(\mathbf{R})$”的已有工作，甲（S2+）不触发停机。**
+>
+> **四个核心核实结果**（全部经 2026-12-06 检索复核）：
+> 1. **Telle & Lange（arXiv:2608.07684, 2026-08）** 严格固定 $H(\mathbf{R})$，**只拟合对角原胞内轨道位置嵌入 $\boldsymbol{\tau}_\alpha$**，不包含非对角/跨格点 $\mathbf{r}(\mathbf{R})$，也不优化 $H(\mathbf{R})$；若不加对称约束，自由调节 $\boldsymbol{\tau}_\alpha$ 亦会面临晶体对称性约束问题。
+> 2. **“Buss 2025”勘误**：此前纪要误记作者名，论文 *Choosing tight-binding models for accurate optoelectronic responses* 实为 **Ghosh, Schankler & Rappe（*Phys. Rev. B* 111, 125203, 2025；arXiv:2409.15673）**。该文在单层 $\mathrm{MoS_2}$ 上证明“能带准≠光电准”，并评估了 Wannier 模型的次近邻截断，但未拟合位置算符、且未含非对角 $\mathbf{r}(\mathbf{R})$。
+> 3. **早年经验 TB 原子内偶极工作（1995–2016）**（Graf–Vogl 1995、Pedersen 2001、Boykin–Bowen–Klimeck 2001、Boykin–Vogl 2001、Foreman 2002、Sandu 2005、Cruz 1999、Trani 2005/2007）解决了“缺同原子偶极导致光吸收失真”与电磁规范不变问题；其中部分工作在固定 $H$ 下拟合少数同原子（$\mathbf{R}=0$）偶极参数，**未涉及跨格点非对角 $\mathbf{r}(\mathbf{R}\neq 0)$、未与短程 $H(\mathbf{R})$ 联合拟合、也未针对量子几何张量（Berry 曲率 + 量子度规）**。
+> 4. **Wannier90 / WannierBerri / WannierNLQG 截断 $\mathbf{r}(\mathbf{R})$ 与二阶矩评估**（Wang 2006、Ibañez-Azpiroz 2018、Schüler 2021、Tsirkin 2021、**Ibañez-Azpiroz–de Juan–Souza *SciPost Phys.* 12, 070, 2022**、WannierNLQG 2025–2026）：已定量证实 $\mathbf{r}(\mathbf{R})$ 比 $\mathbf{H}(\mathbf{R})$ 衰减更慢，丢弃非对角 $\mathbf{r}(\mathbf{R})$ 在极简基线性吸收和非线性位移电流上造成显著误差（如单层 $\mathrm{BC_2N}$），且量子度规与 Marzari–Vanderbilt 规范不变展宽（二阶矩）直接关联；这些工作均为基于完整 Wannier 函数的正向评估工具，未做“短程 $H(\mathbf{R}) + \mathbf{r}(\mathbf{R})$ 联合拟合”。
+
+### 1. 逐项核实详表
+
+| 类别与文献 | 拟合/调节哪些参数 | 拟合/评估的观测量与体系 | 是否含非对角/跨格点 $\mathbf{r}(\mathbf{R})$ | 与甲（S2+）的精确差异 |
+|---|---|---|---|---|
+| **Telle & Lange**（arXiv:2608.07684, 2026-08）*Optimally embedded tight binding for reproducing geometry dependent observables* | **只调对角轨道位置嵌入 $\boldsymbol{\tau}_\alpha$**（$3N_w$ 参数）；$H(\mathbf{R})$ 严格固定不变 | 拟合几何依赖观测量：间空间 Berry 连接（IBC）、量子几何张量（QGT，含度规迹与 Berry 曲率）、非线性光导/位移电流；体系：GaAs、CdS、$\mathrm{V_2O_3}$、玩具模型 | **无**（仅保留对角轨道坐标嵌入，不含非对角/跨格点 $\mathbf{r}(\mathbf{R})$） | ① 我们同时解决本征矢畸变与对角嵌入上限，联合优化短程 $H_W(\mathbf{R})$ 与非对角/跨格点 $\mathbf{A}_W(\mathbf{R})$；② 参考真值直接取自 OpenMX/DeepH 原子基 $H,S,\mathbf{r}$，无需先跑全长程 Wannier90 |
+| **Ghosh, Schankler & Rappe**（*PRB* 111, 125203, 2025；arXiv:2409.15673）*Choosing tight-binding models for accurate optoelectronic responses*（原误记为 Buss 2025） | **不拟合位置算符**；仅比较已有 3NN SK、Wannier 5 带/11 带（全程与 NNN 截断） | 单层 $\mathrm{MoS_2}$ 能带 RMSE、线性介电 $\varepsilon_{xx}$、位移电流与光学矩阵元 | **无**（讨论中指出未含非对角位置算符，属残差来源之一） | 纯诊断对比工作，证明“能带准不等于光电/几何准”以及短程截断会伤及非线性光电响应，直接支撑甲的问题动机 |
+| **Pedersen, Pedersen & Kristensen**（*PRB* 63, 201101(R), 2001）；**Cruz et al.**（*PRB* 59, 15381, 1999）；**Trani et al.**（*PRB* 72, 075423, 2005; *PRB* 76, 085326, 2007） | 固定经验 TB $H$，补充/估算或拟合少数**同原子（$\mathbf{R}=0$）**偶极参数（如 $\langle s|x|p_x\rangle$） | 体相/纳米晶线性光学吸收、介电函数 | **仅同原子非对角（$\mathbf{R}=0$）**，无跨格点 $\mathbf{r}(\mathbf{R}\neq 0)$ | 仅针对经验 TB 线性吸收补同原子偶极，不处理跨格点 $\mathbf{r}(\mathbf{R})$、不与纠缠能带 $H(\mathbf{R})$ 联合拟合、不拟合 Berry 曲率/量子度规 |
+| **Boykin, Bowen & Klimeck**（*PRB* 63, 245314, 2001）；**Boykin & Vogl**（*PRB* 65, 035202, 2001）；**Foreman**（*PRB* 66, 165212, 2002）；**Sandu**（*PRB* 72, 125105, 2005） | 理论框架（非拟合算法）：从局域规范不变与非正交轨道重叠推导经验 TB 位置/速度算符 | 共振隧穿、分子介电、半导体光学矩阵元规范一致性 | 理论指出非正交化会诱导原子内与跨格点非对角 $\mathbf{r}(\mathbf{R})$ | 提供两条硬约束：**不能直接乱拟动量矩阵元**（会破坏 $[\hat{r},\hat{H}]$ 对易与规范不变），必须在厄米位置算符 $\mathbf{A}_W(\mathbf{R})$ 层面参数化 |
+| **Wang–Yates–Souza–Vanderbilt**（*PRB* 74, 195118, 2006）；**Yates et al.**（*PRB* 75, 195121, 2007）；**Wissgott et al.**（*PRB* 85, 205133, 2012） | 不拟合；在 MLWF/APW 下分解仅依赖 $H$ 的项与依赖位置矩阵元的项 | bcc Fe 反常霍尔电导（AHC）、磁圆二色性；$\mathrm{SrVO_3}/\mathrm{V_2O_3}$ 光导 | 评估“全保留 vs 全丢弃” | bcc Fe 中仅靠 $H$ 项可恢复 **>99%** AHC；但在 $\mathrm{SrVO_3}/\mathrm{V_2O_3}$ 的 $p\text{–}d$ 跃迁中仅靠 $H$（Peierls 近似）严重失效 |
+| **Ibañez-Azpiroz, Tsirkin & Souza**（*PRB* 97, 245143, 2018）；**Ibañez-Azpiroz, de Juan & Souza**（*SciPost Phys.* 12, 070, 2022；arXiv:1910.06172）；**Schüler et al.**（*PRB* 103, 155409, 2021）；**Tsirkin**（*npj Comput. Mater.* 7, 33, 2021, WannierBerri） | 不拟合；Wannier90/WannierBerri 默认保留全超胞 $\mathbf{A}(\mathbf{R})$；2022 文按近邻壳层（0/1/2/3NN）逐级截断 $\mathbf{r}(\mathbf{R})$ | GaAs、单层 GeS、SnC、$\mathrm{WSe_2}$、单层 $\mathrm{BC_2N}$ 的介电函数、Berry 曲率与位移电流 | **有（来自 MLWF 直接计算，非拟合）** | 2022 文证实：① $\mathbf{r}(\mathbf{R})$ 比 $\mathbf{H}(\mathbf{R})$ 衰减更慢（2NN 可大于 1NN）；② 极简基下线性吸收和位移电流误差达 **50%–3×**；③ 文末明确把“TB 中如何构建非对角 $\mathbf{r}(\mathbf{R})$”留作开放问题 |
+| **Lee–Lee–Ozaki**（*PRB* 98, 115115, 2018）；**Esteve-Paredes & Palacios**（*SciPost Phys. Core* 6, 002, 2023） | 不拟合；推导非正交局域原子轨道（NAO/OpenMX）精确速度、位置矩阵元与 Berry 曲率公式 | bcc Fe 反常霍尔电导、2D/3D 光学与几何矩阵元 | **有（全 NAO 基直接计算）** | 构成我们 E5a 从 OpenMX `openmx.scfout`（`OLPpo`）计算精确几何真值的理论依据，未做纠缠短程下折拟合 |
+| **Dick & Dahm**（arXiv:2508.04861, 2025）；**Neufeld**（*J. Phys. B*, 2026）；**Baruah–Nandy–Panda**（arXiv:2608.23289, 2026） | 只拟合短程/多壳层 $H(\mathbf{R})$（或对称 SK 参数）对齐 DFT 能带 | 能带结构、HHG、1T-MX$_2$ 量子度规（仅用对角原子位置算几何） | **无** | 与 E4a 的 C1 同属“只拟合能带、不含非对角位置算符优化”阵营 |
+
+### 2. 对 E5a / E5b 实验设计的三条直接提醒
+
+1. **物理敏感度排序（避免 E5a 误判）**：综合 Wang (2006)、Ibañez-Azpiroz (2022) 与 Telle & Lange (2026)，多轨道模型下线性 $|v_{cv}|^2$ 和部分体系的 Berry 曲率有时可被 $H(\mathbf{R})$ 主导（对角误差仅数个百分点），而**量子度规迹 $\operatorname{Tr} g$（直接受轨道位置与非对角项控制）、极简/紧轨道数模型、以及二阶非线性响应（如位移电流）**对非对角 $\mathbf{r}(\mathbf{R})$ 最敏感。因此 E5a 必须把 $\Omega_z$、$\operatorname{Tr} g$ 和 $|v_{cv}|^2$ 分开报数，不要平均混在一起。
+2. **$\mathbf{r}(\mathbf{R})$ 截断半径可能需略宽于 $\mathbf{H}(\mathbf{R})$**：Ibañez-Azpiroz (2022) 指出因 $\hat{\mathbf{r}}$ 随距离线性增长，2NN $\mathbf{r}(\mathbf{R})$ 常大于 1NN；若进入 E5b，需测试 $\mathbf{A}_W(\mathbf{R})$ 取同壳层 vs 多一壳层的权衡。
+3. **参数化硬约束**：按 Boykin & Vogl (2001) 与 Telle & Lange (2026)，若进入 E5b，须直接在厄米位置算符 $\mathbf{A}_W(\mathbf{R}) = \mathbf{A}_W^\dagger(-\mathbf{R})$ 上参数化（保证 $[\hat{r},\hat{H}]$ 规范自洽），并检查对称禁戒分量是否因过自由拟合而产生虚假泄漏。
+
+---
+
 ## 第三轮：停 D1 后的新方向查新与发散（2026-12-06，围绕 S1–S4 及新候选）
 
 > **本轮调研总判断**：把 2025–2026 最新文献摸透后，两条原定思路风险很高、不建议硬冲：① **原版 S1（训等变神经网络直接预测跨结构 Wannier 模型）已是红海**，**G(Wa)NN**（Tyner, arXiv:2607.18403, 2026-07）已用 11.1 万个 SOC Wannier 哈密顿量训练出通用模型，另有 DeePTB v2 (2024)、DeepH-pack (2026)、PAO-ML (2018)；② **朴素版 S2（先 C1 拟 $H_W$ 再反求有限支撑 AO 轨道）有数学硬伤**——同截断半径下 $C^\dagger H C$ 与 D1 同属一个可行集，不可能追上 C1 精度；而“在固定 TB 上调对角轨道位置去拟 Berry 曲率”也刚被 **Telle & Lange（arXiv:2608.07684, 2026-08）** 占先。

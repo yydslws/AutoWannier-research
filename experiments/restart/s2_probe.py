@@ -8,6 +8,10 @@ Evaluates atom-centered Löwdin-orthogonalized AO reference against:
   - D1-full     : D1 explicit AO wavefunctions (includes off-diagonal r and spread automatically)
   - C1o         : E4a direct orthogonal fit with borrowed B0 Wannier centers tau_W
   - C1n         : E4a direct non-orthogonal fit with borrowed B0 Wannier centers tau_W
+  - C1o+r       : E4a C1o H(R) + borrowed B0 truncated off-diagonal r_W(R)
+  - C1o+r+r2    : same as C1o+r, adding borrowed B0 truncated B^W(R) to tr g
+  - C1n+r       : E4a C1n Löwdin-orthogonalized H_orth(k) + borrowed B0 truncated r_W(R)
+  - C1n+r+r2    : same as C1n+r, adding borrowed B0 truncated B^W(R) to tr g
 
 All diagonal-position models (AO-ref, B0-diag, D1-diag, C1o, C1n) and D1-full use the
 exact same gauge-invariant finite-difference projector / Fukui plaquette algorithm.
@@ -333,8 +337,13 @@ def fd_observables(eval_states_fn, k_frac, B, band_indices, occ_indices, vbm, cb
 
 
 def eval_wann_rfull(r_int, h_r, r_w, r2_w, k_frac, lat, band_indices, occ_indices,
-                    vbm, cbm, deg_tol=DEG_TOL):
-    """Exact WYS 2006 / Wannier90 analytical evaluation for orthogonal Wannier model."""
+                    vbm, cbm, deg_tol=DEG_TOL, s_r=None):
+    """Exact WYS 2006 / Wannier90 analytical evaluation for orthogonal Wannier model.
+
+    If s_r is provided (non-orthogonal model like C1n), computes exact Löwdin-orthogonalized
+    H_orth(k) = S(k)^{-1/2} H(k) S(k)^{-1/2} and its exact analytical k-derivatives via the
+    Daleckii-Krein / Loewner Fréchet derivative of S(k)^{-1/2}.
+    """
     k_frac = np.atleast_2d(k_frac)
     nk = len(k_frac)
     R_cart = r_int @ lat.T
@@ -344,6 +353,33 @@ def eval_wann_rfull(r_int, h_r, r_w, r2_w, k_frac, lat, band_indices, occ_indice
     H = 0.5 * (H + H.conj().swapaxes(-1, -2))
     dHx = np.einsum("kr,r,rij->kij", phase, 1j * R_cart[:, 0], h_r)
     dHy = np.einsum("kr,r,rij->kij", phase, 1j * R_cart[:, 1], h_r)
+    dHx = 0.5 * (dHx + dHx.conj().swapaxes(-1, -2))
+    dHy = 0.5 * (dHy + dHy.conj().swapaxes(-1, -2))
+
+    if s_r is not None:
+        S = fourier(phase, s_r)
+        S = 0.5 * (S + S.conj().swapaxes(-1, -2))
+        dSx = np.einsum("kr,r,rij->kij", phase, 1j * R_cart[:, 0], s_r)
+        dSy = np.einsum("kr,r,rij->kij", phase, 1j * R_cart[:, 1], s_r)
+        dSx = 0.5 * (dSx + dSx.conj().swapaxes(-1, -2))
+        dSy = 0.5 * (dSy + dSy.conj().swapaxes(-1, -2))
+        w, u = np.linalg.eigh(S)
+        if np.min(w) <= 0:
+            raise ValueError(f"Non-positive overlap eigenvalue in eval_wann_rfull: {np.min(w)}")
+        sq = np.sqrt(w)
+        uh = u.conj().swapaxes(-1, -2)
+        sinv = (u * (1.0 / sq)[:, None, :]) @ uh
+        # Exact Loewner matrix for f(lam) = lam^{-1/2}:
+        # (lam_a^{-1/2} - lam_b^{-1/2}) / (lam_a - lam_b) = -1 / (sqrt(lam_a*lam_b)*(sqrt(lam_a)+sqrt(lam_b)))
+        K = -1.0 / (sq[:, :, None] * sq[:, None, :] * (sq[:, :, None] + sq[:, None, :]))
+        dSinv_x = u @ (K * (uh @ dSx @ u)) @ uh
+        dSinv_y = u @ (K * (uh @ dSy @ u)) @ uh
+        H_o = sinv @ H @ sinv
+        dHx_o = dSinv_x @ H @ sinv + sinv @ dHx @ sinv + sinv @ H @ dSinv_x
+        dHy_o = dSinv_y @ H @ sinv + sinv @ dHy @ sinv + sinv @ H @ dSinv_y
+        H = 0.5 * (H_o + H_o.conj().swapaxes(-1, -2))
+        dHx = 0.5 * (dHx_o + dHx_o.conj().swapaxes(-1, -2))
+        dHy = 0.5 * (dHy_o + dHy_o.conj().swapaxes(-1, -2))
 
     Ax = fourier(phase, r_w[:, 0]); Ax = 0.5 * (Ax + Ax.conj().swapaxes(-1, -2))
     Ay = fourier(phase, r_w[:, 1]); Ay = 0.5 * (Ay + Ay.conj().swapaxes(-1, -2))
@@ -633,6 +669,22 @@ def run_material(material, shells=(1, 2)):
                            atol=1e-5, equal_nan=True), f"{material} s{shell} C1n band RMS mismatch!"
         arm_results["C1n"] = (rms_cn, g_cn, om_cn, g_occ_cn, om_occ_cn, v2_cn)
 
+        # (8) C1o+r and (9) C1o+r+r2: C1o H(R) + borrowed B0 truncated r_W(R) / r2_W(R)
+        E_cor, g_cor_in, g_cor_tot, om_cor, g_occ_cor_in, g_occ_cor_tot, om_occ_cor, v2_cor = eval_wann_rfull(
+            r_c1o, h_c1o, rw_cut, r2w_cut, val, ao.lat, band_rel, occ_rel, vbm, cbm
+        )
+        assert np.allclose(E_cor[:, :n], E_co[:, :n], atol=1e-7)
+        arm_results["C1o+r"] = (rms_co, g_cor_in, om_cor, g_occ_cor_in, om_occ_cor, v2_cor)
+        arm_results["C1o+r+r2"] = (rms_co, g_cor_tot, om_cor, g_occ_cor_tot, om_occ_cor, v2_cor)
+
+        # (10) C1n+r and (11) C1n+r+r2: C1n Löwdin-orthogonalized H_orth(k) + borrowed B0 truncated r_W(R) / r2_W(R)
+        E_cnr, g_cnr_in, g_cnr_tot, om_cnr, g_occ_cnr_in, g_occ_cnr_tot, om_occ_cnr, v2_cnr = eval_wann_rfull(
+            r_c1n, h_c1n, rw_cut, r2w_cut, val, ao.lat, band_rel, occ_rel, vbm, cbm, s_r=s_c1n
+        )
+        assert np.allclose(E_cnr[:, :n], E_cn[:, :n], atol=1e-7)
+        arm_results["C1n+r"] = (rms_cn, g_cnr_in, om_cnr, g_occ_cnr_in, om_occ_cnr, v2_cnr)
+        arm_results["C1n+r+r2"] = (rms_cn, g_cnr_tot, om_cnr, g_occ_cnr_tot, om_occ_cnr, v2_cnr)
+
         # Emit tidy rows
         for arm_name, (b_rms, g_m, om_m, g_o_m, om_o_m, v2_m) in arm_results.items():
             quants = [
@@ -644,7 +696,7 @@ def run_material(material, shells=(1, 2)):
                 quants.insert(1, ("omega", om_m[band_mask], om_ao[band_mask], win_label, n_excl_band))
                 quants.insert(3, ("omega_occ", om_o_m, om_occ_ao, "occ_all512", 0))
             for q_name, pred, ref, w_tag, n_ex in quants:
-                if arm_name == "B0-rfull+r2" and q_name not in ("tr_g", "tr_g_occ"):
+                if arm_name.endswith("+r2") and q_name not in ("tr_g", "tr_g_occ"):
                     continue
                 st = error_stats(pred, ref)
                 rows.append(dict(
