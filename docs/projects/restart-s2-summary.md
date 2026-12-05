@@ -141,3 +141,13 @@
 - 优化稳健性：J2 λ=0.1 在 GaS/InSe 壳 1 两步即停（能带 7.6 meV），未被选中，但需修。
 - 仍为原子中心近似，不含同原子偶极；Ω_occ 公式须对齐 restart.md 12-06 01:05 的 WYS 口径。
 - 与 restart.md 中另一条 E5b（P0–P4：固定 H 只拟合位置，含 Telle–Lange τ 与 Boykin R=0 同原子偶极）重叠：本节 J2 ≈ 其 P4；其 P1/P2 是 J2 在 |v_cv|² 上必须过的老方法基线。建议合并为一次终评。
+
+## 8. 合并终评规格（导师 12-06 01:50 选 A；Claude）
+
+与 `restart.md` 的 E5b（P0–P4，另一房间，作业 2021301 等在跑，6 个一阶矩材料用精确 OpenMX `OLPpo`）合并。分工：P0–P4 由该线产出；本线只补 C1+r、C1-reg、J1、J2、B0-rfull，**在同一精确位置算符、同一套新 k 点、同一曲率公式下评一次**。
+- **位置算符**：WS₂、hBN、BP、GaN、InSe、graphene 用精确 OpenMX r（读入复用 w003 `restart-e5b/e5_read_olppo.py`、`restart-e3/e5_geometry_window.py`，复制到 `restart-s2/`，不改对方目录）；MoS₂、GaS 仍原子中心，单列、不进结论。
+- **曲率口径**：Ω_occ 用 `restart.md` 12-06 01:05 的展开 WYS 公式（Kubo 部分只用 ∂H 带间元）；hBN 上用投影算符有限差分对 AO 真值和 J2 各核一次。
+- **独立终评点**：`numpy.random.default_rng(20261206)` 在约化 BZ 均匀抽 512 点（剔除与 dev、旧验证点距离 <1e-6 者），点表存 `restart-s2/final_kpts.npy` 并在 `restart.md` 登记，两线共用、每个模型只评一次。
+- **拟合**：位置参考换成精确 r 后，C1-reg / J1 / J2 在 dev 点上重拟、λ/μ 只按 dev 选；先修 J2 两步即停（GaS/InSe 壳 1 λ=0.1），再查 hBN 退步（选参、窗口 3.5 eV、哪几条带贡献）。修复只用 dev 信息。
+- **报**：能带全带/Ef±2、单带 Ω（相对 RMS + 逐点中位）、|v_cv|²、Ω_occ、tr g（辅）；逐材料表 + 中位 + 胜负计数，与对方 P1/P2/P3/P4 并表。
+- **读法**：J2 在 |v_cv|² 与 Ω_occ 上多数材料明显优于 P1（Telle–Lange）与 P2（Boykin），且单带 Ω 优于 P3/C1+r、能带 ≲1 meV → 甲线成立；若 P2/P3 已追平 J2 → 增量只剩"同时保能带"，降级重述。
