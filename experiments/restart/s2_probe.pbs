@@ -1,0 +1,16 @@
+#!/bin/bash
+#PBS -N S2-probe-dev8
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=44gb
+#PBS -l walltime=00:30:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+
+cd "$PBS_O_WORKDIR"
+source ../restart-e3/r2-env.sh
+export PYTHONPATH="$AW_DATA/restart-e4:$PYTHONPATH"
+
+"$AW_PYTHON" s2_probe.py --workers 8 --out s2_table.csv --diag-out s2_untrunc_diag.json
