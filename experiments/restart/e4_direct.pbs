@@ -1,0 +1,29 @@
+#!/bin/bash
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=44gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+set -eu
+cd "$PBS_O_WORKDIR"
+status=".$PBS_JOBID.status"
+echo "STARTED $(date -Is) $(hostname)" > "$status"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$status"; exit "$rc"' EXIT
+source ../restart-e3/r2-env.sh
+material=MATERIAL_VALUE
+pids=()
+for shell in 1 2; do
+    for arm in C1o C1n C2; do
+        for seed in 0 1 2; do
+            "$AW_PYTHON" e4_run.py "$material" "$shell" "$arm" "$seed" &
+            pids+=($!)
+        done
+    done
+done
+rc=0
+for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+for shell in 1 2; do
+    for arm in C1o C1n C2; do
+        "$AW_PYTHON" e4_run.py "$material" "$shell" "$arm" -1 || rc=1
+    done
+done
+exit "$rc"
