@@ -1,0 +1,26 @@
+#!/bin/bash
+#PBS -N S2-E5b-atom
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=44gb
+#PBS -l walltime=01:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+
+cd "$PBS_O_WORKDIR"
+source ../restart-e3/r2-env.sh
+export OMP_NUM_THREADS=6
+export OPENBLAS_NUM_THREADS=6
+export MKL_NUM_THREADS=6
+export PYTHONPATH="$AW_DATA/restart-e4:$AW_DATA/restart-s2:$PYTHONPATH"
+
+"$AW_PYTHON" -u s2_e5b_final.py \
+  --materials MoS2 GaS \
+  --shells 1 2 \
+  --workers 4 \
+  --final-kpts final_kpts.npy \
+  --out e5b_final_atom.csv \
+  --meta-out e5b_final_atom_meta.json \
+  --save-models e5b_final_models

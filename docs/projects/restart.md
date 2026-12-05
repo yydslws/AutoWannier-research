@@ -445,3 +445,4 @@ E1b 在上节基础上再加：
 ### 12-06 02:00 与 restart-s2 线合并（导师选 A）
 - `restart-s2-summary.md` 第 7 节：J1/J2（能带 + 本征矢约束，J2 再联合拟合 r(R)）在 dev8 原子中心近似下能带 0.7 meV、单带 Ω 2.9–3.9%、|v_cv|² 0.56–0.91%，优于 C1-reg 与截断 B0；J2 ≈ 本卡 P4。
 - 终评共用：本卡 P0–P4 与 s2 线 C1+r/C1-reg/J1/J2/B0-rfull 在**同一套新 k 点**（`rng(20261206)` 抽 512 点，存 w003 `restart-s2/final_kpts.npy`）、同一精确 OLPpo、同一 WYS 曲率公式下各评一次后并表。规格见 `restart-s2-summary.md` 第 8 节。
+- **共用终评 k 点登记（12-06 02:00，Gemini）**：w003 `restart-s2/final_kpts.npy`，`numpy.random.default_rng(20261206)` 约化 BZ 均匀抽 512 点（`shape=(512, 3)`，`kz=0`，`rejected=0`），与 `dev / val / check` 最小周期距离分别为 `8.982e-4 / 4.828e-4 / 2.311e-4`（均 `≥ 1e-6`），`sha256 = 28bb2b38fb7fb323907e818f367da83b71e146ba867ddf84e90d369f57a39769`。
