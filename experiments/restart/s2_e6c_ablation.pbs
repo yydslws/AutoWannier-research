@@ -1,0 +1,23 @@
+#!/bin/bash
+#PBS -N S2-E6c-ablat
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=44gb
+#PBS -l walltime=02:30:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+
+cd "$PBS_O_WORKDIR"
+source ../restart-e3/r2-env.sh
+export OMP_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+export PYTHONPATH="$AW_DATA/restart-e4:$AW_DATA/restart-s2:$PYTHONPATH"
+
+"$AW_PYTHON" -u s2_e6c_ablation.py \
+  --workers 12 \
+  --final-kpts final_kpts.npy \
+  --out e6c_ablation_shell3.csv
