@@ -6,6 +6,7 @@ using ..kmesh
 using ..spread_functional
 using ..maximally_localized
 using ..subspace_opt
+include("near_fermi.jl")
 
 """Orient a fixed target subspace with AO Bloch sums in the nonorthogonal S metric."""
 function ao_seed_gauge(U,C,S,W)
@@ -82,6 +83,9 @@ end
 
 function prepare(config,H_R,S_R,B,pos,deeph; build_neighbors=true)
  mesh=Int.(config["kmesh"]);ks=kmesh.constructmeshkpts(mesh)
+ if get(config,"eigensolver","dense") in ("sparse_interior","dense_interior")
+  return prepare_interior(config,H_R,S_R,B,pos,deeph,ks,mesh,build_neighbors)
+ end
  offset=get(config,"scdm_exclude_bands",0);n=size(first(values(H_R)),1)
  lastband=get(config,"scdm_last_band",n)
  0<=offset<lastband<=n || throw(ArgumentError("Invalid SCDM input band manifold"))
@@ -210,6 +214,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
  pdwf=(get(config,"init_method","scdm")=="pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing
+ scdm_start=time()
  if pdwf
   spinful && error("PDWF baseline supports non-SOC inputs only")
   get(config,"scdm_frozen",false) && error("PDWF uses its own frozen states; scdm_frozen must be off")
@@ -217,6 +222,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  else
   U,audit=scdm_entanglement.construct(E,C,config;overlaps=S,spinful=spinful,site_norbits=site_norbits)
  end
+ scdm_seconds=time()-scdm_start
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
  pdwf || (audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]])
  seed_audit=nothing
@@ -250,7 +256,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  target_cnt=get(config,"common_target_count",nw)
  frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config))) for k in 1:nk] : [Int[] for _ in 1:nk])
  # PDWF disentangles without any knowledge of our target bands.
- target_ids_vec=pdwf ? [Int[] for _ in 1:nk] : [collect(first_target_idx:first_target_idx+target_cnt-1) for _ in 1:nk]
+ target_ids_vec=pdwf ? [Int[] for _ in 1:nk] : [get(config,"target_policy","fixed")=="nearest_fermi" ? nearest_fermi_ids(E[k],config) : collect(first_target_idx:first_target_idx+target_cnt-1) for k in 1:nk]
  sub_frozen_ids_vec=[begin
   u=sort!(union(frozen_ids_vec[k],target_ids_vec[k]))
   (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]
@@ -377,14 +383,14 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   first_target=get(config,"common_target_offset",offset)-offset+1
   target_count=get(config,"common_target_count",nw)
   1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
-  near=[coverage[k][i] for k in 1:nk for i in first_target:first_target+target_count-1 if abs(E[k][i]-ef)<=2]
+  near=[coverage[k][i] for k in 1:nk for i in (pdwf ? (first_target:first_target+target_count-1) : target_ids_vec[k]) if abs(E[k][i]-ef)<=2]
   soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
   convergence_stages = Dict(
    "pre_mlwf" => Dict("performed"=>mlwf,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason),
    "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
    "post_mlwf" => Dict("performed"=>post_mlwf_performed,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason),
   )
-  report=Dict("AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf,"init_method"=>pdwf ? "pdwf" : "scdm",
+  report=Dict("scdm_seconds"=>scdm_seconds,"AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf,"init_method"=>pdwf ? "pdwf" : "scdm",
    "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
    "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,
    "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,

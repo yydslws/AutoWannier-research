@@ -58,7 +58,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             pardiso(ps)
             # Sort by energy and S-orthonormalize without permuting columns,
             # so egval[i] stays the energy of egvec_ortho[:, i].
-            egval, egvec_ortho = s_orthonormal_eigenpairs(real(1 ./ egval_inv) .+ energy_center, X, Matrix(S_k))
+            egval, egvec_ortho = s_orthonormal_eigenpairs(real(1 ./ egval_inv) .+ energy_center, X, S_k)
 
             for ivec in 1:size(egvec_ortho, 2)
                 if abs(egvec_ortho[1, ivec]) > 1e-10

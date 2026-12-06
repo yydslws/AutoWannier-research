@@ -87,14 +87,14 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
     S_k_dict = precompute_S_k(S_R, ks)
     check_k = unique(filter(k -> 1 <= k <= num_k, [1, div(num_k,2), num_k]))  # div(1,2)==0 on a Gamma-only mesh
     for ik in check_k
-        S_k_dense = Matrix(S_k_dict[ik])
+        S_k = S_k_dict[ik]
         C_k = egvec_vec[ik]
         U_k = U_vec[ik]
         W_k = C_k * U_k
         
-        check_matrix_identity(C_k' * S_k_dense * C_k; name="C'SC k=$ik")
+        check_matrix_identity(C_k' * (S_k * C_k); name="C'SC k=$ik")
         check_matrix_identity(U_k' * U_k; name="U'U k=$ik")
-        check_matrix_identity(W_k' * S_k_dense * W_k; name="W'SW k=$ik")
+        check_matrix_identity(W_k' * (S_k * W_k); name="W'SW k=$ik")
     end
     
     summarize_mlwf_constraints(egvec_vec, U_vec, ks, S_R, H_R; label="Final U")

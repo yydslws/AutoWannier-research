@@ -65,9 +65,8 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
     egval_inv, X = eigs(lm, nev=num_band, which=:LM, ritzvec=true, maxiter=max_iter)
     set_phase!(ps, Pardiso.RELEASE_ALL)
     pardiso(ps)
-    S_k_dense = Matrix(S_k)
     # Keep each energy paired with its own vector (see s_orthonormal_eigenpairs).
-    egval_valid, egvec_ortho = s_orthonormal_eigenpairs(real(1 ./ egval_inv) .+ fermi_level, X, S_k_dense)
+    egval_valid, egvec_ortho = s_orthonormal_eigenpairs(real(1 ./ egval_inv) .+ fermi_level, X, S_k)
 
     for ivec in 1:size(egvec_ortho, 2)
         if abs(egvec_ortho[1, ivec]) > 1e-10
@@ -76,7 +75,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
         end
     end
     
-    M_check = egvec_ortho' * S_k_dense * egvec_ortho
+    M_check = egvec_ortho' * (S_k * egvec_ortho)
     ortho_err = norm(M_check - I(size(M_check, 1)))
     if ortho_err > 1e-8
         @warn "S-orthogonality check failed: ||C'SC - I|| = $ortho_err"

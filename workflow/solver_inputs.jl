@@ -1,4 +1,6 @@
+include("deeph_v1.jl")
 function solver_inputs(pre)
+ isfile(joinpath(pre,"POSCAR")) && isfile(joinpath(pre,"overlap.h5")) && return deeph_v1_inputs(pre)
  spinful=isfile(joinpath(pre,"info.json")) ? Bool(get(JSON.parsefile(joinpath(pre,"info.json")),"isspinful",false)) : false
  types=[parse.(Int,split(l)) for l in readlines(joinpath(pre,"orbital_types.dat"))]
  counts=[sum(2l+1 for l in t)*(1+Int(spinful)) for t in types];n=sum(counts);starts=cumsum(vcat(1,counts[1:end-1]))

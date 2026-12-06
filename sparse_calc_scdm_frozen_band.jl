@@ -34,6 +34,10 @@ parsed_args = scdm_utils.parse_commandline()
 config = JSON.parsefile(parsed_args["config"])
 calc_job = config["calc_job"]
 
+if isfile(joinpath(parsed_args["deeph_dir"], "POSCAR")) && isfile(joinpath(parsed_args["deeph_dir"], "overlap.h5"))
+    include("workflow/deeph_v1.jl")
+    spinful, site_norbits, norbits, H_R, S_R, rlat, orbital_positions = deeph_v1_inputs(parsed_args["deeph_dir"])
+else
 if isfile(joinpath(parsed_args["deeph_dir"], "info.json"))
     spinful = JSON.parsefile(joinpath(parsed_args["deeph_dir"], "info.json"))["isspinful"]
 else
@@ -123,6 +127,8 @@ else
     println("Time for converting to CSC: ", time() - begin_time, "s")
 
     save(joinpath(parsed_args["deeph_dir"], "sparse_matrix.jld"), "H_R", H_R, "S_R", S_R)
+end
+
 end
 
 @info "Running calc_job: $calc_job"

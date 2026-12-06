@@ -19,10 +19,10 @@ end
 
 function weighted_adjoint(C,w;overlap=nothing,basis="pao")
  size(C,2)==length(w) || throw(DimensionMismatch("Weights and eigenstates differ"))
- basis in ("pao","lowdin") || throw(ArgumentError("scdm_basis must be pao or lowdin"))
+ basis in ("pao","lowdin","dual","mulliken") || throw(ArgumentError("scdm_basis must be pao, dual or lowdin"))
  all(isfinite,w) && all(w.>=0) || throw(ArgumentError("Invalid SCDM weights"))
  # Preserve legacy column multiplication and adjoint order, including unit weights.
- V=basis=="pao" ? copy(C) : sqrt(Hermitian((overlap+overlap')/2))*C
+ V=basis=="pao" ? copy(C) : basis in ("dual","mulliken") ? overlap*C : sqrt(Hermitian((overlap+overlap')/2))*C
  for i in eachindex(w);V[:,i]*=w[i];end
  return V'
 end
@@ -79,9 +79,14 @@ end
 frozen_indices(e,ef,b)=findall((ef+b[1] .<= e) .& (e .<= ef+b[2]))
 
 """Use a fixed window by default, or freeze each target separated from the first upper nontarget."""
+nearest_fermi_ids(e,config) = sort(partialsortperm(abs.(e .- config["fermi_level"]),1:config["common_target_count"]))
+export nearest_fermi_ids
 function frozen_indices(e, config; offset=get(config,"scdm_exclude_bands",0))
  if get(config,"scdm_frozen_policy","window")=="window"
   return frozen_indices(e,config["fermi_level"],frozen_bounds(config))
+ end
+ if get(config,"scdm_frozen_policy",nothing)=="nearest_fermi"
+  return nearest_fermi_ids(e,config)
  end
  if get(config,"scdm_frozen_policy",nothing)=="target_bands"
   first=config["common_target_offset"]-offset+1
@@ -160,9 +165,9 @@ function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothi
 end
 
 """Choose common AO columns of the completed subspace, changing only its gauge."""
-function reselect_frozen_gauge(U,C;overlaps,anchor="optimal")
+function reselect_frozen_gauge(U,C;overlaps,anchor="optimal",basis="lowdin")
  # Z[k] is the adjoint of the completed orthonormal-AO Wannier frame.
- Z=[U[k]'*weighted_adjoint(C[k],ones(size(C[k],2));basis="lowdin",overlap=overlaps[k]) for k in eachindex(U)]
+ Z=[U[k]'*weighted_adjoint(C[k],ones(size(C[k],2));basis=basis,overlap=overlaps[k]) for k in eachindex(U)]
  selected,candidates=select_columns(Z,size(U[1],2);anchor=anchor)
  result=Matrix{ComplexF64}[];singular=Float64[]
  for k in eachindex(U)
@@ -173,7 +178,7 @@ function reselect_frozen_gauge(U,C;overlaps,anchor="optimal")
  change=maximum(norm(result[k]*result[k]'-U[k]*U[k]') for k in eachindex(U))
  change<=1e-8 || error("Gauge reselection changed the frozen subspace")
  return result,Dict("selected"=>selected,"candidates"=>candidates,"min_singular_values"=>singular,
-  "projector_change_max"=>change,"basis"=>"lowdin","weight"=>"unit within completed subspace")
+  "projector_change_max"=>change,"basis"=>basis,"weight"=>"unit within completed subspace")
 end
 
 
@@ -299,9 +304,11 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
  allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",true)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
- kind=get(config,"scdm_entanglement","erfc");basis=get(config,"scdm_basis","pao")
+ kind=get(config,"scdm_entanglement","erfc")
+ basis=get(config,"scdm_basis",get(config,"eigensolver","dense")=="sparse_interior" ? "mulliken" : "pao")
+ basis=="lowdin" && size(first(C),1)>20000 && error("Dense Löwdin exceeds 20000 orbitals; use scdm_basis=mulliken")
  mu=config["scdm_mu"];centers=weight_centers(E,config);sigma=config["scdm_sigma"];nw=config["num_wann"]
- basis=="lowdin" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
+ basis!="pao" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
  X=Vector{Matrix{ComplexF64}}(undef,length(C))
  mix_val=get(config,"scdm_weight_mix",0.5)
  foreach_k(length(C)) do k,_
@@ -378,7 +385,7 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
   end
   if gauge=="reselect"
    overlaps===nothing && throw(ArgumentError("Frozen gauge reselection requires overlaps"))
-   U,gauge_audit=reselect_frozen_gauge(U,C;overlaps=overlaps,anchor=get(config,"scdm_anchor","optimal"))
+   U,gauge_audit=reselect_frozen_gauge(U,C;overlaps=overlaps,basis=basis in ("mulliken","dual") ? basis : "lowdin",anchor=get(config,"scdm_anchor","optimal"))
   end
  end
  return U,Dict("spinful"=>spinful,"frozen_counts_all_even"=>(frozen_audit===nothing ? true : all(a->iseven(a["frozen_count"]),frozen_audit)),"frozen_allow_rank_deficient_alignment"=>allow_rank_deficient_alignment,"frozen_gauge"=>gauge,"gauge_reselection"=>gauge_audit,"frozen"=>frozen_audit,"selected"=>selected,"candidates"=>anchor_audit,"gram_eigenvalues"=>spectra,

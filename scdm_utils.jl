@@ -115,7 +115,7 @@ function s_orthonormal_eigenpairs(egval::AbstractVector{<:Real}, X::AbstractMatr
     order = sortperm(egval)
     E = Vector{Float64}(egval[order])
     Xs = Matrix{ComplexF64}(X[:, order])
-    M = Xs' * S * Xs
+    M = Xs' * (S * Xs)
     F = eigen(Hermitian((M + M') / 2))
     minimum(F.values) > rtol * maximum(abs, F.values) ||
         error("Ritz vectors are linearly dependent in the S metric (min eig $(minimum(F.values))); increase max_iter or check num_band")
@@ -190,8 +190,7 @@ function summarize_mlwf_constraints(egvec_vec, U_vec, ks, S_R, H_R; label="")
         for R in keys(S_R)
             S_k += S_R[R] * exp(im * 2π * dot(k_vec, R))
         end
-        S_k_dense = Matrix(S_k)
-        
+
         C_k = egvec_vec[ik]
         U_k = U_vec[ik]
         W_k = C_k * U_k
@@ -199,9 +198,9 @@ function summarize_mlwf_constraints(egvec_vec, U_vec, ks, S_R, H_R; label="")
         nwann = size(U_k, 2)
         I_wann = Matrix{ComplexF64}(I, nwann, nwann)
         
-        err_C[ik] = norm(C_k' * S_k_dense * C_k - Matrix{ComplexF64}(I, size(C_k,2), size(C_k,2)))
+        err_C[ik] = norm(C_k' * (S_k * C_k) - Matrix{ComplexF64}(I, size(C_k,2), size(C_k,2)))
         err_U[ik] = norm(U_k' * U_k - I_wann)
-        err_W[ik] = norm(W_k' * S_k_dense * W_k - I_wann)
+        err_W[ik] = norm(W_k' * (S_k * W_k) - I_wann)
     end
     
     @info "$label: err_C=$(maximum(err_C)), err_U=$(maximum(err_U)), err_W=$(maximum(err_W))"

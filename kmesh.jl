@@ -53,15 +53,8 @@ end
 const KPoints = Vector{KPoint}
 
 function phase_b_matrix(b::Vector{Float64}, orbital_positions::Matrix{Float64})
-    norbits = size(orbital_positions, 2)
-    ndim_b = length(b)
-    ndim_pos = size(orbital_positions, 1)
-
-    P = Matrix{ComplexF64}(I, norbits, norbits)
-    for μ in 1:norbits
-        P[μ, μ] = exp(-im * dot(b, orbital_positions[1:ndim_b, μ]))
-    end
-    return P
+    phases = transpose(view(orbital_positions, 1:length(b), :)) * b
+    return Diagonal(cis.(-phases))
 end
 
 function precompute_S_k(
@@ -88,21 +81,10 @@ function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
     dim=length(b_vector)
     delta=rlat[1:dim,1:dim] \ b_vector
     mid=copy(ks[:,i]);mid[1:dim].+=delta/2
-    n=size(first(values(S_R)),1);S_mid=zeros(ComplexF64,n,n)
-    @inbounds for (R,SR) in S_R
-        ph = exp(2pi*im*dot(mid,R))
-        rows = rowvals(SR); vals = nonzeros(SR)
-        for col in 1:size(SR, 2)
-            for idx in nzrange(SR, col)
-                S_mid[rows[idx], col] += vals[idx] * ph
-            end
-        end
-    end
-    # Physical overlap S(k+b/2) is Hermitian; symmetrizing removes ~1e-10 file rounding asymmetry
-    # so exact adjoint edge pairs M(k+b,-b) == M(k,b)' hold to machine precision.
-    S_mid .= 0.5 .* (S_mid .+ S_mid')
-    P=phase_b_matrix(b_vector/2,orbital_positions)
-    return egvec_vec[i]' * P * S_mid * P * egvec_vec[j]
+    S_mid = sum(cis(2π * dot(mid, R)) * block for (R, block) in S_R)
+    S_mid = (S_mid + S_mid') / 2
+    P = phase_b_matrix(b_vector / 2, orbital_positions)
+    return (P' * egvec_vec[i])' * (S_mid * (P * egvec_vec[j]))
 end
 
 function get_kpoints(

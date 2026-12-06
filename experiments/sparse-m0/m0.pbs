@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -N sparse-M0
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=64gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+source ~/liwensheng/software/autowannier-research/env.sh
+cd "$PBS_O_WORKDIR"
+export PYTHONPATH="$(pwd)/../code"
+export MKL_NUM_THREADS=24 OMP_NUM_THREADS=24 OPENBLAS_NUM_THREADS=4
+if [[ $(basename "$PBS_O_WORKDIR") == format ]]; then
+    "$AW_JULIA" --project="$PYTHONPATH" "$PYTHONPATH/experiments/sparse-m0/format-check.jl" > benchmark.log 2>&1
+    exit
+fi
+exec_path="$PYTHONPATH/experiments/sparse-m0/benchmark.py"
+"$AW_PYTHON" -u "$exec_path" "$(basename "$PBS_O_WORKDIR")" > benchmark.log 2>&1
