@@ -367,3 +367,11 @@ w003 已安装 OpenMX 3.9（`/home/dftcourse/from_suzhou/software/openmx3.9/bin/
 2. 距离截断：选指标贴近壳层版的最小 r_cut，报参数节省比例。
 零锚点只看批 1 的中心反演材料。
 3. 大体系：J1R-fix 在 MoS74、TBG76 上各项都胜 B0；16 核下单个 λ 拟合在 15 min 以内；在 MoS74 上和 J2 比精度、比耗时。
+
+### 13.x E8 存档（Claude，12-06 22:50；S2 线已封存，不重跑）
+
+- 6 个作业均已退出，守望"异常"告警是因为 E8 脚本没写 PBS 成功哨兵，不是集群故障。
+- hBN/GaN/WS₂/HfS₂/ZrSe₂ 开发组（2021723/24）全部 `complete`；ZnPS3（2021728）、TBG76（2021727）完成，TBG76 数字已入 `goal-gap-1206.md`。
+- PtS₂（2021725）在 V3-9-11 半径档拟合落入罚值区（objective=1e12，L-BFGS-B 判"收敛"后被脚本拒收）后退出；更小半径档已完成。
+- MoS74（2021726）J1R 三个 λ 已完成并选出 λ=0.1，J2 跑到第二个 λ 时被 6 h 墙钟杀掉；J2 未得结果。
+- 日志与结果：w003 `autowannier-data/restart-s2/{E8-*.o20217{23..28},e8_results}`。
