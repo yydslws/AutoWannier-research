@@ -226,7 +226,7 @@
 
 ## 11. E7 结果（8 材料 / 去重 12 组；Claude 解读，Gemini 复核前 10 组，12-06 16:40 定稿）
 
-作业 `2021407`（恢复 4 材料，确定性检查 P1–P4 `max|refit-saved|=0`）、`2021408`（Sb₂S₃、Mg(OH)₂）、`2021389`（ZnPS₃、ZrNCl，15:53 结束）均 `Exit_status=0`。去重后 12 组：HfSe₂/InTe/Mg(OH)₂/PtSe₂ 各 2 壳 + Sb₂S₃、Ti₂CO₂、ZnPS₃、ZrNCl 各 1 组；非中心反演 3 组（InTe×2、Sb₂S₃），中心反演 9 组。ZnPS₃ 的 `centro` 标记核对为 True（未误判）。`2021701`（用恢复脚本重算 ZrNCl）留作"恢复脚本 = 原脚本"的交叉核对。汇总脚本 `experiments/restart/s2_e7_sum.py`（已修中心反演行读 `omega_occ_abs`，并纳入 `e7_A.csv`）。
+作业 `2021407`（恢复 4 材料，确定性检查 P1–P4 `max|refit-saved|=0`）、`2021408`（Sb₂S₃、Mg(OH)₂）、`2021389`（ZnPS₃、ZrNCl，15:53 结束）均 `Exit_status=0`。去重后 12 组：HfSe₂/InTe/Mg(OH)₂/PtSe₂ 各 2 壳 + Sb₂S₃、Ti₂CO₂、ZnPS₃、ZrNCl 各 1 组；非中心反演 3 组（InTe×2、Sb₂S₃），中心反演 9 组。ZnPS₃ 的 `centro` 标记核对为 True（未误判）。`2021701`（用恢复脚本重算 ZrNCl 壳 1）与原脚本输出逐项对比：60 行公共结果、全部指标完全一致（最大差 0），证明恢复路线与原终评等价；恢复版只少单 λ/μ 扫描行。汇总脚本 `experiments/restart/s2_e7_sum.py`（已修中心反演行读 `omega_occ_abs`，并纳入 `e7_A.csv`）。
 
 **中位数（能带 meV 全带 / Ef±2，12 组；|v_cv|² 相对 RMS %，12 组；单带 Ω、Ω_occ 相对 RMS %，3 组非中心反演，括号为逐点中位 %；最后一列为 9 组中心反演的 Ω_occ 绝对 RMS，真值 ≡0）**
 | 模型 | 能带 | \|v_cv\|² | 单带 Ω | Ω_occ | 中心反演 Ω_occ 残留：范围 / 中位（比 B0 差的组数） |
