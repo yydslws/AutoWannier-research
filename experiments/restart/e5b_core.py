@@ -287,7 +287,7 @@ def ws_remap_blocks(wr_int, blocks, lat, mesh):
     return np.array(r_out, dtype=int), np.array(b_out)
 
 
-def extract_b0_and_masks(ao, base, conn, r_c1):
+def extract_b0_and_masks(ao, base, conn, r_c1, *, pool=None, radius=None):
     """Extract unwrapped P0, wrapped P0, unaliased 48x48 B0 r_W(R) on r_c1, and P1/P2/P3 masks."""
     mesh = json.loads((base / "scdm_config.json").read_text())["kmesh"]
     with h5py.File(base / "W_AO.h5") as f:
@@ -296,12 +296,14 @@ def extract_b0_and_masks(ao, base, conn, r_c1):
     grid24 = np.array(np.meshgrid(*[np.arange(v) / v for v in mesh], indexing="ij")).reshape(3, -1).T
     wr24 = np.array(np.meshgrid(*[np.fft.fftfreq(v) * v for v in mesh], indexing="ij")).reshape(3, -1).T.astype(int)
 
-    V_grid = np.zeros_like(w_ao)
-    for idx in np.array_split(np.arange(len(grid24)), 16):
+    def frame_batch(idx):
         s_g = fourier(ao.r, ao.s, grid24[idx])
         v = power(s_g, 0.5) @ w_ao[idx]
-        V_grid[idx] = v @ power(adj(v) @ v, -0.5)
+        return v @ power(adj(v) @ v, -0.5)
 
+    apply = pool.map if pool is not None else map
+    chunks = np.array_split(np.arange(len(grid24)), min(len(grid24), 16 if pool is None else len(grid24)))
+    V_grid = np.concatenate(list(apply(frame_batch, chunks)))
     V_R24 = (np.fft.fftn(V_grid.reshape(*mesh, ao.h.shape[1], nw), axes=(0, 1, 2)) / len(grid24)).reshape(
         len(grid24), ao.h.shape[1], nw
     )
@@ -322,11 +324,16 @@ def extract_b0_and_masks(ao, base, conn, r_c1):
     atom_wrap = pop_atom.sum(axis=0).argmax(axis=0)
     tau_wrap = site_pos[atom_wrap]
 
+    if radius is not None:
+        delta = tau_unwrap[None, :, :] - tau_unwrap[:, None, :]
+        r_c1 = r_c1[[np.any(np.linalg.norm(delta + rv @ ao.lat.T, axis=-1) <= radius + 1e-9) for rv in r_c1]]
+
     # Exact unaliased 48x48 B0 A_W(R) restricted to r_c1
     mesh48 = [mesh[0] * 2, mesh[1] * 2, mesh[2]]
     grid48 = np.array(np.meshgrid(*[np.arange(v) / v for v in mesh48], indexing="ij")).reshape(3, -1).T
     A_W_48 = np.zeros((2, len(grid48), nw, nw), dtype=complex)
-    for idx in np.array_split(np.arange(len(grid48)), 48):
+    def connection_batch(idx):
+        result = []
         k_b = grid48[idx]
         v0 = fourier(r_ws, v_ws, k_b)
         dv0 = fourier_deriv(r_ws, ao.lat, v_ws, k_b)
@@ -338,7 +345,11 @@ def extract_b0_and_masks(ao, base, conn, r_c1):
         _, _, al = ao_lowdin_quantities(ao, conn, k_b)
         for axis in range(2):
             aw = adj(V) @ al[axis] @ V + 1j * (adj(V) @ dV[axis])
-            A_W_48[axis, idx] = 0.5 * (aw + adj(aw))
+            result.append(0.5 * (aw + adj(aw)))
+        A_W_48[:, idx] = result
+
+    chunks = np.array_split(np.arange(len(grid48)), min(len(grid48), 48 if pool is None else len(grid48)))
+    list(apply(connection_batch, chunks))
 
     A_W_R48 = (np.fft.fftn(A_W_48.reshape(2, *mesh48, nw, nw), axes=(1, 2, 3)) / len(grid48)).reshape(
         2, len(grid48), nw, nw
@@ -356,6 +367,9 @@ def extract_b0_and_masks(ao, base, conn, r_c1):
             avg = 0.5 * (A_b0r[axis, t] + A_b0r[axis, tp].conj().T)
             A_b0r[axis, t] = avg
             A_b0r[axis, tp] = avg.conj().T
+
+    if radius is not None:
+        return dict(r=r_c1, tau_unwrap=tau_unwrap, A_b0r=A_b0r)
 
     # Build diagonal P0 and P0-wrap A_W(R)
     r0_idx = idx_map[(0, 0, 0)]
@@ -573,7 +587,7 @@ def score_model(r, lat, h_blocks, A_blocks, k, truth, ef, nocc, is_graphene=Fals
 class FixedHFitter:
     """Fast exact-gradient optimizer for A_W(R) with fixed orthonormal H(R)."""
 
-    def __init__(self, r, lat, h_blocks, k, truth, nocc, basis, A_ref_ridge, is_graphene=False, k_idx=None):
+    def __init__(self, r, lat, h_blocks, k, truth, nocc, basis, A_ref_ridge, is_graphene=False, k_idx=None, *, omega_zero=None):
         if k_idx is None:
             k_idx = np.arange(len(k))
         self.k_idx = np.asarray(k_idx)
@@ -586,7 +600,7 @@ class FixedHFitter:
         self.n = truth["e_target"].shape[1]
         self.nocc = nocc
         self.basis = basis
-        self.is_graphene = is_graphene
+        self.omega_zero = is_graphene if omega_zero is None else omega_zero
         self.A_ref_ridge = A_ref_ridge  # (2, nR, nw, nw)
 
         self.phase = np.exp(2j * np.pi * (self.k @ r.T))  # (nk, nR)
@@ -624,7 +638,7 @@ class FixedHFitter:
                 self.pair_gc.append(gc)
                 self.opt_ref.append(vals[p_i])
         self.opt_ref = np.array(self.opt_ref, dtype=float)
-        self.opt_denom = float(np.sum(self.opt_ref ** 2))
+        self.opt_denom = max(float(np.sum(self.opt_ref ** 2)), 1e-12)
         # Fast path: check if most pairs are singletons (size 1x1) vs multi-band clusters
         self.single_k, self.single_m, self.single_n, self.single_ref = [], [], [], []
         self.multi_items = []
@@ -641,22 +655,39 @@ class FixedHFitter:
         self.single_n = np.array(self.single_n, dtype=int)
         self.single_ref = np.array(self.single_ref, dtype=float) if len(self.single_ref) else np.zeros((0, 2))
 
-        # Precompute fixed P, dP/dkx, dP/dky, and intrinsic curvature for Omega_occ!
-        if not is_graphene:
-            occ = self.u[:, :, :nocc]
-            emp = self.u[:, :, nocc:]
-            occ_adj = adj(occ)
-            gaps = self.e[:, :nocc, None] - self.e[:, None, nocc:]
-            dx = (occ_adj @ self.dhk[0] @ emp) / gaps
-            dy = (occ_adj @ self.dhk[1] @ emp) / gaps
-            self.P = occ @ occ_adj
-            self.dPx = occ @ dx @ adj(emp) + emp @ adj(dx) @ occ_adj
-            self.dPy = occ @ dy @ adj(emp) + emp @ adj(dy) @ occ_adj
-            self.omega_intrinsic = -2.0 * (dx * dy.conj()).imag.sum(axis=(-1, -2))
-            self.omega_ref = truth["omega_occ"][self.k_idx]
-            self.omega_denom = float(np.sum(self.omega_ref ** 2))
+        self.omega_ref = truth["omega_occ"][self.k_idx].copy()
+        self.omega_valid = np.asarray(truth.get("omega_valid", np.ones(len(k), dtype=bool)))[self.k_idx]
+        if self.omega_zero:
+            self.omega_ref[:] = 0.0
+            self.omega_denom = float(max(self.omega_valid.sum(), 1))
         else:
-            self.omega_denom = 1.0
+            self.omega_denom = max(float(np.sum(self.omega_ref[self.omega_valid] ** 2)), 1e-12)
+
+        occ = self.u[:, :, :nocc]
+        emp = self.u[:, :, nocc:]
+        occ_adj = adj(occ)
+        gaps = self.e[:, :nocc, None] - self.e[:, None, nocc:]
+        gaps[~self.omega_valid] = 1.0
+        dx = (occ_adj @ self.dhk[0] @ emp) / gaps
+        dy = (occ_adj @ self.dhk[1] @ emp) / gaps
+        self.P = occ @ occ_adj
+        self.dPx = occ @ dx @ adj(emp) + emp @ adj(dx) @ occ_adj
+        self.dPy = occ @ dy @ adj(emp) + emp @ adj(dy) @ occ_adj
+        self.omega_intrinsic = -2.0 * (dx * dy.conj()).imag.sum(axis=(-1, -2))
+
+    def restrict_optical_window(self):
+        active = sorted(set(self.single_m) | set(self.single_n) |
+                        {i for _, gv, gc, _ in self.multi_items for i in (*gv, *gc)})
+        ids = np.asarray(active, dtype=int)
+        lookup = np.zeros(self.nw, dtype=int)
+        lookup[ids] = np.arange(len(ids))
+        self.single_m = lookup[self.single_m]
+        self.single_n = lookup[self.single_n]
+        self.multi_items = [(k, lookup[list(v)], lookup[list(c)], ref) for k, v, c, ref in self.multi_items]
+        self.u = self.u[:, :, ids]
+        self.u_adj = adj(self.u)
+        self.dh_eig = [v[:, ids][:, :, ids] for v in self.dh_eig]
+        self.ediff = self.ediff[:, ids][:, :, ids]
 
     def pack_A(self, A_blocks):
         return np.r_[self.basis.pack(A_blocks[0]), self.basis.pack(A_blocks[1])]
@@ -677,7 +708,7 @@ class FixedHFitter:
         a_eig = [self.u_adj @ ak[axis] @ self.u for axis in range(2)]
         v_eig = [self.dh_eig[axis] + 1j * self.ediff * a_eig[axis] for axis in range(2)]
         loss_opt = 0.0
-        M_eig = [np.zeros((nk, nw, nw), dtype=complex), np.zeros((nk, nw, nw), dtype=complex)]
+        M_eig = [np.zeros_like(self.ediff, dtype=complex), np.zeros_like(self.ediff, dtype=complex)]
 
         if len(self.single_k) > 0:
             for axis in range(2):
@@ -718,28 +749,33 @@ class FixedHFitter:
             for axis in range(2)
         ]
 
-        if not self.is_graphene:
-            # curl(k) = d_x A_y - d_y A_x
-            w_curl = (1j * self.rcart[:, 0])[:, None, None] * A_blocks[1] - (1j * self.rcart[:, 1])[:, None, None] * A_blocks[0]
-            curl_k = (self.phase @ w_curl.reshape(len(self.r), -1)).reshape(nk, nw, nw)
-            omega = (
-                np.einsum("kij,kji->k", self.P, curl_k).real
-                + np.einsum("kij,kji->k", self.dPx, ak[1]).real
-                - np.einsum("kij,kji->k", self.dPy, ak[0]).real
-                + self.omega_intrinsic
-            )
-            diff_om = omega - self.omega_ref
-            loss_omega = float(np.sum(diff_om ** 2)) / self.omega_denom
-            s_k = (2.0 / self.omega_denom) * diff_om  # (nk,)
+        # curl(k) = d_x A_y - d_y A_x
+        w_curl = (1j * self.rcart[:, 0])[:, None, None] * A_blocks[1] - (1j * self.rcart[:, 1])[:, None, None] * A_blocks[0]
+        curl_k = (self.phase @ w_curl.reshape(len(self.r), -1)).reshape(nk, nw, nw)
+        omega = (
+            np.einsum("kij,kji->k", self.P, curl_k).real
+            + np.einsum("kij,kji->k", self.dPx, ak[1]).real
+            - np.einsum("kij,kji->k", self.dPy, ak[0]).real
+            + self.omega_intrinsic
+        )
+        diff_om = np.where(self.omega_valid, omega - self.omega_ref, 0.0)
+        loss_omega = float(np.sum(diff_om ** 2)) / self.omega_denom
+        s_k = (2.0 / self.omega_denom) * diff_om  # (nk,)
 
-            # Direct A_k terms: G_Ay += s_k dPx, G_Ax -= s_k dPy
-            G_AR[0] += (self.phase_adj @ ((-s_k)[:, None, None] * self.dPy).reshape(nk, -1)).reshape(len(self.r), nw, nw)
-            G_AR[1] += (self.phase_adj @ (s_k[:, None, None] * self.dPx).reshape(nk, -1)).reshape(len(self.r), nw, nw)
+        pairs = getattr(self, "trs_partner", None)
+        if pairs is not None:
+            residual = omega + omega[pairs]
+            loss_omega += float(residual @ residual) / self.omega_denom
+            s_k += 4.0 * residual / self.omega_denom
 
-            # Curl pullback: G_curl = s_k P => G_Ay(R) += (-i Rx) sum_k e^{-ikR} s_k P, G_Ax(R) += (+i Ry) sum_k e^{-ikR} s_k P
-            sP_R = (self.phase_adj @ (s_k[:, None, None] * self.P).reshape(nk, -1)).reshape(len(self.r), nw, nw)
-            G_AR[0] += (1j * self.rcart[:, 1])[:, None, None] * sP_R
-            G_AR[1] += (-1j * self.rcart[:, 0])[:, None, None] * sP_R
+        # Direct A_k terms: G_Ay += s_k dPx, G_Ax -= s_k dPy
+        G_AR[0] += (self.phase_adj @ ((-s_k)[:, None, None] * self.dPy).reshape(nk, -1)).reshape(len(self.r), nw, nw)
+        G_AR[1] += (self.phase_adj @ (s_k[:, None, None] * self.dPx).reshape(nk, -1)).reshape(len(self.r), nw, nw)
+
+        # Curl pullback: G_curl = s_k P => G_Ay(R) += (-i Rx) sum_k e^{-ikR} s_k P, G_Ax(R) += (+i Ry) sum_k e^{-ikR} s_k P
+        sP_R = (self.phase_adj @ (s_k[:, None, None] * self.P).reshape(nk, -1)).reshape(len(self.r), nw, nw)
+        G_AR[0] += (1j * self.rcart[:, 1])[:, None, None] * sP_R
+        G_AR[1] += (-1j * self.rcart[:, 0])[:, None, None] * sP_R
 
         # 3) Ridge penalty lam * ||A_blocks - A_ref_ridge||_F^2 (in real-space Frobenius norm!)
         loss_ridge = 0.0
@@ -771,7 +807,7 @@ class FixedHFitter:
 class JointP4Fitter:
     """Exact-gradient joint optimizer for orthonormal H(R) + A_W(R) (P4)."""
 
-    def __init__(self, r, lat, k, truth, ef, nocc, h_basis, a_basis, A_ref_ridge, is_graphene=False, k_idx=None):
+    def __init__(self, r, lat, k, truth, ef, nocc, h_basis, a_basis, A_ref_ridge, is_graphene=False, k_idx=None, *, omega_zero=None):
         if k_idx is None:
             k_idx = np.arange(len(k))
         self.k_idx = np.asarray(k_idx)
@@ -786,7 +822,7 @@ class JointP4Fitter:
         self.h_basis = h_basis
         self.a_basis = a_basis
         self.A_ref_ridge = A_ref_ridge
-        self.is_graphene = is_graphene
+        self.omega_zero = is_graphene if omega_zero is None else omega_zero
 
         self.phase = np.exp(2j * np.pi * (self.k @ r.T))
         self.phase_adj = self.phase.conj().T
@@ -825,11 +861,13 @@ class JointP4Fitter:
         self.single_n = np.array(self.single_n, dtype=int)
         self.single_ref = np.array(self.single_ref, dtype=float) if len(self.single_ref) else np.zeros((0, 2))
 
-        if not is_graphene:
-            self.omega_ref = truth["omega_occ"][self.k_idx]
-            self.omega_denom = float(np.sum(self.omega_ref ** 2))
+        self.omega_ref = truth["omega_occ"][self.k_idx].copy()
+        self.omega_valid = np.asarray(truth.get("omega_valid", np.ones(len(k), dtype=bool)))[self.k_idx]
+        if self.omega_zero:
+            self.omega_ref[:] = 0.0
+            self.omega_denom = float(max(self.omega_valid.sum(), 1))
         else:
-            self.omega_denom = 1.0
+            self.omega_denom = max(float(np.sum(self.omega_ref[self.omega_valid] ** 2)), 1e-12)
 
     def pack(self, h_blocks, A_blocks):
         return np.r_[self.h_basis.pack(h_blocks), self.a_basis.pack(A_blocks[0]), self.a_basis.pack(A_blocks[1])]
@@ -917,78 +955,77 @@ class JointP4Fitter:
         G_AR = [np.zeros_like(A_blocks[0]), np.zeros_like(A_blocks[1])]
         comm_om = np.zeros((nk, nw, nw), dtype=complex)
 
-        if not self.is_graphene:
-            w_curl = (1j * self.rcart[:, 0])[:, None, None] * A_blocks[1] - (1j * self.rcart[:, 1])[:, None, None] * A_blocks[0]
-            curl_k = (self.phase @ w_curl.reshape(len(self.r), -1)).reshape(nk, nw, nw)
-            curl_eig = u_adj @ curl_k @ u
+        w_curl = (1j * self.rcart[:, 0])[:, None, None] * A_blocks[1] - (1j * self.rcart[:, 1])[:, None, None] * A_blocks[0]
+        curl_k = (self.phase @ w_curl.reshape(len(self.r), -1)).reshape(nk, nw, nw)
+        curl_eig = u_adj @ curl_k @ u
 
-            gaps = e[:, :nocc, None] - e[:, None, nocc:]  # (nk, nocc, nemp)
-            if np.any(np.abs(gaps) < 1e-6):
-                # Reject gap-closing trial cleanly
-                return 1e12, np.zeros_like(x)
-            dx = dh_eig[0][:, :nocc, nocc:] / gaps
-            dy = dh_eig[1][:, :nocc, nocc:] / gaps
-            ax_oe = a_eig[0][:, :nocc, nocc:]
-            ay_oe = a_eig[1][:, :nocc, nocc:]
+        gaps = e[:, :nocc, None] - e[:, None, nocc:]  # (nk, nocc, nemp)
+        if np.any(np.abs(gaps) < 1e-6):
+            # Reject gap-closing trial cleanly
+            return 1e12, np.zeros_like(x)
+        dx = dh_eig[0][:, :nocc, nocc:] / gaps
+        dy = dh_eig[1][:, :nocc, nocc:] / gaps
+        ax_oe = a_eig[0][:, :nocc, nocc:]
+        ay_oe = a_eig[1][:, :nocc, nocc:]
 
-            tr_curl = np.trace(curl_eig[:, :nocc, :nocc], axis1=-2, axis2=-1).real
-            mixed = 2.0 * (dx * ay_oe.conj() - dy * ax_oe.conj()).real
-            intrinsic = -2.0 * (dx * dy.conj()).imag
-            omega = tr_curl + (mixed + intrinsic).sum(axis=(-1, -2))
+        tr_curl = np.trace(curl_eig[:, :nocc, :nocc], axis1=-2, axis2=-1).real
+        mixed = 2.0 * (dx * ay_oe.conj() - dy * ax_oe.conj()).real
+        intrinsic = -2.0 * (dx * dy.conj()).imag
+        omega = tr_curl + (mixed + intrinsic).sum(axis=(-1, -2))
 
-            diff_om = omega - self.omega_ref
-            loss_omega = (g_scale / self.omega_denom) * float(np.sum(diff_om ** 2))
-            s_k = (2.0 * g_scale / self.omega_denom) * diff_om  # (nk,)
+        diff_om = np.where(self.omega_valid, omega - self.omega_ref, 0.0)
+        loss_omega = (g_scale / self.omega_denom) * float(np.sum(diff_om ** 2))
+        s_k = (2.0 * g_scale / self.omega_denom) * diff_om  # (nk,)
 
-            # Adjoint w.r.t. curl_k -> G_AR
-            occ = u[:, :, :nocc]
-            P = occ @ adj(occ)
-            sP_R = (self.phase_adj @ (s_k[:, None, None] * P).reshape(nk, -1)).reshape(len(self.r), nw, nw)
-            G_AR[0] += (1j * self.rcart[:, 1])[:, None, None] * sP_R
-            G_AR[1] += (-1j * self.rcart[:, 0])[:, None, None] * sP_R
+        # Adjoint w.r.t. curl_k -> G_AR
+        occ = u[:, :, :nocc]
+        P = occ @ adj(occ)
+        sP_R = (self.phase_adj @ (s_k[:, None, None] * P).reshape(nk, -1)).reshape(len(self.r), nw, nw)
+        G_AR[0] += (1j * self.rcart[:, 1])[:, None, None] * sP_R
+        G_AR[1] += (-1j * self.rcart[:, 0])[:, None, None] * sP_R
 
-            # Adjoint w.r.t. A_k from mixed term: G_Ay_eig has occ-emp block s_k * dx; G_Ax_eig has -s_k * dy
-            Y_x = np.zeros((nk, nw, nw), dtype=complex)
-            Y_y = np.zeros((nk, nw, nw), dtype=complex)
-            Y_x[:, :nocc, nocc:] = -s_k[:, None, None] * dy
-            Y_x[:, nocc:, :nocc] = (-s_k[:, None, None] * dy).conj().swapaxes(-1, -2)
-            Y_y[:, :nocc, nocc:] = s_k[:, None, None] * dx
-            Y_y[:, nocc:, :nocc] = (s_k[:, None, None] * dx).conj().swapaxes(-1, -2)
-            G_A_eig[0] += Y_x
-            G_A_eig[1] += Y_y
+        # Adjoint w.r.t. A_k from mixed term: G_Ay_eig has occ-emp block s_k * dx; G_Ax_eig has -s_k * dy
+        Y_x = np.zeros((nk, nw, nw), dtype=complex)
+        Y_y = np.zeros((nk, nw, nw), dtype=complex)
+        Y_x[:, :nocc, nocc:] = -s_k[:, None, None] * dy
+        Y_x[:, nocc:, :nocc] = (-s_k[:, None, None] * dy).conj().swapaxes(-1, -2)
+        Y_y[:, :nocc, nocc:] = s_k[:, None, None] * dx
+        Y_y[:, nocc:, :nocc] = (s_k[:, None, None] * dx).conj().swapaxes(-1, -2)
+        G_A_eig[0] += Y_x
+        G_A_eig[1] += Y_y
 
-            # Adjoint w.r.t. D_x, D_y:
-            # Xi_x = s_k * (ay_oe - i * dy), Xi_y = s_k * (-ax_oe + i * dx)
-            xi_x = s_k[:, None, None] * (ay_oe - 1j * dy)
-            xi_y = s_k[:, None, None] * (-ax_oe + 1j * dx)
+        # Adjoint w.r.t. D_x, D_y:
+        # Xi_x = s_k * (ay_oe - i * dy), Xi_y = s_k * (-ax_oe + i * dx)
+        xi_x = s_k[:, None, None] * (ay_oe - 1j * dy)
+        xi_y = s_k[:, None, None] * (-ax_oe + 1j * dx)
 
-            # w.r.t. dH^alpha: W_alpha has occ-emp block xi_alpha / gaps
-            W_x = np.zeros((nk, nw, nw), dtype=complex)
-            W_y = np.zeros((nk, nw, nw), dtype=complex)
-            wx_oe = xi_x / gaps
-            wy_oe = xi_y / gaps
-            W_x[:, :nocc, nocc:] = wx_oe
-            W_x[:, nocc:, :nocc] = wx_oe.conj().swapaxes(-1, -2)
-            W_y[:, :nocc, nocc:] = wy_oe
-            W_y[:, nocc:, :nocc] = wy_oe.conj().swapaxes(-1, -2)
-            G_dH_eig[0] += W_x
-            G_dH_eig[1] += W_y
+        # w.r.t. dH^alpha: W_alpha has occ-emp block xi_alpha / gaps
+        W_x = np.zeros((nk, nw, nw), dtype=complex)
+        W_y = np.zeros((nk, nw, nw), dtype=complex)
+        wx_oe = xi_x / gaps
+        wy_oe = xi_y / gaps
+        W_x[:, :nocc, nocc:] = wx_oe
+        W_x[:, nocc:, :nocc] = wx_oe.conj().swapaxes(-1, -2)
+        W_y[:, :nocc, nocc:] = wy_oe
+        W_y[:, nocc:, :nocc] = wy_oe.conj().swapaxes(-1, -2)
+        G_dH_eig[0] += W_x
+        G_dH_eig[1] += W_y
 
-            # w.r.t. E_n, E_m inside 1/(E_n - E_m)
-            de_term = -2.0 * (wx_oe.conj() * dx + wy_oe.conj() * dy).real  # (nk, nocc, nemp)
-            g_e_diag[:, :nocc] += de_term.sum(axis=-1)
-            g_e_diag[:, nocc:] -= de_term.sum(axis=-2)
+        # w.r.t. E_n, E_m inside 1/(E_n - E_m)
+        de_term = -2.0 * (wx_oe.conj() * dx + wy_oe.conj() * dy).real  # (nk, nocc, nemp)
+        g_e_diag[:, :nocc] += de_term.sum(axis=-1)
+        g_e_diag[:, nocc:] -= de_term.sum(axis=-2)
 
-            # w.r.t. U from Tr(P curl), Re Tr(W dH), Re Tr(Y A)
-            M_curl = np.zeros((nk, nw, nw), dtype=complex)
-            M_curl[:, np.arange(nocc), np.arange(nocc)] = s_k[:, None]
-            comm_om = (
-                (M_curl @ curl_eig - curl_eig @ M_curl)
-                + (W_x @ dh_eig[0] - dh_eig[0] @ W_x)
-                + (W_y @ dh_eig[1] - dh_eig[1] @ W_y)
-                + (Y_x @ a_eig[0] - a_eig[0] @ Y_x)
-                + (Y_y @ a_eig[1] - a_eig[1] @ Y_y)
-            )
+        # w.r.t. U from Tr(P curl), Re Tr(W dH), Re Tr(Y A)
+        M_curl = np.zeros((nk, nw, nw), dtype=complex)
+        M_curl[:, np.arange(nocc), np.arange(nocc)] = s_k[:, None]
+        comm_om = (
+            (M_curl @ curl_eig - curl_eig @ M_curl)
+            + (W_x @ dh_eig[0] - dh_eig[0] @ W_x)
+            + (W_y @ dh_eig[1] - dh_eig[1] @ W_y)
+            + (Y_x @ a_eig[0] - a_eig[0] @ Y_x)
+            + (Y_y @ a_eig[1] - a_eig[1] @ Y_y)
+        )
 
         # Combine U-variation commutators Q_ab = comm_ab / (E_a - E_b) safely
         comm_tot = comm_opt + comm_om

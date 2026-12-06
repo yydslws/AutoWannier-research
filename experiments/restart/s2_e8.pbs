@@ -1,0 +1,30 @@
+#!/bin/bash
+#PBS -N S2-E8
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=64gb
+#PBS -l walltime=06:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+cd "$PBS_O_WORKDIR"
+source ../restart-e3/r2-env.sh
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+export PYTHONPATH="$PWD/e8_lib:$PWD/e8_code:$PWD:$AW_DATA/restart-e4:$PYTHONPATH"
+run_fit() {
+    "$AW_PYTHON" -u e8_code/s2_e8.py "$1" "$2" --workers "$3" --out e8_results
+}
+if [[ -n "${DEV_PAIR:-}" ]]; then
+    pids=()
+    for material in ${DEV_PAIR//:/ }; do
+        for shell in 1 2; do
+            run_fit "$material" "$shell" 4 &
+            pids+=($!)
+        done
+    done
+    rc=0
+    for pid in "${pids[@]}"; do wait "$pid" || rc=$?; done
+    exit "$rc"
+fi
+run_fit "$MAT" 0 16

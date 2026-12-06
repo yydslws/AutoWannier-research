@@ -199,7 +199,7 @@ def eval_ao_truth_full(ao, conn, tau_ao, k, off, n, nocc, band_rel, win_ev,
             dhy_e = u_adj_all @ dht[1] @ u
             ax_e = u_adj_all @ a_c[0] @ u
             ay_e = u_adj_all @ a_c[1] @ u
-            curl_diag = np.einsum("kji,kjl,kli->ki", u.conj(), curl, u).real
+            curl_diag = np.sum(u.conj() * (curl @ u), axis=1).real
             nao_m = e.shape[-1]
             for loc_i in range(nb_pts):
                 ek_all = e[loc_i]
@@ -345,7 +345,7 @@ def eval_model_wys(r_int, lat, h_blocks, A_blocks, k, n, nocc, band_rel, specs, 
     dhy_e = u_adj_all @ dhk[1] @ u
     ax_e = u_adj_all @ ak[0] @ u
     ay_e = u_adj_all @ ak[1] @ u
-    curl_diag = np.einsum("kji,kjl,kli->ki", u.conj(), curl, u).real
+    curl_diag = np.sum(u.conj() * (curl @ u), axis=1).real
     for ki in range(nk):
         ek = e[ki]
         for ib, b in enumerate(band_rel):
@@ -522,7 +522,7 @@ class J2JointFitter:
       - Gentle ridge anchor of A(R) toward truncated B0 A_b0r(R)
     """
 
-    def __init__(self, r_cut, lat, dev, truth_dev, pref, nocc, A_b0r, is_graphene=False):
+    def __init__(self, r_cut, lat, dev, truth_dev, pref, nocc, A_b0r, is_graphene=False, *, h_basis=None, a_basis=None):
         self.r = r_cut
         self.lat = lat
         self.rcart = r_cut @ lat.T
@@ -535,8 +535,8 @@ class J2JointFitter:
         self.A_ref = A_b0r.copy()
         self.is_graphene = is_graphene
 
-        self.h_basis = MaskedHermitianBasis(r_cut, self.nw, None)
-        self.a_basis = MaskedHermitianBasis(r_cut, self.nw, None)
+        self.h_basis = h_basis or MaskedHermitianBasis(r_cut, self.nw, None)
+        self.a_basis = a_basis or MaskedHermitianBasis(r_cut, self.nw, None)
 
         self.phase = np.exp(2j * np.pi * (dev @ r_cut.T))
         self.phase_adj = self.phase.conj().T
@@ -574,7 +574,7 @@ class J2JointFitter:
         self.single_n = np.array(self.single_n, dtype=int)
         self.single_ref = np.array(self.single_ref, dtype=float) if len(self.single_ref) else np.zeros((0, 2))
 
-        self.omega_ref = truth_dev["omega_occ"]
+        self.omega_ref = np.zeros(self.nk) if is_graphene else truth_dev["omega_occ"]
         # For graphene (exact zero curvature away from Dirac point), only use gapped dev points with fixed scale
         gaps_ref = self.target[:, nocc] - self.target[:, nocc - 1]
         self.om_safe_idx = np.where(gaps_ref > 0.05)[0]
