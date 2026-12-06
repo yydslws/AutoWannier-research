@@ -258,6 +258,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config))) for k in 1:nk] : [Int[] for _ in 1:nk])
  # PDWF disentangles without any knowledge of our target bands.
  target_ids_vec=pdwf ? [Int[] for _ in 1:nk] : [get(config,"target_policy","fixed")=="nearest_fermi" ? nearest_fermi_ids(E[k],config) : collect(first_target_idx:first_target_idx+target_cnt-1) for k in 1:nk]
+ if get(config,"target_policy","fixed")=="frozen_window"
+  target_ids_vec=deepcopy(frozen_ids_vec)
+  target_cnt=maximum(length,target_ids_vec)
+ end
  sub_frozen_ids_vec=[begin
   u=sort!(union(frozen_ids_vec[k],target_ids_vec[k]))
   (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]

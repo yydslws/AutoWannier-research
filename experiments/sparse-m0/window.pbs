@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -N fixed-window
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=08:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+source ~/liwensheng/software/autowannier-research/env.sh
+cd "$PBS_O_WORKDIR"
+export PYTHONPATH="$(realpath ../code)"
+export MKL_NUM_THREADS=24 OMP_NUM_THREADS=24 OPENBLAS_NUM_THREADS=4
+material=$(basename "$PWD")
+export AW_FIXED_INPUT="$(realpath input)"
+export AW_FIXED_MESH=6
+if [[ "$material" == TBG1084 ]]; then export AW_FIXED_MESH=3; fi
+"$AW_PYTHON" -u "$PYTHONPATH/experiments/sparse-m0/window.py" "$material" > benchmark.log 2>&1 || exit $?
+if [[ "$material" == TBG76 ]]; then test -s alignment.json; else test -s result.json; fi

@@ -7,10 +7,13 @@ for f in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized
     include(joinpath(ROOT,f))
 end
 const job=job_scdm_entanglement
+include(joinpath(ROOT,"experiments/sparse-m1/neutrality.jl"))
 function main(material,solver,basis)
     root=joinpath(ENV["AW_DATA"],"large-system-compare-20261202",material)
-    pre=joinpath(JSON.parsefile(joinpath(root,"settings.json"))["source"],"preprocessed")
-    ef=JSON.parsefile(joinpath(pre,"info.json"))["fermi_level"]
+    fixed=haskey(ENV,"AW_FIXED_INPUT")
+    pre=fixed ? ENV["AW_FIXED_INPUT"] : joinpath(JSON.parsefile(joinpath(root,"settings.json"))["source"],"preprocessed")
+    info=JSON.parsefile(joinpath(pre,"info.json"))
+    ef=get(info,"fermi_level",0.)
     cfg=Dict{String,Any}("fermi_level"=>ef,"kmesh"=>[4,4,1],"num_band"=>32,"eigensolver"=>solver,
         "scdm_basis"=>basis,"scdm_mu"=>ef,"scdm_sigma"=>2.,"scdm_entanglement"=>"gaussian",
         "scdm_frozen"=>true,"scdm_frozen_bounds"=>[-2.,2.],"scdm_frozen_policy"=>"nearest_fermi",
@@ -27,6 +30,18 @@ function main(material,solver,basis)
     end
     read_s=@elapsed inputs=solver_inputs(pre)
     (;spinful,counts,n,H,S,B,pos)=inputs
+    if fixed
+        if material=="TBG1084"
+            ef=isfile("neutrality.json") ? JSON.parsefile("neutrality.json")["ef"] : neutral_energy(H,S,length(counts))
+        end
+        cfg["fermi_level"]=cfg["scdm_mu"]=ef
+        cfg["scdm_frozen_bounds"]=[-.5,.5]
+        cfg["scdm_frozen_policy"]="window"
+        cfg["target_policy"]="frozen_window"
+        delete!(cfg,"common_target_count")
+        mesh=parse(Int,ENV["AW_FIXED_MESH"])
+        cfg["kmesh"]=[mesh,mesh,1]
+    end
     Random.seed!(1206)
     if solver=="pilot"
         e,c=job.near_fermi(job.bloch_sparse(H,zeros(3)),job.bloch_sparse(S,zeros(3)),ef,32)
@@ -36,8 +51,15 @@ function main(material,solver,basis)
     if solver=="reference"
         points=JSON.parsefile(ARGS[4])
         rows=map(points) do k
-            e,_=job.near_fermi(job.bloch_sparse(H,k),job.bloch_sparse(S,k),ef,32)
-            e[scdm_entanglement.nearest_fermi_ids(e,cfg)]
+            h,s=job.bloch_sparse(H,k),job.bloch_sparse(S,k)
+            nb=32
+            while true
+                e,_=job.near_fermi(h,s,ef,nb)
+                fixed || return e[scdm_entanglement.nearest_fermi_ids(e,cfg)]
+                first(e)<ef-2 && last(e)>ef+2 && return e
+                nb=min(2nb,n-2)
+                nb< n-2 || error("Reference spectrum does not bracket the scoring window")
+            end
         end
         open(f->JSON.print(f,rows),ARGS[5],"w")
         return
@@ -46,8 +68,25 @@ function main(material,solver,basis)
     if basis=="lowdin"
         data=merge(data,(S=Matrix.(data.S),))
     end
+    if fixed
+        while true
+            nf=maximum(e->count(x->abs(x-ef)<=.5,e),data.E)
+            cap=max(2nf,material=="TBG76" ? 12 : 1)
+            if cap<=cfg["num_band"] && all(e->first(e)<ef-.5 && last(e)>ef+.5,data.E)
+                nf>0 || error("Empty frozen window over training mesh")
+                break
+            end
+            cfg["num_band"]*=2
+            data=job.prepare(cfg,H,S,B,pos,pre)
+        end
+    end
     rows=Any[]
-    elapsed=@elapsed for nw in (get(ENV,"AW_M0_PAIR","0")=="1" ? [8] : material=="TBG76" ? [8,12] : collect(8:16))
+    nf=maximum(e->count(x->abs(x-ef)<=.5,e),data.E)
+    candidates=fixed ? collect(nf:2nf) : (get(ENV,"AW_M0_PAIR","0")=="1" ? [8] : material=="TBG76" ? [8,12] : collect(8:16))
+    if fixed && material=="TBG76" && nf<=12
+        candidates=sort!(union(candidates,[12]))
+    end
+    elapsed=@elapsed for nw in candidates
         cfg["num_wann"]=nw
         out=joinpath(solver*"-"*basis,string(nw))
         cfg["pre_joint_out"]=joinpath(out,"scdm")

@@ -42,7 +42,7 @@ function local_shards(dir, request, workers, cpus)
     @sync for id in 1:workers
         indices = collect(id:workers:length(request["points"]))
         cmd = `$(Base.julia_cmd()) --project=$(dirname(Base.active_project())) $solver $path $indices`
-        @async run(addenv(cmd,"MKL_NUM_THREADS"=>threads,"OPENBLAS_NUM_THREADS"=>threads,"OMP_NUM_THREADS"=>threads))
+        @async Base.run(addenv(cmd,"MKL_NUM_THREADS"=>threads,"OPENBLAS_NUM_THREADS"=>threads,"OMP_NUM_THREADS"=>threads))
     end
 end
 
