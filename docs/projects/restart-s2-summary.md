@@ -256,3 +256,85 @@
 - 冻结的 J1R 没通过第 4 条 → **这次验证过的主配方是 J2（联合）**。J2 在能带上也胜 J1R 10/12。
 - 但这**不说明顺序配方本身有缺陷**：失败来自一个开关的实现。给 `FixedHFitter` 补上和 J2 一样的 Ω_occ=0 锚点、并在中心反演组的 dev 评分里计入 Ω_occ 后，顺序配方在开发材料上的残留和 J2 同量级，拟合耗时只有 J2 的约 1/5（Sb₂S₃ 单个 λ 52 s 对 257–285 s）。推广大体系时它是首选的提速候选，**只能在开发材料上重新验证**，封存集已经用掉。
 - 待修：`FixedHFitter`/`JointP4Fitter` 在中心反演时保留 Ω_occ 项；中心反演组的 `geom_score` 计入 Ω_occ；§10 列的工程问题（`as_completed`、串行分支逐组写盘、确定性检查改 assert、site 数组 ndim==1）。
+
+## 12. 大体系推广与提速调研（Gemini，12-06 16:45）
+
+面向 $n_w \approx 300$（乃至 600）的二维魔角/缺陷超胞（如 TBG76、MoS74、TBG148），对四项核心问题完成文献调研、代码瓶颈核查与 w003 实测。
+
+### 12.1 按原子间距截断与稀疏块参数化
+
+**已有工作与精度代价**
+- **Wannier90 / TBmodels / PythTB / WannierBerri**：Wannier90（Pizzi et al., *JPCM* 32, 165902, 2020）通过 `use_ws_distance` 按轨道中心做 Wigner–Seitz 最小像映射，用 `dist_cutoff` 裁掉远距矩阵元；TBmodels（Gresch et al., *PRM* 2, 103805, 2018）与 PythTB 以稀疏块存跳跃并支持阈值剪枝；WannierBerri（Tsirkin, *npj Comput. Mater.* 7, 33, 2021）用 FFT 与晶体对称性加速 Berry 曲率积分。这些工具都做**正向截断**，不做截断后的补偿重拟合。Ibañez-Azpiroz–de Juan–Souza（*SciPost Phys.* 12, 070, 2022）和 Ghosh–Schankler–Rappe（*PRB* 111, 125203, 2025）已定量证明：$\mathbf{r}(\mathbf{R})$ 比 $H(\mathbf{R})$ 衰减更慢，不重拟合直接截断到 1–3NN 时，线性吸收与位移电流误差可达 50%–3×（与我们 `B0-rfull` 能带 10–26 meV、$\Omega_{\text{occ}}$ 12–63% 一致）。
+- **ML-TB / 等变哈密顿量（DeepH / HamGNN / ThreeBodyTB / DeePTB）**：DeepH（Li et al., *Nat. Comput. Sci.* 2022）、DeepH-E3（Gong et al., *Nat. Commun.* 2023）与 HamGNN（Zhong et al., *Nat. Commun.* 2023）按原子对距离 $d_{ab}(\mathbf{R}) \le r_{\text{cut}}$ 构造稀疏块，参数量和存储严格随原子数线性标度 $O(N_{\text{atom}})$，可做到万原子魔角 TBG；ThreeBodyTB（Garrity & Choudhary, *PRM* 2023）和 DeePTB（Gu et al., *Nat. Commun.* 15, 6772, 2024）也用距离截断参数化推广到 $10^5\text{–}10^6$ 原子；LETB（Pathak & Wagner, *PRB* 2022）与 Dick & Dahm（*Electron. Struct.* 2025）用稀疏回归/梯度优化短程 $H(\mathbf{R})$。但 DeepH/HamGNN 保留全原子轨道维数（TBG76 仍为 $N_{\text{ao}}=988$），DeePTB/Dick–Dahm 只拟能带、不含本征矢约束与 $\mathbf{A}_W(\mathbf{R})$ 拟合。
+
+**w003 实测压缩收益（改用轨道中心物理距离截断 vs 现行整块 $\mathbf{R}$ 截断）**
+现行脚本按晶胞平移 $\mathbf{R}$ 截断，每个保留的 $\mathbf{R}$ 都存满 $n_w \times n_w$ 稠密块（参数 $\propto n_R n_w^2$）。在小原胞上浪费不大，到大超胞后浪费极大：
+
+| 体系 | $N_{\text{atom}}$ / $a$ (Å) / $n_R$ | $r_{\text{cut}}=5$ Å 保留比（均邻数） | $r_{\text{cut}}=7$ Å 保留比（均邻数） | $r_{\text{cut}}=9$ Å 保留比（均邻数） |
+|---|---:|---:|---:|---:|
+| hBN | 2 / 2.51 / 49 | 25.5% (25.0) | 59.2% (58.0) | 80.6% (79.0) |
+| ZnPS₃ | 10 / 6.01 / 49 | 3.9% (19.2) | 9.3% (45.6) | 15.3% (75.0) |
+| TBG76 | 76 / 10.75 / 9 | 7.0% (47.6) | 15.1% (103.0) | 27.3% (186.6) |
+| MoS74（5×5 空位） | 74 / 15.80 / 9 | 2.9% (19.4) | 7.7% (51.0) | 13.0% (86.5) |
+
+- **落地建议**：对 $H_W(\mathbf{R})$ 和 $\mathbf{A}_W(\mathbf{R})$ 统一按未折回轨道中心物理距离 $d_{\alpha\beta}(\mathbf{R}) = \|\boldsymbol{\tau}_\beta + \mathbf{R} - \boldsymbol{\tau}_\alpha\| \le r_{\text{cut}}$ 建厄米对称掩码（`mask | mask[partner].swapaxes(1,2)`），直接复用 `e5b_core.py` 已有的 `MaskedHermitianBasis(r, nw, mask)`。在 MoS74/TBG76 上，参数量可降 **4–34×** 并实现严格 $O(N_{\text{atom}})$ 标度；因 $\mathbf{A}_W$ 衰减略慢于 $H_W$，配置开关支持 $r_{\text{cut}}^A \ge r_{\text{cut}}^H$（默认 $r_{\text{cut}} \approx 6\text{–}8$ Å，或按 $H_{B0}$/$A_{B0}$ 保留前 99.5% Frobenius 范数自动定半径）。
+
+### 12.2 开发 $k$ 点缩放与减少 $O(n_w^3)$ 对角化
+
+1. **固定倒空间 $k$ 点密度（首要提速，已有标准做法）**：超胞实空间面积放大 $M$ 倍、布里渊区缩小 $M$ 倍，按固定倒空间间距 $\Delta k \approx 0.08\text{–}0.12\text{ Å}^{-1}$ 取开发网格（$N_i \approx \lceil 2\pi/(a_i \Delta k)\rceil$），则 $N_k \propto 1/N_{\text{atom}} \propto 1/n_w$。例如从 hBN（$24\times 24=576$）到 TBG76（$6\times 6=36$）、MoS74（$5\times 5=25$ 或 $6\times 6=36$）、TBG148（$4\times 4=16$），单步全对角化开销从 $O(N_k^{\text{const}} n_w^3)$ 直接降成 **$O(n_w^2)$**。注意：虽能带方程数 $N_k n$ 大致不变，但我们的投影项 $L_{\text{proj}}$ 提供 $O(N_k n n_w) \propto O(n_w)$ 个约束，正好与稀疏参数量同阶，不欠定；无自旋体系还可用 TRS 仅取半布里渊区（$\mathbf{k}, -\mathbf{k}$ 配对），再省 2×。
+2. **只取部分 $k$ 点（mini-batch）**：DeePTB 等在大体系上用随机 $k$ 批（Adam）+ 全 $k$ 精修。对我们 $N_k=25\text{–}64$ 的超胞，单节点 16–20 核按 $k$ 并行已足够快，优先用全开发集配 L-BFGS（免随机噪声）；仅在 $N_k > 100$ 且 $n_w > 300$ 时才需 $k$-batch。
+3. **减少或跳过每步 $O(n_w^3)$ 对角化**：
+   - **顺序配方 J1R 第二步本来就 0 次对角化**：`FixedHFitter` 只在初始化对角化 $H(\mathbf{k})$ 一次，优化循环里无 `eigh`。实测 ZnPS₃（$n_w=42, N_k=576$）上 J1R 第二步仅 111–197 s，而 J1（3000 步）占 849–887 s、J2（1500 步）占 1283–1360 s。进一步工程瘦身：`FixedHFitter` 当前每步做全 $n_w \times n_w$ 矩阵乘 `u_adj @ ak @ u`，实际光学项只需能窗内活性带子矩阵 `u_act_adj @ ak @ u_act`（$n_{\text{act}} \ll n_w$），$\Omega_{\text{occ}}$ 则是关于 $\mathbf{A}(\mathbf{R})$ 的严格线性点积。
+   - **J1 第一步的一阶微扰线性化热启动（Rayleigh–Schrödinger / 冻结本征矢外循环）**：在 $H_{B0}$ 附近令 $\tilde{H}(\mathbf{k}) = V^{\text{ref}}(\mathbf{k})^\dagger H(\mathbf{k}) V^{\text{ref}}(\mathbf{k})$，我们精确的 $L_{\text{band}} + \lambda L_{\text{proj}}$ 按一阶微扰论可局部展开为**严格凸的加权线性最小二乘问题**：
+     $$L_{\text{lin}}(H) = \sum_{\mathbf{k}}\!\left[\sum_{m<n} w_{\mathbf{k}m}\,(\tilde{H}_{mm}-E_m^{\text{AO}})^2 + \lambda\sum_g\sum_{m\in g, j\notin g} w_g\,\frac{|\tilde{H}_{mj}|^2}{(E_m^{\text{ref}}-E_j^{\text{ref}})^2}\right]$$
+     内层完全免对角化（CG/L-BFGS 几秒收敛），再以线性化解作初值跑 100–300 步精确 J1（加平台早停）即可收敛，把全对角化次数从 3000 次砍到 **100–300 次（提速 10–30×）**；其中 $1/(E_m^{\text{ref}}-E_j^{\text{ref}})^2$ 权重随能差衰减，对远能带可截断成低秩窗口 $|E_j-E_m|\le \Delta E_{\text{cut}}$。
+   - **为什么当前规模（$n_w \approx 300\text{–}600$）不上 FEAST / CheFSI / Shift-Invert / Sternheimer**：Polizzi (2009) FEAST、Zhou et al. (2006) CheFSI、KPM/KITE（João et al., 2020）和 Sternheimer 线性响应的优势在于**极大稀疏矩阵（$n_w \gtrsim 2000$）且只求极少数目标带（$n \ll n_w$）**。而我们当前目标体系 $n \approx n_w$（TBG76 为 304/310，MoS74 为 321/321），全谱都要参与，w003 实测稠密 `eigh` 仅 ~60–70 ms/($k$·单核)，16 核按 $k$ 并行 36 个 $k$ 点只需 **~0.2–0.3 s/步**，明显快于迭代稀疏求解器。仅在未来冲向 $n_w \gtrsim 2000$ 且只拟合费米面附近少数带时，才需切换稀疏谱投影或 Sternheimer。
+
+### 12.3 同时约束 $\Omega_{\text{occ}}$ 与 $|v_{cv}|^2$ 的已有做法 + 对称性硬约束判定
+
+1. **文献现状（未见现成同款）**：如 `novelty-survey.md` 第四轮核查，最接近的 Telle & Lange（arXiv:2608.07684, 2026）固定 $H$ 且**只调对角坐标 $\boldsymbol{\tau}_\alpha$**（无非对角、无跨胞 $\mathbf{R}\neq 0$）；Boykin (2001) / Pedersen (2001) / Foreman (2002) 只补同原子（$\mathbf{R}=0$）偶极修复线性光学，不涉及跨胞 $\mathbf{r}(\mathbf{R})$ 与 $\Omega_{\text{occ}}$；Wannier90 / WannierBerri / Lee–Lee–Ozaki（*PRB* 98, 115115, 2018）是正向求值而非短程拟合。
+2. **参数层面加 TRS 与反演对称的成熟做法**：
+   - **时间反演 $\mathcal{T}$（无自旋）**：Marzari–Vanderbilt（*PRB* 1997; *RMP* 2012）指出，在**实 Wannier 函数规范**下，$H_W(\mathbf{R})$ 与 $\mathbf{A}_W(\mathbf{R})$ 全为实矩阵（$A(-\mathbf{R})=A(\mathbf{R})^T$），数学上严格保证 $\Omega(-\mathbf{k})=-\Omega(\mathbf{k})$，且参数量砍半。
+   - **空间反演 $\mathcal{I}$ / 空间群**：Sakuma SAWF（*PRB* 87, 235109, 2013）、TBmodels（Gresch et al., 2018）、WannSymm（Zhi et al., *CPC* 271, 108196, 2022）、WannierBerri `System_R.symmetrize()` / `SymmetrizerSAWF`、Qsymm（Varjas et al., *NJP* 2018）、MagneticTB（Zhang et al., 2022）均通过基函数表示 $D(g)$ 对 $H(\mathbf{R})$ 和 $\mathbf{A}(\mathbf{R})$ 做群平均投影。
+3. **关键实测陷阱（不能在现有 `W_AO` 上直接把 `r(R)` 硬设成实数！）**：
+   在 w003 检查 8 个无自旋材料（hBN、WS₂、graphene、HfS₂、PtS₂、ZrSe₂、ZnPS₃、ZrNCl）的 AutoWannier 输出，发现其 `W_AO(R)` **不是实函数**——即便消去每条轨道的全局 $U(1)$ 相位，`max|Im(W_AO(R))|` 仍为 **0.28–0.56**（仅 hBN 为 0.010），保存模型如 WS₂ 的 `H_P0(R)` 虚部达 2.56 eV、`A(R)` 虚部达 0.91 Å（源于联合子空间优化在复酉流形上未强制 $U(-\mathbf{k})=U(\mathbf{k})^*$）。因此若在当前复规范基上强行令 `A(R)` 为实数，会直接与复数 $H(\mathbf{R})$ 规范冲突、毁掉速度与曲率。
+4. **对“修两步配方时要不要加对称化”的明确建议**：
+   - **本次必加（通用、零假设）**：① 在 `FixedHFitter`（及 `JointP4Fitter`）中取消 `is_centro=True` 跳过 `loss_omega` 的分支，补上与 J2 同款的 $\Omega_{\text{occ}}=0$ 锚点，并在中心反演的 `geom_score` 纳入 $\Omega_{\text{occ}}$ 残留（E6a 消融已证残留降 370–460×）；② 可选加极轻量的 TRS 对偶软约束：开发点成对取 $(\mathbf{k},-\mathbf{k})$，对非磁性体系加惩罚 $|\Omega_{\text{occ}}(\mathbf{k})+\Omega_{\text{occ}}(-\mathbf{k})|^2$，不依赖基函数是否实数，对中心与非中心反演材料都通用。
+   - **作为配置开关、暂不默认硬加**：① **实数约束**（`real_basis=True`）仅当上游对无自旋 `W_AO` 先做实规范旋转（强制 $W(-\mathbf{k})=W(\mathbf{k})^*$）或用实初值重做时开启，一旦开启可砍半参数并 100% 消除 TRS 破缺；② **空间反演 $\mathcal{I}$ 硬对称化不建议默认开启**——含空位超胞与弛豫莫尔超胞本身没有反演对称性，且 AutoWannier 不产出 SAWF，硬加反演表示既不通用又依赖复杂群表示预处理；$\Omega_{\text{occ}}=0$ 锚点已足够将中心反演残留压至 $10^{-3}$ 量级。
+
+### 12.4 OpenMX 3.9 `OLPpo` 核实、推荐规模测试梯度与墙钟预估
+
+**1. OpenMX 3.9 `OLPpo` 实测核实（全部可用，且 4 个大超胞数据已现成在 w003！）**
+w003 已安装 OpenMX 3.9（`/home/dftcourse/from_suzhou/software/openmx3.9/bin/openmx`），只要输入设 `HS.fileout on` 即自动写出含一阶位置重叠矩阵 `OLPpo` 的 v3 `openmx.scfout`（`flag=12, order=1`）。我们用 `e5_read_olppo.blocks` 直接实测读取 w003 已有大超胞文件并核对 `overlaps.h5`，全部 `max_ovlp_err = 0.00e+00`、`pos_err ≤ 2.15e-6 Å`：
+
+| 已有大超胞 | w003 路径（均含 `raw/openmx.scfout` 与 `W_AO.h5`） | $N_{\text{at}}$ / $N_{\text{ao}}$ / $n_w$ | 原 DFT 墙钟 / 内存 | 电子性质与适用性 |
+|---|---|---:|---:|---|
+| **TBG76** | `tbg-13p17-20261201/` + `large-system-compare-20261202/TBG76/ours/` | 76 / 988 / 304–310 | 23.8 min / 10.9 GB | 狄拉克半金属（远离 $K/K'$ 有隙，$C_2\mathcal{T}$ 令 $\Omega_{\text{occ}}\equiv 0$）；6120 `OLPpo` 块，读入 0.08 s |
+| **MoS74**（5×5 MoS₂ 含 S 空位） | `large-system-compare-20261202/MoS74/` | 74 / 987 / 321 | 38.3 min / 12.8 GB | **干净绝缘体（全区带隙 1.03 eV，$n_{\text{occ}}=322$）、破反演对称（非零 $\Omega_{\text{occ}}$ 与单带 $\Omega$）**；4064 块，读入 0.04 s（注意 `perm_id=False`，需按坐标对号） |
+| **Si63**（3D Si 2×2×2 空位） | `large-system-compare-20261202/Si63/` | 63 / 819 / 258 | 7.6 min / 10.7 GB | 空位态在 $\Gamma$ 半满（$n_{\text{occ}}=125/126$，金属态），不入绝缘体 $\Omega_{\text{occ}}$ 主表 |
+| **TBG148** | `large-system-compare-20261202/TBG148/` | 148 / 1924 / 598 | 74.2 min / 19.4 GB | 11922 块，读入 0.20 s，适合作极端标度上限压测 |
+
+如需新增中间档空位超胞（如 3×3 MoS₂ 含 S 空位，26 原子，$n_w\approx 115$；或 4×4 hBN 空位，31 原子，$n_w\approx 155$），用 OpenMX 3.9 补算仅需 **5–12 min、3–5 GB RAM**。
+
+**2. 推荐规模测试梯度与墙钟预估（基于 w003 实测 E7 日志与 BLAS 微基准）**
+> **防泄漏提醒**：`ZnPS₃` 已在 E7 封存集用过一次，**仅可作为固定参数下的纯耗时标度点，不得用它调参或改配方**；两步配方修复的精度验证请在开发集 `hBN`（非中心）+ E6a `HfS₂ / PtS₂`（中心反演）上完成。
+
+单 $\lambda$ 墙钟预估（w003 单节点 16–20 核；注意大超胞还需把 `eval_ao_truth_full` 和 `extract_b0_and_masks` 按 $k$ 并行化，括号内为 AO 真值制备时间）：
+
+| 档位 | 体系（$n_w$，开发 $N_k$） | 朴素单核 J2（对照估算/实测） | 仅工程版 J1R（固定 $k$ 密度 + 稀疏块 + 16 核按 $k$ 并行，1000 步） | 完整版 J1R（再加 J1 线性化热启动 + 活性带切片） |
+|---|---|---:|---:|---:|
+| 0 | Dev 校验：`hBN` (10, 576) + E6a `HfS₂/PtS₂` (13, 576) | 1.4–2.5 min（实测） | ~0.3–0.5 min | ~0.2 min |
+| 1 | `ZnPS₃` (42, 144；纯标度不调参) | 21–23 min（实测 $N_k=576$） | ~1.5–2.5 min | ~0.5–1.5 min |
+| 2（可选） | `MoS₂ 3×3 空位` (~115, 64；新 DFT ~8 min) | ~15–25 min | ~3–5 min | ~1–3 min |
+| 3（主力） | **`MoS74`** (321, 25–36，全指标绝缘体) & **`TBG76`** (304–310, 36，狄拉克半金属) | **2–3.5 h**（若未缩 $N_k$ 则 >30 h） | **~6–12 min**（含 AO 真值 ~0.5–1 min） | **~2–5 min**（含 AO 真值 ~0.5–1 min） |
+| 4（压测） | `TBG148` (598, 16) | **5–8 h** | ~25–45 min（AO 真值 ~2–4 min） | **~8–20 min**（AO 真值 ~2–4 min） |
+
+（注：以上按 w003 实测单核 `eigh` 耗时校准：$n_w=42, N_k=576$ 为 0.37 s/步；$n_w=304, N_k=36$ 为 2.22 s/步；$n_w=321, N_k=25$ 为 1.75 s/步；$n_w=598, N_k=16$ 为 6.95 s/步；16 核按 $k$ 并行设 `OMP_NUM_THREADS=1` 保守按 8–12× 加速计。）
+
+### 12.5 诚实归因：已有方法 vs 工程提速 vs 我们的增量
+
+| 类别 | 具体内容 |
+|---|---|
+| **已有方法** | ① 按原子对距离截断与稀疏块参数化（Wannier90 `ws_distance`/`dist_cutoff`、TBmodels、DeepH/HamGNN/ThreeBodyTB）；② 按布里渊区缩放固定倒空间 $k$ 密度与半区 TRS 约化；③ 实规范 Wannier 函数实矩阵约束（Marzari–Vanderbilt）与空间群对称化（SAWF / WannSymm / WannierBerri）；④ OpenMX 3.9 `OLPpo` 与非正交精确速度/曲率公式（Lee–Lee–Ozaki 2018）。 |
+| **工程提速** | ① `eigh`、梯度、`eval_ao_truth_full` 与 `extract_b0_and_masks` 按 $k$ 多核并行（设 `OMP_NUM_THREADS=1`）；② `FixedHFitter` 光学矩阵乘仅切片能窗内活性带；③ L-BFGS 平台早停；④ `FixedHFitter` 补回中心反演 `loss_omega` 开关与 `geom_score` 计分修复。 |
+| **我们的增量** | ① **几何保真短程模型主配方**：在短程稀疏截断下，以规范不变带群投影约束保住 $H_W(\mathbf{R})$ 单带几何，再顺序拟合跨胞非对角 $\mathbf{A}_W(\mathbf{R})$ 同时复现带间光学强度 $|v_{mn}|^2$ 与精确 WYS $\Omega_{\text{occ}}$（含中心反演 $=0$ 锚点与可选 $(\mathbf{k},-\mathbf{k})$ TRS 软约束）；② **J1 一阶微扰线性化热启动**：把 $L_{\text{band}}+\lambda L_{\text{proj}}$ 在参考本征基下局部展开为免对角化的加权线性最小二乘子问题，将大超胞 J1 的全对角化次数减少一个量级（属面向我们投影目标的专用求解算法，需在开发集实测验证加速与精度无损）。 |
