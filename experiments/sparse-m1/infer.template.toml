@@ -1,0 +1,36 @@
+# 由 run_band.sh 自动生成（本机 CPU 推理）
+[system]
+note = "band workflow"
+device = "cpu"
+float_type = "fp32"
+random_seed = 137
+log_level = "info"
+
+[data]
+inputs_dir = "@WORKDIR@/inputs"
+outputs_dir = "@WORKDIR@/outputs"
+
+[data.dft]
+data_dir_depth = 0
+validation_check = true
+
+[data.graph]
+dataset_name = "BAND"
+graph_type = "S"
+storage_type = "memory"
+parallel_num = 10
+only_save_graph = false
+
+[model]
+model_dir = "/home/dftcourse/from_suzhou/models/DeepH-UMM.D20k-P48M/model"
+load_model_type = "best"
+load_model_epoch = -1
+
+[process.infer]
+output_type = "h5"
+output_into = "to_output"
+target_symmetrize = true
+multi_way_jit_num = 1
+
+[process.infer.dataloader]
+batch_size = 1

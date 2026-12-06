@@ -7,6 +7,7 @@ using ..spread_functional
 using ..maximally_localized
 using ..subspace_opt
 include("near_fermi.jl")
+include("wannier_hr.jl")
 
 """Orient a fixed target subspace with AO Bloch sums in the nonorthogonal S metric."""
 function ao_seed_gauge(U,C,S,W)
@@ -374,6 +375,9 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   end
   H=cat([Uf[k]'*Diagonal(E[k])*Uf[k] for k in 1:nk]...;dims=3)
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_io")
+  if get(config,"write_hr",get(config,"eigensolver","")=="sparse_interior")
+   write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"])
+  end
   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
   h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
   h5open(joinpath(dir,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(Uf...;dims=3);end
@@ -438,7 +442,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    dir=joinpath(out,"checkpoints",label)
    mkpath(dir)
    H=cat([frames[k]'*Diagonal(E[k])*frames[k] for k in 1:nk]...;dims=3)
-   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f
+   if get(config,"write_hr",get(config,"eigensolver","")=="sparse_interior")
+   write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"])
+  end
+  h5open(joinpath(dir,"H_k_wann.h5"),"w") do f
     f["H_k_wann"]=H
    end
    stats=Dict("seconds"=>elapsed,"projected_gradient_inf"=>gradient,

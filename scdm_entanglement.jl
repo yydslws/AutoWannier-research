@@ -21,8 +21,9 @@ function weighted_adjoint(C,w;overlap=nothing,basis="pao")
  size(C,2)==length(w) || throw(DimensionMismatch("Weights and eigenstates differ"))
  basis in ("pao","lowdin","dual","mulliken") || throw(ArgumentError("scdm_basis must be pao, dual or lowdin"))
  all(isfinite,w) && all(w.>=0) || throw(ArgumentError("Invalid SCDM weights"))
+ basis=="lowdin" && size(C,1)>20000 && error("Dense Löwdin exceeds 20000 orbitals")
  # Preserve legacy column multiplication and adjoint order, including unit weights.
- V=basis=="pao" ? copy(C) : basis in ("dual","mulliken") ? overlap*C : sqrt(Hermitian((overlap+overlap')/2))*C
+ V=basis=="pao" ? copy(C) : basis in ("dual","mulliken") ? overlap*C : sqrt(Hermitian(Matrix((overlap+overlap')/2)))*C
  for i in eachindex(w);V[:,i]*=w[i];end
  return V'
 end

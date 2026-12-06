@@ -1,5 +1,7 @@
 using LinearAlgebra, SparseArrays, DelimitedFiles, JSON, HDF5, Random, JLD
 const ROOT=normpath(joinpath(@__DIR__,"../.."))
+include(joinpath(ROOT,"runtime_timing.jl"))
+RunTiming.start!(time_ns())
 for f in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized.jl",
           "scdm_entanglement.jl","subspace_opt.jl","jobs/job_scdm_entanglement.jl","workflow/solver_inputs.jl")
     include(joinpath(ROOT,f))
@@ -17,9 +19,20 @@ function main(material,solver,basis)
         "use_MLWF"=>false,"subspace_opt_mode"=>"joint_manifold","subspace_opt_iters"=>300,
         "subspace_opt_seconds"=>120.,"subspace_opt_post_mlwf_iters"=>300,"subspace_opt_post_mlwf_seconds"=>60.,
         "subspace_opt_keep_pre_joint"=>true)
+    RunTiming.phase!("input_io_and_assembly")
+    if haskey(ENV,"AW_SINGLE_K_PEAK")
+        cfg["single_k_peak_bytes"]=parse(Int,ENV["AW_SINGLE_K_PEAK"])
+        cfg["max_k_workers"]=4
+        cfg["node_memory_bytes"]=64*2^30
+    end
     read_s=@elapsed inputs=solver_inputs(pre)
     (;spinful,counts,n,H,S,B,pos)=inputs
     Random.seed!(1206)
+    if solver=="pilot"
+        e,c=job.near_fermi(job.bloch_sparse(H,zeros(3)),job.bloch_sparse(S,zeros(3)),ef,32)
+        write("pilot-rss.txt",string(Sys.maxrss()))
+        return
+    end
     if solver=="reference"
         points=JSON.parsefile(ARGS[4])
         rows=map(points) do k
@@ -34,7 +47,7 @@ function main(material,solver,basis)
         data=merge(data,(S=Matrix.(data.S),))
     end
     rows=Any[]
-    elapsed=@elapsed for nw in (material=="TBG76" ? [8,12] : collect(8:16))
+    elapsed=@elapsed for nw in (get(ENV,"AW_M0_PAIR","0")=="1" ? [8] : material=="TBG76" ? [8,12] : collect(8:16))
         cfg["num_wann"]=nw
         out=joinpath(solver*"-"*basis,string(nw))
         cfg["pre_joint_out"]=joinpath(out,"scdm")
@@ -46,3 +59,4 @@ function main(material,solver,basis)
     open(f->JSON.print(f,timing,2),joinpath(solver*"-"*basis,"timing.json"),"w")
 end
 main(ARGS[1:3]...)
+RunTiming.finish!("finished")

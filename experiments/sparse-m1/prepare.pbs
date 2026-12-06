@@ -1,0 +1,21 @@
+#!/bin/bash
+#PBS -N M1-TBG1084
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=06:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+cd "$PBS_O_WORKDIR"
+export PATH="/home/zhaobh/.uvenv/deeph-1.0.6/bin:$PATH"
+export JAX_PLATFORMS=cpu OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+mkdir -p basis inputs/dft/1084
+ln -sf /home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/C6.0.pao basis/
+echo '{"C":"C6.0-s2p2d1"}' > basis/basis_info.json
+sed "s|@WORKDIR@|$PWD|g" infer.template.toml > infer.toml
+python structure.py
+/usr/bin/time -v -o overlap.time dock compute overlap POSCAR basis openmx -o inputs/dft/1084 > overlap.log 2>&1
+/usr/bin/time -v -o infer.time deeph-infer infer.toml > infer.log 2>&1
+test -n "$(find outputs -type f -name hamiltonian_pred.h5 -size +0c -print -quit)"
