@@ -344,7 +344,7 @@ w003 已安装 OpenMX 3.9（`/home/dftcourse/from_suzhou/software/openmx3.9/bin/
 两批同时提交。所有数据都是开发数据或新体系，不碰封存集；ZnPS₃ 只记耗时。
 
 **代码改动（共用）**
-1. `FixedHFitter`、`JointP4Fitter` 去掉 `is_graphene/is_centro` 时跳过 `loss_omega` 的分支，改成和 `J2JointFitter` 一样的 Ω_occ=0 锚点；`compute_dev_score_general` 在这类体系的 `geom_score` 里计入 Ω_occ 残留。标记改名为 `omega_zero`，按结构对称性判定（有反演或 C2T，用 spglib），再拿 AO 真值做数值核对。TBG76 靠 C2T 判为 Ω_occ≡0。
+1. `FixedHFitter`、`JointP4Fitter` 去掉 `is_graphene/is_centro` 时跳过 `loss_omega` 的分支，改成和 `J2JointFitter` 一样的 Ω_occ=0 锚点；`compute_dev_score_general` 在这类体系的 `geom_score` 里计入 Ω_occ 残留。标记改名为 `omega_zero`，按结构对称性判定（有反演或 C2T，用 spglib），再拿 AO 真值做数值核对。TBG76 经 Codex 核实是 P321（点群 32），没有 C₂z 也没有反演，所以 `omega_zero=False`（12-06 16:35 修订）。
 2. 可选项 `trs_pair`：开发点按 (k,−k) 成对取，加 |Ω_occ(k)+Ω_occ(−k)|² 惩罚，只用于无自旋体系。**不加实数约束**：现有 W_AO 是复数规范。**不加反演对称化**。
 3. 稀疏参数化：H、A 都按轨道中心距离 d_αβ(R) ≤ r_cut 建厄米掩码，复用 `MaskedHermitianBasis`；r_cut^A 可以单独设，且不小于 r_cut^H。
 4. 工程提速：eigh、梯度、AO 真值、B0 提取都按 k 并行（`OMP_NUM_THREADS=1`）；第二步光学项只切能窗内的活性带；L-BFGS 平台早停。开发网格固定 k 密度：Δk≈0.10 Å⁻¹，每个方向不少于 4 个点，小原胞仍用 24×24。
@@ -357,12 +357,13 @@ w003 已安装 OpenMX 3.9（`/home/dftcourse/from_suzhou/software/openmx3.9/bin/
 - V3：V1 加距离截断，(r_cut^H, r_cut^A) 取 (5,7)、(7,9)、(9,11) Å，同时记参数量。
 - V4：V1 加改动 4 和 5，看最终指标是否不变、耗时省了多少。
 
-**批 2：大体系标度**（w003 `large-system-compare-20261202/`：MoS74 n_w=321 为主力，TBG76 n_w≈304–310 作 Ω_occ≡0 对照，ZnPS₃ n_w=42 只记耗时；TBG148 作为可选压测，前面都正常才跑；Si63 是金属，不跑）
+**批 2：大体系标度**（w003 `large-system-compare-20261202/`：MoS74 n_w=321 为主力，TBG76 n_w≈304–310 作半金属标度点，`omega_zero=False`，ZnPS₃ n_w=42 只记耗时；TBG148 作为可选压测，前面都正常才跑；Si63 是金属，不跑）
 - 模型：B0（距离截断，不重拟）；J1R-fix 全工程版，(r_cut^H, r_cut^A)=(7,9) Å，λ 按本体系开发点选；J2 用同样的工程化，只跑 MoS74 作为精度和耗时参照。
 - 评估点：每个体系在约化 BZ 均匀随机抽 128 点（seed 20261207），剔除开发点。MoS74 的 `perm_id=False`，要按坐标对号。
-- 报告：能带（全带 / Ef±2）、|v_cv|²、Ω_occ（MoS74 报相对误差，TBG76 报绝对残留）、单带 Ω（只算孤立带，报 RMS 和逐点中位）、参数量；墙钟分段记（AO 真值、B0、J1、第二步）和峰值内存。
+- 报告：能带（全带 / Ef±2）、|v_cv|²、Ω_occ（相对误差；TBG76 只在 AO 直接带隙 ≥0.05 eV 的开发和评估点上算，同时报被剔除的点数）、单带 Ω（只算孤立带，报 RMS 和逐点中位）、参数量；墙钟分段记（AO 真值、B0、J1、第二步）和峰值内存。
 
 **读法**（看趋势，不卡硬阈值）
 1. V1 在中心反演组的 Ω_occ 残留和 V0 同量级（约 1e-3），非中心反演组各项不比 E6/E7 的 J1R 差，就算修好了。V2 只有在明显降低 TRS 破缺、又不伤别的指标时才保留。
 2. 距离截断：选指标贴近壳层版的最小 r_cut，报参数节省比例。
+零锚点只看批 1 的中心反演材料。
 3. 大体系：J1R-fix 在 MoS74、TBG76 上各项都胜 B0；16 核下单个 λ 拟合在 15 min 以内；在 MoS74 上和 J2 比精度、比耗时。
