@@ -60,7 +60,12 @@ def predict(folder, points):
 
 
 def score(ref, pred, ef):
-    return {name: errors(ref, pred, ef, width) for name, width in (("target", halfwidth), ("Ef2", 2.))}
+    scores = {"target": errors(ref, pred, ef, halfwidth)}
+    if all(min(row) < ef - 2 and max(row) > ef + 2 for row in ref):
+        scores["Ef2"] = errors(ref, pred, ef, 2.)
+    else:
+        scores["Ef2"] = {"rms_meV": None, "reason": "reference does not cover Ef±2 eV"}
+    return scores
 
 
 start = time.monotonic()

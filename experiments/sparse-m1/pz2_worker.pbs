@@ -1,0 +1,19 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -q cmt
+#PBS -N stitch3676
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=70gb
+#PBS -l place=scatter
+#PBS -l walltime=06:00:00
+#PBS -j oe
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+status="$PWD/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$status"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$status"; exit $rc' EXIT
+start=$SECONDS
+script=$(realpath ../code/experiments/sparse-m1/pz2_tiles.py)
+export PATH="/home/zhaobh/.uvenv/deeph-1.0.6/bin:$PATH" OPENBLAS_NUM_THREADS=1
+rank=${PBS_JOBNAME#tile}
+export OMP_NUM_THREADS=1 JAX_PLATFORMS=cpu
+python -u "$script" worker "$rank" 6 > "worker-$rank.log" 2>&1

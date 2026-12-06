@@ -36,7 +36,7 @@ function main(material,solver,basis)
     step=parse(Int,get(ENV,"AW_FIXED_STEP","1"))
     skip_align=get(ENV,"AW_FIXED_SKIP_ALIGN","0")=="1"
     if fixed
-        if material=="TBG1084"
+        if material in ("TBG1084","TBG3676")
             ef=isfile("neutrality.json") ? JSON.parsefile("neutrality.json")["ef"] : neutral_energy(H,S,length(counts))
         end
         cfg["fermi_level"]=cfg["scdm_mu"]=ef
@@ -56,16 +56,22 @@ function main(material,solver,basis)
     end
     if solver=="reference"
         points=JSON.parsefile(ARGS[4])
-        score_hw=max(2.,hw)
+        score_hw=parse(Float64,get(ENV,"AW_SCORE_HALFWIDTH",string(fixed ? hw : 2.)))
         rows=map(points) do k
             h,s=job.bloch_sparse(H,k),job.bloch_sparse(S,k)
-            nb=fixed ? nb_init : 32
+            nb=parse(Int,get(ENV,"AW_REFERENCE_NB",string(fixed ? nb_init : 32)))
             while true
                 e,_=job.near_fermi(h,s,ef,nb)
                 fixed || return e[scdm_entanglement.nearest_fermi_ids(e,cfg)]
-                first(e)<ef-score_hw && last(e)>ef+score_hw && return e
-                nb=min(2nb,n-2)
-                nb< n-2 || error("Reference spectrum does not bracket the scoring window")
+                if first(e)<ef-score_hw && last(e)>ef+score_hw
+                    if get(ENV,"AW_ABSOLUTE_INDEX","0")=="1"
+                        first_index=occupied_below(h,s,ef)-count(<(ef),e)+1
+                        return (;first_index,energies=e)
+                    end
+                    return e
+                end
+                nb < n-2 || error("Reference spectrum does not bracket the scoring window")
+                nb=min(n-2,nb+max(8,cld(nb,2)))
             end
         end
         open(f->JSON.print(f,rows),ARGS[5],"w")
@@ -82,7 +88,16 @@ function main(material,solver,basis)
         cols=collect(5:13:n)
         cfg["scdm_fixed_columns"]=cols
         cfg["scdm_fixed_anchor_index"]=1
-        cfg["scdm_entanglement"]="isolated"
+        if get(ENV,"AW_PZ2","0")=="1"
+            cfg["scdm_entanglement"]="gaussian"
+            cfg["scdm_sigma"]=6.
+            cfg["subspace_opt_prox"]=0.
+            cfg["mlwf_g_tol"]=1e-6
+            cfg["subspace_opt_iters"]=cfg["subspace_opt_post_mlwf_iters"]=100000
+            cfg["subspace_opt_seconds"]=cfg["subspace_opt_post_mlwf_seconds"]=1800.
+        else
+            cfg["scdm_entanglement"]="isolated"
+        end
         mesh=cfg["kmesh"][1]
         pz_bounds=map(Iterators.product(0:mesh-1,0:mesh-1)) do (i,j)
             k=[i/mesh,j/mesh,0.]
