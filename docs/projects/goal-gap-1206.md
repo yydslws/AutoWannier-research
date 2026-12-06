@@ -31,95 +31,112 @@ DeepH H(R),S(R) → 按目标轨道/能窗定带（已有）→ **非枚举定�
 
 ---
 
-## 万原子少带（7–8 条目标带）高效 Wannier 化调研（Gemini，12-06）
+## 调研：万原子少带（7–8 条目标带）Wannier 化与 DeepH 接入（Gemini，12-06）
 
-### 1. 魔角 TBG 平带 Wannier 化的已有做法与局限
+### 1. 魔角 TBG 等大超胞平带 Wannier 化的已有做法
 
-| 工作 | 体系规模与底层模型 | 求解器 / Wannier 做法 | 目标带数与局限 |
-|---|---|---|---|
-| **Koshino 等（PRX 2018）** | 连续模型（单谷约百余平面波），对比 11,164 原子（1.08°）Slater–Koster $p_z$ 紧束缚 | 对称投影 + MLWF（Wannier90 路线），得到 AB/BA 蜂窝格点中心的三峰（fidget-spinner）轨道 | 单谷 2 带（无自旋共 4 带）。受平带**脆弱拓扑（fragile topology）**阻碍，单谷 2 带 Wannier 基无法局域保持全部涌现对称性（破坏局域 $C_{2z}\mathcal{T}$）。 |
-| **Kang–Vafek（PRX 2018）** | 原子级 $p_z$ 紧束缚（每原子 1 轨道，11,164 原子，$1.08^\circ$） | 稀疏对角化求费米面附近 4 条窄带 + 手工高对称点规范固定 + 两步实空间局域化 | 两谷合并做 4 条无自旋 Wannier 态以抵消单谷拓扑阻碍。局限：仅为单轨道经验 $p_z$ 模型（非第一性原理非正交 AO）；手工按 $D_6$ 对称固定规范、不可自动化；谷自由度不再局域守恒。 |
-| **Po 等（PRB 2019） / Carr 等（PRR 2019）** | 第一性原理拟合的弛豫 $k\cdot p$ 连续模型（对应 $\theta\in[0.6^\circ,1.3^\circ]$，约 8k–35k 原子尺度） | 通过能带表示匹配引入邻近远带，构造单谷 **5 带 / 8 带 / 10 带**（无自旋两谷 10–20 带）解纠缠 + 投影 MLWF | 绕开了脆弱拓扑阻碍并保留全部局域对称性，但依赖连续模型与谷解耦假设（抓不到原子级缺陷/应变/衬底耦合），且需要人工分析对称表示，不能自动化。 |
+无自旋魔角 TBG（$\theta\approx 1.08^\circ$，共格超胞 11,164 原子）在费米面附近有 **4 条平带**（两谷各 2 条；含自旋共 8 条）。因单谷平带具有**脆弱拓扑（fragile topology）**，无法仅用单谷 2 条平带做出既指数局域又保持全部涌现对称性（含 $C_{2z}\mathcal{T}$）的 Wannier 函数。文献里五条代表路线如下：
 
-**对本课题的关键启示**：真实原子级（含 DeepH）无自旋 TBG 费米面附近有 4 条平带（含自旋 8 条），因脆弱拓扑，硬卡在最小带数（如 4 个 WF）容易出现展宽发散或收敛困难；**允许枚举函数个数（如 4/6/8/10/12/16）并把邻近远带拉进来解纠缠**，物理上正好对应 Carr/Po 的多带破除脆弱拓扑思路，且全程可自动化，无需手工分析对称群。
-
----
-
-### 2. 非正交大稀疏广义本征问题（$N_\text{ao}\sim 10^5$，只要 20–60 条内部带）
-
-目标方程：$H(\mathbf{k}) c = \varepsilon S(\mathbf{k}) c$（$H, S$ 稀疏，$N_\text{ao}\sim 1.45\times 10^5$ 对 11,164 原子 OpenMX `C6.0-s2p2d1` 13 轨道/C）。
-
-| 求解器 | 核心机制 | 内存与计算标度（2D 准二维 vs 3D 块体） | 适合场景与坑 |
-|---|---|---|---|
-| **移位求逆 Lanczos / Arnoldi（ARPACK + MKL PARDISO / MUMPS）** | 对 $(H-\sigma S)$ 做一次稀疏 $LDL^T$/LU 分解，Krylov 迭代求最靠近 $\sigma=E_F$ 的几十条带 | **2D（TBG/莫尔双层）**：嵌套剖分分隔符 $O(N^{1/2})$，填充内存 **$O(N\log N)$**、分解计算 **$O(N^{1.5})$**；1.1 万原子 TBG 单 $k$ 点约几 GB–25 GB 内存、秒级到 1–2 分钟（24 核）。<br>**3D 块体**：分隔符 $O(N^{2/3})$，填充 **$O(N^{4/3})$**、分解 **$O(N^2)$**，万原子容易爆单机 93 GB 内存。 | **DeepH 论文（Li 2022, Gong 2023）算 11,164 原子魔角 TBG 的原配方案**（`sparse_calc.jl` 用 `Arpack.jl` + `MKLPardisoSolver`）。对窄窗口平带（~10 meV 宽嵌在 ~40 eV 谱内）最稳、单次分解即可；缺点是 3D 万原子吃内存、MKL PARDISO 限单节点。 |
-| **FEAST / PFEAST** | 复平面围道积分（$N_e\approx 8\text{--}16$ 个求积点）把指定能窗 $[E_{\min},E_{\max}]$ 内的态投影出来，需解 $N_e/2$ 个复偏移线性方程组 | 单个分解标度同上（2D $O(N^{1.5})$，3D $O(N^2)$），但要 **4–8 次复分解**（符号分析可复用）；天然三层并行（围道点 × 右端项 × 稀疏求解器）。 | 只有在要 **几百到上千条带** 或跨多节点 MPI（PFEAST+MUMPS）时才优于 ARPACK；**单节点只要 20–60 条带时比 ARPACK+PARDISO 慢 3–6 倍且更费内存**。 |
-| **Chebyshev 多项式滤波** | 无分解（matrix-free），仅做稀疏矩阵-向量乘 | 内存最低 $O(\text{nnz}+N n_b)$（万原子 3D 也仅 ~1–2 GB）；但非正交基每步都要施加 $S^{-1}$（需对 $S$ 做稀疏 Cholesky 或 CG），且在 40 eV 宽谱中滤出 0.1–1 eV 内部窄窗需要多项式阶数 $m\propto W/\Delta E \sim 500\text{--}3000$。 | 仅适合 3D 极大体系（直接分解 OOM 时）或求底部占据态；**做准二维内部窄窗比移位求逆慢 1–2 个数量级**。 |
-| **PRIMME（GD+k / JDQMR）** | 预处理 Davidson / Jacobi–Davidson | 配精确移位求逆时成本接近 ARPACK；配 ILU/AMG 预处理时可避开 3D 精确分解的内存墙。 | 若后续推广到 **3D 万原子超胞** 或平带高度简并导致 ARPACK 重启慢，可作为第二候选。 |
-
-**结论**：对于准二维万原子体系只要几十条内部带，**移位求逆 ARPACK + MKL PARDISO 是首选且已在 DeepH 11,164 原子 TBG 上实战验证**。此外核查发现：**AutoWannier 仓库里的 `job_diag_all_k.jl` + `scdm_utils.jl` 已经写好了 `MKLPardisoSolver` + `Arpack.eigs`，且 w003 的 Julia 1.10.13 环境中实测可用**；只是当前主入口 `job_scdm_entanglement.jl` 没走稀疏路径，而是退回全稠密 `eigen`，而且 `job_diag_all_k.jl` 第 61 行残留了一个 `Matrix(S_k)` 稠密化调用（改成稀疏 `S_k` 即可消除 $O(N_\text{ao}^2)$ 内存）。
-
----
-
-### 3. 原子轨道基下的 $M(\mathbf{k},\mathbf{b})$ 与少 $k$ 点 / $\Gamma$ 点 SCDM + MLWF
-
-1. **$M_{mn}(\mathbf{k},\mathbf{b})$ 的计算**：
-   - 精确公式需额外计算双中心位置/平面波积分 $\langle \phi_{\mu\mathbf{0}} | e^{-i\mathbf{b}\cdot\mathbf{r}} | \phi_{\nu\mathbf{R}} \rangle$（OpenMX/SIESTA/ABACUS 接口做法），但 DeepH/DeepH-dock 目前只输出 $H(\mathbf{R})$ 和 $S(\mathbf{R})$，不输出位置算符矩阵。
-   - **中心相位（midpoint）近似**（AutoWannier `kmesh.jl` 与 HopTB 已有做法）：
-     $$M_{mn}(\mathbf{k},\mathbf{b}) \approx C^\dagger(\mathbf{k})\, P(\tfrac{\mathbf{b}}{2})\, S(\mathbf{k}+\tfrac{\mathbf{b}}{2})\, P(\tfrac{\mathbf{b}}{2})\, C(\mathbf{k}+\mathbf{b}),\quad P_{\mu\mu}(\tfrac{\mathbf{b}}{2})=e^{-i\frac{\mathbf{b}}{2}\cdot\boldsymbol{\tau}_\mu}$$
-     其误差量级为 $O(|\mathbf{b}|\cdot r_\text{orb})$。在万原子超胞中晶格常数 $L\sim 100\text{--}140\text{ Å}$，$|\mathbf{b}|\sim \frac{2\pi}{N_k L} \lesssim 0.01\text{--}0.05\text{ Å}^{-1}$，**比小原胞小一个数量级以上，因此中心相位近似在大超胞里反而更准**，且严格保持 $M(\mathbf{k}+\mathbf{b},-\mathbf{b}) = M(\mathbf{k},\mathbf{b})^\dagger$，无需额外积分接口。
-   - **工程改造点**：当前 `kmesh.jl:get_overlap()` 把 `S_mid` 和 `P` 都转成了 $N_\text{ao}\times N_\text{ao}$ 稠密矩阵；改成稀疏 `S_mid` + 向量相位缩放后，内存从 TB 级降到百 MB 级，单边计算 $O(\text{nnz}(S)\cdot n_b)$（万原子下秒级完成）。
-
-2. **少 $k$ 点 vs $\Gamma$ 点（SCDM & MLWF）**：
-   - **$\Gamma$-only（Silvestrelli 1999 / Berghold 2000 / Wannier90 `gamma_only` / SCDM-$\Gamma$）**：适合无序/缺陷/液体等不关心能带色散的超大超胞（只输出实空间局域轨道，$H(\mathbf{R}=0)$）。但对魔角 TBG 这类**需要插值迷你布里渊区能带色散**的体系，仅用 $\Gamma$ 点无法得到跨胞跃迁（且单胞尺度下 $|\mathbf{b}|r_W\sim 2\pi$ 存在相位卷绕），必须用**稀疏 $k$ 网格（如 $3\times 3\times 1$ 到 $6\times 6\times 1$，9–36 个 $k$ 点）**。
-   - **SCDM 与枚举在万原子少带下的成本骤降**：
-     - 选出 $n_b\approx 20\text{--}60$ 条带后，SCDM 锚点矩阵 $X(k_0)=\text{diag}(w)C(k_0)^\dagger$（或对偶基 $(S C)^\dagger$，稀疏乘只需毫秒，且避免 `lowdin` 的稠密 $\sqrt{S}$）维度仅 $n_b \times N_\text{ao}$（如 $40\times 1.45\times 10^5$，不足 100 MB），列主元 QR 仅需 <1 s。
-     - 后续解纠缠、联合子空间优化、以及**对 `num_wann` 枚举**全部只在 $n_b\times n_b$（几十维）矩阵上进行，与 $N_\text{ao}$ 完全无关，每个候选 `num_wann` 只需秒级！全流程耗时将几乎 100% 集中在第 1 步稀疏本征求解。
-
----
-
-### 4. w003 现有 DeepH 环境、模型与硬件核实
-
-- **计算节点硬件**：w003 共 71 个计算节点，均为 **24 核 CPU、93 GiB RAM、无 GPU**；AutoWannier 的 Julia 1.10.13 环境中 `Pardiso.jl`（`MKLPardisoSolver`）与 `Arpack.jl` 已安装并实测可用。
-- **DeepH 软件栈（均可读可执行）**：
-  - 推理环境：`/home/zhaobh/.uvenv/deeph-1.0.6/bin/activate`（JAX 版 **DeepH-pack v1.0.6**）。
-  - 配套工具：`/home/public/caoxy/DeepH-dock`（**DeepH-dock v0.9.12**），内置 `dock compute overlap <POSCAR> <PAO_dir> openmx`（基于 HPRO），配 OpenMX 基组 `/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/C6.0.pao` 可**不跑 OpenMX SCF 直接算任意规模碳超胞的精确 `overlap.h5`**（注：`DeepH-dock` 自带能带稀疏对角化用的是 `scipy.sparse.linalg.eigsh` / 单线程 SuperLU，大体系不如 Julia `MKLPardiso`）。
-  - 其余目录核实：
-    - `/home/public/dftcourse/Jinglundai/DeepH`：MoS₂ 自动化流程与 7 个 MoS₂ 专用模型（无石墨烯/TBG）。
-    - `/home/public/dftcourse3/Chenjx/deeph_demo/Carbon`：12 原子三维碳同素异形体（`406_uc_bm`）教学模型，非双层石墨烯。
-    - `/home/public/tangzc/31-30-relaxed-DeepH-E3`：权限 `drwx------`，不可读。
-- **可直接用于万原子 TBG 基准的现成模型**：
-  - `/home/public/dftcourse/from_suzhou/models/DeepH-UMM.D20k-P48M/model`：DeepH-pack v1.0 通用大模型（`eagle-H` 架构，48M 参数，20K OpenMX 数据训练，支持 64 元素含 C `s2p2d1` 13 轨道/原子，`spinful=false`，`r_max=7.5 Å`），与我们已有 TBG76 的 OpenMX 基组 `C6.0-s2p2d1` 完全一致。
-  - **用途边界（诚实归因）**：通用模型预测魔角 TBG ~10 meV 宽平带的绝对 DFT 精度不如专用 TBG 模型，但**用来生成物理合理的万原子级稀疏 $H(\mathbf{R}), S(\mathbf{R})$，并以同一份 DeepH 哈密顿量的稀疏本征值作为基准检验 Wannier 化精度与速度**完全足够且开箱即用。
-  - **接口差异**：新版 DeepH-pack / DeepH-dock 输出为 `POSCAR + info.json + hamiltonian.h5 + overlap.h5`（我们 `tbg-13p17-20261201/deeph-new` 已用过转换脚本），而 AutoWannier 主脚本读旧版 `rlat.dat + site_positions.dat + orbital_types.dat + hamiltonians_pred.h5 + overlaps.h5`，需在入口直接兼容新版格式（无需转写大 `.jld` 或重复拷贝）。
-
----
-
-### 5. 方法归类（已有方法 vs 工程拼接）与推荐测试梯度
-
-**归类**：
-- **已有方法（直接复用）**：
-  1. 移位求逆 Lanczos/Arnoldi（DeepH `sparse_calc.jl` 的 `Arpack.jl` + `MKLPardisoSolver` 路线）；
-  2. 原子轨道中心相位近似 $M(\mathbf{k},\mathbf{b})$（HopTB / AutoWannier `kmesh.jl`）；
-  3. SCDM-$k$ 初值 + 解纠缠 + 联合子空间优化（AutoWannier 已有，在 $n_b\times n_b$ 空间运行）；
-  4. DeepH-dock `compute overlap` + `DeepH-UMM.D20k-P48M` 生成大超胞 $H, S$。
-- **工程拼接（本课题要做的增量）**：
-  1. 打通**全链路无 $O(N_\text{ao}^2)$ 稠密矩阵**：`job_scdm_entanglement.jl` 接入稀疏本征解、消除 `Matrix(S_k)` 与 `kmesh.jl` 稠密 `S_mid`/`P`、SCDM 改用 PAO 或稀疏对偶基 $(SC)^\dagger$、输入直读 DeepH-pack v1.0 `h5` 并免去慢速逐元素 COO/JLD 组装；
-  2. 面向"少带大体系"的**便宜枚举策略**：固定稀疏求得的 $n_b$（如 24–48 条带），在几秒内枚举 `num_wann`（如 4–16）自动绕开脆弱拓扑并选出最优 Wannier 模型；
-  3. 内存与并行调度：单节点 93 GB 内控制 PARDISO 并发数（大体系用单 $k$ 点吃满 24 核 MKL 线程，避免多 $k$ 点并发把内存乘爆），并在后续补上 DeepH 新格式直读接口与 wannier90 `_hr.dat` 输出。
-
-**推荐测试梯度（均按共格 TBG $(m,n)$，$N_\text{ao}=13 N_\text{atom}$，无自旋）**：
-
-| 梯度 | 体系 $(m,n)$ | 原子数 / 轨道数 | 转角 $\theta$ | $H,S$ 来源 | 测试目标与验证项 |
+| 代表工作 | 底层模型 | 带数选择（单谷 / 无自旋两谷） | 投影中心（莫尔 Wyckoff 位置）与轨道 | 解纠缠 / 构造办法 | 局限与对我们的启示 |
 |---|---|---|---|---|---|
-| **L0 正确性对齐** | TBG76 $(3,2)$ | 76 / 988 | $13.17^\circ$ | 已有 OpenMX DFT + DeepH-UMM | 验证稀疏路径（本征解 + 稀疏 $M(\mathbf{k},\mathbf{b})$ + 少带 SCDM）与稠密路径结果一致（< $10^{-8}$ eV）；对比 OpenMX 与 DeepH-UMM 的 H/S 接口。 |
-| **L1 小规模提速对照** | TBG148 $(4,3)$ | 148 / 1,924 | $9.43^\circ$ | 已有 OpenMX DFT | 与旧全带路径（2.49 h）同体系对比：只取费米面附近 8 条目标带（$n_b\approx 32$），测端到端耗时、内存与枚举 `num_wann` 精度。 |
-| **L2 千原子标度与内存检验** | TBG1084 $(10,9)$ | 1,084 / 14,092 | $3.48^\circ$ | `dock overlap` + `DeepH-UMM` | 首次进入稠密不可解区；实测单 $k$ 点 PARDISO 分解耗时/峰值内存、$3\times 3\times 1$ 与 $4\times 4\times 1$ $k$ 网格插值误差，外推万原子资源需求。 |
-| **L2.5 过渡（可选）** | TBG3676 $(18,17)$ | 3,676 / 47,788 | $1.89^\circ$ | `dock overlap` + `DeepH-UMM` | 若 L2 外推显示万原子逼近 93 GB 内存红线，先测此档摸清 PARDISO 内存拐点与截断策略。 |
-| **L3 万原子魔角终验** | TBG11164 $(31,30)$ | 11,164 / 145,132 | $1.08^\circ$ | `dock overlap` + `DeepH-UMM` | 93 GB/24 核单节点端到端跑通费米面附近 4–8 条平带（$n_b\approx 24\text{--}40$，$3\times 3\times 1$ 或 $4\times 4\times 1$ 网格，枚举 `num_wann`），以同份 DeepH 稀疏本征值离网格验证插值 RMS 与端到端时间。 |
+| **Koshino 等（PRX 2018）** | 连续模型 + 11,164 原子 $p_z$ 紧束缚 | 2 / 4 带（仅平带） | **AB/BA 蜂窝格点（$2b$）**，每点 1 个三峰（fidget-spinner）轨道 | 无远带解纠缠；对称试探投影 + Wannier90 MLWF | 破坏局域 $C_{2z}\mathcal{T}$ 对称性；硬卡最小带数展宽偏大 |
+| **Kang–Vafek（PRX 2018）** | 11,164 原子经验 $p_z$ 紧束缚（1 轨道/原子） | 合并两谷共 4 带 | **AB/BA 蜂窝格点（$2b$）**，每点 2 个三叶草形轨道 | 稀疏对角化出 4 条平带，人工在高对称点按 $D_6$ 固定规范 + 两步实空间局域化 | 合并两谷绕开单谷阻碍，但丧失局域谷守恒；依赖手工定规范、不可自动化 |
+| **Po–Zou–Senthil–Vishwanath（PRB 2019）** | 连续模型 | 5 / 6 / **10 带**（两谷 10 / 12 / 20 带） | 10 带分布于 **AA 三角（$1a$，3 轨）+ AB/BA 蜂窝（$2b$，2 轨）+ 畴壁 Kagome（$3c$，3 轨）** 及对称配对轨 | 对称指标匹配：将平带与邻近远带拼成原子极限之和，再用对称试探态投影 | 保持全部对称性，但依赖连续模型与人工群表示分析 |
+| **Carr 等（PRR 2019）** | 第一性原理拟合弛豫 $k\cdot p$ 连续模型（$0.6^\circ\text{–}1.3^\circ$） | 5 带或 **8 带**（两谷 10 / 16 带）；$\theta\approx 0.85^\circ$ 带隙闭合时 5 带失效，**8 带全程稳健** | 8 带明确落于三套子格：**AA（$1a$）放 2 个 $p_x\pm i p_y$ + 1 个 $s$**；**AB/BA（$2b$）放 2 个轨道**；**DW 畴壁（$3c$）放 3 个轨道** | 多步投影解纠缠：冻结平带、外窗纳入邻近远带做对称投影解纠缠 + Wannier90 局域化 | 最成熟的局域紧束缚标杆；但仍基于连续模型与人工子格投影 |
+| **Song–Bernevig 拓扑重费米子（PRL 2022）** | 连续模型（后推广至一般平带体系） | **6 带**（两谷 12 带）= **2 个局域 $f$ + 4 个巡游 $c$** | **2 个 $f$ 轨（$p_x\pm i p_y$，$\Gamma_3$）**高度局域在 **AA（$1a$）**；**4 个 $c$ 模（$\Gamma_1\oplus\Gamma_2\oplus\Gamma_3$）**为 $\Gamma$ 点附近的拓扑半金属导带 | 冻结/加权平带+邻近远带，先投影 Wannier 化抽离 2 个局域 $f$ 轨，再把剩余 4 维正交补在 $\Gamma$ 点附近展开为动量空间 $c$ 电子 | **非纯紧束缚**：$c$ 电子本身不可局域 Wannier 化，主要服务多体强关联理论，不直接输出标准 `_hr.dat` |
+
+**对“上万原子、只取 7–8 条目标带”的实操判断**：
+- **带数怎么选**：真实原子级（含 DeepH）无自旋 TBG 费米面附近有 4 条平带，若加上紧邻上下远带共 8–12 条带（正好落在导师说的“7–8 条目标带”附近）。如果不要求单谷解析对称表示、只追求高精度能带插值与下游紧束缚模型，**把目标平带放进冻结窗，拉入 $n_b\approx 24\text{--}48$ 条外窗带，在几十维空间里廉价枚举 `num_wann`（如 4 / 6 / 8 / 10 / 12 / 16）**，物理上正好利用远带解纠缠绕开脆弱拓扑，而且全程自动、无需手工分析群表示。
+- **投影中心怎么放**：默认全自动路线直接用无 $S^{1/2}$ 的非正交 SCDM-M 自动挑锚点（见下节）；若针对莫尔体系想进一步提速和保对称，可加一个可选开关，按局域层间错位自动定位 AA / AB / BA / DW 区域，用该区域碳 $p_z$ 轨道的高斯包络组合做初始投影（对应 Carr/Po 的 $1a/2b/3c$ 中心），再走现有的冻结窗解纠缠 + 联合子空间优化。
 
 ---
 
-## 实施方案 L（Claude 定稿，12-06 20:10，待导师批准）
+### 2. 非正交 AO 基上万原子如何避开稠密 $S$ 与 $S^{1/2}$（及现成代码核查）
+
+当 $N_{\text{ao}}\sim 10^5$ 时，任意一次把 $S(\mathbf{k})$ 或相位阵 $P$ 转稠密都需要 **~160 GB 内存**，求 $S^{1/2}$ 更是 $O(N_{\text{ao}}^3)$ 不可行。核心原则是：**全程保持 $S$ 为 `SparseMatrixCSC`，所有运算只做稀疏矩阵乘瘦矩阵 $S\cdot X$（$X$ 仅 $n_b\sim 20\text{--}60$ 列），复杂度 $O(\text{nnz}(S)\cdot n_b)$、内存压在几百 MB**。
+
+1. **SCDM 选锚点（避开 $S^{1/2}$）**：
+   - 已有标准方法：**Fuemmeler, Damle & DiStasio（JCTC 2023）** 将非正交 AO 基下的 SCDM 分为 **SCDM-L（Löwdin）** 和 **SCDM-M（Mulliken / PAO）**。
+   - **SCDM-L** 需计算 $\tilde{C}=S^{1/2}C$（我们 `scdm_utils.jl:96/153`、`job_anchor_k.jl:102`、`scdm_entanglement.jl:25` 用稠密 `eigen`/`sqrt` 求 $S^{1/2}$，万原子直接爆内存；即使改稀疏 Chebyshev/Krylov 矩阵函数或稀疏 Cholesky $S=LL^\dagger\to L^\dagger C$，前者需估谱界，后者依赖轨道排序）。
+   - **SCDM-M（推荐直接采用）完全不需要 $S^{1/2}$**：原子轨道 $|\phi_\mu\rangle$ 投影到目标子空间的矩阵元就是 $A_{n\mu}(\mathbf{k}) = \langle \psi_{n\mathbf{k}} | \phi_\mu \rangle = (C^\dagger(\mathbf{k}) S(\mathbf{k}))_{n\mu}$（归一化 AO 满足 $S_{\mu\mu}=1$）。只需算一次稀疏乘 $Y(\mathbf{k}) = S(\mathbf{k}) C(\mathbf{k})$（$N_{\text{ao}}\times n_b$，10⁵ 轨道、40 带仅 ~64 MB、耗时 <0.05 s），再对加权矩阵 $W(\mathbf{k}_0) Y(\mathbf{k}_0)^\dagger$（$n_b\times N_{\text{ao}}$）做列主元 QR（<1 s）即可选出锚点轨道。
+   - **代码核查**：现有 `job_anchor.jl:100` 和 `scdm_entanglement.jl:25` 的 `"pao"` 模式实际直接对 $C^\dagger$（未乘 $S$）做 QR；改成稀疏 $Y=SC$ 后，既彻底去掉 $S^{1/2}$，又与 Fuemmeler SCDM-M 及我们已写的 `pdwf_init`（`job_scdm_entanglement.jl:33` 已用 `(S[k]*C[k])[ids,:]`）数学一致。
+2. **试探投影 / PDWF 初值（避开稠密 $S$ 与 $S^{1/2}$）**：
+   - 选定 $N_w$ 个原子轨道或局域组合 $G\in\mathbb{C}^{N_{\text{ao}}\times N_w}$ 后，重叠投影 $A(\mathbf{k})=C^\dagger(\mathbf{k})(S(\mathbf{k})G(\mathbf{k}))$ 只做稀疏乘；Löwdin 正交化只作用在 $N_w\times N_w$（如 $8\times 8$）小矩阵 $G^\dagger S G$ 或 $A^\dagger A$ 上。我们 `job_scdm_entanglement.jl:33-37` 已经这样写了，只需把入参 `S[k]` 从稠密改为稀疏。
+3. **本征矢 $S$-正交化与检验（避开 `Matrix(S_k)`）**：
+   - 核查仓库发现 5 处无谓稠密化：`job_diag_all_k.jl:61`、`job_anchor.jl:68/79`、`job_anchor_k.jl:79`、`job_mlwf.jl:90`、`scdm_utils.jl:193` 全部先 `Matrix(S_k)` 再算 `X' * S_k * X`。直接传入稀疏 `S_k`（`s_orthonormal_eigenpairs` 第 118 行本身支持 `AbstractMatrix`），即可把每处 ~160 GB 内存降为零额外拷贝。
+4. **邻点重叠矩阵 $M(\mathbf{k},\mathbf{b})$（避开稠密 $S_{\text{mid}}$ 与 $P$）**：
+   - 精确公式需双中心位置/平面波积分 $\langle \phi_{\mu\mathbf{0}} | e^{-i\mathbf{b}\cdot\mathbf{r}} | \phi_{\nu\mathbf{R}} \rangle$（OpenMX/SIESTA/ABACUS 接口做法），但 DeepH 默认不输出位置算符。
+   - **中心相位（midpoint）近似**（HopTB 与我们 `kmesh.jl:86-106` 已有）：
+     $$M(\mathbf{k},\mathbf{b}) \approx \bigl(p^* \odot C(\mathbf{k})\bigr)^\dagger \, S(\mathbf{k}+\tfrac{\mathbf{b}}{2}) \, \bigl(p \odot C(\mathbf{k}+\mathbf{b})\bigr),\quad p_\mu = e^{-i\frac{\mathbf{b}}{2}\cdot\boldsymbol{\tau}_\mu}$$
+     其截断误差为 $O(|\mathbf{b}|\cdot r_{\text{orb}})$。万原子超胞晶格 $L\sim 100\text{--}140\text{ Å}$，$|\mathbf{b}|\lesssim 0.01\text{--}0.05\text{ Å}^{-1}$，**大超胞里比小原胞还准一个量级以上**，且严格满足 $M(\mathbf{k}+\mathbf{b},-\mathbf{b})=M(\mathbf{k},\mathbf{b})^\dagger$。
+   - **代码核查**：`kmesh.jl:60` 把对角相位阵 `P` 建成了 $N_{\text{ao}}\times N_{\text{ao}}$ 稠密阵，`kmesh.jl:91` 把 `S_mid` 累加到稠密 `zeros(ComplexF64, n, n)`。改成一维相位向量逐行乘 `p .* C_j` + 稀疏累加 `S_mid` + 稀疏乘，内存从 ~320 GB 降到 ~100–300 MB，单边计算 $O(\text{nnz}(S)\cdot n_b)$（亚秒级）。
+   - **少 $k$ 点与 $\Gamma$ 点的取舍**：$\Gamma$-only（Silvestrelli / SCDM-$\Gamma$）只给实空间局域态、无跨胞色散；TBG 需要插值迷你布里渊区能带，需用稀疏 $k$ 网格（如 $3\times 3\times 1$ 到 $4\times 4\times 1$，9–16 点）。由于后续解纠缠、联合子空间优化与 `num_wann` 枚举全在 $n_b\times n_b$（几十维）上运行，与 $N_{\text{ao}}$ 无关，每个候选 `num_wann` 仅需秒级。
+5. **有没有现成代码可直接搬？**
+   - **Wannier90 / `pw2wannier90`**：SCDM-k 只支持平面波实空间网格，不处理非正交稀疏 AO 矩阵。
+   - **OpenMX / SIESTA (`siesta2wannier90`) / ABACUS (`toWannier90`)**：都用稀疏 $S$ 避开稠密矩阵，但强绑定各自 DFT 数据结构，不含自动定带数/SCDM-M/DeepH 直连。
+   - **HopTB.jl / Wannier.jl / WannierIO.jl**：`HopTB` 做稀疏非正交 TB 后处理，不做解纠缠；`Wannier.jl` / `WannierIO.jl` 可直接复用标准 `_hr.dat`/`_tb.dat` I/O，但不负责 $10^5$ 维稀疏本征解与非正交 SCDM。
+   - **结论**：没有现成的一体化开源流程，但各环节算法都成熟；把我们现有 `job_diag_all_k.jl`、`kmesh.jl`、`scdm_entanglement.jl`、`job_scdm_entanglement.jl` 的 6 处稠密化改掉并串通即可。
+
+---
+
+### 3. 单 $k$ 点万原子（$N_{\text{ao}}\sim 10^5$）求几十条内部带的求解器对比与 `DeepH-pack` 实测规模
+
+基准规模：11,164 原子魔角 TBG（OpenMX `C6.0-s2p2d1`，13 轨/原子，无自旋）$\Rightarrow N_{\text{ao}} = 145,132$；截断半径 $7.5\text{ Å}$ 时单 $k$ 点非零元 $\text{nnz}\approx 6.5\text{--}9.5\times 10^7$，CSC 矩阵本身仅占 **~1.0–1.5 GB**，真正吃内存的是稀疏分解填充（fill-in）。单节点按 w003 实况计：**24 核 CPU、93 GiB RAM、无 GPU**。
+
+| 求解器 | 核心机制 | $10^4$ 原子 / $10^5$ 轨道、求 20–60 条带（单 $k$ 点预估） | 适用场景与坑 |
+|---|---|---|---|
+| **移位求逆 ARPACK + MKL PARDISO**（`DeepH-pack` 原配） | 对 $(H-\sigma S)$ 做 1 次稀疏 $LDL^T$/LU 分解，Krylov 回代求 $\sigma=E_F$ 附近内部带 | **准 2D（TBG/莫尔）**：填充 $O(N\log N)$、分解 $O(N^{1.5})$，单 $k$ 点 **~10–30 GB RAM、~20–120 s**（24 核）。<br>**3D 块体**：填充 $O(N^{4/3})$、分解 $O(N^2)$，万原子通常超 200 GB，易在 93 GiB 单机 OOM。 | **准二维少带首选**，对 40 eV 谱内 10 meV 窄平带最稳；我们 `job_diag_all_k.jl` 已用 `MKLPardisoSolver` + `Arpack.eigs`，且 w003 Julia 1.10.13 实测可用。 |
+| **FEAST / PFEAST** | 复围道积分（$N_e\approx 8\text{--}16$ 点，共轭减半为 4–8 个复线性系统）投影能窗内全部态 | 单次复分解规模同上但多 ~2× 内存/计算，且要做 **4–8 次复分解**；单机 93 GiB 不能并发多点，串行比 ARPACK+PARDISO **慢 3–6×** | 仅在要**几百～上千条带**或**多节点 MPI（PFEAST+MUMPS）** 时占优；只要 20–60 条带时不划算。 |
+| **Chebyshev 多项式滤波** | 免分解，纯稀疏矩阵-向量乘（SpMV） | 内存最低（3D 万原子也仅 **~2–4 GB**）；但非正交基每步需施加 $S^{-1}$（稀疏 Cholesky 或 CG），且从 40 eV 宽谱滤出 0.1–1 eV 内部窗需阶数 $m\propto W/\Delta E\sim 500\text{--}3000$，耗时比 2D 移位求逆 **慢 1–2 个数量级**（数十分钟～小时/点） | 仅作 **3D 万原子超胞 PARDISO OOM 时的兜底**（或配预处理 Davidson/PRIMME）。 |
+
+- **`DeepH-pack` `sparse_calc` 实际能跑到多大**：
+  - 官方 `mzjb/DeepH-pack` 的 `deeph/inference/sparse_calc.jl` 正是 **Julia `Pardiso.jl`（MKL PARDISO）+ `Arpack.jl` + `LinearMaps.jl`** 移位求逆路线。
+  - DeepH / DeepH-E3 / DeepH-2 论文实测已常规跑到 **11,164 原子魔角 TBG**（文献报道 CPU 预测 $H$ 约 18 min、`DeepH-dock` 单核算 $S$ 约 2 min，稀疏本征解求平带分钟级）与 **13,824 原子**级超胞；对准二维/一维纳米管体系单机百 GB 内存可稳定支持 **1–2 万原子**，3D 块体受限于填充一般在几千原子级别。
+  - **w003 现装 `DeepH-dock` v0.9.12 实查**：其 `compute/eigen/hamiltonian.py` 的 `--sparse-calc` 调用 Python **`scipy.sparse.linalg.eigsh`（单线程 SuperLU）**，大体系性能与内存控制远不如 Julia `MKLPardisoSolver`，故本征解应坚持走我们的 Julia 路径。
+- **关于 `diag_lock` 与 k 点并行的内存架构提醒**：
+  - **小/中体系（$N_{\text{ao}}\lesssim 10^4$）**：单次 PARDISO <1 GB，可在单节点内多进程按 $k$ 点并行（注意限制每个进程的 `MKL_NUM_THREADS`，防止线程超卖）。
+  - **万原子大体系（$N_{\text{ao}}\sim 10^5$）**：单次 PARDISO 占 15–30 GB，93 GiB 单节点若开 4–8 个 $k$ 点并发会立刻 OOM；**正确姿势是单节点跑 1 个 $k$ 点吃满 24 核 PARDISO，用 PBS 数组作业跨多节点按 $k$ 点并行**（w003 有 71 个计算节点，9–16 个 $k$ 点跨节点并行可把总墙钟压到单 $k$ 点耗时）。
+
+---
+
+### 4. DeepH 预测输出格式、现有 Wannier / `_hr.dat` 工具与 w003 环境核实
+
+1. **DeepH 预测输出格式（新旧两套不兼容，需入口双兼容）**：
+   - **旧版 DeepH-pack / DeepH-E3（v0，AutoWannier 当前 `--deeph_dir` 所读）**：`lat.dat`、`rlat.dat`、`site_positions.dat`、`orbital_types.dat`、`element.dat`、`info.json`（含 `isspinful`, `fermi_level`）+ `hamiltonians_pred.h5`、`overlaps.h5`。HDF5 里每个原子对 `"[Rx, Ry, Rz, i, j]"`（1-based）是一个单独 key，轨道序为 OpenMX 实球谐序。万原子时有 ~50 万个 key，逐个读入并用 `sparse_calc_scdm_frozen_band.jl:101-110` 的逐元素 `push!` 组 COO 和写大 `.jld` 都会非常慢。
+   - **新版 DeepH-pack v1.0+ / DeepH-dock（v1，w003 实装版本）**：`POSCAR` + `info.json`（含 `atoms_quantity`, `orbits_quantity`, `spinful`, `fermi_energy_eV`, `elements_orbital_map`）+ `hamiltonian_pred.h5`（真值为 `hamiltonian.h5`）、`overlap.h5`（可选 `position_matrix.h5`）。HDF5 改为扁平块稀疏存储，只有 4 个数组数据集：`atom_pairs` `(n_pairs, 5)`（0-based `[Rx,Ry,Rz,i,j]`）、`chunk_boundaries` `(n_pairs+1,)`、`chunk_shapes` `(n_pairs, 2)`、`entries`（1D 扁平数组），轨道序统一为 Wikipedia 实球谐序（对中心相位 $M(\mathbf{k},\mathbf{b})$ 和本征值无影响，只要 $H$ 与 $S$ 同序即可）。
+   - **接口建议**：入口自动识别 v0 / v1 目录，v1 直接批量读 4 个数组并预分配组装 `SparseMatrixCSC`，免去格式转换和写大 `.jld`。
+2. **有没有现成的“DeepH + Wannier”流程或 `_hr.dat` 导出工具？**
+   - **结论：目前没有现成可用的开源工具。**
+   - **w003 `DeepH-dock` v0.9.12 实查**：支持 OpenMX/ABACUS/SIESTA/FHI-aims/QE 转换、`compute overlap`（基于 HPRO，可不跑 OpenMX SCF 直接算任意大超胞精确 `overlap.h5`）、`compute eigen`、`convert hopcp`（转 PETSc 给 HopCP）；但其 `convert/wanniertools` 目录**目前是空壳**（执行 `from-deeph` 直接打印 `Not implemented`），没有任何 Wannier 解纠缠或 `_hr.dat` 导出代码。
+   - **下游工具生态**：`Wannier90`、`WannierTools`、`WannierBerri`、`TB2J`、`PythTB`、`HopTB.jl`（我们 `scdm2hoptb/create_tbmodel_from_scdm.jl` 已接 `HopTB.TBModel`）都是下游消费者，通用交换格式就是标准 `wannier90_hr.dat`（及可选 `_tb.dat` / `_centres.xyz`）。一旦 AutoWannier 产出少带正交 Wannier 模型 $H_W(\mathbf{R})$ 与 Wigner–Seitz 简并度，写一个 ~50 行的标准 `wannier90_hr.dat` 导出函数（或复用 `WannierIO.jl`）即可打通全部下游工具。
+3. **w003 现有 DeepH 环境与现成测试模型（已实地核验路径可读）**：
+   - 硬件：71 个计算节点，均 24 核 CPU、93 GiB RAM、无 GPU；AutoWannier 的 Julia 1.10.13 中 `Pardiso.jl` 与 `Arpack.jl` 可用。
+   - DeepH 软件：推理环境 `/home/zhaobh/.uvenv/deeph-1.0.6/bin/activate`（JAX 版 DeepH-pack v1.0.6）；工具箱 `/home/public/caoxy/DeepH-dock`（v0.9.12）；OpenMX 碳基组 `/home/dftcourse/from_suzhou/software/openmx3.9/DFT_DATA19/PAO/C6.0.pao`。
+   - 现成通用模型：`/home/public/dftcourse/from_suzhou/models/DeepH-UMM.D20k-P48M/model`（DeepH-pack v1.0 通用大模型，`eagle-H` 48M 参数，支持 C `s2p2d1` 13 轨道/原子，`spinful=false`，`r_max=7.5 Å`，与我们已有 TBG76 基组一致）。
+   - **诚实归因边界**：通用大模型预测魔角 TBG ~10 meV 宽平带的绝对 DFT 精度不如专用 TBG 模型，但用来生成物理合理的万原子稀疏 $H(\mathbf{R}), S(\mathbf{R})$、并以同份 DeepH 哈密顿量的稀疏本征值为真值检验 Wannier 化精度与速度完全足够。（另注：w003 上其他目录经核查均非 TBG 专用可读模型——`Jinglundai/DeepH` 仅 MoS₂、`Chenjx/deeph_demo/Carbon` 为 12 原子三维碳教学模型、`tangzc/31-30-relaxed-DeepH-E3` 权限不可读。）
+
+---
+
+### 5. 方法归类（已有方法 vs 自己拼接）与推荐测试梯度
+
+| 分类 | 具体内容 |
+|---|---|
+| **已有方法（直接复用）** | ① 移位求逆 `Arpack.jl` + `MKLPardisoSolver`（`DeepH-pack` `sparse_calc.jl` 路线，我们 `job_diag_all_k.jl` 已有）；<br>② 非正交 AO 基 SCDM-M（Fuemmeler 2023，稀疏 $Y=SC$ + 列主元 QR，零 $S^{1/2}$）；<br>③ 原子轨道中心相位近似 $M(\mathbf{k},\mathbf{b})$（HopTB / 我们 `kmesh.jl` 已有）；<br>④ 冻结窗解纠缠 + 联合子空间优化（AutoWannier 已有，在 $n_b\times n_b$ 几十维空间运行）；<br>⑤ `DeepH-dock compute overlap` + `DeepH-UMM` 生成大超胞 $H, S$。 |
+| **要我们自己拼接的部分（工程增量）** | ① **全链路消除 $O(N_{\text{ao}}^2)$ 稠密化**：把 `job_scdm_entanglement.jl` 接到稀疏本征解，删掉 5 处 `Matrix(S_k)`、`kmesh.jl` 的稠密 `S_mid`/`P` 和 `lowdin_half`，SCDM 改为稀疏 SCDM-M（$Y=SC$）；<br>② **分级并行调度**：解除 `diag_lock`——小体系单节点多进程按 $k$ 并行，万原子体系单节点单 $k$ 吃满 24 核 PARDISO + PBS 数组作业跨多节点按 $k$ 并行；<br>③ **少带脆弱拓扑自动处理**：固定稀疏求得的 $n_b\approx 24\text{--}48$ 条外窗带，在秒级内枚举 `num_wann`（如 4–16）自动避开脆弱拓扑（可选叠加 AA/AB/DW 区域高斯包络投影初值开关）；<br>④ **DeepH v0/v1 直读与 `_hr.dat` 导出**：入口兼容 DeepH-pack v1.0 扁平 HDF5 预分配直读（免慢速 COO/`jld`），出口补齐标准 `wannier90_hr.dat` 导出接口。 |
+
+**推荐规模测试梯度（共格 TBG $(m,n)$，$N_{\text{ao}}=13 N_{\text{atom}}$，无自旋）**：
+
+| 梯度 | 体系 $(m,n)$ | 原子 / 轨道数 | 转角 $\theta$ | $H, S$ 来源 | 验证重点 |
+|---|---|---|---|---|---|
+| **L0 正确性对齐** | TBG76 $(3,2)$ | 76 / 988 | $13.17^\circ$ | 已有 OpenMX DFT + DeepH-UMM | 验证稀疏全链路（稀疏本征 + SCDM-M + 稀疏 $M(\mathbf{k},\mathbf{b})$）与稠密路径数值对齐（<$10^{-8}$ eV）；验证 v1 直读与 `_hr.dat` 导出。 |
+| **L1 少带提速对照** | TBG148 $(4,3)$ | 148 / 1,924 | $9.43^\circ$ | 已有 OpenMX DFT | 与旧全带路径（2.49 h）同体系对比：只取费米面附近 8 条目标带（$n_b\approx 32$），测端到端耗时、内存与枚举 `num_wann` 精度。 |
+| **L2 千原子标度点** | TBG1084 $(10,9)$ | 1,084 / 14,092 | $3.48^\circ$ | `dock overlap` + `DeepH-UMM` | 首次进入稠密不可解区；实测单 $k$ 点 PARDISO 峰值内存/耗时与 $3\times 3\times 1$/$4\times 4\times 1$ 网格插值误差，外推万原子资源。 |
+| **L2.5 过渡（可选）** | TBG3676 $(18,17)$ | 3,676 / 47,788 | $1.89^\circ$ | `dock overlap` + `DeepH-UMM` | 若 L2 外推逼近 93 GiB 内存红线，先测此档摸清 PARDISO 内存拐点。 |
+| **L3 万原子魔角终验** | TBG11164 $(31,30)$ | 11,164 / 145,132 | $1.08^\circ$ | `dock overlap` + `DeepH-UMM` | 93 GiB / 24 核单节点逐 $k$（或 PBS 多节点按 $k$ 并行）跑通费米面附近 4–8 条平带（$n_b\approx 24\text{--}40$，枚举 `num_wann`），以同份 DeepH 稀疏本征值做离网格验证并输出 `_hr.dat`。 |
+
+---
+
+## 实施方案 L（Claude 定稿；导师 12-06 20:05 批准：刚性 TBG，MoS₂ 缺陷超胞放 M2 后）
 
 **主链（全部为已有方法拼接）**：DeepH 新/旧格式 H(R),S(R) 直读 → 每个 k 点稀疏 H(k),S(k) → 移位求逆 ARPACK + MKL PARDISO（σ=E_F）取 n_b≈24–48 条带 → 稀疏中心相位 M(k,b) → 少带 SCDM 初值（对偶基 (SC)†，不做稠密 Löwdin）→ 解纠缠 + 联合子空间优化 → 枚举 num_wann（4–16）与能窗，按开发 k 点选 → 输出 h5 + HopTB（wannier90 `_hr.dat` 排后）。
 
