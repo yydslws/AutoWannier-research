@@ -20,6 +20,11 @@ DeepH H(R),S(R) → 按目标轨道/能窗定带（已有）→ **非枚举定�
 ## 导师 12-06 19:50 定范围
 
 - 大体系 = **上万原子、只要 7–8 条目标带**（例：魔角 TBG 平带附近）；函数个数允许枚举，但要快。先做大体系；DeepH 先留接口，细节不管。
-- 后果：N_ao ~ 10⁵，现有代码每个 k 点全对角化 + 稠密 n_ao 矩阵（TBG148 的 1924 已是上限）不可用。主链要换成：稀疏 H(k),S(k) → 只求能窗附近几十条带的稀疏本征解（移位求逆 Lanczos / FEAST / Chebyshev 滤波）→ 在这几十条带上做 SCDM/投影 + 解纠缠 + MLWF（矩阵只有几十维，枚举很便宜）。重叠矩阵 M(k,b) 在 AO 基下算，大超胞 BZ 很小、k 点少。
+- 后果：N_ao ~ 10⁵。**12-06 20:00 复查代码更正**：主路径 `sparse_calc_scdm_frozen_band.jl` → `jobs/job_diag_all_k.jl` 已经是 DeepH sparse_calc 式的稀疏 H(k),S(k) + Pardiso 移位求逆 + Arpack `eigs`，只求能窗中心附近 `num_band` 条带，不是全对角化。真正卡 10⁵ 的是工程问题：
+  1. 多处把 S(k) 转稠密 `Matrix(S_k)`（`job_diag_all_k.jl:61`、`job_anchor*.jl`、`job_mlwf.jl:90`、`scdm_utils.jl:96/153/193`），`kmesh.jl:60` 建 n_ao×n_ao 单位阵；10⁵ 时每个 ~160 GB，`scdm_utils` 若做 S^{1/2} 还要 O(n_ao³)。都应改成稀疏 S·X（X 只有几十列）。
+  2. `diag_lock` 把所有 k 点的分解串行化；应按 k 点进程并行，每个 k 一次 Pardiso 分解。
+  3. 10⁴ 原子单次 Pardiso 分解的内存/耗时未测（二维体系填充可控，需实测 TBG 上万原子一个 k 点）。
+  4. 定个数、SCDM、解纠缠、MLWF 都在几十维上，枚举便宜，不是瓶颈。
+- 物理提醒：魔角 TBG 平带有脆拓扑，只拿 2×2 条平带做不出对称局域 Wannier；文献用 8 带（Carr 等）/10 带（Po 等）/拓扑重费米子模型。"7–8 条目标带"正好对应这类模型，个数和投影中心要按文献定，不能只靠枚举。
 - w003 已有他人的 DeepH 安装（`/home/public/dftcourse/Jinglundai/DeepH` 等，未核实版本/模型），scipy 1.18。
 - 下一步：Gemini 调研现有做法 → 头脑风暴定方案 → 导师批准。
