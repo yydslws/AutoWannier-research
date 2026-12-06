@@ -71,6 +71,26 @@ function main(material,solver,basis)
         open(f->JSON.print(f,rows),ARGS[5],"w")
         return
     end
+    pz=get(ENV,"AW_FIXED_PZ","0")=="1"
+    pz_bounds=nothing
+    if pz
+        shells=readlines(joinpath(pre,"orbital_types.dat"))
+        all(line->parse.(Int,split(line))==[0,0,1,1,2],shells) &&
+            all(==(6),vec(readdlm(joinpath(pre,"element.dat"),Int))) &&
+            all(==(13),counts) && !spinful || error("Expected legacy OpenMX carbon s2p2d1 basis")
+        # First radial p shell in legacy OpenMX order px, py, pz.
+        cols=collect(5:13:n)
+        cfg["scdm_fixed_columns"]=cols
+        cfg["scdm_fixed_anchor_index"]=1
+        cfg["scdm_entanglement"]="isolated"
+        mesh=cfg["kmesh"][1]
+        pz_bounds=map(Iterators.product(0:mesh-1,0:mesh-1)) do (i,j)
+            k=[i/mesh,j/mesh,0.]
+            h=Hermitian(Matrix(job.bloch_sparse(H,k)[cols,cols]))
+            s=Hermitian(Matrix(job.bloch_sparse(S,k)[cols,cols]))
+            extrema(eigvals(h,s))
+        end
+    end
     data=job.prepare(cfg,H,S,B,pos,pre)
     if basis=="lowdin"
         data=merge(data,(S=Matrix.(data.S),))
@@ -83,10 +103,12 @@ function main(material,solver,basis)
             covered=all(e->first(e)<ef-hw && last(e)>ef+hw,data.E)
             has_margin=margin==0 || all(e->(length(e)-count(x->abs(x-ef)<=hw,e)>=margin) &&
                 count(x->x<ef-hw,e)>=side && count(x->x>ef+hw,e)>=side,data.E)
-            if cap<=cfg["num_band"] && covered && has_margin
+            pz_covered=!pz || (maximum(first,data.E)<minimum(first,pz_bounds) && minimum(last,data.E)>maximum(last,pz_bounds))
+            if pz_covered && cap<=cfg["num_band"] && covered && has_margin
                 nf>0 || error("Empty frozen window over training mesh")
                 break
             end
+            cfg["num_band"] < n-2 || error("Band coverage unavailable")
             cfg["num_band"]=cfg["num_band"]==64 ? 96 : min(n-2,max(2*cfg["num_band"],cap+margin))
             data=job.prepare(cfg,H,S,B,pos,pre)
         end
@@ -104,6 +126,7 @@ function main(material,solver,basis)
     else
         candidates=get(ENV,"AW_M0_PAIR","0")=="1" ? [8] : material=="TBG76" ? [8,12] : collect(8:16)
     end
+    pz && (candidates=[length(counts)])
     elapsed=@elapsed for nw in candidates
         cfg["num_wann"]=nw
         out=joinpath(solver*"-"*basis,string(nw))

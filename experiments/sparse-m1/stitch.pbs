@@ -1,0 +1,38 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -N deeph-mem
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+cd "$PBS_O_WORKDIR"
+export PATH="/home/zhaobh/.uvenv/deeph-1.0.6/bin:$PATH"
+export JAX_PLATFORMS=cpu OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export DEEPH_REF_1084="/home/public/dftcourse3/liwensheng/autowannier-data/sparse-m1-1206/wannier-input"
+export PYTHONPATH="$(realpath ../code/experiments/sparse-m1)"
+python -u "$PYTHONPATH/stitch.py" > stitch.log 2>&1
+source ~/liwensheng/software/autowannier-research/env.sh
+old="$AW_DATA/window-1206/TBG1084"
+cp "$old/neutrality.json" .
+export AW_FIXED_INPUT="$PWD/stitched" AW_FIXED_MESH=3 AW_FIXED_NUM_BAND=32
+"$AW_PYTHON" -c 'import json,sys; json.dump(json.load(open(sys.argv[1]))[:3],open("points.json","w"))' "$old/dev-points.json"
+"$AW_JULIA" --project=../code ../code/experiments/sparse-m0/run.jl TBG1084 reference dual points.json bands.json
+"$AW_PYTHON" - "$old/dev-ref.json" <<'END'
+import json, sys
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+ef=json.load(open("neutrality.json"))["ef"]
+rows=[]
+for a,b in zip(json.load(open(sys.argv[1]))[:3],json.load(open("bands.json"))):
+    a=np.asarray(a)
+    a=a[abs(a-ef)<=2]
+    d=1000*(a[:,None]-np.asarray(b))
+    i,j=linear_sum_assignment(d*d)
+    assert len(i)==len(a)
+    rows.append(dict(count=len(i),rms_meV=float(np.sqrt(np.mean(d[i,j]**2))),max_meV=float(max(abs(d[i,j])))))
+json.dump(rows,open("bands-result.json","w"),indent=2)
+END

@@ -99,7 +99,7 @@ else:
                   mesh=mesh, build_seconds=build_seconds,
                   seconds_through_selection=time.monotonic()-start, timing=timing)
     save("selection.json", record)
-    points, ref = reference("independent", 8 if large else 32, 202612062)
+    points, ref = reference("independent", 8 if large else 32, int(os.environ.get("AW_TEST_SEED", "202612062")))
     record["independent"] = {role: score(ref, predict(base/str(selected[role])/end, points), ef)
                              for role, end in endpoints.items()}
     record["total_seconds"] = time.monotonic()-start

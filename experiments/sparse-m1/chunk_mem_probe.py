@@ -13,6 +13,7 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from structure import bilayer
@@ -108,8 +109,7 @@ def build_chunk(
     all_cart = np.vstack(all_cart)
 
     # Distance from each periodic image to nearest core atom in xy
-    diff_xy = all_cart[:, None, :2] - core_cart[None, :, :2]
-    d_to_core = np.sqrt(np.min(np.sum(diff_xy**2, axis=2), axis=1))
+    d_to_core = cKDTree(core_cart[:, :2]).query(all_cart[:, :2])[0]
 
     in_chunk = d_to_core <= r_buf + 1e-9
     out_cart = all_cart[~in_chunk]
@@ -125,9 +125,7 @@ def build_chunk(
     is_core = np.array([m[1] == 0 and m[2] == 0 and core_mask[m[0]] for m in meta])
 
     # Exact distance of every chunk atom to nearest excluded periodic atom (boundary distance)
-    d_to_missing = np.sqrt(
-        np.min(np.sum((cart[:, None, :2] - out_cart[None, :, :2]) ** 2, axis=2), axis=1)
-    )
+    d_to_missing = cKDTree(out_cart[:, :2]).query(cart[:, :2])[0]
 
     xy_min = cart[:, :2].min(axis=0)
     xy_max = cart[:, :2].max(axis=0)
