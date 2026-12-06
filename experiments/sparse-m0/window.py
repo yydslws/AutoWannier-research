@@ -13,6 +13,8 @@ from tools.evaluation import Model
 material = sys.argv[1]
 large = material == "TBG1084"
 mesh = int(os.environ["AW_FIXED_MESH"])
+halfwidth = float(os.environ.get("AW_FIXED_HALFWIDTH", "0.5"))
+skip_align = os.environ.get("AW_FIXED_SKIP_ALIGN", "0") == "1"
 root = Path(__file__).resolve().parents[2]
 pre = Path(os.environ["AW_FIXED_INPUT"])
 
@@ -58,7 +60,7 @@ def predict(folder, points):
 
 
 def score(ref, pred, ef):
-    return {name: errors(ref, pred, ef, width) for name, width in (("target", .5), ("Ef2", 2.))}
+    return {name: errors(ref, pred, ef, width) for name, width in (("target", halfwidth), ("Ef2", 2.))}
 
 
 start = time.monotonic()
@@ -66,10 +68,11 @@ run("sparse_interior")
 build_seconds = time.monotonic() - start
 base = Path("sparse_interior-dual")
 candidates = sorted(int(p.name) for p in base.iterdir() if p.is_dir())
+timing = json.loads((base / "timing.json").read_text()) if (base / "timing.json").exists() else None
 ef = (json.loads(Path("neutrality.json").read_text())["ef"] if large else
       json.loads((pre/"info.json").read_text())["fermi_level"])
 points, ref = reference("dev", 6 if large else 24, 12062026)
-if material == "TBG76":
+if material == "TBG76" and not skip_align:
     run("dense_interior")
     alignment = {}
     for n in candidates:
@@ -92,8 +95,9 @@ else:
             save("incomplete-dev.json", development)
             raise ValueError("No candidate covers all development targets")
         selected[role] = min(valid, key=lambda n: scores[n]["target"]["rms_meV"])
-    record = dict(selected=selected, development=development, ef=ef, build_seconds=build_seconds,
-                  seconds_through_selection=time.monotonic()-start)
+    record = dict(selected=selected, development=development, ef=ef, frozen_halfwidth=halfwidth,
+                  mesh=mesh, build_seconds=build_seconds,
+                  seconds_through_selection=time.monotonic()-start, timing=timing)
     save("selection.json", record)
     points, ref = reference("independent", 8 if large else 32, 202612062)
     record["independent"] = {role: score(ref, predict(base/str(selected[role])/end, points), ef)

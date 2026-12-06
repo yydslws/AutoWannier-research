@@ -1,0 +1,18 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -N deeph-mem
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=88gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+set -euo pipefail
+STATUS_FILE="${PBS_O_WORKDIR}/.${PBS_JOBID}.status"
+echo "STARTED $(date -Is) $(hostname)" > "$STATUS_FILE"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$STATUS_FILE"; exit $rc' EXIT
+cd "$PBS_O_WORKDIR"
+export PATH="/home/zhaobh/.uvenv/deeph-1.0.6/bin:$PATH"
+export JAX_PLATFORMS=cpu OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+export DEEPH_REF_1084="/home/public/dftcourse3/liwensheng/autowannier-data/sparse-m1-1206/wannier-input"
+export PYTHONPATH="$(realpath ../code/experiments/sparse-m1)"
+python -u "$PYTHONPATH/chunk_mem_probe.py" > probe.log 2>&1 || exit $?
+test -s probe-result.json
