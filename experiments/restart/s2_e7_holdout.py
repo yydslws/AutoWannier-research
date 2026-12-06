@@ -319,9 +319,19 @@ def main():
     all_rows, all_meta = [], []
     if args.workers > 1 and len(tasks) > 1:
         with ProcessPoolExecutor(max_workers=args.workers) as ex:
-            futs = [ex.submit(run_material_shell, m, s, args.final_kpts, args.save_models) for m, s in tasks]
-            for f in futs:
-                r, mt = f.result()
+            futs = [(m, s, ex.submit(run_material_shell, m, s, args.final_kpts, args.save_models)) for m, s in tasks]
+            n_fail = 0
+            for m, s, f in futs:
+                try:
+                    r, mt = f.result()
+                except Exception as e:  # one material must not discard the others (E7-B/C lesson)
+                    n_fail += 1
+                    print(f"[E7 {m} s{s}] FAILED: {type(e).__name__}: {e}", flush=True)
+                    continue
+                part = Path(args.out).with_name(f"{Path(args.out).stem}_{m}_s{s}.csv")
+                part.parent.mkdir(parents=True, exist_ok=True)
+                with part.open("w", newline="") as fp:
+                    w = csv.DictWriter(fp, fieldnames=list(r[0].keys())); w.writeheader(); w.writerows(r)
                 all_rows.extend(r)
                 all_meta.extend(mt)
     else:
@@ -338,6 +348,8 @@ def main():
         w.writerows(all_rows)
     Path(args.meta_out).write_text(json.dumps(all_meta, indent=2) + "\n")
     print(f"Wrote {len(all_rows)} rows to {out_path} in {time.monotonic()-t0:.1f}s", flush=True)
+    if args.workers > 1 and len(tasks) > 1 and n_fail:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
