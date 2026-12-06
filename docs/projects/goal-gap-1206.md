@@ -152,3 +152,12 @@ DeepH H(R),S(R) → 按目标轨道/能窗定带（已有）→ **非枚举定�
 **口径**：真值 = 同一份 H,S 的稀疏本征值；开发 k 点选 num_wann/能窗，独立 k 点只评一次。对照 = 同链只做 SCDM（不优化）。Ef±2 eV RMS 照报，但这类体系目标带全在窗内，主看目标带 RMS。
 
 **风险**：DeepH-UMM 在 CPU 上推 1.1 万原子的耗时/内存未知；平带脆拓扑可能让小 num_wann 收敛差（由枚举兜底）；通用模型对魔角平带的绝对 DFT 精度不保证（不影响 Wannier 化精度评估）。
+
+### 方案 L 补充（Claude 12-06 20:10，对照 Gemini 调研和代码实查；不改已批准的主链和里程碑）
+
+1. **稠密化完整清单（实查行号，主链都要改）**：`job_diag_all_k.jl:61` `Matrix(S_k)`；`job_anchor.jl:68`；`job_mlwf.jl:90`；`scdm_utils.jl:96-97`（S^{1/2}）、`:153-154`（eigen(S)）、`:193`（校验改成稀疏 `S_k*C_k`）；`kmesh.jl:60` 稠密相位阵 P 改成相位向量 `p .* C`，`:91` 稠密 S_mid 改成稀疏累加；`job_scdm_entanglement.jl:92/101` 稠密 h,s + 广义 eigen，改为直接用 `job_diag_all_k` 的稀疏本征解输出。`job_mlwf.jl:57` 只用于含自旋情形，本轮不碰。**验收**：主链上不出现 n_ao×n_ao 分配；记每段峰值内存（RSS）。
+2. **SCDM 改用 SCDM-M（Fuemmeler 等 2023）**：现 `scdm_entanglement.jl:25` 的 `"pao"` 对 C† 做 QR，没有乘 S。新增 `scdm_basis="mulliken"`，用 Y=S·C（稀疏乘瘦矩阵），旧 `"pao"`/`"lowdin"` 保留，作为小原胞回归用；n_ao 超过阈值（如 2×10⁴）时禁止使用 `"lowdin"`。M0 两种初值都报。
+3. **按体系规模分级并行**：N_ao≲2×10⁴ 时单节点多进程按 k 并行，`MKL_NUM_THREADS=24/进程数`；N_ao~10⁵ 时每个节点只算 1 个 k，用 PBS 数组作业跨节点并行，最后再汇总成一个作业。每节点进程数取 floor(0.8×93 GB / M1 实测单 k 峰值)，不拍脑袋定。
+4. **DeepH v1 直接读入**：读 `atom_pairs`（0-based）、`chunk_boundaries`、`chunk_shapes`、`entries` 四个数组，预分配好再组装 CSC，不经过 COO 和 `.jld`。轨道顺序（v1 是 Wikipedia 实球谐顺序，OpenMX 自有顺序）不影响本征值和 SCDM，只在按轨道类型投影时才需要映射。M0 先用 DeepH-dock 把 TBG76 的 OpenMX 数据转成 v1，校验与原路径的本征值差 <1e-8 eV。v0 读入器（逐元素 `push!`）等 M1 计时确认是瓶颈再改。
+5. **对齐口径**：M0 的“能带差 ≲1e-3 meV”只在初值相同（同一 `scdm_basis`）时适用；mulliken 和 pao 之间只比最终目标带 RMS。
+6. **范围外**：AA/AB/DW 包络投影初值先不做，M2 枚举收敛不好再加；三维万原子（PARDISO 填充导致 OOM，要用 Chebyshev 兜底）本轮不做；DeepH-dock 自带的 `scipy eigsh` 不用。`_hr.dat` 导出约 50 行，M0 顺带写，不占关键路径。
