@@ -116,3 +116,22 @@ DeepH H(R),S(R) → 按目标轨道/能窗定带（已有）→ **非枚举定�
 | **L2 千原子标度与内存检验** | TBG1084 $(10,9)$ | 1,084 / 14,092 | $3.48^\circ$ | `dock overlap` + `DeepH-UMM` | 首次进入稠密不可解区；实测单 $k$ 点 PARDISO 分解耗时/峰值内存、$3\times 3\times 1$ 与 $4\times 4\times 1$ $k$ 网格插值误差，外推万原子资源需求。 |
 | **L2.5 过渡（可选）** | TBG3676 $(18,17)$ | 3,676 / 47,788 | $1.89^\circ$ | `dock overlap` + `DeepH-UMM` | 若 L2 外推显示万原子逼近 93 GB 内存红线，先测此档摸清 PARDISO 内存拐点与截断策略。 |
 | **L3 万原子魔角终验** | TBG11164 $(31,30)$ | 11,164 / 145,132 | $1.08^\circ$ | `dock overlap` + `DeepH-UMM` | 93 GB/24 核单节点端到端跑通费米面附近 4–8 条平带（$n_b\approx 24\text{--}40$，$3\times 3\times 1$ 或 $4\times 4\times 1$ 网格，枚举 `num_wann`），以同份 DeepH 稀疏本征值离网格验证插值 RMS 与端到端时间。 |
+
+---
+
+## 实施方案 L（Claude 定稿，12-06 20:10，待导师批准）
+
+**主链（全部为已有方法拼接）**：DeepH 新/旧格式 H(R),S(R) 直读 → 每个 k 点稀疏 H(k),S(k) → 移位求逆 ARPACK + MKL PARDISO（σ=E_F）取 n_b≈24–48 条带 → 稀疏中心相位 M(k,b) → 少带 SCDM 初值（对偶基 (SC)†，不做稠密 Löwdin）→ 解纠缠 + 联合子空间优化 → 枚举 num_wann（4–16）与能窗，按开发 k 点选 → 输出 h5 + HopTB（wannier90 `_hr.dat` 排后）。
+
+**代码改动（Codex）**：去掉四处稠密化（`job_scdm_entanglement.jl` 稠密 eigen、`job_diag_all_k.jl:61` `Matrix(S_k)`、`kmesh.jl` 稠密 S_mid/P、SCDM Löwdin）；入口兼容 DeepH-pack v1 `POSCAR+info.json+hamiltonian.h5+overlap.h5`；k 点跨节点并行、单节点单 k 吃满 24 线程；分段计时 + 峰值内存。
+
+**里程碑**
+| 档 | 体系 | 内容 | 读法 |
+|---|---|---|---|
+| M0（约半天） | TBG76 / TBG148（OpenMX DFT） | 稀疏链与现有稠密链同输入对比；TBG148 只取 E_F 附近 8 条目标带 | 同一 num_wann 下能带差 ≲1e-3 meV 才算对齐；报端到端耗时（旧全带链 2.49 h） |
+| M1（约半天） | TBG1084（DeepH-UMM + dock overlap） | 先测 DeepH 预测与 overlap 生成的耗时/内存（CPU 无 GPU，是风险点）；3×3 / 4×4 网格 | 单 k 分解耗时、内存随 N 的标度，外推万原子资源 |
+| M2（约 1 天） | TBG11164（1.08°） | 端到端跑通 4–8 条平带 | 独立 k 点目标带 RMS（同时报相对平带带宽）；单节点 93 GB 内，k 跨 ≤8 节点并行的墙钟 |
+
+**口径**：真值 = 同一份 H,S 的稀疏本征值；开发 k 点选 num_wann/能窗，独立 k 点只评一次。对照 = 同链只做 SCDM（不优化）。Ef±2 eV RMS 照报，但这类体系目标带全在窗内，主看目标带 RMS。
+
+**风险**：DeepH-UMM 在 CPU 上推 1.1 万原子的耗时/内存未知；平带脆拓扑可能让小 num_wann 收敛差（由枚举兜底）；通用模型对魔角平带的绝对 DFT 精度不保证（不影响 Wannier 化精度评估）。
