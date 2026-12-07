@@ -1,0 +1,3 @@
+material	job	cache	joint_iterations	restarts	joint_gradient_inf	joint_seconds	wall_seconds	dev_k	n_target	rms_before_meV	rms_after_meV
+TBG148	2024852	hit	649	2	4.436937503695111e-7	5.749914	142	24	8	413.1413404462261	413.1414110044323
+TBG76	2024853	hit	300	0	8.931823994280156e-7	4.987488	70	24	8	570.322878379341	570.322878379341

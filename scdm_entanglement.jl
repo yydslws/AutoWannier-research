@@ -301,7 +301,7 @@ function frozen_indices_soc(e, config; offset=get(config,"scdm_exclude_bands",0)
  return kept, protected
 end
 
-function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=nothing)
+function construct(E,C,config;metric_vectors=nothing,overlaps=nothing,spinful::Bool=false,site_norbits=nothing)
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
  allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",true)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
@@ -313,7 +313,8 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
  X=Vector{Matrix{ComplexF64}}(undef,length(C))
  mix_val=get(config,"scdm_weight_mix",0.5)
  foreach_k(length(C)) do k,_
-  X[k]=weighted_adjoint(C[k],weights(E[k],kind,centers[k],sigma;mix=mix_val);basis=basis,
+  cached=metric_vectors!==nothing && basis in ("mulliken","dual")
+  X[k]=weighted_adjoint(cached ? metric_vectors[k] : C[k],weights(E[k],kind,centers[k],sigma;mix=mix_val);basis=cached ? "pao" : basis,
        overlap=overlaps===nothing ? nothing : overlaps[k])
  end
  pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))

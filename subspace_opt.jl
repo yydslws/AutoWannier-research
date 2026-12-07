@@ -680,7 +680,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  optimizer::String="cg", lbfgs_m::Int=20, checkpoint=nothing, checkpoint_iters=Int[],
                                  extra_weight=0.0, probe=nothing, check_extra=false,
                                  use_grassmann::Bool=true,
-                                 allow_freeze_fallback::Bool=true,
+                                 backtracking::Bool=false, strict_gradient::Bool=false, allow_freeze_fallback::Bool=true,
                                  fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
@@ -868,6 +868,9 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     end
     P_precond = JointBlockPrecond(inv_diag)
     method = optimizer == "cg" ? Optim.ConjugateGradient(manifold=M, P=P_precond) : Optim.LBFGS(manifold=M, m=lbfgs_m, P=P_precond)
+    if backtracking
+        method = Optim.LBFGS(manifold=M,m=lbfgs_m,P=P_precond,linesearch=Optim.LineSearches.BackTracking(order=2))
+    end
     # Capture accepted iterates without copying the full Optim trace at every step.
     milestones = isempty(checkpoint_iters) ? [600, 1200, 1800] : copy(checkpoint_iters)
     function record(trace)
@@ -885,26 +888,35 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         end
         false
     end
-    opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
-                         allow_f_increases=false, callback=isnothing(checkpoint) ? nothing : record)
     fg = Optim.only_fg!(fg!)
-    if isnothing(checkpoint)
-        res = Optim.optimize(fg, x0, method, opts)
-    else
-        objective = Optim.OnceDifferentiable(fg, x0)
-        state = Optim.initial_state(method, opts, objective, x0)
-        res = Optim.optimize(objective, x0, method, opts, state)
+    start = x0
+    jm_iters = 0
+    restarts = 0
+    local res, xmin, grad_q, grad_w, grad_inf, state
+    while true
+        opts = Optim.Options(iterations=iters-jm_iters, time_limit=max(eps(), seconds-(time()-t0)),
+                             g_tol=g_tol, f_abstol=0.0, f_reltol=0.0,
+                             successive_f_tol=strict_gradient ? typemax(Int) : 1,
+                             allow_f_increases=false, callback=isnothing(checkpoint) ? nothing : record)
+        objective = Optim.OnceDifferentiable(fg, start)
+        state = Optim.initial_state(method, opts, objective, start)
+        res = Optim.optimize(objective, start, method, opts, state)
+        jm_iters += Optim.iterations(res)
+        xmin = Optim.minimizer(res)
+        g_final = similar(xmin)
+        fg!(nothing, g_final, xmin)
+        Optim.project_tangent!(M, g_final, xmin)
+        grad_q = maximum(nr[k] > 0 ? maximum(abs, _view_Q(M, g_final, k)) : 0.0 for k in 1:nk)
+        grad_w = maximum(maximum(abs, _view_W(M, g_final, k)) for k in 1:nk)
+        grad_inf = max(grad_q, grad_w)
+        if !strict_gradient || grad_inf < g_tol || restarts >= 3 || jm_iters >= iters || time()-t0 >= seconds
+            break
+        end
+        restarts += 1
+        start = copy(xmin)
     end
     elapsed = time() - t0
-    xmin = Optim.minimizer(res)
     final_obj = fg!(1.0, nothing, xmin)
-
-    g_final = similar(xmin)
-    fg!(nothing, g_final, xmin)
-    Optim.project_tangent!(M, g_final, xmin)
-    grad_q = maximum(nr[k] > 0 ? maximum(abs, _view_Q(M, g_final, k)) : 0.0 for k in 1:nk)
-    grad_w = maximum(maximum(abs, _view_W(M, g_final, k)) for k in 1:nk)
-    grad_inf = max(grad_q, grad_w)
 
     U_out = Vector{Matrix{ComplexF64}}(undef, nk)
     drift_max = 0.0
@@ -924,7 +936,6 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         end
     end
 
-    jm_iters = Optim.iterations(res)
     jm_conv = (grad_inf <= g_tol)
     jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
     audit = Dict(
@@ -940,6 +951,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "stop_reason" => jm_stop,
         "seconds" => elapsed,
         "joint_iterations" => jm_iters,
+        "joint_restarts" => restarts,
         "joint_converged" => jm_conv,
         "joint_projected_gradient_inf" => grad_inf,
         "joint_stop_reason" => jm_stop,

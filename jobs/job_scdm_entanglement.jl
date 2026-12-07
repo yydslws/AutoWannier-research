@@ -221,7 +221,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   get(config,"scdm_frozen",false) && error("PDWF uses its own frozen states; scdm_frozen must be off")
   U,audit,pd_frozen,pd_outer,pd_A=pdwf_init(E,C,S,config)
  else
-  U,audit=scdm_entanglement.construct(E,C,config;overlaps=S,spinful=spinful,site_norbits=site_norbits)
+  U,audit=scdm_entanglement.construct(E,C,config;metric_vectors=get(data,:SC,nothing),overlaps=S,spinful=spinful,site_norbits=site_norbits)
  end
  scdm_seconds=time()-scdm_start
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
@@ -468,7 +468,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   else
    nothing
   end
-  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,strict_gradient=get(config,"joint_strict_gradient",false),backtracking=get(config,"joint_backtracking",false),optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   save_checkpoints && write_checkpoint("joint",sub_audit_run["seconds"],sub_audit_run["projected_gradient_inf"],U)
   if get(config,"subspace_opt_post_mlwf",true)

@@ -1,4 +1,5 @@
 using LinearAlgebra, SparseArrays, DelimitedFiles, JSON, HDF5, Random, JLD
+using SHA, Serialization
 const ROOT=normpath(joinpath(@__DIR__,"../.."))
 include(joinpath(ROOT,"runtime_timing.jl"))
 RunTiming.start!(time_ns())
@@ -8,6 +9,44 @@ for f in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized
 end
 const job=job_scdm_entanglement
 include(joinpath(ROOT,"experiments/sparse-m1/neutrality.jl"))
+function training_data(cfg,H,S,B,pos,pre)
+    dir=get(ENV,"AW_TRAIN_CACHE","")
+    isempty(dir) && return job.prepare(cfg,H,S,B,pos,pre)
+    mkpath(dir)
+    inputs=[(f,stat(joinpath(pre,f)).size,stat(joinpath(pre,f)).mtime)
+            for f in sort(readdir(pre)) if isfile(joinpath(pre,f))]
+    key=(1,VERSION,realpath(pre),inputs,cfg["kmesh"],cfg["num_band"],cfg["fermi_level"],cfg["eigensolver"])
+    path=joinpath(dir,bytes2hex(sha256(repr(key)))*".jls")
+    if isfile(path)
+        println("Training cache hit ",path)
+        return deserialize(path)
+    end
+    data=job.prepare(cfg,H,S,B,pos,pre)
+    data=merge(data,(SC=map(*,data.S,data.C),))
+    mktemp(dir) do tmp,io
+        serialize(io,data)
+        close(io)
+        # Concurrent writers publish complete equivalent preparations atomically.
+        Base.Filesystem.rename(tmp,path)
+    end
+    return data
+end
+
+function outer_window(data,ef,width)
+    all(e->first(e)<ef-width && last(e)>ef+width,data.E) || error("Increase cached band count to bracket outer window")
+    nb=minimum(e->count(x->abs(x-ef)<=width,e),data.E)
+    nb>0 || error("Empty outer window")
+    ids=[sort(partialsortperm(abs.(e.-ef),1:nb)) for e in data.E]
+    K=deepcopy(data.K)
+    for (k,point) in enumerate(K), b in point.neighbors
+        b.overlap=b.overlap[ids[k],ids[b.k_index]]
+    end
+    E=[e[i] for (e,i) in zip(data.E,ids)]
+    C=[c[:,i] for (c,i) in zip(data.C,ids)]
+    sliced=merge(data,(;E,C,K,full_E=E))
+    return hasproperty(data,:SC) ? merge(sliced,(SC=[c[:,i] for (c,i) in zip(data.SC,ids)],)) : sliced
+end
+
 function main(material,solver,basis)
     root=joinpath(ENV["AW_DATA"],"large-system-compare-20261202",material)
     fixed=haskey(ENV,"AW_FIXED_INPUT")
@@ -79,6 +118,16 @@ function main(material,solver,basis)
     end
     pz=get(ENV,"AW_FIXED_PZ","0")=="1"
     pz_bounds=nothing
+    modern=get(ENV,"AW_LEGACY_OPT","0")!="1"
+    if modern
+        cfg["subspace_opt_prox"]=0.
+        cfg["mlwf_g_tol"]=1e-6
+        cfg["subspace_opt_iters"]=cfg["subspace_opt_post_mlwf_iters"]=100000
+        cfg["subspace_opt_seconds"]=cfg["subspace_opt_post_mlwf_seconds"]=1800.
+        cfg["joint_backtracking"]=true
+        cfg["joint_strict_gradient"]=get(ENV,"AW_STRICT_JOINT","1")=="1"
+        cfg["subspace_opt_optimizer"]="lbfgs"
+    end
     if pz
         shells=readlines(joinpath(pre,"orbital_types.dat"))
         all(line->parse.(Int,split(line))==[0,0,1,1,2],shells) &&
@@ -88,7 +137,7 @@ function main(material,solver,basis)
         cols=collect(5:13:n)
         cfg["scdm_fixed_columns"]=cols
         cfg["scdm_fixed_anchor_index"]=1
-        if get(ENV,"AW_PZ2","0")=="1"
+        if modern || get(ENV,"AW_PZ2","0")=="1"
             cfg["scdm_entanglement"]="gaussian"
             cfg["scdm_sigma"]=6.
             cfg["subspace_opt_prox"]=0.
@@ -106,7 +155,7 @@ function main(material,solver,basis)
             extrema(eigvals(h,s))
         end
     end
-    data=job.prepare(cfg,H,S,B,pos,pre)
+    data=training_data(cfg,H,S,B,pos,pre)
     if basis=="lowdin"
         data=merge(data,(S=Matrix.(data.S),))
     end
@@ -125,8 +174,11 @@ function main(material,solver,basis)
             end
             cfg["num_band"] < n-2 || error("Band coverage unavailable")
             cfg["num_band"]=cfg["num_band"]==64 ? 96 : min(n-2,max(2*cfg["num_band"],cap+margin))
-            data=job.prepare(cfg,H,S,B,pos,pre)
+            data=training_data(cfg,H,S,B,pos,pre)
         end
+    end
+    if haskey(ENV,"AW_OUTER_HALFWIDTH")
+        data=outer_window(data,ef,parse(Float64,ENV["AW_OUTER_HALFWIDTH"]))
     end
     rows=Any[]
     nf=maximum(e->count(x->abs(x-ef)<=hw,e),data.E)
@@ -142,6 +194,8 @@ function main(material,solver,basis)
         candidates=get(ENV,"AW_M0_PAIR","0")=="1" ? [8] : material=="TBG76" ? [8,12] : collect(8:16)
     end
     pz && (candidates=[length(counts)])
+    haskey(ENV,"AW_NUM_WANN") && (candidates=[parse(Int,ENV["AW_NUM_WANN"])])
+    Random.seed!(parse(Int,get(ENV,"AW_INIT_SEED","1206")))
     elapsed=@elapsed for nw in candidates
         cfg["num_wann"]=nw
         out=joinpath(solver*"-"*basis,string(nw))

@@ -1,0 +1,40 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -N e0-check
+#PBS -q cmt
+#PBS -l select=1:ncpus=24:mpiprocs=1:mem=64gb
+#PBS -l walltime=01:30:00
+#PBS -j oe
+set -eo pipefail
+cd "$PBS_O_WORKDIR"
+status_file=".$PBS_JOBID.status"
+echo "STARTED $(date -Is) $(hostname)" > "$status_file"
+trap 'rc=$?; echo "EXITED $rc $(date -Is)" >> "$status_file"; exit $rc' EXIT
+source ~/liwensheng/software/autowannier-research/env.sh
+code="$(realpath ../code)"
+export PYTHONPATH="$code" AW_M0_PAIR=1 AW_TRAIN_CACHE="$PWD/cache"
+export MKL_NUM_THREADS=24 OMP_NUM_THREADS=24 OPENBLAS_NUM_THREADS=4
+material="$(basename "$PWD")"
+for pass in cold warm; do
+    mkdir -p "$pass"
+    (cd "$pass" && "$AW_JULIA" --project="$code" "$code/experiments/sparse-m0/run.jl" "$material" sparse_interior mulliken) > "$pass.log" 2>&1
+done
+"$AW_PYTHON" - <<'PY'
+import json
+from pathlib import Path
+def gradients(node):
+    if isinstance(node, dict):
+        if "joint_projected_gradient_inf" in node:
+            yield node["joint_projected_gradient_inf"]
+        for value in node.values():
+            yield from gradients(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from gradients(value)
+for stage in ("cold","warm"):
+    path=Path(stage)/"sparse_interior-mulliken/8/disentangle-report.json"
+    values=list(gradients(json.loads(path.read_text())))
+    print(stage,values)
+    assert values and max(values)<1e-6
+assert "Training cache hit" in Path("warm.log").read_text()
+PY
