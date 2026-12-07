@@ -1,0 +1,95 @@
+{
+  "selected": {
+    "joint": 148,
+    "scdm": 148
+  },
+  "development": {
+    "joint": {
+      "148": {
+        "target": {
+          "rms_meV": 0.6178561619323485,
+          "matched_rms_meV": 0.6178561619323485,
+          "matched": 574,
+          "total": 574
+        },
+        "Ef2": {
+          "rms_meV": 0.6178561619323485,
+          "matched_rms_meV": 0.6178561619323485,
+          "matched": 574,
+          "total": 574
+        }
+      }
+    },
+    "scdm": {
+      "148": {
+        "target": {
+          "rms_meV": 19.682692980441928,
+          "matched_rms_meV": 19.682692980441928,
+          "matched": 574,
+          "total": 574
+        },
+        "Ef2": {
+          "rms_meV": 19.682692980441928,
+          "matched_rms_meV": 19.682692980441928,
+          "matched": 574,
+          "total": 574
+        }
+      }
+    }
+  },
+  "ef": -3.8476440882223035,
+  "frozen_halfwidth": 2.0,
+  "mesh": 4,
+  "build_seconds": 2131.1058174595237,
+  "seconds_through_selection": 2370.467578984797,
+  "timing": {
+    "read_s": 93.398086797,
+    "solve_seconds": 1306.87674287,
+    "overlap_seconds": 198.975025434,
+    "enumeration_s": 488.08069558,
+    "num_band": 592,
+    "frozen_halfwidth": 2.0,
+    "nf": 27,
+    "candidates": [
+      {
+        "nw": 148,
+        "total_s": 488.077932059,
+        "scdm_s": 34.31623411178589,
+        "joint_s": 370.5903341770172,
+        "mlwf_s": 42.993048906326294
+      }
+    ],
+    "peak_rss_bytes": 4908089344
+  },
+  "independent": {
+    "joint": {
+      "target": {
+        "rms_meV": 0.5774546353337074,
+        "matched_rms_meV": 0.5774546353337074,
+        "matched": 784,
+        "total": 784
+      },
+      "Ef2": {
+        "rms_meV": 0.5774546353337074,
+        "matched_rms_meV": 0.5774546353337074,
+        "matched": 784,
+        "total": 784
+      }
+    },
+    "scdm": {
+      "target": {
+        "rms_meV": 23.170830485543686,
+        "matched_rms_meV": 23.170830485543686,
+        "matched": 784,
+        "total": 784
+      },
+      "Ef2": {
+        "rms_meV": 23.170830485543686,
+        "matched_rms_meV": 23.170830485543686,
+        "matched": 784,
+        "total": 784
+      }
+    }
+  },
+  "total_seconds": 2656.7567814663053
+}

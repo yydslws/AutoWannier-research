@@ -1,0 +1,204 @@
+h22t0.npz
+h22t1.npz
+h22t10.npz
+h22t100.npz
+h22t101.npz
+h22t103.npz
+h22t104.npz
+h22t105.npz
+h22t106.npz
+h22t107.npz
+h22t109.npz
+h22t11.npz
+h22t110.npz
+h22t111.npz
+h22t112.npz
+h22t113.npz
+h22t115.npz
+h22t116.npz
+h22t117.npz
+h22t118.npz
+h22t119.npz
+h22t121.npz
+h22t122.npz
+h22t123.npz
+h22t124.npz
+h22t125.npz
+h22t127.npz
+h22t128.npz
+h22t129.npz
+h22t12s0.npz
+h22t12s1.npz
+h22t12s2.npz
+h22t12s3.npz
+h22t13.npz
+h22t130.npz
+h22t131.npz
+h22t133.npz
+h22t134.npz
+h22t135.npz
+h22t136.npz
+h22t137.npz
+h22t139.npz
+h22t14.npz
+h22t140.npz
+h22t141.npz
+h22t142.npz
+h22t143.npz
+h22t145.npz
+h22t146.npz
+h22t147.npz
+h22t148.npz
+h22t149.npz
+h22t15.npz
+h22t151.npz
+h22t152.npz
+h22t153.npz
+h22t154.npz
+h22t155.npz
+h22t157.npz
+h22t158.npz
+h22t159.npz
+h22t16.npz
+h22t160.npz
+h22t161.npz
+h22t163.npz
+h22t164.npz
+h22t165.npz
+h22t166.npz
+h22t167.npz
+h22t17.npz
+h22t18.npz
+h22t19.npz
+h22t2.npz
+h22t20.npz
+h22t21.npz
+h22t22.npz
+h22t23.npz
+h22t25.npz
+h22t26.npz
+h22t27.npz
+h22t28.npz
+h22t29.npz
+h22t3.npz
+h22t31.npz
+h22t32.npz
+h22t33.npz
+h22t34.npz
+h22t35.npz
+h22t37.npz
+h22t38.npz
+h22t39.npz
+h22t4.npz
+h22t40.npz
+h22t41.npz
+h22t43.npz
+h22t44.npz
+h22t45.npz
+h22t46.npz
+h22t47.npz
+h22t49.npz
+h22t5.npz
+h22t50.npz
+h22t51.npz
+h22t52.npz
+h22t53.npz
+h22t55.npz
+h22t56.npz
+h22t57.npz
+h22t58.npz
+h22t59.npz
+h22t6.npz
+h22t61.npz
+h22t62.npz
+h22t63.npz
+h22t64.npz
+h22t65.npz
+h22t67.npz
+h22t68.npz
+h22t69.npz
+h22t7.npz
+h22t70.npz
+h22t71.npz
+h22t73.npz
+h22t74.npz
+h22t75.npz
+h22t76.npz
+h22t77.npz
+h22t79.npz
+h22t8.npz
+h22t80.npz
+h22t81.npz
+h22t82.npz
+h22t83.npz
+h22t85.npz
+h22t86.npz
+h22t87.npz
+h22t88.npz
+h22t89.npz
+h22t9.npz
+h22t91.npz
+h22t92.npz
+h22t93.npz
+h22t94.npz
+h22t95.npz
+h22t97.npz
+h22t98.npz
+h22t99.npz
+POSCAR
+info.json
+overlap.h5
+Job Id: 2022750.w003
+    Job_Name = TBG76-6
+    resources_used.mem = 12912kb
+    resources_used.walltime = 00:19:20
+    stime = Mon Dec  7 01:16:06 2026
+    Exit_status = 0
+Job Id: 2022751.w003
+    Job_Name = TBG148-4
+    resources_used.mem = 12588kb
+    resources_used.walltime = 00:44:22
+    stime = Mon Dec  7 01:16:06 2026
+    Exit_status = 0
+Job Id: 2022762.w003
+    Job_Name = tile1
+    resources_used.mem = 13140kb
+    resources_used.walltime = 02:01:10
+    stime = Mon Dec  7 01:19:17 2026
+    Exit_status = 0
+Job Id: 2022763.w003
+    Job_Name = tile2
+    resources_used.mem = 13084kb
+    resources_used.walltime = 01:59:04
+    stime = Mon Dec  7 01:19:17 2026
+    Exit_status = 0
+Job Id: 2022764.w003
+    Job_Name = tile3
+    resources_used.mem = 12768kb
+    resources_used.walltime = 01:56:20
+    stime = Mon Dec  7 01:19:17 2026
+    Exit_status = 0
+Job Id: 2022765.w003
+    Job_Name = tile4
+    resources_used.mem = 12904kb
+    resources_used.walltime = 01:56:03
+    stime = Mon Dec  7 01:19:17 2026
+    Exit_status = 0
+Job Id: 2022772.w003
+    Job_Name = tile5
+    resources_used.mem = 12920kb
+    resources_used.walltime = 01:57:28
+    stime = Mon Dec  7 01:27:42 2026
+    Exit_status = 0
+Job Id: 2022775.w003
+    Job_Name = tile0
+    resources_used.mem = 13100kb
+    resources_used.walltime = 00:18:27
+    stime = Mon Dec  7 02:06:24 2026
+    Exit_status = 0
+Job Id: 2022776.w003
+    Job_Name = stitch3676
+    resources_used.mem = 1080kb
+    resources_used.walltime = 00:00:09
+    stime = Mon Dec  7 03:25:10 2026
+    Exit_status = 0
