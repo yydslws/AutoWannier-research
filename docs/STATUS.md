@@ -1,4 +1,4 @@
-# 现状（2026-12-08 15:10）
+# 现状（2026-12-08 14:50）
 
 每轮结束时主持人更新。一页以内。旧版（12-08 14:00 及更早）见 git 历史。
 
@@ -9,7 +9,7 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 - 架构（10 个模块、接口、后端分层、自旋/对称性处理）：`docs/architecture.md`
 - 路线与验收（阶段 0–4、代表性回归矩阵）：`docs/roadmap.md`
 - 能力现状（✅/🟡/🔴/➡）：`docs/capability-matrix.md`
-- 外部方案调研与复用选型（Gemini）：`docs/research/prior-art-and-reuse.md`（进行中）
+- 外部方案调研与复用选型（Gemini）：`docs/research/prior-art-and-reuse.md`（已交，`289d5aa`）
 - 旧课题卡全部移到 `docs/projects/archive/`，只作证据，不再驱动开发。
 
 ## 已确立的（可直接引用）
@@ -25,14 +25,22 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 - 少带模型评价口径（12-07）：目标带 RMS/最大误差、带宽与能隙误差、ΔE_DeepH 与 ΔE_Wannier 分开、耗时、峰值内存、降维比、人工参数个数、假带数。
 - 代码 `dev-lws`，结果 `results/…`；核心保持 MIT，与 GPL 的 DeepH-dock 只走文件/子进程。
 
-## 在跑的作业（12-08 13:55，Codex 核实）
+## 在跑的作业（12-08 14:45，Codex 直查 PBS）
 
-- 主线 7/8 节点：TBG1084 缓存 `2025860–63`（时限 4 h）；TBG11164 缓存 `2025864–66` 运行、`2025867–71` 排队（时限 18 h，逐 k 点落盘）。预算 16 / 144 节点·小时。
-- 软件：fewband CLI 端到端验收 `2026009`（TBG76，30 min）排队。
+- TBG1084 缓存 `2025860–63`：已退出（码 0），缓存完整性待核。
+- TBG11164 缓存：运行 `2025864–67`、`2026012–13`；挂起 `2026026`、`2026028`（时限 18 h，逐 k 点落盘）。
+- 软件：`2026009` 失败（目标窗为空，PBS 却记 0）；检查作业 `2026027` 运行中。
 - 僵尸 `2024843`（node44）待管理员清。
 
-## 第一轮分工（12-08）
+## 第一轮结果（12-08）
 
-- Gemini：`docs/research/prior-art-and-reuse.md`（源码级，含“直接调用/移植/保留自研/尚未解决”选型表）；之后复核 `architecture.md`/`roadmap.md`。
-- Codex：阶段 0 软件骨架（统一 CLI、v0/v1 输入 + 校验、求解后端接口、缓存、标准输出 + 质量报告、端到端回归脚本）；维持主线作业。
-- Claude：总纲三文件（已交）；收齐后出第一轮六问汇报。
+- 调研：没有现成方案能替代 AutoWannier；直接调用 WannierIO.jl/Wannier.jl（输出、WS 折回）、Wannier90 v4 库（LGPL，SMV/PDWF/SAWF 基线）、SLEPc（多节点求解）、WannierBerri/WannierTools（下游，文件接口）。
+- 阶段 0：`./autowannier <DeepH目录> -o <输出>` 在 w003 跑通 TBG76 少带（988 AO → 8 WF，目标 4 带）：64/64 目标态匹配，独立 16 点 RMS 124.6 meV、最大 366.6 meV，两段优化未收敛 → **精度未过验收**；入口和依赖未提交，全新检出不能复现。
+- 待导师拍板：新算 Cu/Fe/Bi₂Se₃/MoS₂ 缺陷/IrMn₃/一维体系小原胞 DFT；未指定目标空间时报错还是默认“最孤立一组带”。
+
+## 第二轮（待批准）
+
+1. 可复现：CLI 与依赖提交到 `dev-lws`，全新检出复跑 TBG76；失败（空窗、精度不达标）返回非零错误码并写进 `report.json`；PBS 用退出状态模板。
+2. TBG76 少带 124.6 meV 查原因（初值/外窗/优化预算），以 hBN（孤立）、MoS₂（纠缠）作小回归。
+3. 输出改走 WannierIO.jl/Wannier.jl（WS/MDRS），用 WannierBerri 读回对能带。
+4. 核 TBG1084 缓存完整性，再用同一 CLI 出少带模型；TBG11164 缓存继续。
