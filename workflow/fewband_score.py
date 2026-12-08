@@ -25,11 +25,13 @@ for k, target in zip(data["points"], data["ref"]):
     errors.extend(diff[i,j]*1000)
     missing += len(target)-len(i)
     if data["hw"] is None:
-        continue
-    ghosts += np.count_nonzero(abs(energies-data["ef"]) <= data["hw"]) - sum(
-        abs(energies[j]-data["ef"]) <= data["hw"])
+        inside = (energies >= min(target)) & (energies <= max(target))
+    else:
+        inside = abs(energies-data["ef"]) <= data["hw"]
+    ghosts += np.count_nonzero(inside) - np.count_nonzero(inside[j])
 metrics = dict(validation_points=len(data["points"]), matched_targets=len(errors),
                unmatched_targets=missing, target_rms_meV=float(np.sqrt(np.mean(np.square(errors)))) if errors and not missing else None,
                target_max_meV=float(np.max(np.abs(errors))) if errors and not missing else None,
-               excess_window_states=int(ghosts) if data["hw"] is not None else None)
+               excess_window_states=int(ghosts),
+               ghost_interval="target_energy_span_at_k" if data["hw"] is None else "specified_window")
 (out / "metrics.json").write_text(json.dumps(metrics))
