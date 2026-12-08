@@ -173,6 +173,8 @@ function classify_error_code(status, err)
     occursin("Missing configuration", msg) && return "ERR_CONFIG_MISSING"
     occursin("Empty target window", msg) && return "ERR_EMPTY_WINDOW"
     occursin("Specify target_count", msg) && return "ERR_USAGE"
+    occursin("ERR_BACKEND_UNAVAILABLE", msg) && return "ERR_BACKEND_UNAVAILABLE"
+    occursin("[ERR_USAGE]", msg) && return "ERR_USAGE"
     return "ERR_RUNTIME"
 end
 

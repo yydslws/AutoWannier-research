@@ -10,6 +10,7 @@ include("fewband_lib.jl")
 include("w90_bridge.jl")
 include("spin_mode.jl")
 include("input_validate.jl")
+include(joinpath(@__DIR__, "solver_backend.jl"))
 using .FewbandLib
 const job = job_scdm_entanglement
 
@@ -230,7 +231,7 @@ function build(pre,out,cli,report,state)
     mesh = params["kmesh"]
     cfg = Dict{String,Any}("fermi_level"=>eff_ef,"scdm_mu"=>eff_ef,"scdm_sigma"=>params["scdm_sigma"],
         "kmesh"=>mesh,"num_band"=>params["num_band"],
-        "scdm_entanglement"=>params["scdm_entanglement_kernel"],"scdm_basis"=>"dual","eigensolver"=>(d.n <= 512 ? "dense_interior" : "sparse_interior"),
+        "scdm_entanglement"=>params["scdm_entanglement_kernel"],"scdm_basis"=>"dual","eigensolver"=>resolve_eigensolver_backend(opts, d.n),
         "scdm_frozen"=>true,"scdm_frozen_policy"=>"window","target_policy"=>"frozen_window",
         "use_MLWF"=>false,"subspace_opt_mode"=>params["subspace_opt_mode"],
         "subspace_opt_optimizer"=>params["subspace_opt_optimizer"],"subspace_opt_prox"=>params["subspace_opt_prox"],
