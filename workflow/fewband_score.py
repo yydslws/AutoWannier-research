@@ -25,16 +25,20 @@ for k, target in zip(data["points"], data["ref"]):
     i, j = linear_sum_assignment(np.abs(diff))
     errors.extend(diff[i,j]*1000)
     missing += len(target)-len(i)
-    if data["hw"] is None:
+    win = data.get("window")
+    if win is None and data["hw"] is not None:
+        win = [data["ef"] - data["hw"], data["ef"] + data["hw"]]
+    if win is None:
         unmatched = np.ones(len(energies), dtype=bool)
         unmatched[j] = False
         index_ghosts += np.count_nonzero(unmatched & (energies >= min(target)) & (energies <= max(target)))
         continue
-    ghosts += np.count_nonzero(abs(energies-data["ef"]) <= data["hw"]) - sum(
-        abs(energies[j]-data["ef"]) <= data["hw"])
+    ghosts += np.count_nonzero((energies >= win[0]) & (energies <= win[1])) - sum(
+        (energies[j] >= win[0]) & (energies[j] <= win[1]))
+has_win = (data.get("window") is not None) or (data["hw"] is not None)
 metrics = dict(validation_points=len(data["points"]), matched_targets=len(errors),
                unmatched_targets=missing, target_rms_meV=float(np.sqrt(np.mean(np.square(errors)))) if errors and not missing else None,
                target_max_meV=float(np.max(np.abs(errors))) if errors and not missing else None,
-               unmatched_inside_target_span=int(index_ghosts) if data["hw"] is None else None,
-               excess_window_states=int(ghosts) if data["hw"] is not None else None)
+               unmatched_inside_target_span=int(index_ghosts) if not has_win else None,
+               excess_window_states=int(ghosts) if has_win else None)
 (out / "metrics.json").write_text(json.dumps(metrics))

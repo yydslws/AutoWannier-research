@@ -141,6 +141,25 @@ include("../../workflow/inertia.jl")
         cached_neighbors(build, d1, [2, 1, 1], 0.0, 2, false, "midpoint", C_b)
         @test builds[] == 2
 
+        # 7b. Canonical TRS partner prevents gauge drift when duplicate partner file appears later.
+        d_trs = eigen_cache_directory(joinpath(root, "cache_trs_canon"), input)
+        k_lo = [0.25, 0.75, 0.0]
+        k_hi = [0.75, 0.25, 0.0]
+        C_lo = ComplexF64[1.0+0.2im 0.3-0.4im; -0.1+0.5im 0.8+0.1im]
+        C_hi_other_gauge = -C_lo  # different global phase
+        cached_eigenpairs(() -> ([0.1, 0.2], C_lo), d_trs, k_lo, 0.0, 2, false; trs=true)
+        # Load k_hi via TRS from k_lo
+        _, C_hi_1 = cached_eigenpairs(() -> error("should hit TRS"), d_trs, k_hi, 0.0, 2, false; trs=true)
+        # Now manually dump a duplicate file for k_hi with opposite sign
+        p_hi = _tagged_eigen_path(d_trs, _normalize_k(k_hi), 0.0, 2, false)
+        _atomic_h5(d_trs, p_hi) do f
+            f["energy"] = [0.1, 0.2]; f["vectors"] = C_hi_other_gauge
+            f["k"] = k_hi; f["ef"] = 0.0; f["nb"] = 2; f["dense"] = false
+        end
+        # Reloading k_hi with trs=true MUST still return C_hi_1 (canonical min(k, -k) gauge)!
+        _, C_hi_2 = cached_eigenpairs(() -> error("should hit canonical TRS"), d_trs, k_hi, 0.0, 2, false; trs=true)
+        @test C_hi_2 == C_hi_1
+
         # 8. Real-symmetric fast path in occupied_below matches Hermitian generalised eigen.
         H_real = sparse(ComplexF64[2.0 0.5 0.0; 0.5 -1.0 0.3; 0.0 0.3 0.2])
         H_cplx = sparse(ComplexF64[2.0 0.5+0.2im 0.0; 0.5-0.2im -1.0 0.3; 0.0 0.3 0.2])

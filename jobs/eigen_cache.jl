@@ -404,35 +404,34 @@ function cached_eigenpairs(solve, directory, k, ef, nb, dense; trs::Bool=false)
     nb_i = Int(nb)
     dense_b = Bool(dense)
 
-    # 1. Exact lookup at canonical k (new tagged layout + legacy 5d202d0 layout).
+    # 1-2. Deterministic exact / TRS lookup.
+    # When TRS holds and k != -k, always prefer the canonical lexicographically smaller
+    # representative min(k, -k) first so a duplicate file for the other partner never
+    # changes the loaded eigenvector gauge or invalidates neighbor overlaps.
     tagged_path = _tagged_eigen_path(directory, k_norm, ef_f, nb_i, dense_b)
-    exact_paths = unique([
+    self_paths = unique([
         tagged_path,
         _legacy_eigen_path(directory, k_norm, ef_f, nb_i, dense_b),
         _legacy_eigen_path(directory, k, ef_f, nb_i, dense_b),
     ])
-    for p in exact_paths
-        hit = _read_exact_eigen(p, nb_i)
-        if !isnothing(hit)
-            CACHE_STATS["eigen_hits"] += 1
-            return hit
-        end
-    end
-
-    # 2. Exact TRS conjugate lookup at -k when H(R), S(R) are real.
     k_neg = _trs_k(k_norm)
     has_partner = trs && !_same_k(k_norm, k_neg)
-    if has_partner
-        neg_paths = unique([
-            _tagged_eigen_path(directory, k_neg, ef_f, nb_i, dense_b),
-            _legacy_eigen_path(directory, k_neg, ef_f, nb_i, dense_b),
-        ])
-        for p in neg_paths
+    neg_paths = has_partner ? unique([
+        _tagged_eigen_path(directory, k_neg, ef_f, nb_i, dense_b),
+        _legacy_eigen_path(directory, k_neg, ef_f, nb_i, dense_b),
+    ]) : String[]
+    prefer_neg = has_partner && (k_neg < k_norm)
+    lookup_order = prefer_neg ? ((neg_paths, true), (self_paths, false)) : ((self_paths, false), (neg_paths, true))
+    for (paths, is_trs) in lookup_order
+        for p in paths
             hit = _read_exact_eigen(p, nb_i)
             if !isnothing(hit)
                 CACHE_STATS["eigen_hits"] += 1
-                CACHE_STATS["eigen_trs_hits"] += 1
-                return (hit[1], conj.(hit[2]))
+                if is_trs
+                    CACHE_STATS["eigen_trs_hits"] += 1
+                    return (hit[1], conj.(hit[2]))
+                end
+                return hit
             end
         end
     end
@@ -565,11 +564,15 @@ function cached_neighbors(build, directory, mesh, ef, nb, dense, mode, C)
     isnothing(directory) && return build()
     fp = _eigenvector_fingerprint(C)
     key = join(("nbr-v2", join(mesh, "x"), string(nb), mode, fp), "-")
-    path = joinpath(directory, "neighbors-v2-" * bytes2hex(sha256(key))[1:24] * ".h5")
-    hit = _read_neighbors_file(path, key)
-    if !isnothing(hit)
-        CACHE_STATS["neighbor_hits"] += 1
-        return hit
+    # Simple readable filename (one file per mesh/nb/mode); gauge tag inside ensures consistency.
+    clean_path = joinpath(directory, "neighbors_" * join(mesh, "x") * "_nb" * string(nb) * "_" * mode * ".h5")
+    v2_path = joinpath(directory, "neighbors-v2-" * bytes2hex(sha256(key))[1:24] * ".h5")
+    for p in (clean_path, v2_path)
+        hit = _read_neighbors_file(p, key)
+        if !isnothing(hit)
+            CACHE_STATS["neighbor_hits"] += 1
+            return hit
+        end
     end
     # Fallback to legacy v1 neighbor cache if present.
     legacy_fp = _legacy_eigenvector_fingerprint(C)
@@ -582,7 +585,7 @@ function cached_neighbors(build, directory, mesh, ef, nb, dense, mode, C)
     end
     CACHE_STATS["neighbor_misses"] += 1
     K = build()
-    _atomic_h5(directory, path) do f
+    _atomic_h5(directory, clean_path) do f
         f["key"] = key
         f["nk"] = length(K)
         for (ik, p) in enumerate(K)

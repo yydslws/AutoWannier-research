@@ -122,12 +122,15 @@ end
 
 """Reference spectra at the validation points, through the shared solve & inertia cache.
 Skips sparse Bloch assembly completely whenever eigenpairs and inertia hit cache/TRS/superset."""
-function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false, dense::Bool=false)
-    lo_ok(e, k, get_hs) = (first(e) < ef - hw) || (job.cached_inertia(directory, k, ef - hw; trs) do
-        H, S = get_hs(); occupied_below(H, S, ef - hw)
+function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false, dense::Bool=false, win=nothing)
+    wlo = isnothing(win) ? (isnothing(hw) ? nothing : ef - hw) : win[1]
+    whi = isnothing(win) ? (isnothing(hw) ? nothing : ef + hw) : win[2]
+    r_br = isnothing(wlo) ? nothing : max(abs(wlo - ef), abs(whi - ef))
+    lo_ok(e, k, get_hs) = (first(e) < wlo) || (job.cached_inertia(directory, k, wlo; trs) do
+        H, S = get_hs(); occupied_below(H, S, wlo)
     end == 0)
-    hi_ok(e, k, get_hs) = (last(e) > ef + hw) || (job.cached_inertia(directory, k, ef + hw; trs) do
-        H, S = get_hs(); occupied_below(H, S, ef + hw)
+    hi_ok(e, k, get_hs) = (last(e) > whi) || (job.cached_inertia(directory, k, whi; trs) do
+        H, S = get_hs(); occupied_below(H, S, whi)
     end == d.n)
     brackets(e, k, get_hs) = (length(e) == d.n) || (lo_ok(e, k, get_hs) && hi_ok(e, k, get_hs))
     map(points) do k
@@ -138,8 +141,8 @@ function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false, dense:
             job.near_fermi(H,S,ef,nb; dense)
         end
         local e
-        if !isnothing(hw)
-            hit = job.find_bracketing_eigenpairs(directory,k,ef,hw,dense; trs)
+        if !isnothing(wlo)
+            hit = job.find_bracketing_eigenpairs(directory,k,ef,r_br,dense; trs)
             if !isnothing(hit)
                 e = hit[1]
             else
@@ -151,7 +154,7 @@ function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false, dense:
                 end
             end
             brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
-            return filter(x->abs(x-ef)<=hw,e)
+            return filter(x->wlo <= x <= whi,e)
         end
         e,_ = solve(cfg["num_band"])
         below_k = job.cached_inertia(directory,k,ef; trs) do
@@ -164,7 +167,7 @@ function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false, dense:
 end
 
 """Run one Wannier construction with nw functions into dir and score it."""
-function construct(dir,pre,d,cfg,data,nw,mesh,points,ref,ef,hw)
+function construct(dir,pre,d,cfg,data,nw,mesh,points,ref,ef,hw; win=nothing)
     mkpath(dir)
     c = deepcopy(cfg)
     c["num_wann"] = nw
@@ -175,7 +178,8 @@ function construct(dir,pre,d,cfg,data,nw,mesh,points,ref,ef,hw)
     write_tb(dir,2π*inv(d.B)',data,U,mesh)
     write_centres_xyz(joinpath(dir,"wannier90_centres.xyz"),data,U,d.pos)
     hr_rt_diff = verify_hr_roundtrip(joinpath(dir,"wannier90_hr.dat"),data,U)
-    open(io->JSON.print(io,(;points=vec(points),ref,ef,hw)),joinpath(dir,"reference.json"),"w")
+    win_json = isnothing(win) ? nothing : [win[1], win[2]]
+    open(io->JSON.print(io,(;points=vec(points),ref,ef,hw,window=win_json)),joinpath(dir,"reference.json"),"w")
     run(`$(get(ENV,"AW_PYTHON","python3")) $(joinpath(@__DIR__,"fewband_score.py")) $dir`)
     metrics = JSON.parsefile(joinpath(dir,"metrics.json"))
     metrics["num_wann"] = nw
@@ -206,13 +210,16 @@ function build(pre,out,cli,report,state)
     spec = target_spec(opts; auto_target=cli.auto_target)
     ef = get(opts,"fermi_energy_eV",d.fermi_energy_eV)
     isnothing(ef) && error("Set fermi_energy_eV in wannier.toml")
-    if !isnothing(spec.window)
-        report["target_window_eV"] = [spec.window[1], spec.window[2]]
-        eff_ef = 0.5 * (spec.window[1] + spec.window[2])
-        hw = 0.5 * (spec.window[2] - spec.window[1])
+    win = spec.window
+    if !isnothing(win)
+        report["target_window_eV"] = [win[1], win[2]]
+        mid = 0.5 * (win[1] + win[2])
+        eff_ef = abs(mid - ef) <= 0.5 ? ef : mid
+        hw = 0.5 * (win[2] - win[1])
     else
         eff_ef = ef
         hw = spec.halfwidth
+        win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
     end
     params, sources, manual = resolve_parameters(opts,d.n; target_hint=get(opts,"target_count",nothing))
     state[:params] = params
@@ -252,11 +259,11 @@ function build(pre,out,cli,report,state)
         e = data.E[ik]
         length(e) == d.n && return true
         k = data.ks[:, ik]
-        lo_ok = (first(e) < eff_ef - hw) || (job.cached_inertia(directory, k, eff_ef - hw; trs) do
-            occupied_below(job.bloch_sparse(d.H, k), data.S[ik], eff_ef - hw)
+        lo_ok = (first(e) < win[1]) || (job.cached_inertia(directory, k, win[1]; trs) do
+            occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[1])
         end == 0)
-        hi_ok = (last(e) > eff_ef + hw) || (job.cached_inertia(directory, k, eff_ef + hw; trs) do
-            occupied_below(job.bloch_sparse(d.H, k), data.S[ik], eff_ef + hw)
+        hi_ok = (last(e) > win[2]) || (job.cached_inertia(directory, k, win[2]; trs) do
+            occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[2])
         end == d.n)
         return lo_ok && hi_ok
     end
@@ -307,10 +314,11 @@ function build(pre,out,cli,report,state)
                                 "min_gap_eV_m1_to_8"=>gaps,"occupied_below_Ef"=>below)
     else
         all(brackets_train, 1:length(data.E)) || error("Increase num_band to bracket target window")
-        cfg["scdm_frozen_bounds"] = [-hw,hw]
-        nf = maximum(e->count(x->abs(x-eff_ef)<=hw,e),data.E)
+        cfg["scdm_frozen_bounds"] = [win[1] - eff_ef, win[2] - eff_ef]
+        nf = maximum(e->count(x->win[1] <= x <= win[2],e),data.E)
         if nf==0
-            distances = [minimum(abs.(e .- eff_ef)) for e in data.E]
+            mid_w = 0.5 * (win[1] + win[2])
+            distances = [minimum(abs.(e .- mid_w)) for e in data.E]
             k = argmin(distances)
             error("Empty target window. Closest k=$(data.ks[:,k]), |E-Ef|=$(distances[k]) eV. Refine kmesh, widen target_halfwidth_eV, or set target_count instead.")
         end
@@ -326,12 +334,12 @@ function build(pre,out,cli,report,state)
     end
     dense_backend = cfg["eigensolver"] == "dense_interior"
     report["eigensolver_backend"] = cfg["eigensolver"]
-    reference_seconds = @elapsed ref = reference_spectra(d,vec(points),eff_ef,hw,cfg,directory; trs, dense=dense_backend)
+    reference_seconds = @elapsed ref = reference_spectra(d,vec(points),eff_ef,hw,cfg,directory; trs, dense=dense_backend, win)
     results = Dict{String,Any}[]
     best = nothing
     for nw in candidates
         dir = length(candidates)==1 ? out : joinpath(out,"candidates","nw-$nw")
-        metrics,U = construct(dir,pre,d,cfg,data,nw,mesh,points,ref,eff_ef,hw)
+        metrics,U = construct(dir,pre,d,cfg,data,nw,mesh,points,ref,eff_ef,hw; win)
         push!(results,metrics)
     end
     chosen = choose_candidate(results)
