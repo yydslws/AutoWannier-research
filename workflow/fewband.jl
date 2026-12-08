@@ -57,26 +57,40 @@ function write_tb(out, lattice, data, frames, mesh)
     end
 end
 
-"""Reference spectra at the validation points, through the shared solve cache."""
-function reference_spectra(d,points,ef,hw,cfg,directory)
-    solve(H,S,k,nb) = job.cached_eigenpairs(directory,k,ef,nb,false) do
-        job.near_fermi(H,S,ef,nb)
-    end
+"""Reference spectra at the validation points, through the shared solve & inertia cache.
+Skips sparse Bloch assembly completely whenever eigenpairs and inertia hit cache/TRS/superset."""
+function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false)
     brackets(e) = first(e)<ef-hw && last(e)>ef+hw
     map(points) do k
-        H, S = job.bloch_sparse(d.H,k), job.bloch_sparse(d.S,k)
-        nb = isnothing(hw) ? cfg["num_band"] : min(32,cfg["num_band"])
-        e,_ = solve(H,S,k,nb)
-        while !isnothing(hw) && !brackets(e) && nb<cfg["num_band"]
-            nb = min(2nb,cfg["num_band"])
-            e,_ = solve(H,S,k,nb)
+        hs = Ref{Any}(nothing)
+        get_hs() = isnothing(hs[]) ? (hs[] = (job.bloch_sparse(d.H,k), job.bloch_sparse(d.S,k))) : hs[]
+        solve(nb) = job.cached_eigenpairs(directory,k,ef,nb,false; trs) do
+            H, S = get_hs()
+            job.near_fermi(H,S,ef,nb)
         end
-        if isnothing(hw)
-            offset = occupied_below(H,S,ef)-count(<(ef),e)
-            return e[cfg["selection"]["bands"] .- offset]
+        local e
+        if !isnothing(hw)
+            hit = job.find_bracketing_eigenpairs(directory,k,ef,hw,false; trs)
+            if !isnothing(hit)
+                e = hit[1]
+            else
+                nb = min(32,cfg["num_band"])
+                e,_ = solve(nb)
+                while !brackets(e) && nb<cfg["num_band"]
+                    nb = min(2nb,cfg["num_band"])
+                    e,_ = solve(nb)
+                end
+            end
+            brackets(e) || error("Validation spectrum does not bracket target")
+            return filter(x->abs(x-ef)<=hw,e)
         end
-        brackets(e) || error("Validation spectrum does not bracket target")
-        filter(x->abs(x-ef)<=hw,e)
+        e,_ = solve(cfg["num_band"])
+        below_k = job.cached_inertia(directory,k,ef; trs) do
+            H, S = get_hs()
+            occupied_below(H,S,ef)
+        end
+        offset = below_k-count(<(ef),e)
+        return e[cfg["selection"]["bands"] .- offset]
     end
 end
 
@@ -144,14 +158,23 @@ function build(pre,out,cli,report,state)
     for key in ("subspace_opt_prox","mlwf_g_tol","eigen_cache_dir","node_cpus","max_k_workers","single_k_peak_bytes","node_memory_bytes")
         haskey(opts,key) && (cfg[key]=opts[key])
     end
+    channel = spin == "collinear" ? opts["spin_channel"] : nothing
+    isnothing(channel) || (cfg["spin_channel"] = channel)
+    trs = job.is_real_hs(d.H,d.S)
+    report["trs_cache_folding"] = trs
     cache_root = get(cfg,"eigen_cache_dir",get(ENV,"AW_EIGEN_CACHE",nothing))
-    directory = job.eigen_cache_directory(cache_root,pre)
+    directory = job.eigen_cache_directory(cache_root,pre; channel)
     report["cache"] = isnothing(directory) ? nothing : directory
     Random.seed!(1206)
     data = job.prepare(cfg,d.H,d.S,d.B,d.pos,pre)
     brackets(e) = first(e)<ef-hw && last(e)>ef+hw
+    inertia_seconds = 0.0
     if isnothing(hw)
-        below = [occupied_below(job.bloch_sparse(d.H,k),job.bloch_sparse(d.S,k),ef) for k in eachcol(data.ks)]
+        inertia_seconds = @elapsed begin
+            below = [job.cached_inertia(directory,data.ks[:,ik],ef; trs) do
+                occupied_below(job.bloch_sparse(d.H,data.ks[:,ik]),data.S[ik],ef)
+            end for ik in 1:size(data.ks,2)]
+        end
         offsets = below .- [count(<(ef),e) for e in data.E]
         infofile = joinpath(pre,"info.json")
         info = isfile(infofile) ? JSON.parsefile(infofile) : Dict()
@@ -209,7 +232,7 @@ function build(pre,out,cli,report,state)
     if haskey(opts,"validation_points_file")
         points = JSON.parsefile(joinpath(pre,opts["validation_points_file"]))
     end
-    reference_seconds = @elapsed ref = reference_spectra(d,vec(points),ef,hw,cfg,directory)
+    reference_seconds = @elapsed ref = reference_spectra(d,vec(points),ef,hw,cfg,directory; trs)
     results = Dict{String,Any}[]
     best = nothing
     for nw in candidates
@@ -238,7 +261,7 @@ function build(pre,out,cli,report,state)
     end
     merge!(report,Dict("fermi_energy_eV"=>ef,"input_dimension"=>d.n,"model_dimension"=>nw,"target_policy"=>cfg["target_policy"],"max_target_count"=>nf,
         "dimension_ratio"=>d.n/nw,"elapsed_seconds"=>time()-start,"peak_julia_rss_bytes"=>Sys.maxrss(),
-        "solve_seconds"=>data.solve_seconds,"overlap_seconds"=>data.overlap_seconds,"reference_seconds"=>reference_seconds,
+        "solve_seconds"=>data.solve_seconds,"overlap_seconds"=>data.overlap_seconds,"inertia_seconds"=>inertia_seconds,"reference_seconds"=>reference_seconds,
         "cache_stats"=>copy(job.CACHE_STATS),"controller"=>Dict("num_wann_candidates"=>candidates,"results"=>results,"chosen_num_wann"=>nw),
         "position_operator"=>"finite-difference overlap connection"))
     return report
