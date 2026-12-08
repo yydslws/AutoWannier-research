@@ -251,5 +251,5 @@ python autowannier.py select \
 | 1 | failed | error（原因在 `process.reason`） | 视情况 | not_evaluated |
 | 2 | — | 用法错误 | — | — |
 
-PBS：`qsub -v INPUT=..,OUT=..,CACHE=..,CONFIG=.. workflow/pbs/fewband.pbs`，状态文件写 `EXITED <码> <状态>`。
+PBS：`workflow/pbs/submit_fewband.sh INPUT OUT CACHE CONFIG [--auto-target]`（路径直接写进作业脚本；w003 上 `qsub -v` 传不进作业）。`OUT.status` 总以 `EXITED <码> <状态>` 结尾，脚本中途出错也一样。
 回归测试：`julia --project=. tests/release/fewband_status.jl`、`tests/release/eigen_cache.jl`、`tests/release/spin_mode.jl`；`python -m unittest tests.cli.test_fewband_contract`（有 Julia 时在合成小模型上跑真实 CLI）。

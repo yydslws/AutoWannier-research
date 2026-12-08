@@ -39,6 +39,14 @@ class Static(unittest.TestCase):
         self.assertEqual(subprocess.run([str(ROOT/"autowannier"), "a", "-o", "b", "--x"],
                                         capture_output=True).returncode, 2)
 
+    def test_pbs_submit_records_exit_even_on_script_failure(self):
+        # 2026095: qsub -v did not reach the job, set -u aborted it, PBS recorded 0
+        # and the status file had no EXITED line.
+        text = (ROOT/"workflow/pbs/submit_fewband.sh").read_text()
+        self.assertIn("trap finish EXIT", text)
+        self.assertNotIn("qsub -v", text)
+        self.assertFalse((ROOT/"workflow/pbs/fewband.pbs").exists())
+
 
 @unittest.skipUnless(JULIA, "Julia not available")
 class EndToEnd(unittest.TestCase):
