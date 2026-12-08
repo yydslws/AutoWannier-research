@@ -76,8 +76,7 @@ function run(config, parsed_args, H_R, S_R, rlat, orbital_positions,
             egvec[:, ivec] /= phase_factor
         end
         
-        S_k_dense = Matrix(S_k)
-        overlap = egvec' * S_k_dense * egvec
+        overlap = egvec' * (S_k * egvec)
         overlap_herm = Hermitian((overlap + overlap') / 2)
         overlap_sqrt_inv = inv(sqrt(overlap_herm))
         egvec = egvec * overlap_sqrt_inv

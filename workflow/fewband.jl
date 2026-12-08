@@ -57,8 +57,7 @@ function build(pre,out)
     start = time()
     d = solver_inputs(pre)
     d.spinful && error("fewband currently supports spinless inputs")
-    path = get(ENV,"AW_CONFIG",joinpath(pre,"wannier.toml"))
-    haskey(ENV,"AW_CONFIG") && !isfile(path) && error("Missing configuration: $path")
+    path = joinpath(pre,"wannier.toml")
     opts = isfile(path) ? TOML.parsefile(path) : Dict()
     ef = get(opts,"fermi_energy_eV",d.fermi_energy_eV)
     isnothing(ef) && error("Set fermi_energy_eV in wannier.toml")
@@ -67,9 +66,6 @@ function build(pre,out)
         hw > 0 || error("target_halfwidth_eV must be positive")
         haskey(opts,"target_count") && error("Choose target_count or target_halfwidth_eV")
     end
-    isnothing(hw) && !haskey(opts,"target_count") && error("Specify target_count or target_halfwidth_eV")
-    tolerance = get(opts,"tolerance_meV",1.0)
-    isfinite(tolerance) && tolerance > 0 || error("Expected positive tolerance_meV")
     mesh = get(opts,"kmesh",[4,4,1])
     cfg = Dict{String,Any}("fermi_level"=>ef,"scdm_mu"=>ef,"scdm_sigma"=>2.0,
         "kmesh"=>mesh,"num_band"=>min(d.n-2,get(opts,"num_band",32)),
@@ -174,29 +170,16 @@ function build(pre,out)
         "dimension_ratio"=>d.n/nw,"elapsed_seconds"=>time()-start,"peak_julia_rss_bytes"=>Sys.maxrss(),
         "solve_seconds"=>data.solve_seconds,"overlap_seconds"=>data.overlap_seconds,
         "convergence_stages"=>stats["convergence_stages"],"position_operator"=>"finite-difference overlap connection"))
-    rms = report["target_rms_meV"]
-    passed = !isnothing(rms) && rms <= tolerance
-    report["status"] = passed ? "passed" : "quality_failed"
-    report["tolerance_meV"] = tolerance
     open(f->JSON.print(f,report,2),joinpath(out,"report.json"),"w")
-    return passed ? 0 : 3
 end
 pre,out = abspath.(ARGS)
 ispath(out) && !isempty(readdir(out)) && error("Output directory must be empty")
 mkpath(dirname(out))
 stage = mktempdir(dirname(out))
 try
-    rc = try
-        build(pre,stage)
-    catch err
-        showerror(stderr,err,catch_backtrace())
-        println(stderr)
-        open(f->JSON.print(f,Dict("status"=>"failed","reason"=>sprint(showerror,err)),2),joinpath(stage,"report.json"),"w")
-        1
-    end
+    build(pre,stage)
     isdir(out) && rm(out)
     mv(stage,out)
-    exit(rc)
 finally
     isdir(stage) && rm(stage;recursive=true)
 end

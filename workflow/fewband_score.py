@@ -16,7 +16,7 @@ with (out / "wannier90_hr.dat").open() as stream:
 cells = rows[:, 0, 0, :3]
 h = (rows[..., 5] + 1j*rows[..., 6]).transpose(0, 2, 1)
 errors = []
-ghosts = missing = 0
+ghosts = missing = index_ghosts = 0
 for k, target in zip(data["points"], data["ref"]):
     phase = np.exp(2j*np.pi*(cells @ k))/weights
     energies = np.linalg.eigvalsh(np.einsum("r,rij->ij", phase, h))
@@ -25,13 +25,15 @@ for k, target in zip(data["points"], data["ref"]):
     errors.extend(diff[i,j]*1000)
     missing += len(target)-len(i)
     if data["hw"] is None:
-        inside = (energies >= min(target)) & (energies <= max(target))
-    else:
-        inside = abs(energies-data["ef"]) <= data["hw"]
-    ghosts += np.count_nonzero(inside) - np.count_nonzero(inside[j])
+        unmatched = np.ones(len(energies), dtype=bool)
+        unmatched[j] = False
+        index_ghosts += np.count_nonzero(unmatched & (energies >= min(target)) & (energies <= max(target)))
+        continue
+    ghosts += np.count_nonzero(abs(energies-data["ef"]) <= data["hw"]) - sum(
+        abs(energies[j]-data["ef"]) <= data["hw"])
 metrics = dict(validation_points=len(data["points"]), matched_targets=len(errors),
                unmatched_targets=missing, target_rms_meV=float(np.sqrt(np.mean(np.square(errors)))) if errors and not missing else None,
                target_max_meV=float(np.max(np.abs(errors))) if errors and not missing else None,
-               excess_window_states=int(ghosts),
-               ghost_interval="target_energy_span_at_k" if data["hw"] is None else "specified_window")
+               unmatched_inside_target_span=int(index_ghosts) if data["hw"] is None else None,
+               excess_window_states=int(ghosts) if data["hw"] is not None else None)
 (out / "metrics.json").write_text(json.dumps(metrics))
