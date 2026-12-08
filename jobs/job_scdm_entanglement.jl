@@ -379,7 +379,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   sub_opt_iterations=sub_performed ? Int(sub_audit["iterations"]) : 0
   sub_opt_seconds=sub_performed ? Float64(sub_audit["seconds"]) : 0.0
   sub_opt_stop_reason=sub_performed ? String(sub_audit["stop_reason"]) : (sub_skipped ? "skipped_by_gate" : nothing)
-  if sub_performed && sub_mode=="joint_manifold"
+  if sub_performed && sub_mode in ("joint_manifold","split_joint_manifold")
    gradient=post_mlwf_performed ? max(sub_opt_gradient,post_mlwf_gradient) : sub_opt_gradient
    overall_converged=post_mlwf_performed ? (sub_opt_converged && post_mlwf_converged) : sub_opt_converged
   elseif sub_performed && sub_mode=="damped_smv"
@@ -400,7 +400,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    end
    final_frozen_error<=1e-8 || error("MLWF/subspace_opt lost exact frozen states")
   end
-  if !(sub_mode=="joint_manifold" && sub_performed)
+  if !(sub_mode in ("joint_manifold","split_joint_manifold") && sub_performed)
    maximum(norm(Uf[k]*Uf[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
   end
   H=cat([Uf[k]'*Diagonal(E[k])*Uf[k] for k in 1:nk]...;dims=3)
