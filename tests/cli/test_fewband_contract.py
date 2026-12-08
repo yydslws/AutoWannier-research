@@ -44,7 +44,9 @@ class Static(unittest.TestCase):
         # and the status file had no EXITED line.
         text = (ROOT/"workflow/pbs/submit_fewband.sh").read_text()
         self.assertIn("trap finish EXIT", text)
-        self.assertNotIn("qsub -v", text)
+        code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotIn("qsub -v", code)
+        self.assertIn("realpath", code)
         self.assertFalse((ROOT/"workflow/pbs/fewband.pbs").exists())
 
 
