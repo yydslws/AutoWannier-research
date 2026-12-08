@@ -46,13 +46,39 @@
 - C1 少带模型：冻结平带，外窗纳入相邻远带（数十条），nw 在 {8, 10, 12, 16} 上用缓存枚举，按“目标带精度 + 局域性（spread）+ 对称性”自动选；8 不够就报 12。可选开关：按 AA/AB/DW 区域放初始投影中心（对应 Carr 8 带 / Po 10 带的 Wyckoff 位置）。报：平带 RMS/最大误差、带宽与能隙误差、各阶段耗时、峰值内存、145132→nw 降维比。
 - 解决：DeepH → 万原子低能 Wannier 模型的完整闭环。
 
-### D 软件接口（与 C 并行，第一版只保证基础物性）
-- D1 一条命令：`DeepH 预测目录 + 目标能区/带` → 自动稀疏求解、选窗、选维、解纠缠、优化、诊断 → `wannier90_hr.dat`、`_tb.dat`、HopTB、`report.json`（误差、耗时、内存、失败原因）。`write_wannier_hr` 已有，需补 `_tb.dat`、报告和 CLI。
-- D2（第二版，后做）：HopTB 导出目前把位置矩阵和 Wannier 中心置零（`scdm2hoptb/create_tbmodel_from_scdm.jl:68,81`），能带/DOS 可用，Berry 曲率、光学不可信；补齐位置算符后再验证。S2 几何保真的结果可能在这里用上。
-- 接口形式需和组里维护 DeepH-dock 的人对齐（导师牵线）。
+- **C0 结果（12-08 07:27 完成，`diagA-1207/c0-ooc/summary.json`，14:00 核实）**：刚性 TBG11164，Γ/K/M 三点 60 条带；4 条平带各宽 17.8–18.0 meV（三点估计，是下界），合计 35.9 meV；下方间隙 0.009 meV（与远带基本相连），上方 4.6 meV。符合“刚性结构无隔离平带”的文献预期 → C1 走“冻结平带 + 外窗纳入相连远带”解纠缠；弛豫结构待导师定。
+
+### D 软件接口（与 C 并行；12-07 导师定由本组按开源 DeepH-dock 自行对接，Gemini 已核源码 v0.9.12）
+- **D1 第一版（基础物性）**：独立 CLI `autowannier <deeph_dir> -o <out_dir>`（支持 `wannier.toml`），吃 DeepH 目录自动完成稀疏求解、选窗、选维、解纠缠、优化与诊断，输出 `wannier90_hr.dat`、`_tb.dat`、HopTB、`report.json`（误差/假带数/降维比/耗时/峰值内存/失败原因）及可选 `band.h5`（兼容 `dock compute eigen plot-band`）。`write_wannier_hr` 已有，需补 `_tb.dat`、报告和 CLI。
+- **D2 第二版（量子几何，后做）**：HopTB 导出目前把位置矩阵与 Wannier 中心置零（`scdm2hoptb/create_tbmodel_from_scdm.jl:68,81`），能带/DOS 可用而 Berry 曲率/光学不可信；DeepH-dock 已可通过 HPRO 生成标准 `position_matrix.h5`（`entries` 形状 `(3, M)`，Å），D2 可直接读入补齐位置算符并结合 S2 验证。
+- **DeepH-dock 数据格式核对（v1 vs `workflow/solver_inputs.jl`、`deeph_v1.jl`）**：
+  - 无自旋 v1 主体一致：`POSCAR` + `info.json` + `overlap.h5` + `hamiltonian.h5`（推理产物为 `hamiltonian_pred.h5`），HDF5 四键（`atom_pairs`、`chunk_boundaries`、`chunk_shapes`、`entries`）与行优先展平完全对齐。
+  - 五处差异待补：① `info.json["split_hkb"]=true` 时 $H=I_2\otimes H_0+H_{\mathrm{KB}}$ 分存 `hamiltonian.h5` 与 `hkb.h5`，`deeph_v1.jl` 未支持；② spinful `overlap.h5` 在 dock 兼容标量与 $2n_i\times 2n_j$ 展开两种（`dock compute overlap -s` 写展开格式），`deeph_v1.jl` 写死标量块会报错；③ spinful 全局基序 dock 为自旋分块 `[all_up; all_dn]`，我们为原子分块 `[a1_u, a1_d, ...]`（算本征值等价，交换波函数/位置算符需置换）；④ `deeph_v1.jl` 未返回 `fermi_energy_eV` 与 `orthogonal_basis`，`solver_inputs.jl` 的 v0 写死 `hamiltonians_pred.h5` 不回退 `hamiltonians.h5`；⑤ v0（OpenMX 球谐序）→v1（Wiki 序）由 `dock convert deeph upgrade` 转换，硬编码轨道下标在两者间不同。
+- **CLI 注册与插件机制**：`deepx_dock/_cli/__init__.py` 只扫描包内 `{analyze,compute,convert,design}/**/*_cli.py` 用 `@register` 挂到 Click，**尚无外部插件 / `entry_points` 机制**（仅列在 `design/architecture.md` 远期计划）。要挂 `dock compute wannier` 必须改 dock 源码（自有 fork 或上游 PR）。
+- **已有功能盘点（可复用 vs 空白）**：
+  - 已有：`compute eigen` 的 `calc-band`/`plot-band`/`calc-dos`/`find-fermi`（`HamiltonianObj` 存稠密 `(NR,Nb,Nb)`，即使 `--sparse-calc` 也扛不住万原子）、`calc-band-petsc`/`calc-dos-petsc`（真稀疏 CSR + MPI PETSc/SLEPc 移位求逆，支持 `bands_only=False` 取分布式本征矢，可作万原子多节点参考谱/备选后端）、`convert deeph upgrade`、`compute overlap`（含 `position_matrix.h5`）。
+  - 空白：**零 Wannier 化功能**，无 `_hr.dat`/`_tb.dat`/HopTB 导出，`convert/wanniertools/_cli.py` 是打印 `"Not implemented"` 的空壳；我们的少带 Wannier 化与 dock 零重复、直接补齐下游。
+- **GPL v3 约束**：AutoWannier 现为 MIT，DeepH-dock 为 `GPL-3.0-or-later`。代码合入 dock 或在同进程 `import deepx_dock` 分发插件会触发 GPL 传染（整体分发需按 GPL-3.0 开源）；独立工具仅通过磁盘数据格式或子进程 CLI 交互不触发传染，核心可保持 MIT。
+- **建议做法（两层解耦）**：核心做成独立 MIT 工具 `autowannier`（直接读写 DeepH v1/v0 目录）；若需 `dock compute wannier <dir>` 入口，则在自有 fork（或上游 PR）放极薄 `deepx_dock/compute/wannier/_cli.py` 以 `subprocess` 调用核心。主要参数：`--h-file`（默认自动选 `hamiltonian_pred.h5` > `hamiltonian.h5`）、`--target-window`/`--target-bands`（相对 `fermi_energy_eV`）、`--outer-window`/`--n-candidates`、`--nw`（单值或列表如 `8,10,12,16`）、`--kmesh`、`--solver {julia-ooc,petsc}`、`--cache-dir`、`--format {hr,tb,hoptb,all}`、`--config wannier.toml`。
 
 ### E 通用性（C、D 完成后）
 MoS₂ 缺陷超胞、其他莫尔体系，再到 SOC、三维。
+
+## 版本交付（12-08 00:20 导师定三版；每版都要“有精度、有效率、综合现有全部方法”；12-08 00:30 导师批准：验收线按草稿，先做 E0 → V1（约 12-11），V2 并行（约 12-14–16））
+
+总原则：不押单一算法。每版都把已有方法做成**候选组合**，在缓存（E0）上用短跑筛选 + 独立检验 k 点自动选优；因为最好的单一方法本身在候选里，精度不会比它差，代价靠缓存和短跑压住。报告里写清每个结果是哪个组合选出来的。
+
+| 版本 | 范围 | 综合哪些已有方法 | 精度验收 | 效率验收 |
+|---|---|---|---|---|
+| V1 基础后处理（近期优先） | 真实 DeepH 预测目录，二维非磁小原胞 | 初值 SCDM-erfc/SCDM-M、SMV、PDWF、原子投影；自动选窗选维（5 档）；Grassmann×Unitary 联合优化；平台早停；方案 A 短跑筛选（50 步留 2、100 步留 1） | 26 个二维材料：目标带 RMS 中位 ≤ 0.05 meV、≥ 24/26 < 1 meV（现状 0.043 / 24）；每个材料不劣于候选里最好单一方法的 max(1.2×, +0.1 meV)；独立点假带数 0；ΔE_DeepH 与 ΔE_Wannier 分开报；18 材料前瞻集只测一次 | 单材料总耗时 ≤ 1.6× 一次完整优化、≤ 0.4× 5 档全枚举（方案 A 实测 0.33–0.49×）；单节点；一条命令出 `_hr.dat`/`_tb.dat`/能带/报告 |
+| V2 大体系少带（核心科研） | 千–万原子，TBG1084/3676/11164 | 稀疏移位求逆（Pardiso 磁盘分解）、18 Å 切块拼接、E0 缓存 + 去稠密化、SCDM-M、p_z 三处修复、nw 缓存枚举、AA/AB/DW 区域初值、按 k 点多节点并行；PETSc 多节点求解器作备选 | 稀疏 vs 稠密 < 0.01 meV（A1）；TBG11164 平带 RMS ≤ 平带带宽的 10%，平带–远带能隙误差 ≤ 10%，报最大误差；独立点假带数 0；k 网格收敛要报 | TBG1084 缓存后一次枚举 < 15 min；TBG11164 端到端 ≤ 24 h（≤ 16 节点并行），单节点峰值内存 ≤ 80 GB；报 B3 标度曲线 |
+| V3 完整物理（长期） | SOC、磁性、三维、位置算符/Berry/光学、批量构型 | S2/J2 位置算符拟合（已测 Ω_occ、\|v_cv\|² 误差 0.0x–0.4%，单带 Ω 2.5–8%）；dock `position_matrix.h5`；`split_hkb`/自旋格式；三维 16³ 网格 + WS 折回；批量构型用相邻构型热启动 + 规范对齐 | 光学 \|v_cv\|² ≤ 1%、单带 Ω ≤ 10%（对稠密参考）；SOC/磁性能带同 V1 口径；三维 W/InPd/AsB 不劣于现有最好值；批量构型间规范连续（相邻构型 H(R) 差平滑） | 批量构型除第一个外每个 ≤ 0.3× 首个耗时 |
+
+V1 拆两层验收（12-08 00:35，Codex 核实：26 个中 21 个的 `hamiltonians_pred.h5` 与 DFT `hamiltonians.h5` 逐字节相同，GaS/MoS₂/MoTe₂/SnSe₂/ZrS₂ 来源待查；已有碳权重不覆盖这 26 个）：
+- **V1a DFT 插值基线**（现在就跑）：输入 DFT H(R)，验收上表精度/效率线，只衡量 Wannier 化本身（ΔE_Wannier）。现状 0.043 meV 属于这一层。
+- **V1b 真实 DeepH 预测验收**（输入依赖：匹配这些材料的 DeepH 权重或推理产物）：同一套指标，另报 ΔE_DeepH 和总误差；材料清单以有权重的为准。依赖未到位前不出 V1b 结论。12-08 00:45 导师定：暂无 DeepH 模型，V1 先用同格式 DFT 数据验收（即 V1a），V1b 等有模型再做。
+
+依赖：V1、V2 共用 E0（缓存 + 候选组合框架），E0 先做；V2 的 C0/C1 作业照常并行。V1 缺“二维材料真实 DeepH 预测目录”，需核实现有 26 个材料的 `hamiltonians_pred.h5` 是否真为 DeepH 推理产物。
 
 ## 3. 排期（粗估）
 
