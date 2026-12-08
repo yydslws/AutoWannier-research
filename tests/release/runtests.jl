@@ -45,3 +45,8 @@ include("kmesh_3d_connectivity.jl")
 
 using DelimitedFiles
 include("soc_scdm.jl")
+
+include("fewband_status.jl")
+include("eigen_cache.jl")
+
+include("spin_mode.jl")

@@ -103,6 +103,9 @@ function prepare_interior(config,H_R,S_R,B,pos,deeph,ks,mesh,build_neighbors)
         end
     end
     isdefined(Main,:RunTiming) && Main.RunTiming.phase!("neighbor_overlaps")
-    overlap_seconds = @elapsed K = build_neighbors ? kmesh.get_kpoints(mesh,B,C,S_R,pos;config,deeph_dir=deeph) : nothing
+    directory = eigen_cache_directory(cache,deeph)
+    overlap_seconds = @elapsed K = build_neighbors ? cached_neighbors(directory,mesh,ef,nb,dense,get(config,"overlap_mode","midpoint"),C) do
+        kmesh.get_kpoints(mesh,B,C,S_R,pos;config,deeph_dir=deeph)
+    end : nothing
     return (;E,C,S,K,ks,offset=0,full_E=E,worker_peak_bytes=peaks,solve_seconds,overlap_seconds)
 end

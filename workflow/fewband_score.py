@@ -8,7 +8,8 @@ from scipy.optimize import linear_sum_assignment
 
 out = Path(sys.argv[1])
 data = json.loads((out / "reference.json").read_text())
-with (out / "wannier90_hr.dat").open() as stream:
+hr_name = sys.argv[2] if len(sys.argv) > 2 else "wannier90_hr.dat"
+with (out / hr_name).open() as stream:
     next(stream)
     nw, nr = int(next(stream)), int(next(stream))
     weights = np.fromstring(" ".join(next(stream) for _ in range((nr+14)//15)), sep=" ")

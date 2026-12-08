@@ -26,8 +26,11 @@ end
 println("gaps=",gaps," selected m=",argmax(gaps))
 if argmax(gaps)==2
     @assert JSON.parsefile(joinpath(ARGS[1],"info.json"))["occupation"]/2==152
-    run(`$(joinpath(ROOT,"autowannier")) $(ARGS[1]) -o retry76/index-model`)
+    # Auto-target must be requested explicitly; a model that fails acceptance exits 3.
+    proc=run(ignorestatus(`$(joinpath(ROOT,"autowannier")) $(ARGS[1]) -o retry76/index-model --auto-target`))
     report=JSON.parsefile("retry76/index-model/report.json")
+    @assert proc.exitcode==report["exit_code"] && proc.exitcode in (0,3)
+    println("status=",report["status"]," quality=",report["quality"])
     @assert report["n_occ"]==152 && report["bands"]==[151,152,153,154]
     @assert maximum(abs.(report["min_gap_eV_m1_to_8"] .- gaps))<1e-6
 end
