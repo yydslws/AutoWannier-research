@@ -1,8 +1,12 @@
 #!/bin/sh
+# Exit codes: 0 passed physical acceptance, 1 build failed, 2 usage,
+# 3 model written but failed acceptance, 4 build finished but files missing.
 set -eu
-if [ "$#" != 3 ] || [ "$2" != "-o" ]; then
-    echo 'Usage: autowannier <deeph_dir> -o <out_dir>' >&2
-    exit 2
-fi
+usage() { echo 'Usage: autowannier <deeph_dir> -o <out_dir> [--auto-target]' >&2; exit 2; }
+[ "$#" -ge 3 ] && [ "$2" = "-o" ] || usage
+input=$1; out=$3; shift 3
+for flag in "$@"; do
+    case "$flag" in --auto-target) ;; *) usage ;; esac
+done
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$1" "$3"
+exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$input" "$out" "$@"

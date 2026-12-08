@@ -227,13 +227,29 @@ python autowannier.py select \
 
 首次正常退出但末次 NormRD=1.7145e−8，原始失败及输出完整保留。仅允许再做一次相同结构、基组和其他参数的 SCF，停止阈值由 `scf.criterion=1e−8` 收紧为 `1e−10`；验收线仍为末次 NormRD<1e−8。该修复属于已授权的六材料 H/S 生成工作，先前的额外确认请求撤回；未改变投影度规则、开发判据或留出协议。新输入独立存放于 `retries/NbSe2-criterion-1e10/`，若再次不合格照实报失败；若合格，训练预测须另行提交后才优化该材料。
 
-### Spinless few-band CLI
+### Few-band CLI（`./autowannier`）
 
-Run `./autowannier INPUT -o EMPTY_OUTPUT` with the Julia project instantiated
-and NumPy/SciPy available to Python. Set `AW_CONFIG` to a TOML file or place
-`wannier.toml` in INPUT. Set either `target_count = 4` (bands around the
-occupied-band index) or `target_halfwidth_eV = 0.5` (relative to Ef).
-Override the input Fermi level with `fermi_energy_eV` if needed.
-`tolerance_meV` sets the independent-point RMS limit (default 1).
-Inspect report.json. Exit 3 retains the generated model when the RMS check
-fails. A build failure writes the reason and exits 1.
+```bash
+./autowannier INPUT -o EMPTY_OUTPUT [--auto-target]
+```
+
+- 配置：`AW_CONFIG` 指向 TOML（设了但文件不存在直接失败），否则读 `INPUT/wannier.toml`。
+- 目标空间必须给出：`target_count = 4`（费米面附近按占据带序号）或 `target_halfwidth_eV = 0.5`；都不给时报错，除非加 `--auto-target`（或 `auto_target = true`）按最大边界能隙自动选。
+- 验收：`tolerance_meV`（默认 1）限制独立点目标带 RMS，`max_ghost_states`（默认 0）限制假带数。
+- 参数控制器：`num_band` 不给时自动定（≥32，随目标数增大）；`kmesh`、`scdm_entanglement_kernel`（gaussian/erfc）、优化预算可配；`num_wann_candidates = [..]` 在同一份缓存上扫描 nw，按“假带/缺失最少 → RMS 最低 → nw 最小”选。报告列出每个参数的来源和人工参数个数。
+- 缓存：`AW_EIGEN_CACHE=<dir>` 后，训练网格本征态、邻点重叠 M(k,b)、验证点参考谱都进同一缓存；输入文件指纹按 (路径, 大小, mtime) 记忆，只在第一次算 SHA-256。坏条目自动重算。`julia --project=. workflow/cache_check.jl INPUT CACHE [config.toml]` 一次性列出缺失/损坏的 k 点。
+- 外部模块：每次都用 WannierIO.jl 写 `wannier90/aw.{win,eig,mmn,amn}`（Wannier.jl 生成 Wannier90 兼容 b 矢量），用 Wannier.jl 计算 MV spread 并在同一子空间做 `max_localize`；有 `wannier90.x`（`AW_WANNIER90` 或 PATH）时实际运行它并对其 `_hr.dat` 用同一参考谱评分。外部复核失败只记录，不改变退出码。`export_wannier90 = false` 关闭。
+- 自旋：自动识别 spinless / collinear / noncollinear。共线磁性按通道运行：`spin_channel = "up"|"dn"`，并给出该通道电子数 `n_valence`。非共线/SOC 目前明确报错。
+
+`report.json` 分开记录三种状态，退出码对应：
+
+| 退出码 | `status` | 程序正常退出 `process` | 文件齐全 `files` | 物理验收 `quality` |
+|---|---|---|---|---|
+| 0 | passed | completed | complete | passed |
+| 3 | quality_failed | completed | complete | failed（原因列在 `quality.reasons`） |
+| 4 | files_incomplete | completed | incomplete | not_evaluated |
+| 1 | failed | error（原因在 `process.reason`） | 视情况 | not_evaluated |
+| 2 | — | 用法错误 | — | — |
+
+PBS：`workflow/pbs/submit_fewband.sh INPUT OUT CACHE CONFIG [--auto-target]`（路径直接写进作业脚本；w003 上 `qsub -v` 传不进作业）。`OUT.status` 总以 `EXITED <码> <状态>` 结尾，脚本中途出错也一样。
+回归测试：`julia --project=. tests/release/fewband_status.jl`、`tests/release/eigen_cache.jl`、`tests/release/spin_mode.jl`；`python -m unittest tests.cli.test_fewband_contract`（有 Julia 时在合成小模型上跑真实 CLI）。

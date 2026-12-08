@@ -8,7 +8,7 @@ using ..kmesh
 using ..kmesh: KPoints, k_chunks, foreach_k
 using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
 
-export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, run_subspace_opt
+export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, optimize_split_joint_manifold, run_subspace_opt
 
 """Decompose U_init[k] (nb x nw) into exact frozen basis F_k and unfrozen complement Q0[k] (nu x nr),
 plus unitary gauge W0[k] (nw x nw) so that [F_k, E_u * Q0[k]] * W0[k] == U_init[k].
@@ -886,7 +886,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         false
     end
     opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
-                         allow_f_increases=false, callback=isnothing(checkpoint) ? nothing : record)
+                         allow_f_increases=true, callback=isnothing(checkpoint) ? nothing : record)
     fg = Optim.only_fg!(fg!)
     if isnothing(checkpoint)
         res = Optim.optimize(fg, x0, method, opts)
@@ -962,6 +962,361 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "init_projection_frob_limit" => 0.35,
         "target_freeze_fallback" => target_freeze_fallback,
         "target_freeze_rejected_frob_max" => target_freeze_rejected_err,
+    )
+    return U_out, audit
+end
+
+
+# ==============================================================================
+# Split-side frozen-exact joint manifold optimization:
+#   prod_k (Gr(nu_v(k), nr_v(k)) x Gr(nu_c(k), nr_c(k)) x U(nw))
+# Prevents cross-gap valence-conduction mixing in Q_k (eliminating mid-gap ghost
+# states by construction) while letting the global gauge W_k in U(nw) freely
+# localize the combined [F_k, Q_{v,k}, Q_{c,k}] Wannier manifold.
+# ==============================================================================
+struct SplitJointManifold <: Optim.Manifold
+    nk::Int
+    nw::Int
+    nuv::Vector{Int}
+    nrv::Vector{Int}
+    nuc::Vector{Int}
+    nrc::Vector{Int}
+    qv_off::Vector{Int}
+    qc_off::Vector{Int}
+    w_off::Vector{Int}
+    total_len::Int
+    A_w::Vector{Matrix{ComplexF64}}
+    B_w::Vector{Matrix{ComplexF64}}
+    A_qv::Vector{Matrix{ComplexF64}}
+    A_qc::Vector{Matrix{ComplexF64}}
+end
+
+function SplitJointManifold(nuv::Vector{Int}, nrv::Vector{Int}, nuc::Vector{Int}, nrc::Vector{Int}, nw::Int)
+    nk = length(nuv)
+    qv_off = Vector{Int}(undef, nk)
+    qc_off = Vector{Int}(undef, nk)
+    w_off = Vector{Int}(undef, nk)
+    pos = 1
+    for k in 1:nk
+        qv_off[k] = pos; pos += nuv[k] * nrv[k]
+    end
+    for k in 1:nk
+        qc_off[k] = pos; pos += nuc[k] * nrc[k]
+    end
+    for k in 1:nk
+        w_off[k] = pos; pos += nw * nw
+    end
+    nc = length(k_chunks(nk))
+    A_w = [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc]
+    B_w = [Matrix{ComplexF64}(undef, nw, nw) for _ in 1:nc]
+    A_qv = [Matrix{ComplexF64}(undef, nrv[k], nrv[k]) for k in 1:nk]
+    A_qc = [Matrix{ComplexF64}(undef, nrc[k], nrc[k]) for k in 1:nk]
+    return SplitJointManifold(nk, nw, nuv, nrv, nuc, nrc, qv_off, qc_off, w_off, pos - 1, A_w, B_w, A_qv, A_qc)
+end
+
+@inline function _view_Qv(M::SplitJointManifold, x::AbstractVector{ComplexF64}, k::Int)
+    len = M.nuv[k] * M.nrv[k]
+    return reshape(@view(x[M.qv_off[k]:M.qv_off[k]+len-1]), M.nuv[k], M.nrv[k])
+end
+
+@inline function _view_Qc(M::SplitJointManifold, x::AbstractVector{ComplexF64}, k::Int)
+    len = M.nuc[k] * M.nrc[k]
+    return reshape(@view(x[M.qc_off[k]:M.qc_off[k]+len-1]), M.nuc[k], M.nrc[k])
+end
+
+@inline function _view_Ws(M::SplitJointManifold, x::AbstractVector{ComplexF64}, k::Int)
+    len = M.nw * M.nw
+    return reshape(@view(x[M.w_off[k]:M.w_off[k]+len-1]), M.nw, M.nw)
+end
+
+function Optim.project_tangent!(M::SplitJointManifold, g::AbstractVector{ComplexF64}, x::AbstractVector{ComplexF64})
+    nw = M.nw
+    foreach_k(M.nk) do k, c
+        @inbounds begin
+            if M.nrv[k] > 0
+                Q = _view_Qv(M, x, k); G = _view_Qv(M, g, k); A = M.A_qv[k]
+                mul!(A, Q', G)
+                mul!(G, Q, A, -1.0, 1.0)
+            end
+            if M.nrc[k] > 0
+                Q = _view_Qc(M, x, k); G = _view_Qc(M, g, k); A = M.A_qc[k]
+                mul!(A, Q', G)
+                mul!(G, Q, A, -1.0, 1.0)
+            end
+            Aw = M.A_w[c]; Bw = M.B_w[c]
+            W = _view_Ws(M, x, k); GW = _view_Ws(M, g, k)
+            mul!(Aw, W', GW)
+            for j in 1:nw, i in 1:nw
+                Bw[i, j] = 0.5 * (Aw[i, j] + conj(Aw[j, i]))
+            end
+            mul!(GW, W, Bw, -1.0, 1.0)
+        end
+    end
+    return g
+end
+
+function Optim.retract!(M::SplitJointManifold, x::AbstractVector{ComplexF64})
+    foreach_k(M.nk) do k, c
+        M.nrv[k] > 0 && _retract_buf!(_view_Qv(M, x, k), M.A_qv[k])
+        M.nrc[k] > 0 && _retract_buf!(_view_Qc(M, x, k), M.A_qc[k])
+        _retract_buf!(_view_Ws(M, x, k), M.A_w[c])
+    end
+    return x
+end
+
+"""Partition unfrozen bands at each k into valence (< min frozen energy) and
+conduction (> max frozen energy) pools. Returns `nothing` when split-side
+partitioning is not applicable (e.g. non-contiguous targets with interior
+unfrozen bands or missing energies)."""
+function _partition_split_pools(frozen_ids::Vector{Vector{Int}}, energies::Vector{Vector{Float64}}, nw::Int)
+    nk = length(frozen_ids)
+    v_ids = Vector{Vector{Int}}(undef, nk)
+    c_ids = Vector{Vector{Int}}(undef, nk)
+    nrv = Vector{Int}(undef, nk)
+    nrc = Vector{Int}(undef, nk)
+    for k in 1:nk
+        frz = frozen_ids[k]
+        isempty(frz) && return nothing
+        e = energies[k]
+        nb = length(e)
+        nf = length(frz)
+        nr = nw - nf
+        nr < 0 && return nothing
+        frz_set = Set(frz)
+        f_min = minimum(e[b] for b in frz)
+        f_max = maximum(e[b] for b in frz)
+        vk = Int[]
+        ck = Int[]
+        for b in 1:nb
+            b in frz_set && continue
+            if e[b] <= f_min + 1e-12
+                push!(vk, b)
+            elseif e[b] >= f_max - 1e-12
+                push!(ck, b)
+            else
+                return nothing
+            end
+        end
+        length(vk) + length(ck) >= nr || return nothing
+        nv_k = min(length(vk), nr ÷ 2)
+        nc_k = min(length(ck), nr - nv_k)
+        if nv_k + nc_k < nr
+            rem = nr - (nv_k + nc_k)
+            add_v = min(length(vk) - nv_k, rem)
+            nv_k += add_v
+            nc_k += (rem - add_v)
+        end
+        v_ids[k] = vk; c_ids[k] = ck
+        nrv[k] = nv_k; nrc[k] = nc_k
+    end
+    any(>(0), nrv) && any(>(0), nrc) || return nothing
+    return v_ids, c_ids, nrv, nrc
+end
+
+"""Frozen-exact split-side joint manifold optimization: Q_v lies strictly in the
+below-target valence pool and Q_c strictly in the above-target conduction pool,
+preventing cross-gap mixing (mid-gap ghost states) while W_k in U(nw) freely
+localizes the Wannier functions. Uses a short bounded standard-spread warm-start
+before log-spread CG/L-BFGS to eliminate |M_nn| ~ 0 singularities."""
+function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+                                       frozen_ids::Vector{Vector{Int}}, target_ids::Vector{Vector{Int}};
+                                       energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
+                                       outer_pad_eV::Float64=25.0,
+                                       spread_form::String="log", lambda::Float64=10.0, prox::Float64=0.0,
+                                       iters::Int=1500, seconds::Float64=180.0, g_tol::Float64=1e-6,
+                                       optimizer::String="cg", lbfgs_m::Int=20,
+                                       warmstart_iters::Int=50,
+                                       extra_weight=0.0, probe=nothing, check_extra=false,
+                                       allow_freeze_fallback::Bool=true,
+                                       fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
+    validate_spread_form(spread_form)
+    optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid split_joint_manifold optimizer: $optimizer"))
+    if isnothing(energies)
+        return optimize_joint_manifold(K, U_init, frozen_ids, target_ids;
+            energies=energies, outer_pad_eV=outer_pad_eV, spread_form=spread_form,
+            lambda=lambda, prox=prox, iters=iters, seconds=seconds, g_tol=g_tol,
+            optimizer=optimizer, lbfgs_m=lbfgs_m, extra_weight=extra_weight,
+            probe=probe, check_extra=check_extra,
+            allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids)
+    end
+    nk = length(K); nb_orig, nw = size(U_init[1])
+    K_c, U_c, frz_c, tgt_c, act_union, cstats = compress_active_problem(
+        K, U_init, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV
+    )
+    E_c = [e[act_union] for e in energies]
+    part = _partition_split_pools(frz_c, E_c, nw)
+    if isnothing(part)
+        return optimize_joint_manifold(K, U_init, frozen_ids, target_ids;
+            energies=energies, outer_pad_eV=outer_pad_eV, spread_form=spread_form,
+            lambda=lambda, prox=prox, iters=iters, seconds=seconds, g_tol=g_tol,
+            optimizer=optimizer, lbfgs_m=lbfgs_m, extra_weight=extra_weight,
+            probe=probe, check_extra=check_extra,
+            allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids)
+    end
+    v_ids, c_ids, nrv, nrc = part
+    nb_c = length(act_union)
+    nuv = length.(v_ids)
+    nuc = length.(c_ids)
+    M = SplitJointManifold(nuv, nrv, nuc, nrc, nw)
+    ws = build_spread_workspace(K_c, nb_c, nw)
+    U_buf = Array{ComplexF64, 3}(undef, nb_c, nw, nk)
+    GU_buf = Array{ComplexF64, 3}(undef, nb_c, nw, nk)
+    W0 = sum(nb_j.weight for nb_j in K_c[1].neighbors)
+
+    x0 = zeros(ComplexF64, M.total_len)
+    for k in 1:nk
+        nf = length(frz_c[k]); nv = nrv[k]; nc = nrc[k]
+        ord_v = sortperm(E_c[k][v_ids[k]])
+        v_ids[k] = v_ids[k][ord_v]
+        ord_c = sortperm(E_c[k][c_ids[k]])
+        c_ids[k] = c_ids[k][ord_c]
+        Qv0 = zeros(ComplexF64, nuv[k], nv)
+        for j in 1:nv
+            Qv0[nuv[k] - nv + j, j] = 1.0
+        end
+        Qc0 = zeros(ComplexF64, nuc[k], nc)
+        for j in 1:nc
+            Qc0[j, j] = 1.0
+        end
+        if nv > 0; _view_Qv(M, x0, k) .= Qv0; end
+        if nc > 0; _view_Qc(M, x0, k) .= Qc0; end
+        V0 = zeros(ComplexF64, nb_c, nw)
+        for (j, r) in enumerate(frz_c[k]); V0[r, j] = 1.0; end
+        if nv > 0; V0[v_ids[k], nf+1:nf+nv] .= Qv0; end
+        if nc > 0; V0[c_ids[k], nf+nv+1:nw] .= Qc0; end
+        A_g = V0' * U_c[k]
+        f_g = svd(A_g)
+        _view_Ws(M, x0, k) .= f_g.U * f_g.Vt
+    end
+
+    function make_fg(sform_stage::String)
+        return function fg!(F, G, x::AbstractVector{ComplexF64})
+            fill!(U_buf, zero(ComplexF64))
+            @inbounds for k in 1:nk
+                frz = frz_c[k]; nf = length(frz); nv = nrv[k]; nc = nrc[k]
+                Wk = _view_Ws(M, x, k)
+                for c in 1:nw, (j, r) in enumerate(frz)
+                    U_buf[r, c, k] = Wk[j, c]
+                end
+                if nv > 0
+                    Qv = _view_Qv(M, x, k)
+                    Uv = Qv * @view(Wk[nf+1:nf+nv, :])
+                    vk = v_ids[k]
+                    for c in 1:nw, (i, r) in enumerate(vk)
+                        U_buf[r, c, k] = Uv[i, c]
+                    end
+                end
+                if nc > 0
+                    Qc = _view_Qc(M, x, k)
+                    Uc = Qc * @view(Wk[nf+nv+1:nw, :])
+                    ck = c_ids[k]
+                    for c in 1:nw, (i, r) in enumerate(ck)
+                        U_buf[r, c, k] = Uc[i, c]
+                    end
+                end
+            end
+            val = omega_and_grad!(ws, F, isnothing(G) ? nothing : GU_buf, U_buf; spread_form=sform_stage)
+            if !isnothing(G)
+                fill!(G, zero(ComplexF64))
+                @inbounds for k in 1:nk
+                    frz = frz_c[k]; nf = length(frz); nv = nrv[k]; nc = nrc[k]
+                    GUk = @view(GU_buf[:, :, k])
+                    Wk = _view_Ws(M, x, k); GWk = _view_Ws(M, G, k)
+                    for c in 1:nw, (j, r) in enumerate(frz)
+                        GWk[j, c] = GUk[r, c]
+                    end
+                    if nv > 0
+                        Qv = _view_Qv(M, x, k); GQv = _view_Qv(M, G, k)
+                        GUv = GUk[v_ids[k], :]
+                        Wqv = @view(Wk[nf+1:nf+nv, :])
+                        GWk[nf+1:nf+nv, :] .= Qv' * GUv
+                        mul!(GQv, GUv, Wqv')
+                    end
+                    if nc > 0
+                        Qc = _view_Qc(M, x, k); GQc = _view_Qc(M, G, k)
+                        GUc = GUk[c_ids[k], :]
+                        Wqc = @view(Wk[nf+nv+1:nw, :])
+                        GWk[nf+nv+1:nw, :] .= Qc' * GUc
+                        mul!(GQc, GUc, Wqc')
+                    end
+                end
+            end
+            return isnothing(F) ? nothing : val
+        end
+    end
+
+    t0 = time()
+    method = optimizer == "cg" ? Optim.ConjugateGradient(manifold=M) : Optim.LBFGS(manifold=M, m=lbfgs_m)
+    x_start = copy(x0)
+    warm_iters_actual = 0
+    if spread_form == "log" && warmstart_iters > 0
+        fg_std = make_fg("standard")
+        res_w = Optim.optimize(Optim.only_fg!(fg_std), x_start, method,
+            Optim.Options(iterations=warmstart_iters, time_limit=min(seconds * 0.25, 30.0),
+                          g_tol=1e-4, f_tol=0.0, allow_f_increases=true))
+        x_start = copy(Optim.minimizer(res_w))
+        warm_iters_actual = Optim.iterations(res_w)
+    end
+
+    fg_main = make_fg(spread_form)
+    init_obj = fg_main(1.0, nothing, x_start)
+    rem_sec = max(1.0, seconds - (time() - t0))
+    res = Optim.optimize(Optim.only_fg!(fg_main), x_start, method,
+        Optim.Options(iterations=iters, time_limit=rem_sec, g_tol=g_tol, f_tol=0.0, allow_f_increases=true))
+    elapsed = time() - t0
+    xmin = Optim.minimizer(res)
+    final_obj = fg_main(1.0, nothing, xmin)
+
+    g_final = similar(xmin)
+    fg_main(nothing, g_final, xmin)
+    Optim.project_tangent!(M, g_final, xmin)
+    grad_q = maximum(max(nrv[k] > 0 ? maximum(abs, _view_Qv(M, g_final, k)) : 0.0,
+                         nrc[k] > 0 ? maximum(abs, _view_Qc(M, g_final, k)) : 0.0) for k in 1:nk)
+    grad_w = maximum(maximum(abs, _view_Ws(M, g_final, k)) for k in 1:nk)
+    grad_inf = max(grad_q, grad_w)
+
+    U_out = Vector{Matrix{ComplexF64}}(undef, nk)
+    drift_max = 0.0
+    for k in 1:nk
+        Uf = zeros(ComplexF64, nb_orig, nw)
+        Uf[act_union, :] .= @view(U_buf[:, :, k])
+        U_out[k] = Uf
+        drift_max = max(drift_max, norm(Uf * Uf' - U_init[k] * U_init[k]'))
+    end
+
+    jm_iters = Optim.iterations(res)
+    jm_conv = (grad_inf <= g_tol)
+    jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
+    audit = Dict(
+        "mode" => "split_joint_manifold",
+        "optimizer" => optimizer,
+        "manifold" => "split_grassmann_v_x_c_x_unitary",
+        "nrv_min" => minimum(nrv),
+        "nrv_max" => maximum(nrv),
+        "nrc_min" => minimum(nrc),
+        "nrc_max" => maximum(nrc),
+        "warmstart_iterations" => warm_iters_actual,
+        "iterations" => jm_iters,
+        "converged" => jm_conv,
+        "projected_gradient_inf" => grad_inf,
+        "projected_gradient_Q_inf" => grad_q,
+        "projected_gradient_W_inf" => grad_w,
+        "g_tol" => g_tol,
+        "stop_reason" => jm_stop,
+        "seconds" => elapsed,
+        "joint_iterations" => jm_iters,
+        "joint_converged" => jm_conv,
+        "joint_projected_gradient_inf" => grad_inf,
+        "joint_stop_reason" => jm_stop,
+        "joint_seconds" => elapsed,
+        "initial_objective" => init_obj,
+        "final_objective" => final_obj,
+        "subspace_projector_drift_max" => drift_max,
+        "target_fidelity_loss_final" => 0.0,
+        "W0" => W0,
+        "lambda" => 0.0,
+        "prox" => 0.0,
+        "contraction" => cstats,
     )
     return U_out, audit
 end

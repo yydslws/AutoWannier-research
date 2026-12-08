@@ -258,7 +258,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   seed_audit=Dict("file"=>config["mlwf_initial_ao_file"],"minimum_projected_singular"=>minimum(sig),"max_relative_AO_residual"=>maximum(res),"subspace_change"=>change,"random_rotation"=>false)
  end
  sub_mode_run=String(get(config,"subspace_opt_mode","none"))
- sub_mode_run in ("none","damped_smv","joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode_run"))
+ sub_mode_run in ("none","damped_smv","joint_manifold","split_joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode_run"))
  sub_lambda=Float64(get(config,"subspace_opt_lambda",10.0))
  sub_prox=Float64(get(config,"subspace_opt_prox",0.5))
  sub_alpha=Float64(get(config,"subspace_opt_alpha",0.2))
@@ -379,7 +379,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   sub_opt_iterations=sub_performed ? Int(sub_audit["iterations"]) : 0
   sub_opt_seconds=sub_performed ? Float64(sub_audit["seconds"]) : 0.0
   sub_opt_stop_reason=sub_performed ? String(sub_audit["stop_reason"]) : (sub_skipped ? "skipped_by_gate" : nothing)
-  if sub_performed && sub_mode=="joint_manifold"
+  if sub_performed && sub_mode in ("joint_manifold","split_joint_manifold")
    gradient=post_mlwf_performed ? max(sub_opt_gradient,post_mlwf_gradient) : sub_opt_gradient
    overall_converged=post_mlwf_performed ? (sub_opt_converged && post_mlwf_converged) : sub_opt_converged
   elseif sub_performed && sub_mode=="damped_smv"
@@ -400,7 +400,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    end
    final_frozen_error<=1e-8 || error("MLWF/subspace_opt lost exact frozen states")
   end
-  if !(sub_mode=="joint_manifold" && sub_performed)
+  if !(sub_mode in ("joint_manifold","split_joint_manifold") && sub_performed)
    maximum(norm(Uf[k]*Uf[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
   end
   H=cat([Uf[k]'*Diagonal(E[k])*Uf[k] for k in 1:nk]...;dims=3)
@@ -463,11 +463,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
   return report
  end
- if sub_mode_run=="joint_manifold" && sub_performed_run && get(config,"subspace_opt_keep_pre_joint",false)
+ if sub_mode_run in ("joint_manifold","split_joint_manifold") && sub_performed_run && get(config,"subspace_opt_keep_pre_joint",false)
   haskey(config,"pre_joint_out") || error("subspace_opt_keep_pre_joint requires pre_joint_out")
   _emit_endpoint(U,String(config["pre_joint_out"]),true)
  end
- if sub_mode_run=="joint_manifold" && sub_performed_run
+ if sub_mode_run in ("joint_manifold","split_joint_manifold") && sub_performed_run
   function write_checkpoint(label, elapsed, gradient, frames)
    dir=joinpath(out,"checkpoints",label)
    mkpath(dir)
@@ -494,7 +494,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   else
    nothing
   end
-  U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+  if sub_mode_run=="split_joint_manifold"
+   U,sub_audit_run=subspace_opt.optimize_split_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+  else
+   U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+  end
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   save_checkpoints && write_checkpoint("joint",sub_audit_run["seconds"],sub_audit_run["projected_gradient_inf"],U)
   if get(config,"subspace_opt_post_mlwf",true)

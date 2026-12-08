@@ -1,0 +1,130 @@
+"""Regression guard for the few-band CLI contract.
+
+45f37f8 silently removed the acceptance gate, failure report, AW_CONFIG and the
+non-zero exit codes introduced in 5d202d0. The static checks below fail if that
+happens again; the end-to-end checks run the real CLI on a tiny synthetic model
+when Julia is available (AW_JULIA or `julia` on PATH).
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+JULIA = os.environ.get("AW_JULIA") or shutil.which("julia")
+
+
+class Static(unittest.TestCase):
+    def test_contract_lives_in_the_cli(self):
+        lib = (ROOT/"workflow/fewband_lib.jl").read_text()
+        cli = (ROOT/"workflow/fewband.jl").read_text()
+        for needle in ('"AW_CONFIG"', "EXIT_QUALITY_FAILED = 3", "EXIT_FAILED = 1", "EXIT_FILES_INCOMPLETE = 4",
+                       '"quality_failed"', '"not_evaluated"', "tolerance_meV",
+                       "Specify target_count or target_halfwidth_eV"):
+            self.assertIn(needle, lib, needle)
+        for needle in ("FewbandLib.finalize!", "exit(main(ARGS))", "target_spec(", "load_options("):
+            self.assertIn(needle, cli, needle)
+        self.assertNotIn('path = joinpath(pre,"wannier.toml")', cli)
+
+    def test_wrapper_forwards_flags_and_exit_code(self):
+        text = (ROOT/"autowannier").read_text()
+        self.assertIn("exec", text)
+        self.assertIn("--auto-target", text)
+        self.assertEqual(subprocess.run([str(ROOT/"autowannier")], capture_output=True).returncode, 2)
+        self.assertEqual(subprocess.run([str(ROOT/"autowannier"), "a", "-o", "b", "--x"],
+                                        capture_output=True).returncode, 2)
+
+    def test_pbs_submit_records_exit_even_on_script_failure(self):
+        # 2026095: qsub -v did not reach the job, set -u aborted it, PBS recorded 0
+        # and the status file had no EXITED line.
+        text = (ROOT/"workflow/pbs/submit_fewband.sh").read_text()
+        self.assertIn("trap finish EXIT", text)
+        code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotIn("qsub -v", code)
+        self.assertIn("realpath", code)
+        self.assertFalse((ROOT/"workflow/pbs/fewband.pbs").exists())
+
+
+@unittest.skipUnless(JULIA, "Julia not available")
+class EndToEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import fewband_fixture
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.tmp.name)
+        cls.input = fewband_fixture.write(cls.root/"input")
+        cls.collinear = fewband_fixture.write(cls.root/"collinear", collinear=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_cli(self, name, config=None, *flags, env_config=None, source=None):
+        env = dict(os.environ, AW_JULIA=JULIA, AW_EIGEN_CACHE=str(self.root/"cache"), AW_WANNIER90="")
+        env.pop("AW_CONFIG", None)
+        if config is not None:
+            path = self.root/f"{name}.toml"
+            path.write_text(config)
+            env["AW_CONFIG"] = str(path)
+        if env_config is not None:
+            env["AW_CONFIG"] = env_config
+        out = self.root/name
+        proc = subprocess.run([str(ROOT/"autowannier"), str(source or self.input), "-o", str(out), *flags],
+                              env=env, capture_output=True, text=True, timeout=1200)
+        report = json.loads((out/"report.json").read_text()) if (out/"report.json").exists() else None
+        return proc.returncode, report, proc
+
+    def test_missing_aw_config_fails_with_report(self):
+        rc, report, _ = self.run_cli("missing", env_config=str(self.root/"absent.toml"))
+        self.assertEqual(rc, 1)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("Missing configuration", report["process"]["reason"])
+
+    def test_missing_target_fails(self):
+        rc, report, _ = self.run_cli("notarget", "num_band = 6\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("Specify target_count", report["process"]["reason"])
+
+    def test_quality_gate_and_cache(self):
+        base = "num_band = 6\ntarget_count = 2\nexport_wannier90 = false\n"
+        rc, report, proc = self.run_cli("strict", base + "tolerance_meV = 1e-9\n")
+        self.assertEqual(rc, 3, proc.stderr[-2000:])
+        self.assertEqual(report["status"], "quality_failed")
+        self.assertEqual(report["process"]["status"], "completed")
+        self.assertEqual(report["files"]["status"], "complete")
+        self.assertEqual(report["quality"]["status"], "failed")
+        rc, report, proc = self.run_cli("loose", base + "tolerance_meV = 1e9\n")
+        self.assertEqual(rc, 0, proc.stderr[-2000:])
+        self.assertEqual(report["status"], "passed")
+        # Second run on the same input: every eigenproblem and the overlaps come from cache.
+        self.assertEqual(report["cache_stats"]["eigen_misses"], 0)
+        self.assertEqual(report["cache_stats"]["neighbor_misses"], 0)
+
+    def test_auto_target_and_external_export(self):
+        rc, report, proc = self.run_cli("auto", "num_band = 6\ntolerance_meV = 1e9\n", "--auto-target")
+        self.assertEqual(rc, 0, proc.stderr[-2000:])
+        self.assertTrue(report["target_source"].startswith("auto"))
+        ext = report["external"]
+        self.assertEqual(ext["wannierjl"]["status"], "completed")
+        self.assertEqual(ext["wannier90"]["status"], "not_available")
+        for f in ("aw.win", "aw.eig", "aw.mmn", "aw.amn"):
+            self.assertTrue((self.root/"auto/wannier90"/f).exists(), f)
+
+    def test_collinear_channel(self):
+        base = "num_band = 6\ntarget_count = 2\ntolerance_meV = 1e9\nexport_wannier90 = false\n"
+        rc, report, _ = self.run_cli("col-missing", base, source=self.collinear)
+        self.assertEqual(rc, 1)
+        self.assertIn("spin_channel", report["process"]["reason"])
+        rc, report, proc = self.run_cli("col-dn", base + 'spin_channel = "dn"\nn_valence = 4\n', source=self.collinear)
+        self.assertEqual(rc, 0, proc.stderr[-2000:])
+        self.assertEqual((report["spin_mode"], report["spin_channel"], report["input_dimension"]), ("collinear", "dn", 8))
+        self.assertEqual(report["n_occ"], 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
