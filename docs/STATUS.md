@@ -36,11 +36,12 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 
 - 调研：没有现成方案能替代 AutoWannier；直接调用 WannierIO.jl/Wannier.jl（输出、WS 折回）、Wannier90 v4 库（LGPL，SMV/PDWF/SAWF 基线）、SLEPc（多节点求解）、WannierBerri/WannierTools（下游，文件接口）。
 - 阶段 0：`./autowannier <DeepH目录> -o <输出>` 在 w003 跑通 TBG76 少带（988 AO → 8 WF，目标 4 带）：64/64 目标态匹配，独立 16 点 RMS 124.6 meV、最大 366.6 meV，两段优化未收敛 → **精度未过验收**；入口和依赖未提交，全新检出不能复现。
-- 待导师拍板：新算 Cu/Fe/Bi₂Se₃/MoS₂ 缺陷/IrMn₃/一维体系小原胞 DFT；未指定目标空间时报错还是默认“最孤立一组带”。
+- 导师 12-08 14:53：**先做好大体系**；其他功能（磁性、强 SOC、三维、一维等）先写代码 + 单元测试，验证延后 → 暂不补算新 DFT。目标空间未指定时默认报错，`--auto-target` 开关启用“最孤立一组带”（主持人按建议定）。
 
-## 第二轮（待批准）
+## 第二轮（12-08 批准，大体系优先）
 
-1. 可复现：CLI 与依赖提交到 `dev-lws`，全新检出复跑 TBG76；失败（空窗、精度不达标）返回非零错误码并写进 `report.json`；PBS 用退出状态模板。
-2. TBG76 少带 124.6 meV 查原因（初值/外窗/优化预算），以 hBN（孤立）、MoS₂（纠缠）作小回归。
-3. 输出改走 WannierIO.jl/Wannier.jl（WS/MDRS），用 WannierBerri 读回对能带。
-4. 核 TBG1084 缓存完整性，再用同一 CLI 出少带模型；TBG11164 缓存继续。
+1. 可复现：CLI 与依赖提交到 `dev-lws`，全新检出复跑 TBG76；空窗、精度不达标返回非零错误码并写进 `report.json`；PBS 用退出状态模板。
+2. TBG76 少带 124.6 meV 查原因（初值/外窗/优化预算）——作为大体系路径的廉价代理。
+3. TBG1084：核缓存完整性 → 同一 CLI 出少带模型（独立 k 点 RMS/最大误差、假带、耗时、内存）。
+4. TBG11164：缓存继续；齐后接同一流程。
+5. 只写代码不验证（标 🟡）：WannierIO.jl/Wannier.jl 输出与 WS 折回、自旋类型自动识别（`--spin-mode`）、共线拆通道、`--auto-target`。
