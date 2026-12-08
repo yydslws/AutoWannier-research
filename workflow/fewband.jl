@@ -145,7 +145,8 @@ function build(pre,out,cli,report,state)
         "kmesh"=>mesh,"num_band"=>params["num_band"],
         "scdm_entanglement"=>params["scdm_entanglement_kernel"],"scdm_basis"=>"dual","eigensolver"=>"sparse_interior",
         "scdm_frozen"=>true,"scdm_frozen_policy"=>"window","target_policy"=>"frozen_window",
-        "use_MLWF"=>false,"subspace_opt_mode"=>"joint_manifold",
+        "use_MLWF"=>false,"subspace_opt_mode"=>params["subspace_opt_mode"],
+        "subspace_opt_optimizer"=>params["subspace_opt_optimizer"],"subspace_opt_prox"=>params["subspace_opt_prox"],
         "spread_form"=>"log","subspace_opt_iters"=>params["subspace_opt_iters"],"subspace_opt_seconds"=>params["subspace_opt_seconds"],
         "subspace_opt_post_mlwf_iters"=>params["subspace_opt_post_mlwf_iters"],"subspace_opt_post_mlwf_seconds"=>params["subspace_opt_post_mlwf_seconds"],
         "methods"=>Dict("scdm_entanglement"=>true),"write_hr"=>true)
@@ -155,7 +156,7 @@ function build(pre,out,cli,report,state)
         cfg["scdm_fixed_columns"] = cols
         cfg["scdm_fixed_anchor_index"] = 1
     end
-    for key in ("subspace_opt_prox","mlwf_g_tol","eigen_cache_dir","node_cpus","max_k_workers","single_k_peak_bytes","node_memory_bytes")
+    for key in ("mlwf_g_tol","eigen_cache_dir","node_cpus","max_k_workers","single_k_peak_bytes","node_memory_bytes")
         haskey(opts,key) && (cfg[key]=opts[key])
     end
     channel = spin == "collinear" ? opts["spin_channel"] : nothing

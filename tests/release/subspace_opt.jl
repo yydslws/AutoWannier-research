@@ -327,3 +327,53 @@ end
         end
     end
 end
+
+
+@testset "split_joint_manifold exact freezing and zero cross-gap mixing" begin
+    # 1D synthetic 10-band model: bands 1..4 valence (-3..-1 eV), bands 5..6 target (-0.1..0.1 eV),
+    # bands 7..10 conduction (+1..+3 eV). Construct K with smooth overlaps across k.
+    rng = MersenneTwister(20261208)
+    nk = 4; nb = 10; nw = 6
+    Q_rand = [Matrix(qr(randn(rng, ComplexF64, nb, nb)).Q) for _ in 1:nk]
+    # Make neighbors mildly perturbed unitary overlaps
+    K = kmesh.KPoints(undef, nk)
+    for k in 1:nk
+        kp = mod1(k + 1, nk); km = mod1(k - 1, nk)
+        # Keep block-diagonal-ish structure plus mild cross-gap overlap so standard joint would mix
+        A = 0.05 * randn(rng, ComplexF64, nb, nb)
+        M_fwd = exp(0.5 * (A - A'))
+        K[k] = kmesh.KPoint(k, 2, [
+            kmesh.Neighbor(kp, [1.0, 0.0, 0.0], 0.5, M_fwd),
+            kmesh.Neighbor(km, [-1.0, 0.0, 0.0], 0.5, M_fwd'),
+        ])
+    end
+    # Ensure exact adjoint symmetry across opposite edges
+    for k in 1:nk
+        kp = mod1(k + 1, nk)
+        K[kp].neighbors[2] = kmesh.Neighbor(k, [-1.0, 0.0, 0.0], 0.5, Matrix(K[k].neighbors[1].overlap'))
+    end
+    Es = [[-3.0, -2.2, -1.6, -1.1, -0.1, 0.1, 1.1, 1.6, 2.2, 3.0] .+ 0.05 * sin(2π * k / nk) for k in 1:nk]
+    frz = [[5, 6] for _ in 1:nk]
+    U0 = [begin
+        u = zeros(ComplexF64, nb, nw)
+        for (j, b) in enumerate([3, 4, 5, 6, 7, 8]); u[b, j] = 1.0; end
+        u
+    end for _ in 1:nk]
+    U_out, aud = subspace_opt.optimize_split_joint_manifold(K, U0, frz, frz;
+        energies=Es, spread_form="log", iters=200, seconds=15.0, g_tol=1e-6, warmstart_iters=20)
+    @test aud["mode"] == "split_joint_manifold"
+    @test aud["nrv_min"] == 2 && aud["nrc_min"] == 2
+    for k in 1:nk
+        Uk = U_out[k]
+        # Orthonormality
+        @test norm(Uk' * Uk - I) < 1e-12
+        # Exact frozen preservation: P_k * e_f == e_f for f in 5,6
+        Pk = Uk * Uk'
+        for f in (5, 6)
+            @test abs(Pk[f, f] - 1.0) < 1e-12
+        end
+        # ZERO cross-gap mixing in projector P_k: P_k[v, c] == 0 for v in 1:4, c in 7:10!
+        @test maximum(abs, Pk[1:4, 7:10]) < 1e-12
+        @test maximum(abs, Pk[7:10, 1:4]) < 1e-12
+    end
+end

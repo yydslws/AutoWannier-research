@@ -20,8 +20,11 @@ const DEFAULTS = Dict{String,Any}(
     "scdm_sigma" => 2.0,
     "tolerance_meV" => 1.0,
     "max_ghost_states" => 0,
-    "subspace_opt_iters" => 300, "subspace_opt_seconds" => 120.0,
-    "subspace_opt_post_mlwf_iters" => 300, "subspace_opt_post_mlwf_seconds" => 60.0,
+    "subspace_opt_mode" => "split_joint_manifold",
+    "subspace_opt_optimizer" => "cg",
+    "subspace_opt_prox" => 0.0,
+    "subspace_opt_iters" => 1500, "subspace_opt_seconds" => 180.0,
+    "subspace_opt_post_mlwf_iters" => 500, "subspace_opt_post_mlwf_seconds" => 60.0,
 )
 
 """Parse `<deeph_dir> <out_dir> [--auto-target]`."""

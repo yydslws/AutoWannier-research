@@ -135,7 +135,8 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
         f_tol = f_tol,
         show_trace = show_trace,
         show_every = 100,
-        extended_trace = false
+        extended_trace = false,
+        allow_f_increases = true
     )
 
     result = Optim.optimize(Optim.only_fg!(fg!), x0, method, options)
