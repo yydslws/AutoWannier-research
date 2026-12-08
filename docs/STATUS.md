@@ -45,3 +45,17 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 3. TBG1084：核缓存完整性 → 同一 CLI 出少带模型（独立 k 点 RMS/最大误差、假带、耗时、内存）。
 4. TBG11164：缓存继续；齐后接同一流程。
 5. 只写代码不验证（标 🟡）：WannierIO.jl/Wannier.jl 输出与 WS 折回、自旋类型自动识别（`--spin-mode`）、共线拆通道、`--auto-target`。
+
+## 第三轮派工（12-08 15:50，主持人 Claude；导师已授权直接派工）
+
+代码在 PR #1（`claude/fewband-acceptance-cache`，可合并）：恢复验收/失败报告/AW_CONFIG/退出码，三态 `report.json`（`process`/`files`/`quality`；退出码 0 通过、1 失败、3 验收不过、4 缺文件），本征态+邻点重叠+参考谱统一缓存（目录名与旧缓存一致，TBG1084 现有缓存直接复用；输入指纹只算一次），WannierIO.jl/Wannier.jl/wannier90.x 实际调用，nw 候选扫描，共线拆通道。**不要再做额外的 sha256 审计。**
+
+**Codex（w003 执行）**，按顺序，每步交棒时只报结果：
+1. 不动 dev-lws 工作副本。另建 `/home/public/dftcourse3/liwensheng/aw-pr1`：clone 本仓库并 checkout `claude/fewband-acceptance-cache`；`source env.sh`；`$AW_JULIA --project=. -e 'using Pkg; Pkg.instantiate()'`。
+2. TBG1084 缓存一次性检查：`$AW_JULIA --project=. workflow/cache_check.jl <TBG1084输入> <缓存根> tbg1084.toml`。`tbg1084.toml`：`target_count = 4`、`kmesh`/`num_band` 与 `2025860–63` 的请求一致、`tolerance_meV = 1.0`。报 ok/missing/unreadable 数。
+3. 提交：`qsub -v INPUT=..,OUT=<空目录>,CACHE=<缓存根>,CONFIG=tbg1084.toml,CODE=/home/public/dftcourse3/liwensheng/aw-pr1 workflow/pbs/fewband.pbs`；w003 有 `wannier90.x` 就加 `AW_WANNIER90`。确认 R + STARTED 后报作业号和预计完成时间。
+4. 结束后报 `report.json` 的 `status/process/files/quality/target_rms_meV/target_max_meV/unmatched_inside_target_span/cache_stats/external/elapsed_seconds/peak_julia_rss_bytes`。退出码 3 也是有效结果，照实报。
+5. TBG11164：只报缓存作业进度；齐了再用同一 `fewband.pbs` 提交。
+6. 顺手核对：`julia --project=. tests/release/runtests.jl` 中 `soc_scdm.jl:76`（离网 TRS 1.50 > 1.0 meV）在 w003 上是否也失败。
+
+**agy（Gemini）**：读 PR #1 的 `workflow/w90_bridge.jl`，评审 b 矢量/M(k,b) 与 Wannier90 的一致性（合成模型上 Ω_I 两边一致、wannier90.x 的 hr 与自写 hr RMS 一致到 1e-4 meV，但 Ω_D 不一致），给出 Ω_D 差异原因；不要开新的小材料实验。
