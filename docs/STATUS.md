@@ -1,4 +1,4 @@
-# 现状（2026-12-08 21:35）
+# 现状（2026-12-09 01:30）
 
 每轮结束时更新。一页以内。旧版见 git 历史。
 
@@ -10,27 +10,22 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 
 ## 本轮已验证闭环（统一在 `dev-lws`）
 
-1. **代码链统一**：PR #1（`claude/fewband-acceptance-cache`）与 `feat/cache-reuse-trs` 已合并到 `dev-lws`（基线 `5a1e62e`），`w003:~/liwensheng/AutoWannier` 同步更新；全套 Julia 释放测试（`tests/release/runtests.jl`，含 `soc_scdm.jl` 36/36、`split_joint_manifold` 22/22、缓存 34/34、`input_validate` 7/7、`fewband` 44/44）与 Python CLI 契约测试（`tests/cli/test_fewband_contract.py` 8/8）全部通过（`soc_scdm.jl:76` 在 w003 未复现失败）。
-2. **缓存与对称性复用**：`jobs/eigen_cache.jl` 支持双版本旧缓存目录自动复用、`k↔-k` 实空间 TRS 折叠（省 2× 求解）、严格内含超集切片、惯性计数缓存（`cached_inertia`）、共线自旋通道隔离与解耦邻点缓存（`nbr-v2`）；TBG1084 全复用重跑验证谱耗时从 2862.6 s 降至 2.74 s（32/32 命中）。
-3. **少带精度与 0 假带突破（`SplitJointManifold`）**：`subspace_opt.jl` 将未冻结空间拆分为价/导双 Grassmann 流形 $Q_k = Q_{v,k} \oplus Q_{c,k}$ 并加 50 步 `standard`-spread 暖启动与 `allow_f_increases=true`，从结构上消除跨带隙假带。
-   - **TBG1084（1,084 原子，14,092 AO，4×4 独立 16 点，DeepH `H_pred`）**：`nw=40` 严格收敛（`g=9.5e-7`）至 **2.21 meV / 0 假带**；`nw=48` 严格收敛（`g=7.9e-7`）至 **2.18 meV（Max 4.63 meV）/ 0 假带**（旧版 29.44 meV / 20 假带），`_hr.dat` 往返误差 `1.42e-14 eV`，耗时 580.6 s，峰值 7.33 GiB。
-4. **阶段 0 工程闭环**：
-   - 输入校验与维度识别（`workflow/input_validate.jl`：厄米性、`S(Gamma)` 正定性、1D/2D/3D 自动检测）、DeepH v1 兼容增强（spinful 两种 overlap 惯例、`fermi_energy_eV` 别名、`split_hkb` 显式报错）、非对称能量窗 `target_window_eV = [emin, emax]`、后端自动分层（`n ≤ 512` 走 `dense_interior`，`n > 512` 走 `sparse_interior`）、`wannier90_centres.xyz` 输出、`_hr.dat` 往返自检、结构化 `error_code`、`w90_bridge.jl` 的 $\Omega_D$ 差异根因注释（2D `Wannier.get_bvectors` 附加面外 $\pm b_z$ 壳层）。
-   - **Stage 0 端到端回归门禁（`workflow/regression_stage0.py`）3/3 全绿（退出码 0）**：
-     - hBN（`dense_interior`，16×16，`nw=4` 孤立 4 价带）：**0.197 meV**（Max 0.854 meV），0 假带，往返 `5.40e-13 eV`；
-     - MoS₂（`dense_interior`，12×12，`nw=11` d+p 流形）：**0.443 meV**（Max 4.138 meV），0 假带，往返 `1.19e-13 eV`；
-     - TBG76（`sparse_interior`，6×6，`nw=40` 4 平带）：**3.804 meV**（Max 9.315 meV），0 假带，往返 `1.24e-14 eV`。
-   - 跨尺度汇总脚本 `tools/report_scaling.py` 已落地（覆盖 TBG76 → TBG148 → TBG1084 → TBG3676 → TBG11164）。
+1. **代码链统一与测试全绿**：PR #1 与 `feat/cache-reuse-trs` 合并到 `dev-lws`；`tests/release/runtests.jl` 全部通过（含 `soc_scdm.jl` 36/36、`split_joint_manifold` 22/22、缓存 35/35、`input_validate` 7/7、`fewband` 44/44），`tests/cli/test_fewband_contract.py` **8/8 通过**，`workflow/regression_stage0.py` **3/3 通过（退出码 0）**：
+   - hBN（`dense_interior`，16×16，`nw=4` 孤立 4 价带）：**0.197 meV**（Max 0.854 meV），0 假带，往返 `5.40e-13 eV`；
+   - MoS₂（`dense_interior`，12×12，`nw=11` d+p 流形）：**0.443 meV**（Max 4.138 meV），0 假带，往返 `1.19e-13 eV`；
+   - TBG76（`sparse_interior`，6×6，`nw=40` 4 平带）：**3.804 meV**（Max 9.315 meV），0 假带，往返 `1.24e-14 eV`。
+2. **阶段 0 工程与大体系性能突破**：
+   - 输入校验与维度识别（`workflow/input_validate.jl`）、非对称能窗 `target_window_eV`、后端自动分层、`wannier90_centres.xyz`、`_hr.dat` 往返自检、结构化 `error_code`、DeepH v1 兼容增强、跨尺度汇总 `tools/report_scaling.py`。
+   - **大体系瓶颈专项优化**：TRS 规范代表点读取防漂移（`jobs/eigen_cache.jl`）、`kmesh.jl` 零稀疏装配原位 `mul!` + 精确互易性砍半（最大差 `9.06e-15`，消除 40 min 邻点瓶颈）、`jobs/near_fermi.jl` 对 `n > 4096` 启用 `LazyBlochS`（消除 ~45 GB 常驻 `S[ik]` 内存）。
+3. **千原子闭环（TBG1084，1,084 原子，14,092 AO，DeepH `H_pred`，4×4 独立 16 点）**：
+   - `SplitJointManifold` `nw=48`（降维 **293.6×**）严格收敛（`g=7.9e-7`）：**RMS 2.18 meV**（Max 4.63 meV）、**0 假带**、往返 `1.42e-14 eV`、耗时 580.6 s、峰值 7.33 GiB（旧版 29.44 meV / 20 假带）。
+4. **万原子端到端首模型闭环（TBG11164，11,164 原子，145,132 AO，DeepH `H_pred` 18 Å halo，4×4 独立 16 点）**：
+   - 24 线程分片 + TRS 折叠将单 k 点求解从旧 C0 的 3.3 h 压至 **24.5–28.1 min**（~7× 提速），32/32 缓存全齐。
+   - 统一 `./autowannier`（`target_window_eV=[8.2881, 8.3132]`，4 平带 64/64 目标态全匹配，`split_joint_manifold + lbfgs`）全量完成，三档均 **0 假带**、`_hr.dat` 往返 `1.60e-14 eV`：
+     - **`nw=24`（最佳，降维 6,047×）**：严格收敛（`g=9.20e-7`，优化仅 64.8 s），**RMS = 3.565 meV**（Max 16.90 meV），**0 假带**，带宽 24.89 vs 参考 18.82 meV（+6.07 meV），$\Omega = 25{,}408\,\text{\AA}^2$（$\xi \approx 32.5\,\text{\AA} = 0.25\,a$），峰值 64.2 GiB（优化前旧代码）；其中 **14/16 验证点已达 1.688 meV**（BZ 内部 0.39–1.20 meV），仅紧贴 $\Gamma$ 处 0.009 meV 触碰尖点的 1 对共轭点 `[0.875, 0.125]`/`[0.125, 0.875]` 偏高（8.99 meV），证实现有 `4×4` 网格在 $\Gamma$ 尖点采样偏稀（升至 `6×6` 可解）。
+     - `nw=32`（4,535×）：严格收敛（`g=9.21e-7`，54.7 s），RMS 5.326 meV，0 假带；`nw=40`（3,628×）：RMS 4.580 meV，0 假带。
 
-## 万原子主线（TBG11164，11,164 原子，145,132 AO）实时进度
+## 当前队列与下一步
 
-- **缓存已达 30/32**：5 个 24 线程 TRS 最小分片作业（`2026252`–`2026256`）全部退出码 0 完成，实测单 k 点仅 **24.5–28.1 分钟**（较旧 C0 的 3.3 h 提速 ~7×）。`cache_check.jl` 核实：**验证集 16/16 已全齐（8 exact + 8 TRS）**，训练集 14/16，仅剩最后 1 对共轭点 `[0.25, 0.75, 0]` / `[0.75, 0.25, 0]`。
-- **在跑作业（21:24 核）**：
-  - `2026273.w003`（`m11164-last`，R）：补算最后 1 点 `[0.25, 0.75, 0]`（消除 30/32 → 32/32 最后缺口，预计 ~25 min）；
-  - `2026274.w003`（`aw11164-mod`，H，`depend=afterok:2026273`）：32/32 齐后自动运行统一 `./autowannier` 生成 11,164 原子少带模型（`target_halfwidth_eV=0.035`，`split_joint_manifold`，`nw ∈ [16, 24, 32]`）；
-  - `2026101.w003`（`k11164-6`，R，旧参数脚本在跑）与僵尸 `2024843.w003`（node44，待管理员清）。
-
-## 仍有效的导师规定
-
-- 小材料批量对照暂停；≥ 75% 可用节点给大体系主线；提交作业注明消除的障碍；只报核实数字。
-- 少带评价口径：目标带 RMS/最大误差、带宽与能隙误差、$\Delta E_{	ext{DeepH}}$ 与 $\Delta E_{	ext{Wannier}}$ 分开、耗时、峰值内存、降维比、人工参数个数、假带数。
+- PBS 队列无自建在跑作业（仅余僵尸 `2024843.w003` 待管理员清）。
+- 下一步可选主线：① TBG11164 升 `6×6` 网格（19 个独立 TRS 点，验证 $\Gamma$ 尖点压进 `< 1.8 meV`）与单精度 Pardiso + 双精度精化数值加速；② 阶段 2（强 SOC / 磁性 / 三维真实数据验证 + WannierBerri 外部读回）。

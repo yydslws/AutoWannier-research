@@ -102,7 +102,7 @@ def collect() -> list[dict]:
     })
 
     # 5. TBG11164 (live model if finished, else C0 spectral check + live cache count)
-    r11164 = _load(DATA / "tbg11164-trs-run/out/report.json")
+    r11164 = _load(DATA / "tbg11164-trs-run/out-flat/report.json")
     if r11164:
         rows.append({
             "system": f"TBG11164 (few-band {r11164['model_dimension']} WF, 4x4)",
@@ -116,7 +116,7 @@ def collect() -> list[dict]:
             "ghosts": (r11164.get("excess_window_states") or 0) + (r11164.get("unmatched_inside_target_span") or 0),
             "elapsed_s": round(r11164["elapsed_seconds"], 1),
             "peak_gib": round(r11164["peak_julia_rss_bytes"] / 2**30, 2),
-            "source": "tbg11164-trs-run/out/report.json",
+            "source": "tbg11164-trs-run/out-flat/report.json",
         })
     else:
         rows.append({
