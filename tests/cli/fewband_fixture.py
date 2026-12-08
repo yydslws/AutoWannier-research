@@ -46,7 +46,7 @@ def write(path, seed=20261208, collinear=False):
     a, c = 3.0, 20.0
     (path/"orbital_types.dat").write_text("0 1\n0 1\n")
     np.savetxt(path/"rlat.dat", np.diag([2*np.pi/a, 2*np.pi/a, 2*np.pi/c]))
-    np.savetxt(path/"site_positions.dat", np.array([[0.0, 1.5], [0.0, 1.5], [10.0, 10.0]]))
+    np.savetxt(path/"site_positions.dat", np.array([[0.0, 1.5], [0.0, 1.5], [7.0, 7.0]]))  # off c/2: avoids M = -I on the Im ln branch cut along z
     lower, upper = -np.inf, np.inf
     for kx in np.linspace(0, 1, 13):
         for ky in np.linspace(0, 1, 13):

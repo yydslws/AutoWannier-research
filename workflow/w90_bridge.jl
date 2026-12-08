@@ -24,7 +24,10 @@ function w90_overlaps(data, d, bvecs)
     M = zeros(ComplexF64, nb, nb, nbv, nk)
     for ik in 1:nk, ib in 1:nbv
         jk = bvecs.kpb_k[ib, ik]
-        M[:, :, ib, ik] = kmesh.get_overlap(data.C, ik, jk, d.S, data.ks, d.B, d.pos, Vector(bvecs.bvectors[:, ib]))
+        # Wannier.jl permutes b within a shell separately for each k, so bvectors[:, ib]
+        # is not the b of (ib, ik). Rebuild it from k+b = k_jk + G.
+        b = d.B * (data.ks[:, jk] .+ bvecs.kpb_b[:, ib, ik] .- data.ks[:, ik])
+        M[:, :, ib, ik] = kmesh.get_overlap(data.C, ik, jk, d.S, data.ks, d.B, d.pos, b)
     end
     return M
 end

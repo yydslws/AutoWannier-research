@@ -17,6 +17,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 JULIA = os.environ.get("AW_JULIA") or shutil.which("julia")
+WANNIER90 = os.environ.get("AW_TEST_WANNIER90") or shutil.which("wannier90.x") or ""
+
+
+def read_mmn(path):
+    import numpy as np
+    with open(path) as f:
+        next(f)
+        nb, nk, nn = map(int, next(f).split())
+        out = {}
+        for _ in range(nk*nn):
+            k, kb, *g = map(int, next(f).split())
+            v = np.array([list(map(float, next(f).split())) for _ in range(nb*nb)])
+            out[(k, kb, *g)] = (v[:, 0] + 1j*v[:, 1]).reshape(nb, nb).T
+    return out
 
 
 class Static(unittest.TestCase):
@@ -65,7 +79,7 @@ class EndToEnd(unittest.TestCase):
         cls.tmp.cleanup()
 
     def run_cli(self, name, config=None, *flags, env_config=None, source=None):
-        env = dict(os.environ, AW_JULIA=JULIA, AW_EIGEN_CACHE=str(self.root/"cache"), AW_WANNIER90="")
+        env = dict(os.environ, AW_JULIA=JULIA, AW_EIGEN_CACHE=str(self.root/"cache"), AW_WANNIER90=WANNIER90)
         env.pop("AW_CONFIG", None)
         if config is not None:
             path = self.root/f"{name}.toml"
@@ -111,9 +125,22 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(report["target_source"].startswith("auto"))
         ext = report["external"]
         self.assertEqual(ext["wannierjl"]["status"], "completed")
-        self.assertEqual(ext["wannier90"]["status"], "not_available")
         for f in ("aw.win", "aw.eig", "aw.mmn", "aw.amn"):
             self.assertTrue((self.root/"auto/wannier90"/f).exists(), f)
+        # M(k,b) = M(k+b,-b)^dagger: fails if the b of (ib, ik) is taken from the
+        # unpermuted Wannier.jl list (w90_bridge bug fixed 12-08).
+        import numpy as np
+        mmn = read_mmn(self.root/"auto/wannier90/aw.mmn")
+        err = max(np.abs(m - mmn[(kb, k, *[-x for x in g])].conj().T).max() for (k, kb, *g), m in mmn.items())
+        self.assertLess(err, 1e-10)
+        if WANNIER90:
+            w90 = ext["wannier90"]
+            self.assertEqual(w90["status"], "completed")
+            self.assertAlmostEqual(w90["Omega_I"], ext["wannierjl"]["Omega_I"], places=6)
+            self.assertAlmostEqual(w90["Omega_total"], ext["wannierjl"]["Omega_MV_initial"], places=5)
+            self.assertAlmostEqual(w90["target_rms_meV"], report["target_rms_meV"], places=2)
+        else:
+            self.assertEqual(ext["wannier90"]["status"], "not_available")
 
     def test_collinear_channel(self):
         base = "num_band = 6\ntarget_count = 2\ntolerance_meV = 1e9\nexport_wannier90 = false\n"
