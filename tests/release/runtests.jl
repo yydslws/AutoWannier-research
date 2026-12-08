@@ -50,3 +50,4 @@ include("fewband_status.jl")
 include("eigen_cache.jl")
 
 include("spin_mode.jl")
+include("input_validate.jl")

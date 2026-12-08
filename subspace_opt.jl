@@ -1247,10 +1247,16 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
 
     t0 = time()
     method = optimizer == "cg" ? Optim.ConjugateGradient(manifold=M) : Optim.LBFGS(manifold=M, m=lbfgs_m)
-    x_start = copy(x0)
+    # Compare SCDM-projected gauge (x0) against clean block-identity gauge (x_id) on bounded
+    # standard spread, picking the lower-spread seed automatically before warm-starting.
+    x_id = copy(x0)
+    for k in 1:nk
+        _view_Ws(M, x_id, k) .= Matrix{ComplexF64}(I, nw, nw)
+    end
+    fg_std = make_fg("standard")
+    x_start = fg_std(1.0, nothing, x_id) < fg_std(1.0, nothing, x0) ? x_id : copy(x0)
     warm_iters_actual = 0
     if spread_form == "log" && warmstart_iters > 0
-        fg_std = make_fg("standard")
         res_w = Optim.optimize(Optim.only_fg!(fg_std), x_start, method,
             Optim.Options(iterations=warmstart_iters, time_limit=min(seconds * 0.25, 30.0),
                           g_tol=1e-4, f_tol=0.0, allow_f_increases=true))

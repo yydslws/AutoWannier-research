@@ -1,3 +1,7 @@
+# Note on Omega_D vs native kmesh.jl: Wannier.get_bvectors(ks, recip) includes out-of-plane
+# +/-b_z shells (with vacuum weight w_z ~ (L_z/2pi)^2) even for 2D meshes (mesh[3]==1),
+# whereas native kmesh.jl uses in-plane shells only; hence Omega_I matches on 3D/matching
+# shells while 2D Omega_D / Omega_MV differs by the z-axis vacuum spread contribution.
 # Bridge from the AutoWannier few-band model to the mature Wannier ecosystem.
 #
 #  * WannierIO.jl writes the standard Wannier90 inputs (.win/.eig/.mmn/.amn).

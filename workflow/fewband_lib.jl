@@ -12,7 +12,7 @@ const EXIT_USAGE = 2
 const EXIT_QUALITY_FAILED = 3
 const EXIT_FILES_INCOMPLETE = 4
 
-const REQUIRED_FILES = ("wannier90_hr.dat", "wannier90_tb.dat", "reference.json", "metrics.json")
+const REQUIRED_FILES = ("wannier90_hr.dat", "wannier90_tb.dat", "wannier90_centres.xyz", "reference.json", "metrics.json")
 
 const DEFAULTS = Dict{String,Any}(
     "kmesh" => [4, 4, 1],
@@ -53,18 +53,29 @@ end
 function target_spec(opts; auto_target=false)
     auto = auto_target || get(opts, "auto_target", false) == true
     hw = get(opts, "target_halfwidth_eV", nothing)
+    raw_win = get(opts, "target_window_eV", nothing)
+    has_cnt = haskey(opts, "target_count")
+    n_modes = Int(!isnothing(hw)) + Int(!isnothing(raw_win)) + Int(has_cnt)
+    n_modes > 1 && error("Choose only one of target_count, target_halfwidth_eV, or target_window_eV")
     if !isnothing(hw)
         hw isa Real && hw > 0 || error("target_halfwidth_eV must be positive")
-        haskey(opts, "target_count") && error("Choose target_count or target_halfwidth_eV")
     end
-    if isnothing(hw) && !haskey(opts, "target_count") && !auto
-        error("Specify target_count or target_halfwidth_eV (or pass --auto-target)")
+    win = nothing
+    if !isnothing(raw_win)
+        (raw_win isa AbstractVector && length(raw_win) == 2 && all(x -> x isa Real, raw_win)) ||
+            error("target_window_eV must be a 2-element numeric array [emin, emax]")
+        lo, hi = Float64(raw_win[1]), Float64(raw_win[2])
+        lo < hi || error("target_window_eV requires emin < emax")
+        win = (lo, hi)
     end
-    if haskey(opts, "target_count")
+    if n_modes == 0 && !auto
+        error("Specify target_count, target_halfwidth_eV, or target_window_eV (or pass --auto-target)")
+    end
+    if has_cnt
         nf = opts["target_count"]
         nf isa Integer && iseven(nf) && nf > 0 || error("target_count must be a positive even integer")
     end
-    return (halfwidth=hw, auto=auto && isnothing(hw) && !haskey(opts, "target_count"))
+    return (halfwidth=hw, window=win, auto=auto && n_modes == 0)
 end
 
 """
@@ -151,6 +162,20 @@ end
 Fill the three states into `report` and return the exit code.
 `error` is `nothing` when the build ran to completion.
 """
+function classify_error_code(status, err)
+    status == "passed" && return "OK"
+    status == "quality_failed" && return "ERR_QUALITY_FAILED"
+    status == "files_incomplete" && return "ERR_FILES_INCOMPLETE"
+    msg = isnothing(err) ? "" : string(err)
+    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_INPUT_INVALID")
+        occursin(tag, msg) && return tag
+    end
+    occursin("Missing configuration", msg) && return "ERR_CONFIG_MISSING"
+    occursin("Empty target window", msg) && return "ERR_EMPTY_WINDOW"
+    occursin("Specify target_count", msg) && return "ERR_USAGE"
+    return "ERR_RUNTIME"
+end
+
 function finalize!(report, dir, params; error=nothing)
     files, missing = check_files(dir)
     report["files"] = Dict("status" => files, "missing" => missing, "required" => collect(REQUIRED_FILES))
@@ -172,6 +197,7 @@ function finalize!(report, dir, params; error=nothing)
         report["status"] = q == "passed" ? "passed" : "quality_failed"
         rc = q == "passed" ? EXIT_PASSED : EXIT_QUALITY_FAILED
     end
+    report["error_code"] = classify_error_code(report["status"], error)
     isnothing(params) || (report["tolerance_meV"] = params["tolerance_meV"])
     report["exit_code"] = rc
     open(f -> JSON.print(f, report, 2), joinpath(dir, "report.json"), "w")

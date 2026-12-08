@@ -22,6 +22,10 @@ const FL = FewbandLib
     @test_throws ErrorException target_spec(Dict("target_count"=>3))
     @test_throws ErrorException target_spec(Dict("target_count"=>2,"target_halfwidth_eV"=>0.1))
     @test_throws ErrorException target_spec(Dict("target_halfwidth_eV"=>-1))
+    @test target_spec(Dict("target_window_eV"=>[-12.0, 0.0])).window == (-12.0, 0.0)
+    @test !target_spec(Dict("target_window_eV"=>[-12.0, 0.0]); auto_target=true).auto
+    @test_throws ErrorException target_spec(Dict("target_window_eV"=>[1.0, 0.0]))
+    @test_throws ErrorException target_spec(Dict("target_window_eV"=>[-1.0, 1.0],"target_count"=>4))
     @test parse_cli(["a","b"]).auto_target == false
     @test parse_cli(["a","b","--auto-target"]).auto_target
     @test_throws ArgumentError parse_cli(["a","b","--bogus"])
@@ -58,6 +62,7 @@ end
         @test report["status"] == "failed" && report["process"]["status"] == "error"
         @test report["quality"]["status"] == "not_evaluated"
         @test JSON.parsefile(joinpath(dir,"report.json"))["exit_code"] == 1
+        @test report["error_code"] == "ERR_RUNTIME"
         report = Dict{String,Any}("target_rms_meV"=>0.1,"unmatched_targets"=>0)
         @test FL.finalize!(report, dir, params) == FL.EXIT_FILES_INCOMPLETE
         @test report["process"]["status"] == "completed" && report["files"]["status"] == "incomplete"
@@ -66,7 +71,7 @@ end
         end
         report = Dict{String,Any}("target_rms_meV"=>0.1,"unmatched_targets"=>0,"excess_window_states"=>0)
         @test FL.finalize!(report, dir, params) == FL.EXIT_PASSED
-        @test report["status"] == "passed" && report["quality"]["status"] == "passed"
+        @test report["status"] == "passed" && report["quality"]["status"] == "passed" && report["error_code"] == "OK"
         report = Dict{String,Any}("target_rms_meV"=>124.6,"unmatched_targets"=>0)
         @test FL.finalize!(report, dir, params) == FL.EXIT_QUALITY_FAILED
         @test report["status"] == "quality_failed" && report["files"]["status"] == "complete"
