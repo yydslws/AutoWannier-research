@@ -82,7 +82,10 @@ frozen_indices(e,ef,b)=findall((ef+b[1] .<= e) .& (e .<= ef+b[2]))
 """Use a fixed window by default, or freeze each target separated from the first upper nontarget."""
 nearest_fermi_ids(e,config) = sort(partialsortperm(abs.(e .- config["fermi_level"]),1:config["common_target_count"]))
 export nearest_fermi_ids
-function frozen_indices(e, config; offset=get(config,"scdm_exclude_bands",0))
+function frozen_indices(e, config; k=nothing, offset=get(config,"scdm_exclude_bands",0))
+ if get(config,"scdm_frozen_policy","window")=="global_band_indices"
+  return config["target_local_ids"][k]
+ end
  if get(config,"scdm_frozen_policy","window")=="window"
   return frozen_indices(e,config["fermi_level"],frozen_bounds(config))
  end
@@ -366,7 +369,7 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
     protected_total += prot_k
     frz_per_k[k] = ids_k
    else
-    frz_per_k[k] = frozen_indices(E[k], config)
+    frz_per_k[k] = frozen_indices(E[k], config;k=k)
    end
   end
   counts=[length(union(collect(1:prefix),frz_per_k[k])) for k in eachindex(E)]

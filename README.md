@@ -226,3 +226,14 @@ python autowannier.py select \
 ### NbSe2 SCF 收敛修复登记（模型优化前）
 
 首次正常退出但末次 NormRD=1.7145e−8，原始失败及输出完整保留。仅允许再做一次相同结构、基组和其他参数的 SCF，停止阈值由 `scf.criterion=1e−8` 收紧为 `1e−10`；验收线仍为末次 NormRD<1e−8。该修复属于已授权的六材料 H/S 生成工作，先前的额外确认请求撤回；未改变投影度规则、开发判据或留出协议。新输入独立存放于 `retries/NbSe2-criterion-1e10/`，若再次不合格照实报失败；若合格，训练预测须另行提交后才优化该材料。
+
+### Spinless few-band CLI
+
+Run `./autowannier INPUT -o EMPTY_OUTPUT` with the Julia project instantiated
+and NumPy/SciPy available to Python. Set `AW_CONFIG` to a TOML file or place
+`wannier.toml` in INPUT. Set either `target_count = 4` (bands around the
+occupied-band index) or `target_halfwidth_eV = 0.5` (relative to Ef).
+Override the input Fermi level with `fermi_energy_eV` if needed.
+`tolerance_meV` sets the independent-point RMS limit (default 1).
+Inspect report.json. Exit 3 retains the generated model when the RMS check
+fails. A build failure writes the reason and exits 1.

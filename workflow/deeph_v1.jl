@@ -71,6 +71,7 @@ function deeph_v1_inputs(pre)
     pos = scdm_utils.build_orbital_positions(positions,counts)
     hfile = isfile(joinpath(pre,"hamiltonian_pred.h5")) ? "hamiltonian_pred.h5" : "hamiltonian.h5"
     H = v1_blocks(joinpath(pre,hfile),orbitals,spinful)
-    S = v1_blocks(joinpath(pre,"overlap.h5"),orbitals,spinful;overlap=true)
-    return (;spinful,counts,n=sum(counts),H,S,B=Matrix(B),pos)
+    orthogonal_basis = get(info,"orthogonal_basis",false)
+    S = orthogonal_basis ? Dict([0,0,0]=>spdiagm(0=>ones(ComplexF64,sum(counts)))) : v1_blocks(joinpath(pre,"overlap.h5"),orbitals,spinful;overlap=true)
+    return (;fermi_energy_eV=get(info,"fermi_energy_eV",nothing),orthogonal_basis,spinful,counts,n=sum(counts),H,S,B=Matrix(B),pos)
 end

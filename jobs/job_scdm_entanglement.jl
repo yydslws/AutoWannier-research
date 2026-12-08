@@ -34,7 +34,7 @@ function pdwf_init(E,C,S,config)
  for k in 1:nk
   X=(S[k]*C[k])[ids,:]
   SII=Hermitian((S[k][ids,ids]+S[k][ids,ids]')/2)
-  f=eigen(SII);minimum(f.values)>1e-10 || error("PDWF projector overlap is singular at k=$k")
+  f=eigen(Hermitian(Matrix(SII)));minimum(f.values)>1e-10 || error("PDWF projector overlap is singular at k=$k")
   isq=f.vectors*Diagonal(1 ./ sqrt.(f.values))*f.vectors'
   A=Matrix((isq*X)')
   p=vec(sum(abs2,A;dims=2))
@@ -209,23 +209,41 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  if get(config,"scdm_frozen",false) && !get(config,"scdm_frozen_clip_to_manifold",false)
   lastband=get(config,"scdm_last_band",length(data.full_E[1]))
   for k in eachindex(E)
-   ids=spinful ? first(scdm_entanglement.frozen_indices_soc(data.full_E[k],config;offset=0)) : scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0)
+   ids=spinful ? first(scdm_entanglement.frozen_indices_soc(data.full_E[k],config;offset=0)) : scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0,k=k)
    all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
   end
  end
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
- pdwf=(get(config,"init_method","scdm")=="pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing
+ method=get(config,"init_method","scdm")
+ method in ("scdm","pdwf","pdwf_seed","atomic_projection") || error("Unknown init_method: $method")
+ pdwf=(method=="pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing
  scdm_start=time()
- if pdwf
+ if method in ("pdwf","pdwf_seed")
   spinful && error("PDWF baseline supports non-SOC inputs only")
-  get(config,"scdm_frozen",false) && error("PDWF uses its own frozen states; scdm_frozen must be off")
+  pdwf && get(config,"scdm_frozen",false) && error("PDWF uses its own frozen states; scdm_frozen must be off")
   U,audit,pd_frozen,pd_outer,pd_A=pdwf_init(E,C,S,config)
+  if method=="pdwf_seed"
+   U,gs=projection_gauge(U,pd_A)
+   audit["projection_gauge_min_singular"]=gs
+   pd_outer=nothing
+  end
+ elseif method=="atomic_projection"
+  spinful && error("Atomic projector seed expects nonmagnetic inputs")
+  ids=Int.(config["atomic_projector_ids"])
+  length(unique(ids))==length(ids)==config["num_wann"] || error("Expected one distinct AO per Wannier function")
+  U=map(eachindex(C)) do k
+   A=Matrix(((S[k]*C[k])[ids,:])')
+   f=svd(A)
+   length(f.S)==length(ids) && minimum(f.S)>1e-8 || error("Atomic projection loses rank at k=$k")
+   f.U*f.Vt
+  end
+  audit=Dict{String,Any}("method"=>method,"projector_ids"=>ids)
  else
   U,audit=scdm_entanglement.construct(E,C,config;overlaps=S,spinful=spinful,site_norbits=site_norbits)
  end
  scdm_seconds=time()-scdm_start
  nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
- pdwf || (audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]])
+ method=="scdm" && (audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]])
  seed_audit=nothing
  if haskey(config,"mlwf_initial_ao_file")
   !haskey(config,"mlwf_initial_global_seed") || error("AO seed and random rotation are mutually exclusive")
@@ -255,10 +273,18 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
- frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config))) for k in 1:nk] : [Int[] for _ in 1:nk])
+ frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
+ if method in ("pdwf_seed","atomic_projection")
+  for k in eachindex(U)
+   ids=frozen_ids_vec[k]
+   isempty(ids) && continue
+   U[k],_=scdm_entanglement.frozen_complete(U[k],U[k],E[k],config["fermi_level"],0.,
+      ones(length(E[k]));indices=ids,allow_rank_deficient_alignment=true)
+  end
+ end
  # PDWF disentangles without any knowledge of our target bands.
  target_ids_vec=pdwf ? [Int[] for _ in 1:nk] : [get(config,"target_policy","fixed")=="nearest_fermi" ? nearest_fermi_ids(E[k],config) : collect(first_target_idx:first_target_idx+target_cnt-1) for k in 1:nk]
- if get(config,"target_policy","fixed")=="frozen_window"
+ if get(config,"target_policy","fixed") in ("frozen_window","global_band_indices")
   target_ids_vec=deepcopy(frozen_ids_vec)
   target_cnt=maximum(length,target_ids_vec)
  end
@@ -398,7 +424,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
    "post_mlwf" => Dict("performed"=>post_mlwf_performed,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason),
   )
-  report=Dict("scdm_seconds"=>scdm_seconds,"AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf,"init_method"=>pdwf ? "pdwf" : "scdm",
+  report=Dict("scdm_seconds"=>scdm_seconds,"AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf,"init_method"=>method,
    "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
    "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,
    "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,

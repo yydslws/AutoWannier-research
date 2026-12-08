@@ -1,4 +1,5 @@
 using Arpack, Pardiso
+include("eigen_cache.jl")
 using ..scdm_utils: construct_linear_map, s_orthonormal_eigenpairs
 
 function bloch_sparse(blocks, k)
@@ -6,7 +7,7 @@ function bloch_sparse(blocks, k)
     return (a + a') / 2
 end
 
-function near_fermi(h, s, ef, nb; dense=false)
+function near_fermi(h, s, ef, nb; dense=false, tol=1e-11)
     1 <= nb < size(h, 1)-1 || error("Invalid number of interior eigenpairs")
     if dense
         f = eigen(Hermitian(Matrix(h)), Hermitian(Matrix(s)))
@@ -15,7 +16,7 @@ function near_fermi(h, s, ef, nb; dense=false)
     end
     op, ps = construct_linear_map(h - ef*s, s)
     try
-        d, x, nconv = eigs(op; nev=nb, which=:LM, tol=1e-11, maxiter=2000)
+        d, x, nconv = eigs(op; nev=nb, which=:LM, tol=tol, maxiter=2000)
         nconv == nb || error("Only $nconv of $nb eigenpairs converged")
         e,c = s_orthonormal_eigenpairs(real.(inv.(d)) .+ ef, x, s)
         sc = s*c
@@ -34,15 +35,16 @@ function shard_request(deeph,ks,ef,nb)
     return Dict("input"=>realpath(deeph),"points"=>collect(eachcol(ks)),"ef"=>ef,"nb"=>nb)
 end
 
-function local_shards(dir, request, workers, cpus)
+function local_shards(dir, request, workers, cpus; cache=nothing)
     path = joinpath(dir,"request.json")
     open(io->JSON.print(io,request),path,"w")
+    cache_env = isnothing(cache) ? "" : abspath(cache)
     solver = joinpath(@__DIR__,"../experiments/sparse-m0/kworker.jl")
     threads = string(max(1,cpus÷workers))
     @sync for id in 1:workers
         indices = collect(id:workers:length(request["points"]))
         cmd = `$(Base.julia_cmd()) --project=$(dirname(Base.active_project())) $solver $path $indices`
-        @async Base.run(addenv(cmd,"MKL_NUM_THREADS"=>threads,"OPENBLAS_NUM_THREADS"=>threads,"OMP_NUM_THREADS"=>threads))
+        @async Base.run(addenv(cmd,"AW_WORKER_CACHE"=>cache_env,"MKL_NUM_THREADS"=>threads,"OPENBLAS_NUM_THREADS"=>threads,"OMP_NUM_THREADS"=>threads))
     end
 end
 
@@ -70,6 +72,7 @@ function prepare_interior(config,H_R,S_R,B,pos,deeph,ks,mesh,build_neighbors)
     budget = get(config,"node_memory_bytes",93*2^30)
     workers = isnothing(peak) ? 1 : min(cpus,get(config,"max_k_workers",cpus),size(ks,2),max(1,floor(Int,0.8*budget/peak)))
     shards = get(config,"k_shard_dir",get(ENV,"AW_K_SHARDS",nothing))
+    cache = get(config,"eigen_cache_dir",get(ENV,"AW_EIGEN_CACHE",nothing))
     n = size(first(values(H_R)),1)
     isdefined(Main,:RunTiming) && Main.RunTiming.phase!("k_solve")
     solve_seconds = @elapsed begin
@@ -79,7 +82,7 @@ function prepare_interior(config,H_R,S_R,B,pos,deeph,ks,mesh,build_neighbors)
                 read_shards(shards,request)
             else
                 mktempdir() do dir
-                    local_shards(dir,request,workers,cpus)
+                    local_shards(dir,request,workers,cpus;cache)
                     read_shards(dir,request)
                 end
             end
@@ -88,9 +91,12 @@ function prepare_interior(config,H_R,S_R,B,pos,deeph,ks,mesh,build_neighbors)
                 push!(S,bloch_sparse(S_R,ks[:,idx]))
             end
         else
+            directory = eigen_cache_directory(cache,deeph)
             for k in eachcol(ks)
                 h, s = bloch_sparse(H_R,k), bloch_sparse(S_R,k)
-                e,c = near_fermi(h,s,ef,nb;dense)
+                e,c = cached_eigenpairs(directory,k,ef,nb,dense) do
+                    near_fermi(h,s,ef,nb;dense)
+                end
                 push!(E,e); push!(C,c); push!(S,s)
                 push!(peaks,Sys.maxrss())
             end

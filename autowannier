@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if [ "$#" != 3 ] || [ "$2" != "-o" ]; then
+    echo 'Usage: autowannier <deeph_dir> -o <out_dir>' >&2
+    exit 2
+fi
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$1" "$3"
