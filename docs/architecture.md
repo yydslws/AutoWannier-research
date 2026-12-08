@@ -150,3 +150,29 @@ autowannier ./deeph_prediction --target window:-0.5,0.5 --tolerance-meV 1 -o ./w
 ## 8. 与旧成果的关系
 
 L1–L7（论文原方案 → 联合子空间优化）、S2/J2（几何保真位置算符拟合）、CRAC（构型连续规范）、方案 A 短跑筛选都保留为**可调用模块**，不预设为默认。默认路径由回归测试矩阵（`roadmap.md` §3）在同口径下选出。
+
+---
+
+## 9. Gemini 独立复核意见（2026-12-08）
+
+依据 `docs/research/prior-art-and-reuse.md` 源码级调研，对本文的模块划分、复用判断与自旋/对称性设计逐项复核如下。总体架构（10 模块分层、物理需求与数值参数分离、缓存解耦、能谱与物性边界）合理，以下 4 类具体问题建议修订：
+
+### 9.1 模块划分与接口边界
+1. **模块 1 必须补上“自旋态自动判别”**：本文 §3 标注“需先查 DeepH 如何存共线磁性”。源码核查 `DeepH-dock@60ad934`（OpenMX/ABACUS/FHI-aims 转换器）确认：**DeepH v1 没有单独 `collinear` 字段，`info.json` 仅存 `spinful: true`，共线磁性是把 $H_{\uparrow\uparrow}, H_{\downarrow\downarrow}$ 拼成 $2N\times 2N$ 块对角矩阵 `[[H_uu, 0], [0, H_dd]]`**。模块 1 需在读取 `spinful=true` 后自动检查：① 非对角自旋块 $\|H_{\uparrow\downarrow}\|_\infty$（为零且 $H_{\uparrow\uparrow}\neq H_{\downarrow\downarrow}$ → 共线磁性，拆成两套 $N\times N$ 矩阵）；② 实空间 TRS 残差 $\delta_{\text{TRS}}=\max_{\mathbf{R}}\|\sigma_y H^*(\mathbf{R})\sigma_y - H(\mathbf{R})\|_\infty$（小 → SOC 非磁；大 → 非共线/SOC 磁性）。同时提供 `--spin-mode` 显式覆盖，防止真实 DeepH 预测噪声导致误判。
+2. **模块 6 与模块 8 需支持“两段式”和“联合式”两种契约**：数据流画成 `6 ─► 8` 串行，但联合子空间优化（L7）、`Wannier.jl` 的 `disentangle` 和 `Wannier90 v4` 库接口都是一次性输出最终规范矩阵。建议接口同时允许两段式（`6` 产 $U_{\text{opt}}$ → `8` 产 $U$）与联合式（直接产 $U_{\text{tot}}$），不要强行拆成不匹配的两次调用。
+3. **模块 9 与模块 10 的闭环顺序**：模块 9 必检项含“Wannier90 格式读回插值一致”，实际执行顺序应明确为 `10 写出 → 9 读回自检 → 签发 report.json`。
+
+### 9.2 复用判断修正（对照源码审计）
+1. **`WannierIO.jl` 与 `Wannier.jl`（均 MIT）可直接接管多处模块**：AutoWannier 的 `Project.toml` 已依赖 `Wannier v0.3.6` / `WannierIO v0.1.0`。升级至 `Wannier v0.4.0` + `WannierIO v0.3.0` 后，可直接复用 `WignerSeitzRspace`/`MDRSRspace`（直接补齐模块 10 的 WS/MDRS 缺口，不必自写）、`KspaceStencil`（模块 4）、全套 `_hr.dat`/`_tb.dat`/`_wsvec.dat` 写出（模块 10）与 `max_localize`/`parallel_transport`（模块 5/8）。**避坑提示**：源码审出 `Wannier.jl v0.4.0` 的 `get_frozen_proj` 存在 `BitVector` 引用别名 bug（全 k 点被最后一点覆盖），`set_frozen_degen!` 未定义 `degen`，不可盲目调用其 PDWF 冻结函数。
+2. **`Wannier90 v4.0.4` 已重许可为 LGPL-2.1**：其无状态 C/Fortran Library API (`src/wannier90.h`) 动态链接不传染 MIT 核心，建议明确列为模块 5/6/8 的一等外部后端（覆盖 SMV、原版 PDWF `dis_proj_min/max`、SAWF、SLWF）。
+3. **模块 2 多节点求解优先直调 `PETSc/SLEPc`（BSD-2）而非绑定 `DeepH-dock`（GPL-3）**：`DeepH-dock` 为 GPL-3，但底层 `PETSc/SLEPc` 是 BSD-2，且原生包含移位求逆、SIPs 谱切片和 CISS 围道积分（可替代单独引入 FEAST）。建议阶段 2 直接通过 `petsc4py`/`slepc4py` 封装多节点后端，保持 MIT 许可干净。
+4. **模块 6 原版 PDWF 不可调用 `aiida-wannier90-workflows`**：该库强绑定 QE + AiiDA 且为 **Non-Commercial 限制许可**。正确复用路径是：移植其 2023/2025 规则（AO 项目度 $p_{n\mathbf{k}}$、共线拆通道、非共线去 TRS、spread imbalance 诊断），底层解纠缠调用 `Wannier90 v4` 库。
+5. **模块 8 增补轻量化移植项**：从 ASE (`ase/dft/wannier.py`) 移植 Spread-balanced 方差惩罚公式（~40 行）进 `spread_functional.jl`，用于抑制大 $n_w$ 或缺陷超胞中的个别离群弥散 WF。
+
+### 9.3 自旋与对称性处理（§4 需补严 3 处）
+1. **共线磁性不能各自独立定费米能 $E_F$**：上下自旋虽然拆成两套独立 Wannier 化，但**必须先按总电子数 $N_e = N_{e\uparrow}+N_{e\downarrow}$ 联合求得唯一公共 $E_F$**，否则相对 $E_F$ 的 `--target window:a,b` 在自旋劈裂金属（如 bcc Fe）中会错位。
+2. **SOC 非磁的冻结窗与 TRS 封闭性**：在反演破缺体系（如单层 $\text{WSe}_2$）的一般 $k$ 点上，能带并非逐点二重简并；`nw` 为偶数在全 BZ 成立，但按能量窗冻结时需确保网格包含 $\mathbf{k}\leftrightarrow -\mathbf{k}$ 配对且对称选窗，才能维持整个子空间的 TRS 封闭性。同时，真实 DeepH 预测 $H_{\text{pred}}$ 可能存在 $10^{-4}\text{–}10^{-3}\text{ eV}$ 的数值 TRS 破缺，模块 1 须区分数值噪声与真实磁性破缺。
+3. **非共线 / SOC 磁性**：明确默认关闭空间/磁对称性约束、**严禁开启 TRS/Kramers 约束**，且 `nw` 不要求为偶数。
+
+### 9.4 缓存格式（§6）小修建议
+- `meta.json` 建议增加 `spin_mode`、`orbital_order`（`atom_major` vs `spin_block`）与 `trs_residual` 字段，防止不同自旋分块序缓存误复用；`S·C` 落盘在小原胞全带下可设为按需开启（大体系稀疏路径必存）。

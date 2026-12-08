@@ -76,3 +76,22 @@
 - 每个作业提交前写明它消除哪个障碍；答不出不提交。
 - 只报核实过的进展，不用预计时间代替。
 - Gemini 独立复核 Codex 的关键实现与数值；Claude 不自开研究支线。
+
+---
+
+## 5. Gemini 独立复核意见（2026-12-08）
+
+对照 `docs/research/prior-art-and-reuse.md` 与当前仓库实际状态，对分阶段路线与回归矩阵提出 4 条修正建议：
+
+1. **阶段 0 避免重复造轮子（直接用 `WannierIO.jl` / `Wannier.jl` 补齐标准输出与 WS 折回）**：
+   - 阶段 0 验收已要求 `_hr.dat` 含 WS 简并且写出 `_tb.dat`/`_centres.xyz`，但阶段 3 又单列“WS/MDRS 折回”。由于 `WannierIO.jl v0.3` 与 `Wannier.jl v0.4`（MIT、原生 Julia）已经现成实现全套 W90 I/O 和 `WignerSeitzRspace`/`MDRSRspace`，建议 Codex 在阶段 0 直接升级并调用它们，避免阶段 0 手写一版、阶段 2/3 再重构；同时在阶段 0 读回验收中除 `_hr.dat` 外一并检查 `_tb.dat` 格式可被 WannierBerri 正常解析。
+2. **阶段 1（TBG11164）验收口径的两处澄清**：
+   - C0 实测单点 3.3 h / 45.5 GiB，4×4 网格（16 k 点）单节点串行约 53 h，端到端 `≤ 24 h` 应明确写作“**多节点按 k 点并行（如 4–8 节点）**”，避免与单节点指标混淆。
+   - 刚性 TBG11164 平带下方间隙仅 `0.009 meV`，能隙相对误差（%）分母过小会严重失真，建议验收明确要求**同时报绝对能隙误差（meV）**。
+3. **阶段 2 建议拆成 2a / 2b 渐进接入**：
+   - **2a（零编译成本，MIT 原生 Julia）**：升级 `Wannier.jl v0.4` + `WannierIO.jl v0.3`，接入 `KspaceStencil`/`max_localize`/`MDRSRspace`/I/O 并同口径对照 `disentangle`（绕开其有 bug 的 `get_frozen_proj`）；同步移植 ASE spread-balanced 方差项（~40 行）。
+   - **2b（外部编译库，LGPL-2.1 / BSD-2）**：动态链接 `Wannier90 v4.0.4` C Library API 作 SMV/PDWF/SAWF 后端与黄金基线；封装 `petsc4py`/`slepc4py`（BSD-2，含 SIPs/CISS）作多节点稀疏求解后端，避免绑定 GPL-3 的 `DeepH-dock`。
+4. **回归测试矩阵（§3）需补齐 3 处缺口**：
+   - **补 1D 体系**：总纲 §一要求覆盖 1D/2D/3D，目前 §3 矩阵漏了 1D。建议增补一个小原胞 1D 体系（如聚乙炔或窄碳纳米管），验收 `dim=1` 自动判定与 1D B1 壳层/k 网格。
+   - **修正非共线磁性候选**：单层 $\text{CrI}_3$ 基态是**共线铁磁 + SOC**（适合检验 SOC 破缺 TRS，但并非真正非共线磁构型）；真正非共线磁体系建议选 4 原子原胞的 **$\text{L1}_2\text{-IrMn}_3$**（2025 PDWF 论文已验证，原胞极小，DFT 成本很低）或 8 原子 $\text{Mn}_3\text{Sn}$。
+   - **标明真实 DeepH 预测 $H_{\text{pred}}$ 验收项**：矩阵中应明确区分哪些体系用 DFT $H$（测 $\Delta E_{\text{Wannier}}$），哪些体系用真实 DeepH 推理 $H_{\text{pred}}$（如已有碳权重的 TBG76/1084/11164，分开报 $\Delta E_{\text{DeepH}}$ 与 $\Delta E_{\text{Wannier}}$），并把 `DeepH-dock` 的共线磁性（`spinful=true` 块对角 $H$）测试列入阶段 3 夹具。
