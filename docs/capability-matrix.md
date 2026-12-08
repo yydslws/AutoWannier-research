@@ -70,15 +70,15 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | `wannier90_hr.dat` | ✅ | `write_wannier_hr` + 主流程自动往返自检（`hr_roundtrip_max_diff_eV < 1e-12 eV`，hBN/MoS₂/TBG76/TBG1084 全验） |
-| `wannier90_tb.dat`（位置算符） | 🟡 | 今天新写，有限差分联络近似；未用 WannierBerri 读回验证 |
-| WS 简并权重 / MDRS | 🔴 | 三维斜晶胞插值需要 |
+| `wannier90_tb.dat`（位置算符） | ✅ | 有限差分联络近似；已由 `WannierIO.read_w90_tbdat` 在 hBN/MoS₂/TBG76 读回验收（能带最大差 `0.0 eV`） |
+| WS 简并权重 / MDRS | 🟡 | 已通过 `Wannier.jl` 接入 `get_Rvectors_ws` / `get_Rvectors_mdrs`（hBN/MoS₂/TBG76 + 单元测试验证）；三维斜晶胞主链插值待阶段 3 |
 | `_centres.xyz`、`band.h5` | 🟡 | `wannier90_centres.xyz` 已接入必需交付文件与 CLI 契约测试（8/8 通过）；`band.h5` 待补 |
 | HopTB | 🟡 | 位置矩阵与中心被置零，只能算能带/DOS |
 | `report.json` 质量报告 | ✅ | 已含三态状态、目标带 RMS/Max、假带数、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数与结构化 `error_code` |
 | 正式 CLI | ✅ | `./autowannier <dir> -o <out>` 已提交 `dev-lws`，支持无自旋/共线、对称与非对称能窗/带数/`--auto-target`，在 hBN/MoS₂/TBG76/TBG1084 全部端到端达标（旧 `autowannier.py` 待后续退休） |
 | 位置算符严格值（来自 AO 位置矩阵） | 🔴 | 可读 dock `position_matrix.h5`；S2/J2 拟合线可作补充 |
 | 自旋算符 | 🔴 | |
-| 能谱下游（能带/DOS/费米面） | 🟡 | 自有插值 ✅；经 WannierTools/WannierBerri 读回未测 |
+| 能谱下游（能带/DOS/费米面） | ✅ | 自有插值 + `WannierTools 2.2.1 (wt.x)` 读回 `wannier90_hr.dat` 体能带实测最大差 `5.0e-10 eV`（hBN/MoS₂/TBG76 全验，见 `docs/research/p2-external-benchmark.md`） |
 | 物性下游（Berry/光学/拓扑） | ➡ | 交 WannierTools / WannierBerri；前提是位置算符可信 |
 
 ## G. 工程

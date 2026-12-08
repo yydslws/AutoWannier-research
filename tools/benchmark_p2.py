@@ -123,7 +123,7 @@ def verify_wt_readback(out_dir: Path, nw: int):
     for i, ln in enumerate(win_lines):
         if "begin unit_cell_cart" in ln.lower():
             j = i + 1
-            if win_lines[j].strip().lower() in ("ang", "bohr"):
+            if win_lines[j].strip().lower() in ("ang", "angstrom", "bohr"):
                 j += 1
             for k in range(3):
                 lat.append(win_lines[j + k].strip())
@@ -148,6 +148,10 @@ X 0.0 0.0 0.0
 PROJECTORS
 {nw}
 X {' '.join(['s'] * nw)}
+SURFACE
+1 0 0
+0 1 0
+0 0 1
 &CONTROL
 BulkBand_calc = T
 /
