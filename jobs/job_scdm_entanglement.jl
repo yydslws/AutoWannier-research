@@ -26,7 +26,7 @@ p >= pmax or E <= froz_max are frozen. The other nw - nf directions span the fro
 onto the kept free states (Wannier90 dis_proj_froz initial subspace). Returns A for the projection gauge."""
 function pdwf_init(E,C,S,config)
  ids=Int.(config["pdwf_projector_ids"]);nw=config["num_wann"]
- length(ids)==nw || throw(ArgumentError("PDWF needs one projector per Wannier function"))
+ length(ids)>=nw || throw(ArgumentError("PDWF needs at least num_wann projectors"))
  pmax=Float64(config["pdwf_pmax"]);pmin=Float64(config["pdwf_pmin"]);emax=Float64(config["pdwf_froz_max_eV"])
  0<=pmin<pmax<=1 || throw(ArgumentError("Invalid PDWF thresholds"))
  nk=length(E);U=Matrix{ComplexF64}[];A_all=Matrix{ComplexF64}[];frozen=Vector{Int}[];outer=Vector{Int}[]
@@ -40,11 +40,12 @@ function pdwf_init(E,C,S,config)
   p=vec(sum(abs2,A;dims=2))
   pmin_seen=min(pmin_seen,minimum(p));pmax_seen=max(pmax_seen,maximum(p))
   maximum(p)<=1+1e-8 && minimum(p)>=-1e-12 || error("PDWF projectability outside [0,1] at k=$k")
-  fr=sort!(union(findall(p.>=pmax),findall(E[k].<=emax)))
-  if length(fr)>nw
-   # More frozen states than Wannier functions: keep the lowest-energy ones (recorded in the audit).
-   fr=sort!(fr[sortperm(E[k][fr])][1:nw]);capped+=1
-  end
+  bounds=get(config,"pdwf_frozen_window_eV",nothing)
+  target=isnothing(bounds) ? findall(E[k].<=emax) : findall(e->bounds[1]<=e<=bounds[2],E[k])
+  length(target)<=nw || error("PDWF target frozen states exceed num_wann at k=$k; increase num_wann")
+  extra=setdiff(findall(p.>=pmax),target)
+  fr=sort!(vcat(target,extra[sortperm(p[extra];rev=true)][1:min(length(extra),nw-length(target))]))
+  capped += length(target)+length(extra)>nw
   ou=sort!(union(findall(p.>=pmin),fr))
   free=setdiff(ou,fr);nr=nw-length(fr)
   length(free)>=nr || error("PDWF outer manifold has fewer free states than needed at k=$k")
@@ -67,8 +68,11 @@ end
 """Rotate each U[k] to the polar factor of U[k]'A[k] (projection gauge after disentanglement)."""
 function projection_gauge(U,A)
  out=similar(U);smin=Inf
+ nw=size(first(U),2)
+ cols=size(first(A),2)==nw ? (1:nw) : qr(first(U)'*first(A),ColumnNorm()).p[1:nw]
  for k in eachindex(U)
-  f=svd(U[k]'*A[k]);smin=min(smin,minimum(f.S));out[k]=U[k]*(f.U*f.Vt)
+  overlap=U[k]'*A[k][:,cols]
+  f=svd(overlap);smin=min(smin,minimum(f.S));out[k]=U[k]*(f.U*f.Vt)
  end
  return out,smin
 end

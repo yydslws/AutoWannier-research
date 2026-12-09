@@ -17,8 +17,9 @@ with (out / hr_name).open() as stream:
 cells = rows[:, 0, 0, :3]
 h = (rows[..., 5] + 1j*rows[..., 6]).transpose(0, 2, 1)
 errors = []
+gap_pairs = []
 ghosts = missing = index_ghosts = 0
-for k, target in zip(data["points"], data["ref"]):
+for point, (k, target) in enumerate(zip(data["points"], data["ref"])):
     phase = np.exp(2j*np.pi*(cells @ k))/weights
     energies = np.linalg.eigvalsh(np.einsum("r,rij->ij", phase, h))
     diff = np.subtract.outer(target, energies)
@@ -29,6 +30,11 @@ for k, target in zip(data["points"], data["ref"]):
     if win is None and data["hw"] is not None:
         win = [data["ef"] - data["hw"], data["ef"] + data["hw"]]
     if win is None:
+        if data.get("reference_gaps") and data["reference_gaps"][point] is not None and len(j) == len(target):
+            lo, hi = min(j), max(j)
+            if lo > 0 and hi + 1 < nw:
+                gap_pairs.append([data["reference_gaps"][point],
+                                  [energies[lo]-energies[lo-1], energies[hi+1]-energies[hi]]])
         unmatched = np.ones(len(energies), dtype=bool)
         unmatched[j] = False
         index_ghosts += np.count_nonzero(unmatched & (energies >= min(target)) & (energies <= max(target)))
@@ -41,9 +47,12 @@ metrics = dict(validation_points=len(data["points"]), matched_targets=len(errors
                target_max_meV=float(np.max(np.abs(errors))) if errors and not missing else None,
                unmatched_inside_target_span=int(index_ghosts) if not has_win else None,
                excess_window_states=int(ghosts) if has_win else None)
+if gap_pairs and len(gap_pairs) == len(data["points"]):
+    reference, model = np.min(np.asarray(gap_pairs), axis=0)
+    metrics["minimum_direct_gap_absolute_errors_meV"] = (1000*np.abs(reference-model)).tolist()
 if "mesh" in data:
-    mesh = np.asarray(data["mesh"])
-    boundary = np.any((mesh > 1) & (2 * np.abs(cells) >= mesh), axis=1)
+    # The HR writer stores the exact WS degeneracy for each lattice vector.
+    boundary = weights > 1
     metrics["boundary_hopping_meV"] = (float(np.max(
-        np.abs(h[boundary]) / weights[boundary, None, None])) * 1000 if boundary.any() else 0.)
+        np.linalg.norm(h[boundary], axis=(1, 2)))) * 1000 if boundary.any() else 0.)
 (out / "metrics.json").write_text(json.dumps(metrics))

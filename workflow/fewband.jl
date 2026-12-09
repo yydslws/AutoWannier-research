@@ -304,7 +304,11 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
             occupied_below(H, S, ef)
         end
         offset = below_k - count(<(ef), e)
-        return e[cfg["selection"]["bands"] .- offset]
+        ids = cfg["selection"]["bands"] .- offset
+        gaps = get!(cfg, "reference_gaps", Any[])
+        push!(gaps, first(ids)>1 && last(ids)<length(e) ?
+              [e[first(ids)]-e[first(ids)-1], e[last(ids)+1]-e[last(ids)]] : nothing)
+        return e[ids]
     end
 end
 
@@ -342,23 +346,45 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
             end
         end
     end
-    # Reuse the existing PDWF implementation with training-only AO selection.
-    # Pivoted QR chooses independent projectors for the requested capacity.
+    # Rank complete radial shells in the symmetric orthogonal AO basis.
     if d.n <= 512 && !isspinful && !isnothing(win) && use_data === data &&
        !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_mu")
-        weights = zeros(ComplexF64, d.n, d.n)
+        if isfile(joinpath(pre, "orbital_types.dat"))
+            types = [parse.(Int, split(line)) for line in readlines(joinpath(pre, "orbital_types.dat"))]
+        else
+            info = JSON.parsefile(joinpath(pre, "info.json"))
+            lines = readlines(joinpath(pre, "POSCAR"))
+            types = [Int.(info["elements_orbital_map"][el]) for (el, amount) in
+                     zip(split(lines[6]), parse.(Int, split(lines[7]))) for _ in 1:amount]
+        end
+        shells = Vector{Int}[]
+        start = 1
+        for atom in types, l in atom
+            push!(shells, collect(start:start + 2l))
+            start += 2l + 1
+        end
+        start == d.n + 1 || error("Projector shells disagree with AO dimension")
+        weights = zeros(d.n)
         for k in eachindex(data.E)
             ids = findall(e -> win[1] <= e <= win[2], data.E[k])
             isempty(ids) && continue
-            projected = data.S[k] * data.C[k][:, ids]
-            weights .+= projected * projected'
+            f = eigen(Hermitian(Matrix(data.S[k])))
+            minimum(f.values) > 0 || error("Projector overlap is not positive definite")
+            lowdin = f.vectors * Diagonal(sqrt.(f.values)) * f.vectors' * data.C[k][:, ids]
+            weights .+= vec(sum(abs2, lowdin; dims=2))
         end
-        pivots = qr(weights, ColumnNorm()).p
+        order = sortperm([sum(weights[ids]) / length(ids) for ids in shells]; rev=true)
+        projectors = Int[]
+        for i in order
+            append!(projectors, shells[i])
+            length(projectors) >= nw && break
+        end
         c["init_method"] = "pdwf"
-        c["pdwf_projector_ids"] = collect(pivots[1:nw])
+        c["pdwf_projector_ids"] = sort(projectors)
         c["pdwf_pmin"] = 0.01
         c["pdwf_pmax"] = 0.95
-        c["pdwf_froz_max_eV"] = minimum(minimum, data.E) - 1.0
+        c["pdwf_frozen_window_eV"] = collect(win)
+        c["pdwf_froz_max_eV"] = -Inf
         c["scdm_frozen"] = false
         c["subspace_opt_mode"] = "damped_smv"
         c["use_MLWF"] = true
@@ -372,7 +398,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     write_centres_xyz(joinpath(dir, "wannier90_centres.xyz"), use_data, U, d.pos)
     hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), use_data, U)
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
-    open(io -> JSON.print(io, (; points=vec(points), ref, ef, hw, mesh, window=win_json)), joinpath(dir, "reference.json"), "w")
+    open(io -> JSON.print(io, (; points=vec(points), ref, ef, hw, mesh, window=win_json, reference_gaps=get(cfg, "reference_gaps", nothing))), joinpath(dir, "reference.json"), "w")
     run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
     metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
     metrics["num_wann"] = nw
@@ -448,7 +474,17 @@ function build(pre_in, out, cli, report, state)
         adaptive = !haskey(opts, "kmesh") && d.n <= 512
         if adaptive
             active = report["input_validation"]["periodic_axes"]
-            mesh = params["kmesh"] = get(state, :mesh, ifelse.(active, 4, 1))
+            lengths = [norm(d.B[:, i]) for i in 1:3]
+            base = minimum(lengths[Bool.(active)])
+            initial = [active[i] ? 2 * max(2, ceil(Int, 2lengths[i] / base)) : 1 for i in 1:3]
+            state[:initial_mesh] = get(state, :initial_mesh, initial)
+            mesh = params["kmesh"] = get(state, :mesh, initial)
+        end
+        budget = parse(Int, get(ENV, "AW_MEMORY_LIMIT_BYTES", "0"))
+        # Dense eigenvectors, overlaps, neighbour links and work arrays coexist.
+        minimum_bytes = 16.0 * prod(mesh) * (4d.n^2 + 8d.n*params["num_band"])
+        if budget > 0 && minimum_bytes > 0.7budget
+            error("Initial mesh estimated storage exceeds PBS memory allocation")
         end
         state[:adaptive] = adaptive
         backend = resolve_eigensolver_backend(opts, d.n)
@@ -629,6 +665,12 @@ function build(pre_in, out, cli, report, state)
         dense_backend = cfg["eigensolver"] == "dense_interior"
         report["eigensolver_backend"] = cfg["eigensolver"]
         reference_seconds = @elapsed ref = reference_spectra(d, vec(points), eff_ef, hw, cfg, directory; trs, dense=dense_backend, win)
+        empty_points = count(isempty, ref)
+        report["empty_target_validation_points"] = empty_points
+        empty_points == length(ref) && error("Empty target window at all validation points")
+        if empty_points > 0
+            report["warnings"] = ["Target window is empty at $empty_points of $(length(ref)) validation points"]
+        end
         results = Dict{String,Any}[]
         data_by_nw = Dict{Int,Any}()
         for nw in candidates
@@ -709,10 +751,21 @@ function main(args)
                 if !isnothing(previous) && !isnothing(rms) && abs(previous - rms) <= tol/2 && tail <= tol
                     break
                 end
-                nextmesh = [x > 1 ? x + 2 : 1 for x in mesh]
+                if length(history) >= 4
+                    report["mesh_stop_reason"] = "maximum_refinement_levels"
+                    break
+                end
+                initial = state[:initial_mesh]
+                nextmesh = [x > 1 ? 2ceil(Int, initial[i] * (1 + length(history)/2) / 2) : 1 for (i, x) in enumerate(mesh)]
                 nextmesh == mesh && break
                 estimate = Sys.maxrss() * prod(nextmesh) / prod(mesh)
-                estimate <= Sys.free_memory() || error("Mesh refinement exceeds available memory")
+                # The batch script provides its PBS per-process allocation explicitly.
+                budget = parse(Int, get(ENV, "AW_MEMORY_LIMIT_BYTES", "0"))
+                if budget <= 0 || estimate > min(Sys.free_memory(), 0.7budget)
+                    report["mesh_stop_reason"] = budget <= 0 ? "memory_budget_unspecified" : "memory_budget"
+                    report["next_mesh_estimated_bytes"] = estimate
+                    break
+                end
                 previous = rms
                 state[:mesh] = nextmesh
                 for name in readdir(stage; join=true)
