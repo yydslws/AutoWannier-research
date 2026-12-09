@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, refine_kmesh, recommend_sigma, num_wann_candidates, choose_candidate, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, num_wann_candidates, choose_candidate, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -269,6 +269,24 @@ end
 Preserves legacy 2.0 eV for narrow targets (<= 4 eV) while preventing numerical underflow on wide windows."""
 function recommend_sigma(target_span_eV::Real)
     return clamp(max(2.0, 0.5 * Float64(target_span_eV)), 2.0, 6.0)
+end
+
+"""Return true iff none of the fractional k-points in `pts` coincide with the rational Gamma-centered `mesh`."""
+function points_disjoint_from_mesh(pts, mesh::AbstractVector{<:Integer}; tol::Float64=1e-9)
+    for k in pts
+        on_grid = true
+        for d in 1:3
+            m = Int(mesh[d])
+            m <= 1 && continue
+            v = Float64(k[d]) * m
+            if abs(v - round(v)) > tol
+                on_grid = false
+                break
+            end
+        end
+        on_grid && return false
+    end
+    return true
 end
 
 """Anisotropically refine a small-cell k-mesh by one step while enforcing an analytic memory budget.

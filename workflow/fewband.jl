@@ -924,15 +924,44 @@ function build(pre_in, out, cli, report, state)
                         b_sel = cfg_ref["selection"]["bands"]
                         cfg_ref["target_local_ids"] = [collect(b_sel .- semicore_dropped) for _ in 1:size(data_ref.ks, 2)]
                     end
-                    pts_ref = [(collect(I.I) .- 0.5) ./ next_mesh for I in CartesianIndices(Tuple(next_mesh))]
-                    for k in pts_ref
-                        k[next_mesh .== 1] .= 0
+                    # Strict apples-to-apples validation set across coarse and refined k-meshes:
+                    # reuse exact (points, ref) when disjoint from next_mesh (e.g. 8^3 half-grid vs 10^3 = 0 overlap);
+                    # otherwise build an irrational-offset grid disjoint from BOTH mesh and next_mesh, and rescore
+                    # the pre-refinement winner on that identical grid before comparing.
+                    if points_disjoint_from_mesh(vec(points), next_mesh)
+                        pts_cmp = points
+                        ref_cmp = ref
+                        pre_cmp_metrics = best_pre_ref
+                    else
+                        shift = [next_mesh[d] > 1 ? sqrt(2.0) / 100.0 : 0.0 for d in 1:3]
+                        pts_cmp = [mod.(k .+ shift, 1.0) for k in points]
+                        ref_cmp = reference_spectra(d, vec(pts_cmp), eff_ef, hw, cfg_ref, directory; trs, dense=dense_backend, win)
+                        pre_cmp_metrics = mktempdir(out) do td_cmp
+                            cp(joinpath(cand_dirs[best_pre_idx], "wannier90_hr.dat"), joinpath(td_cmp, "wannier90_hr.dat"))
+                            win_json = isnothing(win) ? nothing : [win[1], win[2]]
+                            open(io -> JSON.print(io, (; points=vec(pts_cmp), ref=ref_cmp, ef=eff_ef, hw, window=win_json)),
+                                 joinpath(td_cmp, "reference.json"), "w")
+                            run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $td_cmp`)
+                            JSON.parsefile(joinpath(td_cmp, "metrics.json"))
+                        end
+                        pre_cmp_metrics["num_wann"] = best_pre_ref["num_wann"]
                     end
-                    ref_ref = reference_spectra(d, vec(pts_ref), eff_ef, hw, cfg_ref, directory; trs, dense=dense_backend, win)
                     nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
                     push!(phases_run, "refined_kmesh")
-                    _run_phase!("refined_kmesh", cfg_ref, data_ref, Int[nw_ref], next_mesh, pts_ref, ref_ref;
+                    n_before = length(results)
+                    _run_phase!("refined_kmesh", cfg_ref, data_ref, Int[nw_ref], next_mesh, pts_cmp, ref_cmp;
                                 auto_erfc=cand_auto_erfc[best_pre_idx])
+                    if length(results) > n_before
+                        ref_res = results[end]
+                        ref_res["same_validation_set_comparison"] = true
+                        if pre_cmp_metrics !== best_pre_ref
+                            ref_res["pre_refine_same_set_rms_meV"] = get(pre_cmp_metrics, "target_rms_meV", nothing)
+                            # Only allow refined model to win if it beats the pre-refinement winner on the SAME validation set
+                            if choose_candidate([pre_cmp_metrics, ref_res]) !== ref_res
+                                pop!(results); pop!(cand_dirs); pop!(cand_datas); pop!(cand_cfgs); pop!(cand_meshes); pop!(cand_auto_erfc)
+                            end
+                        end
+                    end
                 end
             catch err
                 push!(get!(report, "warnings", String[]), "Auto-recovery Phase 3 (kmesh refine) skipped due to error: $(sprint(showerror, err))")

@@ -39,6 +39,12 @@
     @test FewbandLib.refine_kmesh([8, 8, 8], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18) == [10, 10, 10]
     @test isnothing(FewbandLib.refine_kmesh([12, 12, 12], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18))
     @test isnothing(FewbandLib.refine_kmesh([8, 8, 8], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18; max_bytes=1024))
+    pts_8 = [[(i - 0.5) / 8, (j - 0.5) / 8, (l - 0.5) / 8] for i in 1:8, j in 1:8, l in 1:8]
+    @test FewbandLib.points_disjoint_from_mesh(vec(pts_8), [10, 10, 10])
+    pts_12 = [[(i - 0.5) / 12, (j - 0.5) / 12, 0.0] for i in 1:12, j in 1:12]
+    @test !FewbandLib.points_disjoint_from_mesh(vec(pts_12), [16, 16, 1])
+    pts_irr = [mod.(k .+ [sqrt(2.0)/100, sqrt(2.0)/100, 0.0], 1.0) for k in vec(pts_12)]
+    @test FewbandLib.points_disjoint_from_mesh(pts_irr, [12, 12, 1]) && FewbandLib.points_disjoint_from_mesh(pts_irr, [16, 16, 1])
 
     # 3. position_matrix.h5 deepx_dock (3 x num_entries) parsing (spinless & spinful)
     include(joinpath(@__DIR__, "..", "..", "workflow", "deeph_v1.jl"))
