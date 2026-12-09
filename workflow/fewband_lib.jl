@@ -495,6 +495,71 @@ function classify_error_code(status, err)
     return "ERR_RUNTIME"
 end
 
+"""Diagnose likely root causes and actionable next steps when quality acceptance fails."""
+function diagnose_quality_failure(report, params)
+    diag = String[]
+    recs = String[]
+    rms = get(report, "target_rms_meV", nothing)
+    mx = get(report, "target_max_meV", nothing)
+    g = ghost_count(report)
+    if g > get(params, "max_ghost_states", 0)
+        push!(diag, "Spurious ghost states ($g) entered the target energy window/span.")
+        push!(recs, "Tighten the target window away from strongly entangled bands, or increase num_wann/outer num_band.")
+    end
+    if haskey(report, "cross_gap_occ_warning")
+        push!(diag, "Occupied band count #(E < Ef) varies across training k-points, causing Fourier interpolation to pull bands across the gap.")
+        push!(recs, "Model isolated valence and defect/conduction manifolds separately, or expand the window to enclose the full isolated valence cluster.")
+    end
+    stages = get(report, "convergence_stages", nothing)
+    if stages isa AbstractDict
+        unconv = String[]
+        for st_name in ("subspace_opt", "pre_mlwf", "post_mlwf")
+            st = get(stages, st_name, nothing)
+            if st isa AbstractDict && get(st, "performed", false) == true && get(st, "converged", true) == false
+                sr = get(st, "stop_reason", "unknown")
+                gn = get(st, "projected_gradient_inf", nothing)
+                gtxt = isnothing(gn) ? "" : " (grad_inf=$(round(Float64(gn); sigdigits=2)))"
+                push!(unconv, "$st_name hit $sr$gtxt")
+            end
+        end
+        if !isempty(unconv)
+            push!(diag, "Optimization did not reach convergence: $(join(unconv, "; ")).")
+            push!(recs, "Increase subspace_opt_iters/subspace_opt_seconds or mlwf_iterations, or switch optimizer to lbfgs.")
+        end
+    end
+    if !isnothing(rms) && !isnothing(mx) && rms > 0 && (mx / rms) >= 5.0 && mx >= 30.0
+        push!(diag, "Error is highly localized (Max=$(round(mx; sigdigits=4)) meV, Max/RMS=$(round(mx / rms; sigdigits=3))x), indicating a specific entangled/hybridized band lacks an atomic orbital shell.")
+        push!(recs, "Lower the upper target cutoff to exclude high-energy free-electron/conduction entanglement, or increase num_wann and outer num_band.")
+    end
+    nw = get(report, "num_wann", nothing)
+    nb = get(params, "num_band", nothing)
+    if !isnothing(nw) && !isnothing(nb) && nw >= nb - 2
+        push!(diag, "Wannier dimension (num_wann=$nw) is tight against active outer bands (num_band=$nb), leaving insufficient disentanglement room.")
+        push!(recs, "Increase num_band in config to provide more outer bands above num_wann.")
+    end
+    ctrl = get(report, "controller", nothing)
+    if ctrl isa AbstractDict
+        res = get(ctrl, "results", nothing)
+        if res isa AbstractVector
+            ref_r = filter(r -> startswith(string(get(r, "phase", "")), "refined_kmesh") && !isnothing(get(r, "target_rms_meV", nothing)), res)
+            base_r = filter(r -> !startswith(string(get(r, "phase", "")), "refined_kmesh") && !isnothing(get(r, "target_rms_meV", nothing)), res)
+            if !isempty(ref_r) && !isempty(base_r)
+                b_rms = minimum(r -> Float64(r["target_rms_meV"]), base_r)
+                f_rms = minimum(r -> Float64(r["target_rms_meV"]), ref_r)
+                if f_rms < 0.85 * b_rms
+                    push!(diag, "Interpolation error is still decreasing with finer k-mesh ($(round(b_rms; sigdigits=4)) -> $(round(f_rms; sigdigits=4)) meV).")
+                    push!(recs, "Test a denser explicit --kmesh to converge Fourier interpolation.")
+                end
+            end
+        end
+    end
+    if isempty(diag)
+        push!(diag, "Wannier subspace spread/interpolation accuracy did not reach the $(get(params, "tolerance_meV", 5.0)) meV threshold under automatic settings.")
+        push!(recs, "Try refining --kmesh, adjusting --target bounds to avoid band-crossing cuts, or setting explicit num_wann_candidates.")
+    end
+    return diag, unique(recs)
+end
+
 function finalize!(report, dir, params; error=nothing)
     files, missing = check_files(dir)
     report["files"] = Dict("status" => files, "missing" => missing, "required" => collect(REQUIRED_FILES))
@@ -511,8 +576,14 @@ function finalize!(report, dir, params; error=nothing)
     else
         report["process"] = Dict("status" => "completed")
         q, reasons = judge_quality(report, params)
-        report["quality"] = Dict("status" => q, "reasons" => reasons,
+        qdict = Dict{String,Any}("status" => q, "reasons" => reasons,
             "tolerance_meV" => params["tolerance_meV"], "max_ghost_states" => params["max_ghost_states"])
+        if q != "passed"
+            diag, recs = diagnose_quality_failure(report, params)
+            qdict["diagnosis"] = diag
+            qdict["recommendations"] = recs
+        end
+        report["quality"] = qdict
         report["status"] = q == "passed" ? "passed" : "quality_failed"
         rc = q == "passed" ? EXIT_PASSED : EXIT_QUALITY_FAILED
     end

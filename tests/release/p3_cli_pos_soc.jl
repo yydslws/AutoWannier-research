@@ -106,4 +106,16 @@
     include(joinpath(@__DIR__, "..", "..", "workflow", "dock_bridge.jl"))
     dock_exe = resolve_dock_exe()
     @test isnothing(dock_exe) || isfile(dock_exe)
+
+    # 5. Structured failure diagnosis & actionable recommendations
+    mock_fail = Dict{String,Any}(
+        "target_rms_meV" => 21.4, "target_max_meV" => 293.0, "num_wann" => 14,
+        "excess_window_states" => 0, "unmatched_targets" => 0,
+        "convergence_stages" => Dict("subspace_opt" => Dict("performed" => true, "converged" => false, "stop_reason" => "iteration_limit", "projected_gradient_inf" => 1.2e-4)),
+    )
+    diag, recs = FewbandLib.diagnose_quality_failure(mock_fail, Dict("tolerance_meV" => 5.0, "max_ghost_states" => 0, "num_band" => 16))
+    @test any(s -> occursin("iteration_limit", s), diag)
+    @test any(s -> occursin("localized", s), diag)
+    @test any(s -> occursin("tight", s), diag)
+    @test !isempty(recs)
 end
