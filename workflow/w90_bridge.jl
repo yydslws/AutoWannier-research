@@ -17,8 +17,8 @@
 #
 # Note on Omega_D vs native kmesh.jl: Wannier.get_bvectors(ks, recip) includes out-of-plane
 # +/-b_z shells (with vacuum weight w_z ~ (L_z/2pi)^2) even for 2D meshes (mesh[3]==1),
-# whereas native kmesh.jl uses in-plane shells only; hence Omega_I matches on 3D/matching
-# shells while 2D Omega_D / Omega_MV differs by the z-axis vacuum spread contribution.
+# whereas native kmesh.jl uses in-plane shells only. With the per-(ib, ik) b of w90_overlaps,
+# Omega_I and Omega_MV agree with wannier90.x (tests/cli/test_fewband_contract.py).
 using Wannier, WannierIO, StaticArrays, LinearAlgebra, JSON
 
 function _quiet(f)
@@ -31,25 +31,25 @@ function w90_overlaps(data, d, bvecs)
     nb = size(first(data.C), 2)
     nbv, nk = size(bvecs.kpb_k)
     M = zeros(ComplexF64, nb, nb, nbv, nk)
-    # Exploit exact midpoint reciprocity M(k+b, -b) = M(k, b)' to halve work.
-    opp = zeros(Int, nbv)
-    for ib in 1:nbv, ib2 in 1:nbv
-        if norm(bvecs.bvectors[:, ib] + bvecs.bvectors[:, ib2]) < 1e-7
-            opp[ib] = ib2
-            break
-        end
-    end
+    # Wannier.jl sorts b within a shell separately for every k, so bvectors[:, ib] is
+    # not the b of (ib, ik): rebuild it from k+b = k_jk + G. The reverse pair
+    # (k+b, -b) is the entry at jk that points back to ik with -G; it gets M' for free
+    # (exact midpoint reciprocity).
+    bvec(ib, ik) = d.B * (data.ks[:, bvecs.kpb_k[ib, ik]] .+ bvecs.kpb_b[:, ib, ik] .- data.ks[:, ik])
     done = falses(nbv, nk)
     for ik in 1:nk, ib in 1:nbv
         done[ib, ik] && continue
         jk = bvecs.kpb_k[ib, ik]
-        ov = kmesh.get_overlap(data.C, ik, jk, d.S, data.ks, d.B, d.pos, Vector(bvecs.bvectors[:, ib]))
+        ov = kmesh.get_overlap(data.C, ik, jk, d.S, data.ks, d.B, d.pos, bvec(ib, ik))
         M[:, :, ib, ik] = ov
         done[ib, ik] = true
-        oib = opp[ib]
-        if oib > 0 && !done[oib, jk]
-            M[:, :, oib, jk] = Matrix(ov')
-            done[oib, jk] = true
+        g = bvecs.kpb_b[:, ib, ik]
+        for ib2 in 1:nbv
+            if !done[ib2, jk] && bvecs.kpb_k[ib2, jk] == ik && bvecs.kpb_b[:, ib2, jk] == -g
+                M[:, :, ib2, jk] = Matrix(ov')
+                done[ib2, jk] = true
+                break
+            end
         end
     end
     return M
