@@ -482,7 +482,8 @@ function build(pre_in, out, cli, report, state)
         end
         budget = parse(Int, get(ENV, "AW_MEMORY_LIMIT_BYTES", "0"))
         # Dense eigenvectors, overlaps, neighbour links and work arrays coexist.
-        minimum_bytes = 16.0 * prod(mesh) * (4d.n^2 + 8d.n*params["num_band"])
+        stored_columns = d.n <= 512 ? d.n : params["num_band"]
+        minimum_bytes = 16.0 * prod(mesh) * (4d.n*stored_columns + 8d.n*params["num_band"])
         if budget > 0 && minimum_bytes > 0.7budget
             error("Initial mesh estimated storage exceeds PBS memory allocation")
         end
