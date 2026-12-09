@@ -28,41 +28,6 @@ end
 # Write wannier90_tb.dat using exact AO position_matrix.h5 when provided, else finite-difference overlap connection.
 function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
     _, nw, nk = size(frames)
-    connection = zeros(ComplexF64, nw, nw, 3, nk)
-    if !isnothing(R_pos)
-        # Exact AO position operator: A^a(k) = 1/2 * [(W_k' r^a(k)' W_k + i sum_b w_b b_a W_k' S(k) W_{k+b}) + h.c.]
-        W_all = [data.C[k] * frames[:, :, k] for k in 1:nk]
-        for k in 1:nk
-            Wk = W_all[k]
-            Sk = data.S[k]
-            kv = data.ks[:, k]
-            # Smooth gauge derivative term: i sum_b w_b b_a W_k' S(k) W_{k+b}
-            SWk = Sk * Wk
-            grad_term = [zeros(ComplexF64, nw, nw) for _ in 1:3]
-            for b in data.K[k].neighbors
-                O_kb = SWk' * W_all[b.k_index]
-                for axis in eachindex(b.b_vector)
-                    grad_term[axis] .+= (im * b.weight * b.b_vector[axis]) .* O_kb
-                end
-            end
-            for axis in 1:3
-                rk = _bloch_pos_sparse(R_pos[axis], kv)
-                A_raw = Wk' * (rk' * Wk) .+ grad_term[axis]
-                connection[:, :, axis, k] .= 0.5 .* (A_raw .+ A_raw')
-            end
-        end
-        header = "AutoWannier Wannier90 tb (exact AO position_matrix.h5)"
-    else
-        for k in 1:nk, b in data.K[k].neighbors
-            M = frames[:, :, k]' * b.overlap * frames[:, :, b.k_index]
-            A = (M - M') / (2im)
-            A[diagind(A)] .= angle.(diag(M))
-            for axis in eachindex(b.b_vector)
-                connection[:, :, axis, k] .-= b.weight * b.b_vector[axis] * A
-            end
-        end
-        header = "AutoWannier Wannier90 tb (finite-difference overlap approx; spectra/DOS only)"
-    end
     lines = readlines(joinpath(out, "wannier90_hr.dat"))
     nr = parse(Int, strip(lines[3]))
     nw_lines = cld(nr, 15)
@@ -76,6 +41,65 @@ function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
             length(cells) < r && push!(cells, (parse(Int, p[1]), parse(Int, p[2]), parse(Int, p[3])))
             hr[parse(Int, p[4]), parse(Int, p[5]), r] = complex(parse(Float64, p[6]), parse(Float64, p[7]))
         end
+    end
+    connection = zeros(ComplexF64, nw, nw, 3, nk)
+    if !isnothing(R_pos)
+        # Exact AO position operator: A^a(k) = 1/2 * [(W_k' r^a(k)' W_k + i W_k' S(k) d_a W_k) + h.c.]
+        # Use spectral Wigner-Seitz derivative d_a W(k) = sum_R (i R_a / N_R) e^{ik.R} W(R) for
+        # exponential k-mesh convergence (eliminates O(b^2) finite-difference error in Berry curvature).
+        n_ao = size(data.C[1], 1)
+        W_arr = Array{ComplexF64,3}(undef, n_ao, nw, nk)
+        for k in 1:nk
+            W_arr[:, :, k] .= data.C[k] * frames[:, :, k]
+        end
+        use_spectral = (Int64(n_ao) * Int64(nw) * Int64(nr) <= 50_000_000)
+        dW_spec = nothing
+        if use_spectral
+            phase_inv = [cis(-2π * (cells[r][1] * data.ks[1, k] + cells[r][2] * data.ks[2, k] + cells[r][3] * data.ks[3, k])) / nk
+                         for k in 1:nk, r in 1:nr]
+            W_R = reshape(W_arr, n_ao * nw, nk) * phase_inv
+            dW_spec = Vector{Array{ComplexF64,3}}(undef, 3)
+            for axis in 1:3
+                R_a = [(lattice[axis, 1] * cells[r][1] + lattice[axis, 2] * cells[r][2] + lattice[axis, 3] * cells[r][3]) for r in 1:nr]
+                phase_da = [(im * R_a[r] / weights[r]) * cis(2π * (cells[r][1] * data.ks[1, k] + cells[r][2] * data.ks[2, k] + cells[r][3] * data.ks[3, k]))
+                            for r in 1:nr, k in 1:nk]
+                dW_spec[axis] = reshape(W_R * phase_da, n_ao, nw, nk)
+            end
+        end
+        for k in 1:nk
+            Wk = @view W_arr[:, :, k]
+            Sk = data.S[k]
+            kv = data.ks[:, k]
+            SWk = Sk * Wk
+            grad_term = if use_spectral
+                [im .* (SWk' * @view(dW_spec[axis][:, :, k])) for axis in 1:3]
+            else
+                gt = [zeros(ComplexF64, nw, nw) for _ in 1:3]
+                for b in data.K[k].neighbors
+                    O_kb = SWk' * @view(W_arr[:, :, b.k_index])
+                    for axis in eachindex(b.b_vector)
+                        gt[axis] .+= (im * b.weight * b.b_vector[axis]) .* O_kb
+                    end
+                end
+                gt
+            end
+            for axis in 1:3
+                rk = _bloch_pos_sparse(R_pos[axis], kv)
+                A_raw = Wk' * (rk' * Wk) .+ grad_term[axis]
+                connection[:, :, axis, k] .= 0.5 .* (A_raw .+ A_raw')
+            end
+        end
+        header = "AutoWannier Wannier90 tb (exact AO position_matrix.h5, spectral WS derivative)"
+    else
+        for k in 1:nk, b in data.K[k].neighbors
+            M = frames[:, :, k]' * b.overlap * frames[:, :, b.k_index]
+            A = (M - M') / (2im)
+            A[diagind(A)] .= angle.(diag(M))
+            for axis in eachindex(b.b_vector)
+                connection[:, :, axis, k] .-= b.weight * b.b_vector[axis] * A
+            end
+        end
+        header = "AutoWannier Wannier90 tb (finite-difference overlap approx; spectra/DOS only)"
     end
     open(joinpath(out, "wannier90_tb.dat"), "w") do io
         println(io, header)
@@ -169,29 +193,28 @@ function verify_hr_roundtrip(hr_path, data, frames)
     return max_diff
 end
 
-"""Count globally disconnected deep semi-core bands separated by a >gap_eV gap below win_lo - margin_eV."""
+"""Count globally disconnected deep semi-core / sub-valence bands separated by a global indirect gap
+> gap_eV below win_lo - margin_eV across all sampled k-points."""
 function _count_deep_semicore(E::Vector{Vector{Float64}}, win_lo::Float64;
-                              gap_eV::Float64=5.0, margin_eV::Float64=8.0, spinful::Bool=false)
+                              gap_eV::Union{Nothing,Float64}=nothing, margin_eV::Float64=2.5, spinful::Bool=false)
     isempty(E) && return 0
-    drops = Int[]
-    for ek in E
-        cut = 0
-        for b in 1:(length(ek) - 1)
-            if ek[b] < win_lo - margin_eV && (ek[b + 1] - ek[b]) > gap_eV
-                cut = b
-            end
+    g_thr = isnothing(gap_eV) ? (spinful ? 2.8 : 4.5) : gap_eV
+    nb = minimum(length, E)
+    cut = 0
+    for b in 1:(nb - 1)
+        top_b = maximum(e -> e[b], E)
+        bot_next = minimum(e -> e[b + 1], E)
+        if top_b < win_lo - margin_eV && (bot_next - top_b) > g_thr
+            cut = b
         end
-        push!(drops, cut)
     end
-    n_drop = minimum(drops)
-    spinful && (n_drop = (n_drop ÷ 2) * 2)
-    return max(0, n_drop)
+    spinful && (cut = (cut ÷ 2) * 2)
+    return max(0, cut)
 end
 
 """Drop `n_drop` lowest bands consistently across data.E, data.full_E, data.C, and data.K neighbor overlaps."""
 function _slice_prepared_drop_low(data, n_drop::Int)
     n_drop <= 0 && return data
-    nk = length(data.E)
     new_E = [e[(n_drop + 1):end] for e in data.E]
     new_full_E = [e[(n_drop + 1):end] for e in data.full_E]
     new_C = [c[:, (n_drop + 1):end] for c in data.C]
@@ -200,6 +223,37 @@ function _slice_prepared_drop_low(data, n_drop::Int)
         kmesh.KPoint(kp.k_index, kp.n_neighbors, new_nb)
     end
     return merge(data, (; E=new_E, full_E=new_full_E, C=new_C, K=new_K))
+end
+
+"""Keep only the first `n_keep` bands (used for exact globally isolated prefix manifolds)."""
+function _slice_prepared_take_first(data, n_keep::Int)
+    n_keep >= length(data.E[1]) && return data
+    new_E = [e[1:n_keep] for e in data.E]
+    new_full_E = [e[1:n_keep] for e in data.full_E]
+    new_C = [c[:, 1:n_keep] for c in data.C]
+    new_K = map(data.K) do kp
+        new_nb = [kmesh.Neighbor(nb.k_index, nb.b_vector, nb.weight, nb.overlap[1:n_keep, 1:n_keep]) for nb in kp.neighbors]
+        kmesh.KPoint(kp.k_index, kp.n_neighbors, new_nb)
+    end
+    return merge(data, (; E=new_E, full_E=new_full_E, C=new_C, K=new_K))
+end
+
+"""Find prefix band counts `w` in [min_nw, max_nw] separated from band w+1 by a global gap >= gap_eV."""
+function _isolated_prefix_counts(E::Vector{Vector{Float64}}, min_nw::Int, max_nw::Int;
+                                 gap_eV::Float64=0.25, spinful::Bool=false)
+    isempty(E) && return Int[]
+    nb = minimum(length, E)
+    hi = min(max_nw, nb - 1)
+    out = Int[]
+    for w in max(1, min_nw):hi
+        spinful && !iseven(w) && continue
+        top_w = maximum(e -> e[w], E)
+        bot_next = minimum(e -> e[w + 1], E)
+        if bot_next - top_w >= gap_eV
+            push!(out, w)
+        end
+    end
+    return out
 end
 
 """Reference spectra at the validation points, through the shared solve & inertia cache.
@@ -255,18 +309,47 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
 end
 
 """Run one Wannier construction with nw functions into dir and score it."""
-function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw; win=nothing, isspinful::Bool=false)
+function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
+                   win=nothing, isspinful::Bool=false, opts::Dict{String,Any}=Dict{String,Any}(),
+                   auto_erfc_mu::Bool=false)
     mkpath(dir)
     c = deepcopy(cfg)
     c["num_wann"] = nw
+    use_data = data
+    if !isnothing(win) && c["scdm_entanglement"] == "erfc" && !haskey(opts, "scdm_mu")
+        # Fast exact path if bands 1..nw form a globally isolated manifold covering all window targets
+        nb_cur = length(data.E[1])
+        is_iso = nw < nb_cur &&
+            (minimum(e -> e[nw + 1], data.E) - maximum(e -> e[nw], data.E) >= 0.25) &&
+            all(e -> count(x -> win[1] <= x <= win[2], e[1:nw]) == count(x -> win[1] <= x <= win[2], e), data.E)
+        if is_iso && !haskey(opts, "subspace_opt_mode")
+            use_data = _slice_prepared_take_first(data, nw)
+            c["num_band"] = nw
+            c["scdm_entanglement"] = "isolated"
+            c["scdm_frozen"] = false
+            c["subspace_opt_mode"] = "none"
+            c["use_MLWF"] = true
+            c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
+            c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
+        elseif auto_erfc_mu
+            # Vitale (2020) automated SCDM-k center/width anchored to the nw-th band
+            e_nw = sort([e[min(nw, length(e))] for e in data.E])
+            med_nw = e_nw[cld(length(e_nw), 2)]
+            c["scdm_mu"] = max(win[2], med_nw)
+            if !haskey(opts, "scdm_sigma")
+                span = max(1.0, maximum(e_nw) - minimum(first.(data.E)))
+                c["scdm_sigma"] = clamp(0.35 * span, 2.5, 6.0)
+            end
+        end
+    end
     args = Dict("deeph_dir" => pre, "scdm_dir" => dir)
-    stats = job.run(c, args, d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful; prepared=data)
+    stats = job.run(c, args, d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful; prepared=use_data)
     mv(joinpath(dir, "wannier_hr.dat"), joinpath(dir, "wannier90_hr.dat"))
     U = h5read(joinpath(dir, "U_optimized.h5"), "U_optimized")
     R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
-    write_tb(dir, 2π * inv(d.B)', data, U, mesh; R_pos)
-    write_centres_xyz(joinpath(dir, "wannier90_centres.xyz"), data, U, d.pos)
-    hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), data, U)
+    write_tb(dir, 2π * inv(d.B)', use_data, U, mesh; R_pos)
+    write_centres_xyz(joinpath(dir, "wannier90_centres.xyz"), use_data, U, d.pos)
+    hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), use_data, U)
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
     open(io -> JSON.print(io, (; points=vec(points), ref, ef, hw, window=win_json)), joinpath(dir, "reference.json"), "w")
     run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
@@ -281,7 +364,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw; win=no
             haskey(stats, k) && (metrics[k] = stats[k])
         end
     end
-    return metrics, U
+    return metrics, U, use_data
 end
 
 function build(pre_in, out, cli, report, state)
@@ -334,7 +417,7 @@ function build(pre_in, out, cli, report, state)
             hw = spec.halfwidth
             win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
         end
-        params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing))
+        params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing), spinful=isspinful)
         state[:params] = params
         report["parameters"] = params
         report["parameter_sources"] = sources
@@ -473,8 +556,35 @@ function build(pre_in, out, cli, report, state)
             end
         end
         report["semicore_excluded_bands"] = semicore_dropped
+        # Detect sparse-frozen window (empty frozen states at some k-points, typical of 3D wide-band
+        # semiconductors/oxides/metals under narrow Ef windows). Unanchored joint_manifold drifts at
+        # empty-frozen k-points, so switch to smooth erfc SCDM + MLWF unless user explicitly pinned mode.
+        sparse_frozen = false
+        min_nw_auto = nf
+        isolated_nws = Int[]
+        if !isnothing(win)
+            empty_frozen_k = count(e -> count(x -> win[1] <= x <= win[2], e) == 0, data.E)
+            sparse_frozen = empty_frozen_k > 0
+            if sparse_frozen && !haskey(opts, "subspace_opt_mode")
+                cfg["subspace_opt_mode"] = "none"
+                cfg["use_MLWF"] = true
+                cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 1500))
+                cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 180.0))
+                cfg["scdm_allow_rank_deficient_init"] = true
+                if !haskey(opts, "scdm_entanglement_kernel")
+                    cfg["scdm_entanglement"] = "erfc"
+                end
+            end
+            if cfg["scdm_entanglement"] == "erfc"
+                n_below_hi = maximum(e -> count(<=(win[2]), e), data.E)
+                min_nw_auto = max(nf, n_below_hi)
+                isolated_nws = _isolated_prefix_counts(data.E, min_nw_auto, cfg["num_band"]; spinful=isspinful)
+            end
+        end
+        report["sparse_frozen_fallback"] = sparse_frozen
         auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates") && (d.n <= 512 || mesh[3] > 1)
-        candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful)
+        candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful,
+                                         min_nw=min_nw_auto, isolated_nws=isolated_nws)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
         points = [(collect(I.I) .- 0.5) ./ mesh for I in CartesianIndices(Tuple(mesh))]
         for k in points
@@ -487,10 +597,13 @@ function build(pre_in, out, cli, report, state)
         report["eigensolver_backend"] = cfg["eigensolver"]
         reference_seconds = @elapsed ref = reference_spectra(d, vec(points), eff_ef, hw, cfg, directory; trs, dense=dense_backend, win)
         results = Dict{String,Any}[]
+        data_by_nw = Dict{Int,Any}()
         for nw in candidates
             dir = length(candidates) == 1 ? out : joinpath(out, "candidates", "nw-$nw")
-            metrics, U = construct(dir, pre, d, cfg, data, nw, mesh, points, ref, eff_ef, hw; win, isspinful)
+            metrics, U, used_data = construct(dir, pre, d, cfg, data, nw, mesh, points, ref, eff_ef, hw;
+                                              win, isspinful, opts, auto_erfc_mu=sparse_frozen)
             push!(results, metrics)
+            data_by_nw[nw] = used_data
             if auto_esc && judge_quality(metrics, params)[1] == "passed"
                 break
             end
@@ -504,11 +617,12 @@ function build(pre_in, out, cli, report, state)
             end
         end
         nw = chosen["num_wann"]
+        chosen_data = get(data_by_nw, nw, data)
         merge!(report, chosen)
         haskey(cfg, "selection") && merge!(report, cfg["selection"])
         if get(opts, "export_wannier90", true)
             report["external"] = try
-                export_and_crosscheck(out, d, data, h5read(joinpath(out, "U_optimized.h5"), "U_optimized"), mesh, cfg, opts)
+                export_and_crosscheck(out, d, chosen_data, h5read(joinpath(out, "U_optimized.h5"), "U_optimized"), mesh, cfg, opts)
             catch err
                 Dict("status" => "error", "reason" => sprint(showerror, err))
             end

@@ -19,10 +19,14 @@
     c4 = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "auto"])
     @test c4.auto_target == true
 
-    # 2. auto_escalate + spinful even num_wann_candidates
+    # 2. auto_escalate + spinful even num_wann_candidates + isolated prefix priority
     p_def, _, _ = FewbandLib.resolve_parameters(Dict(), 100)
     @test FewbandLib.num_wann_candidates(Dict(), p_def, 3; auto_escalate=true) == [6, 10, 14]
     @test all(iseven, FewbandLib.num_wann_candidates(Dict(), p_def, 3; auto_escalate=true, spinful=true))
+    p_soc, _, _ = FewbandLib.resolve_parameters(Dict(), 190; spinful=true)
+    @test p_soc["num_band"] == 80
+    c_iso = FewbandLib.num_wann_candidates(Dict(), p_soc, 14; auto_escalate=true, spinful=true, min_nw=20, isolated_nws=[30])
+    @test first(c_iso) == 30 && all(iseven, c_iso) && all(>=(20), c_iso)
 
     # 3. position_matrix.h5 deepx_dock (3 x num_entries) parsing (spinless & spinful)
     include(joinpath(@__DIR__, "..", "..", "workflow", "deeph_v1.jl"))

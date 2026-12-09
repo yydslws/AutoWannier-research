@@ -2,13 +2,14 @@ using Printf
 import Wannier
 
 """Write a Wannier90-format _hr.dat.
-For 3D meshes (mesh[3] > 1) when `lattice` (3x3 columns = direct lattice vectors in Angstrom)
-is provided, uses exact Wigner-Seitz R-vectors and degeneracies via Wannier.get_Rvectors_ws
-so oblique 3D cells (FCC/BCC/triclinic) avoid rectangular-box truncation error."""
+When `lattice` (3x3 columns = direct lattice vectors in Angstrom) is provided and at least one
+k-mesh dimension exceeds 1 (1D/2D/3D), uses exact Wigner-Seitz R-vectors and degeneracies via
+Wannier.get_Rvectors_ws so oblique 2D/3D cells (hexagonal/FCC/BCC/triclinic) avoid rectangular-box
+truncation error."""
 function write_wannier_hr(path, H, ks, mesh; lattice=nothing)
     nw, _, nk = size(H)
     prod(mesh) == nk || error("Hamiltonian and k mesh differ")
-    if !isnothing(lattice) && mesh[3] > 1
+    if !isnothing(lattice) && any(m -> m > 1, mesh)
         Rws = redirect_stdout(devnull) do
             Wannier.get_Rvectors_ws(Wannier.Mat3(Float64.(lattice)), Int.(mesh))
         end

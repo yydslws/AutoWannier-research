@@ -199,7 +199,7 @@ Resolve the solver parameters. Every value carries its source (`default`, `confi
 or `controller`) so the report can count manual parameters.
 `n` is the AO dimension; `target_hint` the requested target count if known.
 """
-function resolve_parameters(opts, n; target_hint=nothing)
+function resolve_parameters(opts, n; target_hint=nothing, spinful::Bool=false)
     params = Dict{String,Any}()
     sources = Dict{String,String}()
     pick(key) = haskey(opts, key) ? (opts[key], "config") : (DEFAULTS[key], "default")
@@ -217,8 +217,9 @@ function resolve_parameters(opts, n; target_hint=nothing)
     if haskey(opts, "num_band")
         params["num_band"] = opts["num_band"]; sources["num_band"] = "config"
     else
-        need = isnothing(target_hint) ? 32 : max(16, 4 * target_hint + 2)
-        params["num_band"] = max(need, 32); sources["num_band"] = "controller"
+        base_nb = spinful ? 80 : 32
+        need = isnothing(target_hint) ? base_nb : max(16, 4 * target_hint + 2)
+        params["num_band"] = max(need, base_nb); sources["num_band"] = "controller"
     end
     params["num_band"] = min(n - 2, params["num_band"])
     params["num_band"] >= 2 || error("Input dimension $n is too small")
@@ -235,7 +236,8 @@ end
 _round_even_up(x::Int, hi::Int) = iseven(x) ? x : (x + 1 <= hi ? x + 1 : max(2, x - 1))
 
 """Candidate Wannier counts for the controller: explicit num_wann wins, else a short scan."""
-function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinful::Bool=false)
+function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinful::Bool=false,
+                             min_nw::Int=nf, isolated_nws::Vector{Int}=Int[])
     nb = params["num_band"]
     if haskey(opts, "num_wann")
         return [opts["num_wann"]]
@@ -244,21 +246,35 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
         c = filter(w -> nf <= w <= nb && (!spinful || iseven(w)), params["num_wann_candidates"])
         return c
     end
-    if !auto_escalate
+    floor_nw = clamp(max(nf, min_nw), nf, nb)
+    spinful && (floor_nw = _round_even_up(floor_nw, nb))
+    if !auto_escalate && isempty(isolated_nws) && min_nw <= nf
         w = min(2nf, nb)
         spinful && (w = _round_even_up(max(nf, w), nb))
         return [w]
     end
-    raw = Int[
-        clamp(2 * nf, nf, nb),
-        clamp(max(2 * nf + 4, 3 * nf), nf, nb),
-        clamp(max(2 * nf + 8, 4 * nf), nf, nb),
-    ]
+    iso = filter(w -> floor_nw <= w <= nb && (!spinful || iseven(w)), isolated_nws)
+    if min_nw > nf
+        step = spinful ? 4 : 2
+        raw = vcat(iso, Int[
+            clamp(floor_nw, floor_nw, nb),
+            clamp(floor_nw + step, floor_nw, nb),
+            clamp(floor_nw + 2 * step, floor_nw, nb),
+            clamp(floor_nw + 3 * step, floor_nw, nb),
+        ])
+    else
+        raw = vcat(iso, Int[
+            clamp(2 * nf, floor_nw, nb),
+            clamp(max(2 * nf + 4, 3 * nf), floor_nw, nb),
+            clamp(max(2 * nf + 8, 4 * nf), floor_nw, nb),
+        ])
+    end
     if spinful
         raw = [_round_even_up(w, nb) for w in raw]
-        raw = filter(w -> w >= nf && w <= nb && iseven(w), raw)
+        raw = filter(w -> w >= floor_nw && w <= nb && iseven(w), raw)
     end
-    return unique(raw)
+    out = unique(raw)
+    return length(out) > 4 ? out[1:4] : out
 end
 
 """Pick the best candidate: fewest ghost/unmatched states, then lowest RMS, then smaller nw."""

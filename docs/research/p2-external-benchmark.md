@@ -23,7 +23,7 @@
    - 修复 `aw.mmn` b 矢量排序后，`Wannier.jl` 与 `Wannier90` 算出的 $\Omega_I$ 逐位吻合（hBN 9 位、MoS₂ 7 位、TBG76 7 位），`WannierIO.read_w90_tbdat` 读回差 **`0.0 eV`**，`WannierTools 2.2.1 (wt.x)` 读回体能带差 **`4.95–4.99e-10 eV`**（远优于 `1e-6 eV` 门槛），带真实 `wannier90.x` 的 `tests/cli/test_fewband_contract.py` **8/8 全绿**。
 2. **默认解纠缠与局域化核心：保留 AutoWannier 原生 `SplitJointManifold` 为默认，并记录 2D WS 折叠增益**：
    - **稳健性优势**：在 2D 单层体系（hBN、MoS₂）上，`Wannier90 SMV` 即使在无 bug 的 `aw.mmn` 下仍因原子位于 `z≈c/2` 跨面外真空分支割线而劣化到 **819.8 / 177.6 meV**；`Wannier.jl disentangle` 在 `hBN`（144.4 meV）上慢且偏大，在 `TBG76` 上产生 **122 个跨带隙假带**。AutoWannier 原生 `SplitJointManifold` 在全部三个体系上保持 **0 假带** 且稳定达标（0.197 / 0.443 / 3.717 meV），并直接承载至 `TBG11164`（145,132 AO → 24 WF）。
-   - **重要改进线索（2D Wigner-Seitz 折叠）**：观察“Wannier90 透传（复用 AutoWannier 同一组规范 `U`，仅换用 W90 的 WS 实空间折叠）”一列，hBN / MoS₂ / TBG76 分别进一步降至 **0.038 / 0.137 / 2.591 meV**（且 TBG76 上比 `Wannier90 SMV` 从头跑的 2.662 meV 还低），说明目前 `jobs/wannier_hr.jl` 仅在 3D（`mesh[3]>1`）启用 WS 折叠，后续对 2D 斜六角晶胞（`hBN/MoS₂/TBG`）也接入 2D WS 折叠即可零成本再降 30%–80% 插值误差。
+   - **2D Wigner-Seitz 折叠已实装落地（`jobs/wannier_hr.jl`）**：基于上述“Wannier90 透传 WS”线索，现已将 `Wannier.get_Rvectors_ws` 推广至所有 1D/2D/3D 网格（`any(>(1), mesh)`），自动同步作用于 `_hr.dat` 与 `_tb.dat`。`workflow/regression_stage0.py` 实测（`2026754`，3/3 PASSED）：**`hBN` `0.197 → 0.0269 meV`（7.3×）、`MoS₂` `0.443 → 0.1387 meV`（3.2×）、`TBG76` `3.717 → 2.2924 meV`（1.62×，已全面反超 `Wannier90 SMV` 2.662 meV 与透传 2.591 meV，全 0 假带）**。
 3. **直接采纳的外部成熟生态组件（`workflow/w90_bridge.jl`、`workflow/dock_bridge.jl`、`workflow/petsc_slepc_solver.py`）**：
    - **`WannierIO.jl`**：标准 `.win/.eig/.mmn/.amn` 导出 + `_tb.dat` 读回逐点对账；
    - **`Wannier.jl`**：提供 `get_Rvectors_ws` / `get_Rvectors_mdrs` 及可选外部对照；
