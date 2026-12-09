@@ -12,6 +12,7 @@ include("spin_mode.jl")
 include("input_validate.jl")
 include(joinpath(@__DIR__, "solver_backend.jl"))
 include(joinpath(@__DIR__, "dock_bridge.jl"))
+include(joinpath(@__DIR__, "pdwf_shells.jl"))
 using .FewbandLib
 const job = job_scdm_entanglement
 
@@ -340,7 +341,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     c = deepcopy(cfg)
     c["num_wann"] = nw
     use_data = data
-    if !haskey(opts, "scdm_mu")
+    if get(c, "init_method", "scdm") != "pdwf" && !haskey(opts, "scdm_mu")
         if !isnothing(win)
             # Fast exact path if bands 1..nw form a globally isolated manifold covering all window targets
             nb_cur = length(data.E[1])
@@ -810,7 +811,8 @@ function build(pre_in, out, cli, report, state)
         can_auto_recover = auto_esc && !isspinful && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
 
         function _run_phase!(phase_tag::String, cfg_p::Dict{String,Any}, data_p, nws::Vector{Int},
-                             mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false)
+                             mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false,
+                             val_source::String="initial_halfgrid")
             passed_any = false
             last_err = nothing
             for nw_try in nws
@@ -821,6 +823,7 @@ function build(pre_in, out, cli, report, state)
                                                       win, isspinful, opts, auto_erfc_mu=auto_erfc)
                     metrics["phase"] = phase_tag
                     metrics["kmesh"] = copy(mesh_p)
+                    metrics["validation_set_source"] = val_source
                     push!(results, metrics)
                     push!(cand_dirs, dir_try)
                     push!(cand_datas, used_data)
@@ -841,59 +844,114 @@ function build(pre_in, out, cli, report, state)
             return passed_any
         end
 
+        init_val_source = haskey(opts, "validation_points_file") ? "custom_file" : "initial_halfgrid"
         # Phase 1: default automated strategy
-        passed = _run_phase!("default", cfg, data, candidates, mesh, points, ref; auto_erfc=sparse_frozen)
+        passed = _run_phase!("default", cfg, data, candidates, mesh, points, ref;
+                             auto_erfc=sparse_frozen, val_source=init_val_source)
 
-        # Phase 2: automatic complementary disentanglement recovery (erfc + SMV + MLWF, then SMV-warmstarted manifold)
+        # Phase 2: automatic complementary disentanglement recovery
+        # 2a: Symmetry-preserving complete-shell PDWF (S^{1/2}C + mandatory target freeze + SMV alpha=0.5 + MLWF)
+        # 2b: Vitale erfc SCDM + frozen-exact damped SMV + MLWF
+        # 2c: SMV-warmstarted erfc joint/split_joint manifold
         if !passed && can_auto_recover && d.n <= 1024
             try
                 best_so_far = choose_candidate(results)
                 best_nw_1 = isnothing(best_so_far) ? first(candidates) : Int(best_so_far["num_wann"])
                 nb_cur = length(data.E[1])
-                n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
-                hi_cap_nw = (nf <= 6 && nb_cur >= 24) ? min(6 * nf, nb_cur - 2) : clamp(max(n_below_rec, nf) + 4, nf, nb_cur)
-                rec_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[
-                    best_nw_1,
-                    hi_cap_nw,
-                    clamp(max(n_below_rec, nf) + 2, nf, nb_cur),
-                ]))
-                isempty(rec_nws) && (rec_nws = [best_nw_1])
-                rec_nws = rec_nws[1:min(2, length(rec_nws))]
 
-                # Phase 2a: Vitale erfc SCDM + textbook frozen-exact damped SMV (alpha=0.5) + MLWF (fast, robust for metals & 3D)
-                cfg_smv = deepcopy(cfg)
-                cfg_smv["scdm_entanglement"] = "erfc"
-                cfg_smv["scdm_allow_rank_deficient_init"] = true
-                cfg_smv["subspace_opt_mode"] = "damped_smv"
-                cfg_smv["subspace_opt_alpha"] = 0.5
-                cfg_smv["subspace_opt_lambda"] = 0.0
-                cfg_smv["subspace_opt_prox"] = 0.0
-                cfg_smv["subspace_opt_iters"] = 300
-                cfg_smv["subspace_opt_seconds"] = 60.0
-                cfg_smv["use_MLWF"] = true
-                cfg_smv["mlwf_iterations"] = 1500
-                cfg_smv["mlwf_seconds"] = 120.0
-                push!(phases_run, "recovery_smv")
-                passed = _run_phase!("recovery_smv", cfg_smv, data, rec_nws, mesh, points, ref; auto_erfc=true)
+                # Phase 2a: Complete-shell S-orthogonal PDWF (small/medium non-spinful cells: metals & cross-gap semiconductors)
+                if d.n <= 512 && !isspinful
+                    tgt_ids_k = !isnothing(win) ?
+                        [findall(x -> win[1] <= x <= win[2], e) for e in data.E] :
+                        cfg["target_local_ids"]
+                    n_below_pd = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
+                    pd_min_nw = max(nf, min(n_below_pd, nb_cur - 2))
+                    pd_max_nw = min(nb_cur - 1, max(n_below_pd + 8, 2 * nf + 6, 18))
+                    pdwf_sets = select_pdwf_projector_sets(
+                        pre, d.counts, data.E, data.C, data.S, tgt_ids_k;
+                        min_nw=pd_min_nw, max_nw=pd_max_nw, max_sets=3)
+                    if !isempty(pdwf_sets)
+                        push!(phases_run, "recovery_pdwf")
+                        for proj_ids in pdwf_sets
+                            nw_p = length(proj_ids)
+                            cfg_pd = deepcopy(cfg)
+                            cfg_pd["init_method"] = "pdwf"
+                            cfg_pd["scdm_frozen"] = false
+                            cfg_pd["pdwf_projector_ids"] = proj_ids
+                            cfg_pd["pdwf_mandatory_frozen_ids"] = tgt_ids_k
+                            cfg_pd["pdwf_pmax"] = 0.90
+                            cfg_pd["pdwf_pmin"] = 0.01
+                            cfg_pd["pdwf_froz_max_eV"] = minimum(first.(data.E)) - 1.0
+                            cfg_pd["subspace_opt_mode"] = "damped_smv"
+                            cfg_pd["subspace_opt_alpha"] = 0.5
+                            cfg_pd["subspace_opt_lambda"] = 0.0
+                            cfg_pd["subspace_opt_prox"] = 0.0
+                            cfg_pd["subspace_opt_iters"] = 300
+                            cfg_pd["subspace_opt_seconds"] = 60.0
+                            cfg_pd["use_MLWF"] = true
+                            cfg_pd["mlwf_iterations"] = 1500
+                            cfg_pd["mlwf_seconds"] = 120.0
+                            passed = _run_phase!("recovery_pdwf", cfg_pd, data, Int[nw_p], mesh, points, ref;
+                                                 auto_erfc=false, val_source=init_val_source)
+                            passed && break
+                        end
+                    end
+                end
 
-                # Phase 2b: SMV-warmstarted erfc joint/split_joint manifold on best candidate (small & medium cells)
-                if !passed && d.n <= 1024
-                    best_2 = choose_candidate(results)
-                    best_nw_2 = isnothing(best_2) ? best_nw_1 : Int(best_2["num_wann"])
-                    jm_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[best_nw_2, hi_cap_nw]))
-                    isempty(jm_nws) && (jm_nws = [best_nw_2])
-                    jm_nws = jm_nws[1:min(2, length(jm_nws))]
-                    cfg_jm = deepcopy(cfg)
-                    cfg_jm["scdm_entanglement"] = "erfc"
-                    cfg_jm["scdm_allow_rank_deficient_init"] = true
-                    cfg_jm["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
-                    cfg_jm["pre_joint_smv"] = true
-                    cfg_jm["subspace_opt_iters"] = 1000
-                    cfg_jm["subspace_opt_seconds"] = 120.0
-                    cfg_jm["subspace_opt_post_mlwf_iters"] = 500
-                    cfg_jm["subspace_opt_post_mlwf_seconds"] = 60.0
-                    push!(phases_run, "recovery_joint")
-                    passed = _run_phase!("recovery_joint", cfg_jm, data, jm_nws, mesh, points, ref; auto_erfc=true)
+                # Phase 2b: Vitale erfc SCDM + textbook frozen-exact damped SMV (alpha=0.5) + MLWF
+                # Skip slower SCDM recovery phases when PDWF already reached near-passing accuracy (<= 2.5*tol, <= 2 ghosts).
+                pd_best = choose_candidate(results)
+                pd_strong = !isnothing(pd_best) &&
+                    get(pd_best, "phase", "") == "recovery_pdwf" &&
+                    something(get(pd_best, "excess_window_states", 0), 0) <= 2 &&
+                    something(get(pd_best, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
+                if !passed && !pd_strong
+                    n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
+                    hi_cap_nw = (nf <= 6 && nb_cur >= 24) ? min(6 * nf, nb_cur - 2) : clamp(max(n_below_rec, nf) + 4, nf, nb_cur)
+                    rec_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[
+                        best_nw_1,
+                        hi_cap_nw,
+                        clamp(max(n_below_rec, nf) + 2, nf, nb_cur),
+                    ]))
+                    isempty(rec_nws) && (rec_nws = [best_nw_1])
+                    rec_nws = rec_nws[1:min(2, length(rec_nws))]
+
+                    cfg_smv = deepcopy(cfg)
+                    cfg_smv["scdm_entanglement"] = "erfc"
+                    cfg_smv["scdm_allow_rank_deficient_init"] = true
+                    cfg_smv["subspace_opt_mode"] = "damped_smv"
+                    cfg_smv["subspace_opt_alpha"] = 0.5
+                    cfg_smv["subspace_opt_lambda"] = 0.0
+                    cfg_smv["subspace_opt_prox"] = 0.0
+                    cfg_smv["subspace_opt_iters"] = 300
+                    cfg_smv["subspace_opt_seconds"] = 60.0
+                    cfg_smv["use_MLWF"] = true
+                    cfg_smv["mlwf_iterations"] = 1500
+                    cfg_smv["mlwf_seconds"] = 120.0
+                    push!(phases_run, "recovery_smv")
+                    passed = _run_phase!("recovery_smv", cfg_smv, data, rec_nws, mesh, points, ref;
+                                         auto_erfc=true, val_source=init_val_source)
+
+                    # Phase 2c: SMV-warmstarted erfc joint/split_joint manifold on best candidate (small & medium cells)
+                    if !passed && d.n <= 1024
+                        best_2 = choose_candidate(results)
+                        best_nw_2 = isnothing(best_2) ? best_nw_1 : Int(best_2["num_wann"])
+                        jm_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[best_nw_2, hi_cap_nw]))
+                        isempty(jm_nws) && (jm_nws = [best_nw_2])
+                        jm_nws = jm_nws[1:min(2, length(jm_nws))]
+                        cfg_jm = deepcopy(cfg)
+                        cfg_jm["scdm_entanglement"] = "erfc"
+                        cfg_jm["scdm_allow_rank_deficient_init"] = true
+                        cfg_jm["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+                        cfg_jm["pre_joint_smv"] = true
+                        cfg_jm["subspace_opt_iters"] = 1000
+                        cfg_jm["subspace_opt_seconds"] = 120.0
+                        cfg_jm["subspace_opt_post_mlwf_iters"] = 500
+                        cfg_jm["subspace_opt_post_mlwf_seconds"] = 60.0
+                        push!(phases_run, "recovery_joint")
+                        passed = _run_phase!("recovery_joint", cfg_jm, data, jm_nws, mesh, points, ref;
+                                             auto_erfc=true, val_source=init_val_source)
+                    end
                 end
             catch err
                 push!(get!(report, "warnings", String[]), "Auto-recovery Phase 2 skipped due to error: $(sprint(showerror, err))")
@@ -924,6 +982,12 @@ function build(pre_in, out, cli, report, state)
                         b_sel = cfg_ref["selection"]["bands"]
                         cfg_ref["target_local_ids"] = [collect(b_sel .- semicore_dropped) for _ in 1:size(data_ref.ks, 2)]
                     end
+                    if get(cfg_ref, "init_method", "scdm") == "pdwf"
+                        cfg_ref["pdwf_mandatory_frozen_ids"] = !isnothing(win) ?
+                            [findall(x -> win[1] <= x <= win[2], e) for e in data_ref.E] :
+                            cfg_ref["target_local_ids"]
+                        cfg_ref["pdwf_froz_max_eV"] = minimum(first.(data_ref.E)) - 1.0
+                    end
                     # Strict apples-to-apples validation set across coarse and refined k-meshes:
                     # reuse exact (points, ref) when disjoint from next_mesh (e.g. 8^3 half-grid vs 10^3 = 0 overlap);
                     # otherwise build an irrational-offset grid disjoint from BOTH mesh and next_mesh, and rescore
@@ -932,6 +996,7 @@ function build(pre_in, out, cli, report, state)
                         pts_cmp = points
                         ref_cmp = ref
                         pre_cmp_metrics = best_pre_ref
+                        ref_val_source = "initial_halfgrid_disjoint"
                     else
                         shift = [next_mesh[d] > 1 ? sqrt(2.0) / 100.0 : 0.0 for d in 1:3]
                         pts_cmp = [mod.(k .+ shift, 1.0) for k in points]
@@ -945,12 +1010,13 @@ function build(pre_in, out, cli, report, state)
                             JSON.parsefile(joinpath(td_cmp, "metrics.json"))
                         end
                         pre_cmp_metrics["num_wann"] = best_pre_ref["num_wann"]
+                        ref_val_source = "shared_irrational_offset"
                     end
                     nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
                     push!(phases_run, "refined_kmesh")
                     n_before = length(results)
                     _run_phase!("refined_kmesh", cfg_ref, data_ref, Int[nw_ref], next_mesh, pts_cmp, ref_cmp;
-                                auto_erfc=cand_auto_erfc[best_pre_idx])
+                                auto_erfc=cand_auto_erfc[best_pre_idx], val_source=ref_val_source)
                     if length(results) > n_before
                         ref_res = results[end]
                         ref_res["same_validation_set_comparison"] = true

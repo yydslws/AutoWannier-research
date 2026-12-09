@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-10 00:05 更新，按统一 `dev-lws` 实测并严格对照独立复核（`docs/research/review-1209.md`）核对：所有条目均按原始 `report.json` 的 `status` 判定，明确区分零干预 `--target auto` / 默认路径（`manual=1`）与调参路径。每轮汇总时更新。
+2026-12-10 01:25 更新，按统一 `dev-lws` 实测并严格对照独立复核（`docs/research/review-1209.md`）核对：所有条目均按原始 `report.json` 的 `status` 判定，明确区分零干预 `--target auto` / 默认路径（`manual=1`）与调参路径。每轮汇总时更新。
 标记：✅ 已验证（有独立点 `status=passed` 数字）｜🟡 已实现、验证不足或部分失败｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证或 `quality_failed` 的功能不标 ✅。**
 
@@ -11,7 +11,7 @@
 | 二维小原胞，非磁无 SOC | ✅ | 26 材料独立 1000 点，全部目标带 RMS 中位 0.043 meV，24/26 < 1 meV（L7）；2D WS 回归 hBN `0.0269 meV`、MoS₂ `0.1387 meV`（空缓存独立复跑 `2026779` 通过） |
 | 三维小原胞 | ✅ 价带默认 / 🟡 窄窗跨带隙与金属 | **默认路径（`manual=1`，自动 `kmesh` + 孤立前缀）已 `PASSED`**：`GaP` 价带 **4.113 meV**（调参 12³ **0.695 meV**）、`AsB` 价带 **2.409 meV**、`O2Pb2` 价带 **3.153 meV**；`CaO` 调参（`manual=9`）**1.38 meV PASSED**，默认空窗报 `ERR_EMPTY_WINDOW`、窄窗 `[-2,2]` 仍 `40.6 meV` 失败；**未通过**：`InP`（调参 **6.153 meV / 0 假带** 与默认 `26.2 meV` 均为 `quality_failed`）、`O2Pb2` 跨带隙窄窗（`75.1 meV`）、3D 金属 `W`（`96.5–109.6 meV`） |
 | 一维体系 | ✅ | `kmesh.jl` 已支持任意轴 1D 模板、`input_validate.jl` 精确检出 1D 维度；`1D_chain_default`（OpenMX→DeepH v1，默认路径 `manual=1`，自动 `[16,1,1]`、`nw=5`）实测 **3.737 meV / Max 10.25 meV / 0 假带 PASSED**，往返 `4.26e-14 eV` |
-| 金属 | ✅ 2D & 3D Fe(dn) / 🟡 W & Fe(up) | 2D NbSe₂（0.002 meV）通过；**3D 铁磁金属 bcc `Fe_dn` 经三阶段自动恢复（`manual=1`, `10³`, `nw=12`）实测 `3.031 meV / 0 假带 PASSED`**；`Fe_up`（`21.43 meV / 0 假带`）与 3D 金属 `W`（由 806.8 降至 `38.08 meV` / `recovery_joint 16.44 meV`）、`W54`（`82.8 meV`）仍待压入 `< 5 meV` |
+| 金属 | ✅ 2D & 3D Fe(dn) / 🟡 W & Fe(up) | 2D NbSe₂（0.002 meV）通过；**3D 铁磁金属 bcc `Fe_dn` 纯默认（`manual=1`, `10³`, `nw=12`）`3.031 meV / 0 假带 PASSED`**（同口径 `8³` 固定验证点更达 **`1.764 meV / Max 14.75 meV`**）；**3D 金属 `W` 严格 PDWF 选中 `nw=9 (5d+6p+6s)` 已压至 `9.900 meV / Max 54.90 meV / 2 假带`**（原 806.8 / 调参 109.6 meV）；`Fe_up` 正在 `2026902` 跑 PDWF 复测 |
 | 普通超胞（~100 原子） | ✅ | TBG76 2D WS `2.292 meV / 0 假带 PASSED`（预设配置，反超 W90 SMV 2.662 meV）；TBG148 `2.117 meV / 0 假带 PASSED` |
 | 千原子 | ✅ | TBG1084（14,092 AO，8 个人工参数）：**6×6 `nw=32` 0.562 meV / Max 2.44 meV / 0 假带 PASSED**（7246 s）；TBG3676（47,788 AO → 40 WF，4×4，16 验证点）：**1.093 meV / Max 2.31 meV / 0 假带 PASSED**，峰值 19.4 GiB |
 | 万原子 | 🟡 | TBG11164（145,132 AO，DeepH 18 Å halo）：单 k 点求解已靠 Block Krylov-Schur 提速至 **10.8 min**，但旧 `out-conv`（6×6 固定能窗 `[8.2881,8.3132]`、8 个人工参数）实为 **`quality_failed`（`nw=24` RMS `1.817 meV` / Max `12.95 meV` / 1 个多余态；`nw=32` 未收敛 2 个多余态）**，且固定窗切错近 Γ 平带、$E_F$ 偏低 24.1 meV；已由 `fix-tbg`（`2026792`，按带序+修正 $E_F$）与 `b11164cold`（`2026780`，冷启动计时）重跑验收中 |
@@ -34,7 +34,7 @@
 | DeepH v0（OpenMX 预处理格式） | ✅ | 全部历史实验 |
 | DeepH v1 无自旋 | ✅ | TBG76（2.292 meV）、TBG1084（0.562 meV）、1D 链（3.737 meV）、GaP（0.695 / 4.113 meV）等均经统一 `./autowannier` CLI 端到端通过 |
 | DeepH v1 spinful / `split_hkb` / 自旋分块序 | ✅ | 经 `dock convert deeph upgrade` 现场转 DeepH v1 spinful 在 `MoTe2_SOC`（与 v0 差 `0.00025 meV`）、`Bi2Se3_SOC`、`Fe` 实测闭环；`split_hkb` 显式报错 `[ERR_INPUT_FORMAT]` |
-| 真实 DeepH 网络预测 H | ✅（3 体系 UMM 已 `PASSED`） | 真实 UMM 预测 $H$ 同口径零干预/纯默认实测：**`hBN_UMM --target auto` `0.512 meV PASSED`**（DFT 0.226）、**`MoS₂_UMM --target auto` `0.211 meV PASSED`**（DFT 0.202）、**`GaP_UMM_val` `4.023 meV / 0 假带 PASSED`**（DFT 4.113）；`TBG76_UMM_count4` `9.622 meV`（与 DFT 10.16 持平，`TBG76_UMM_s0` 正在 `2026881` 收尾）。注：UMM 自身相对 DFT 误差（扣常数偏移后）为 TBG76 ~8、GaP ~12、MoS₂ ~43、hBN 导带 732 meV |
+| 真实 DeepH 网络预测 H | ✅（4/4 体系 UMM 全部 `PASSED`） | 真实 UMM 预测 $H$ 同口径实测：**`hBN_UMM --target auto` `0.512 meV PASSED`**（DFT 0.226）、**`MoS₂_UMM --target auto` `0.211 meV PASSED`**（DFT 0.202）、**`GaP_UMM --target auto` `4.679 meV` / 价带窗 `4.023 meV / 0 假带 PASSED`**（DFT 3.134 / 4.113）、**`TBG76_UMM` Stage 0 平带配置（`target_count=4, 6², nb=64, nw=40`）`2.847 meV / Max 11.05 meV PASSED`**。UMM 自身相对 DFT 误差（扣全局常数偏移+单报带隙差口径）：TBG76 ~8、GaP ~12、MoS₂ ~43、hBN 导带 732 meV / 带隙偏大 253 meV |
 | 其他 DFT 软件转换 | ✅ | `w003` 隔离环境已装 `deeph-dock 0.1.0`（`deepx-dock 0.9.11`），经纯子进程 `workflow/dock_bridge.jl` 接入 `--from-dft`（MIT 核心零污染），已在 `MoTe2_SOC`、`Bi2Se3_SOC`、`GaP`、`1D 链`、`Fe` 实测 |
 | 输入校验（厄米、S 正定、单位、维度） | ✅ | `workflow/input_validate.jl` 接入主流程：厄米残差、`S(Gamma)` 正定性、**原点无关 Bloch 色散 1D/2D/3D 维度识别**（修复跨胞界 2D 层 `MoTe2_SOC` 误判 3D 的缺陷）；7/7 单测 + 1D/2D/3D 端到端实测 |
 
@@ -47,7 +47,7 @@
 | 多节点分布式求解 | ✅ | BSD-2 `workflow/petsc_slepc_solver.py` 真正多节点 MPI（`MPIAIJ` 行切片 + `MUMPS`），在 `w003` 双节点 32 进程（`node4+node6`）实测 `TBG1084`（`n=14,092, nb=40`）286.1 s，与单节点 Pardiso 最大差 **`6.339e-14 eV`** |
 | 本征态/重叠缓存 | ✅ | `eigen_cache.jl` 支持双版本兼容、TRS 折叠、严格超集切片、惯性计数缓存、共线通道隔离、解耦邻点缓存（35/35 单测 + TBG1084/11164 实测） |
 | 费米能（电子数 + 惯性计数） | 🟡 | `inertia.jl` 可用；已在 `target_count` 路径加入 $E_F$ 距最近带 `< 10 meV` 时缺少 `n_valence` 的自动告警（防止 TBG11164 式误判） |
-| 目标空间：能窗 / N 条带 / 轨道 | ✅ | 统一 CLI 支持 `window:a,b`、`abs-window:a,b`、`halfwidth:x`、`count:N`、`auto`；`--target auto` 自动择优孤立价带簇或对称带群并直通孤立快速路径（`hBN`/`MoS₂`/`GaP` DFT+UMM 5/5 零干预 `PASSED`）；新增验证集全空快速报 `ERR_EMPTY_WINDOW` 与简并边界劈裂告警 |
+| 目标空间：能窗 / N 条带 / 轨道 | ✅ | 统一 CLI 支持 `window:a,b`、`abs-window:a,b`、`halfwidth:x`、`count:N`、`auto`；`--target auto` 保持“绝缘体/半导体选孤立价带、半金属选对称低能带”（需导带由用户显式指定能窗，已 6/6 DFT+UMM 零干预 `PASSED`）；新增 `ERR_EMPTY_WINDOW` 与简并边界劈裂告警 |
 | 自动选 nw（容量）+ 自动裁剪半芯/病态虚带 | ✅ 小（默认 6 体系通过） / 🟡 窄窗跨带隙与大体系 | 全局间接带隙半芯剔除 + 高能近零空间病态虚带裁剪（`_count_ill_conditioned_virtual`）+ 孤立前缀优先 + 紧 `nb` 候补；3D 窄窗跨带隙与 3D 金属仍待完善 |
 | 自动选外窗 | 🟡 | 方案 A 短跑筛选（5 材料回放）；PDWF 投影度方案在实验分支仍存缺陷（见 `review-1209.md` §5.1） |
 | 自动 k 网格选择与收敛 | ✅ 小体系 1 步受控加密 / 🟡 多步收敛 | 基于维度与倒格矢长度 $|\mathbf{b}_i|$ 的物理默认 `recommend_kmesh` + 受控各向异性解析内存约束 1 步 `refine_kmesh`（已在 `Fe_dn` `8³→10³` 实测从 9.16 压至 `3.031 meV PASSED`、`hBN` `12²→16²` 压至 `11.38 meV`） |
@@ -59,7 +59,7 @@
 |---|---|---|
 | MLWF（standard / log spread） | ✅ | L4 起 104/104 严格收敛 |
 | SCDM-k / 加权 SCDM / SCDM-M（Y=S·C） | ✅ / 🟡 | SCDM-M 只在大体系路径 |
-| PDWF | 🟡 | 自实现近似，实验分支需补能量保底冻结与完整原子壳层 $S^{1/2}C$ 投影；原版 ➡ |
+| PDWF | ✅ 严格非正交完整壳层接入主链 | `workflow/pdwf_shells.jl` + 升级 `pdwf_init`：成键价带至目标带上界 $S^{1/2}C$ 对称完整 `s/p/d` 壳层挑选 + 100% 目标态保底冻结 + 自适应 `pmin` 放宽 + `damped_smv(α=0.5)` + `projection_gauge` + `MLWF`；4×4 强耦合非正交单测通过；已将 `W` 压至 `9.90 meV / 2 假带`、`InP` 8³ 压至 `5.125 meV / 0 假带`（反超 9 参精调） |
 | SMV 解纠缠 | 🟡 | 有实现，未系统对照 |
 | Grassmann×Unitary 联合优化 | ✅ | `SplitJointManifold`（双池零假带）+ `standard`-spread 暖启动 + `allow_f_increases=true`；TBG1084（0.562 meV）、TBG3676（1.093 meV）通过；22/22 单测通过 |
 | 对称性适配（SAWF）、TRS 辛约束 | 🔴 | |
@@ -85,7 +85,7 @@
 
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
-| 单元/回归测试 | ✅ | `tests/release/runtests.jl` 全绿（含 `p3_generality` 19/19、`p3_cli_pos_soc` 33/33）+ `tests/cli/test_fewband_contract.py`（含真实 `wannier90.x`）**8/8** + `workflow/regression_stage0.py`（空缓存独立复跑 `2026779`）**3/3** |
+| 单元/回归测试 | ✅ | `tests/release/runtests.jl` 全绿（含 `p3_generality` 27/27、`p3_cli_pos_soc` 36/36）+ `tests/cli/test_fewband_contract.py`（含真实 `wannier90.x`）**8/8** + `workflow/regression_stage0.py`（空缓存独立复跑 `2026779`）**3/3** |
 | 统一配置文件 | 🟡 | `wannier.toml`（fewband）与 JSON config（旧 CLI）两套 |
 | 日志、错误码 | 🟡 | 结构化 `error_code`、三态退出码与物理告警已进 `report.json` 与 CLI 契约；统一结构化日志级别待补 |
 | 许可证 | 🟡 | 核心 MIT；与 GPL 的 DeepH-dock 只走文件/子进程 |

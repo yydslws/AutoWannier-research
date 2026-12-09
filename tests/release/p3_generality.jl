@@ -137,4 +137,48 @@
     @test size(U_comp) == (6, 4)
     @test norm(U_comp' * U_comp - I) < 1e-12
     @test aud_rd["freeze_projector_error"] < 1e-12
+
+    # 6. Strict non-orthogonal coupled-projector PDWF test (>=4x4, >=2 coupled projectors S_12=0.45)
+    #    Verifies S_II^{-1/2} (removing it pushes p_n > 1.0), mandatory target freeze priority,
+    #    adaptive pmin relaxation, and symmetry-preserving complete-shell Lowdin selection.
+    isdefined(Main, :job_scdm_entanglement) || include(joinpath(@__DIR__, "..", "..", "jobs", "job_scdm_entanglement.jl"))
+    include(joinpath(@__DIR__, "..", "..", "workflow", "pdwf_shells.jl"))
+    S_nc = ComplexF64[1.0 0.45 0.15 0.0;
+                      0.45 1.0 0.20 0.10;
+                      0.15 0.20 1.0 0.30;
+                      0.0  0.10 0.30 1.0]
+    F_s = eigen(Hermitian(S_nc))
+    S_inv_half = F_s.vectors * Diagonal(1.0 ./ sqrt.(F_s.values)) * F_s.vectors'
+    # Orthonormal Bloch states C = S^{-1/2} Q_rand (C' S C == I)
+    Q_orth = Matrix(qr(ComplexF64[1 0.2 0.1 0; 0.3 1 0.1 0.2; 0.1 -0.2 1 0.4; 0 0.1 -0.3 1]).Q)
+    C_nc = S_inv_half * Q_orth
+    @test norm(C_nc' * S_nc * C_nc - I) < 1e-12
+    # Confirm omitting S_II^{-1/2} would violate p_n <= 1 on coupled projectors [1,2]
+    X_raw = (S_nc * C_nc)[1:2, :]
+    @test maximum(vec(sum(abs2, X_raw; dims=1))) > 1.05
+    cfg_pd_test = Dict{String,Any}(
+        "num_wann" => 2, "pdwf_projector_ids" => [1, 2],
+        "pdwf_pmax" => 0.50, "pdwf_pmin" => 0.49,
+        "pdwf_froz_max_eV" => -10.0,
+        "pdwf_mandatory_frozen_ids" => [[3]], # higher-energy target state must stay frozen even if capped!
+    )
+    U_pd, aud_pd, frz_pd, out_pd, A_pd = job_scdm_entanglement.pdwf_init(
+        [[-5.0, -2.0, 0.1, 4.0]], [C_nc], [sparse(S_nc)], cfg_pd_test)
+    p_exact = vec(sum(abs2, A_pd[1]; dims=2))
+    @test all(x -> -1e-10 <= x <= 1.0 + 1e-10, p_exact)
+    @test 3 in frz_pd[1] # mandatory target state preserved!
+    @test size(U_pd[1]) == (4, 2) && norm(U_pd[1]' * U_pd[1] - I) < 1e-12
+    @test length(out_pd[1]) >= 2
+    # Complete-shell symmetry grouping test (2 equivalent atoms with s+p = 4 orbitals each)
+    mktempdir() do td_sh
+        write(joinpath(td_sh, "orbital_types.dat"), "0 1\n0 1\n")
+        write(joinpath(td_sh, "element.dat"), "26\n26\n")
+        shs = parse_orbital_shells(td_sh, [4, 4])
+        @test length(shs) == 4 && shs[2].orbs == 2:4 && shs[4].orbs == 6:8
+        # Strongly weight p-orbitals (2:4 and 6:8) in target states -> selects all 6 p-orbitals together!
+        C_sh = zeros(ComplexF64, 8, 8); C_sh[2:4, 1:3] .= I(3); C_sh[6:8, 4:6] .= I(3); C_sh[1, 7] = 1; C_sh[5, 8] = 1
+        sets = select_pdwf_projector_sets(td_sh, [4, 4], [collect(1.0:8.0)], [C_sh], [spdiagm(0 => ones(ComplexF64, 8))],
+                                          [[1, 2, 3, 4, 5, 6]]; min_nw=6, max_nw=8)
+        @test !isempty(sets) && first(sets) == [2, 3, 4, 6, 7, 8]
+    end
 end

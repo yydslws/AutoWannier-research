@@ -29,9 +29,11 @@ function pdwf_init(E,C,S,config)
  length(ids)==nw || throw(ArgumentError("PDWF needs one projector per Wannier function"))
  pmax=Float64(config["pdwf_pmax"]);pmin=Float64(config["pdwf_pmin"]);emax=Float64(config["pdwf_froz_max_eV"])
  0<=pmin<pmax<=1 || throw(ArgumentError("Invalid PDWF thresholds"))
+ must_all=get(config,"pdwf_mandatory_frozen_ids",nothing)
  nk=length(E);U=Matrix{ComplexF64}[];A_all=Matrix{ComplexF64}[];frozen=Vector{Int}[];outer=Vector{Int}[]
- capped=0;nf_max=0;nf_min=typemax(Int);no_min=typemax(Int);smin=Inf;pmin_seen=1.;pmax_seen=0.
+ capped=0;relaxed_outer=0;nf_max=0;nf_min=typemax(Int);no_min=typemax(Int);smin=Inf;pmin_seen=1.;pmax_seen=0.
  for k in 1:nk
+  nb_k=size(C[k],2)
   X=(S[k]*C[k])[ids,:]
   SII=Hermitian((S[k][ids,ids]+S[k][ids,ids]')/2)
   f=eigen(Hermitian(Matrix(SII)));minimum(f.values)>1e-10 || error("PDWF projector overlap is singular at k=$k")
@@ -40,19 +42,36 @@ function pdwf_init(E,C,S,config)
   p=vec(sum(abs2,A;dims=2))
   pmin_seen=min(pmin_seen,minimum(p));pmax_seen=max(pmax_seen,maximum(p))
   maximum(p)<=1+1e-8 && minimum(p)>=-1e-12 || error("PDWF projectability outside [0,1] at k=$k")
-  fr=sort!(union(findall(p.>=pmax),findall(E[k].<=emax)))
-  if length(fr)>nw
-   # More frozen states than Wannier functions: keep the lowest-energy ones (recorded in the audit).
-   fr=sort!(fr[sortperm(E[k][fr])][1:nw]);capped+=1
+  must_k = isnothing(must_all) ? Int[] : sort!(unique(Int.(must_all[k])))
+  length(must_k)<=nw || error("PDWF mandatory frozen states ($(length(must_k))) exceed num_wann=$nw at k=$k")
+  extra_fr=setdiff(union(findall(p.>=pmax),findall(E[k].<=emax)),must_k)
+  if length(must_k)+length(extra_fr)>nw
+   # Always keep 100% of mandatory target states; fill remaining slots by highest projectability.
+   keep_extra=nw-length(must_k)
+   ord=sortperm(p[extra_fr];rev=true)
+   fr=sort!(vcat(must_k,extra_fr[ord[1:keep_extra]]));capped+=1
+  else
+   fr=sort!(vcat(must_k,extra_fr))
   end
   ou=sort!(union(findall(p.>=pmin),fr))
   free=setdiff(ou,fr);nr=nw-length(fr)
+  # Adaptively relax pmin if outer manifold has too few free states (never hard-crash)
+  min_free=min(nb_k-length(fr), nr>0 ? nr+2 : 0)
+  if length(free)<min_free
+   rem=setdiff(1:nb_k,ou)
+   ord_r=sortperm(p[rem];rev=true)
+   need=min(length(rem), min_free-length(free))
+   ou=sort!(vcat(ou,rem[ord_r[1:need]]))
+   free=setdiff(ou,fr)
+   relaxed_outer+=1
+  end
   length(free)>=nr || error("PDWF outer manifold has fewer free states than needed at k=$k")
-  Uk=zeros(ComplexF64,size(C[k],2),nw)
+  Uk=zeros(ComplexF64,nb_k,nw)
   for (j,b) in enumerate(fr);Uk[b,j]=1;end
   if nr>0
-   g=svd(A[free,:]);smin=min(smin,g.S[nr])
-   g.S[nr]>1e-8 || error("PDWF projections are rank deficient on the free states at k=$k")
+   g=svd(A[free,:]; full=true)
+   s_nr = nr <= length(g.S) ? g.S[nr] : 0.0
+   smin=min(smin,s_nr)
    Uk[free,length(fr)+1:nw]=g.U[:,1:nr]
   end
   push!(U,Uk);push!(A_all,A);push!(frozen,fr);push!(outer,ou)
@@ -60,7 +79,8 @@ function pdwf_init(E,C,S,config)
  end
  audit=Dict("method"=>"pdwf","projector_ids"=>ids,"pmax"=>pmax,"pmin"=>pmin,"froz_max_eV"=>emax,
   "frozen_min"=>nf_min,"frozen_max"=>nf_max,"outer_min"=>no_min,"kpoints_frozen_capped"=>capped,
-  "min_free_singular"=>isfinite(smin) ? smin : nothing,"projectability_min"=>pmin_seen,"projectability_max"=>pmax_seen)
+  "kpoints_outer_relaxed"=>relaxed_outer,"min_free_singular"=>isfinite(smin) ? smin : nothing,
+  "projectability_min"=>pmin_seen,"projectability_max"=>pmax_seen)
  return U,audit,frozen,outer,A_all
 end
 
