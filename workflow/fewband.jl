@@ -357,8 +357,8 @@ function build(pre_in, out, cli, report, state)
             if !haskey(opts, "subspace_opt_mode")
                 cfg["subspace_opt_mode"] = "none"
                 cfg["use_MLWF"] = true
-                cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 200))
-                cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 120.0))
+                cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 1500))
+                cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 180.0))
                 cfg["scdm_allow_rank_deficient_init"] = true
             end
             if !haskey(opts, "scdm_entanglement_kernel")
@@ -370,8 +370,9 @@ function build(pre_in, out, cli, report, state)
         end
         if cfg["subspace_opt_mode"] == "none" && !haskey(cfg, "use_MLWF")
             cfg["use_MLWF"] = true
-            cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 200))
-            cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 120.0))
+            cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 1500))
+            cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 180.0))
+            cfg["scdm_allow_rank_deficient_init"] = Bool(get(opts, "scdm_allow_rank_deficient_init", true))
         end
         if haskey(opts, "fixed_orbital_columns")
             cols = opts["fixed_orbital_columns"]

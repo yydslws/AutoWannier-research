@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-09 16:00 更新，按统一 `dev-lws` 实测（含 CLI 对齐、DeepH-dock/PETSc 接入、SOC/v1 spinful 端到端与 `position_matrix.h5` 支持）核对。每轮汇总时更新。
+2026-12-09 17:25 更新，按统一 `dev-lws` 实测（含 PR #2 修复后 P2 重跑、`MoTe2_SOC` v1 spinful 0.970 meV PASSED、CLI 对齐、DeepH-dock/PETSc 接入与 `position_matrix.h5` 支持）核对。每轮汇总时更新。
 标记：✅ 已验证（有独立点数字）｜🟡 已实现、验证不足｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证的功能不标 ✅。**
 
@@ -9,7 +9,7 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 二维小原胞，非磁无 SOC | ✅ | 26 材料独立 1000 点，全部目标带 RMS 中位 0.043 meV，24/26 < 1 meV（L7） |
-| 三维小原胞 | 🟡 | 3D Wigner-Seitz 已接入主链（`jobs/wannier_hr.jl`），斜晶胞误差降 2.4–2.6×：`CaO` **1.38 meV / 0 假带（PASSED）**、`InP` **6.15 meV / 0 假带**；但 3D 金属/宽带隙默认 `nw` 自动选参（`W`、`AsB`、`O2Pb2`）仍待改进 |
+| 三维小原胞 | 🟡 | 3D Wigner-Seitz 与深层半芯自动剔除已接入主链：`CaO` **1.38 meV / 0 假带（PASSED）**、`InP` **6.15 meV / 0 假带**、`AsB`（4 价带）**6.54 meV / 0 假带**（原 2437 meV，降 373×）；`O2Pb2` 与 `W` 金属默认窄窗仍待精调 |
 | 一维体系 | 🔴 | 未测；b 向量代码支持任意维，未验证 |
 | 金属 | 🟡 | W、InPd、NbSe₂（0.002 meV）；三维金属精度未达标 |
 | 普通超胞（~100 原子） | ✅ | MoS74 0.0004 meV；TBG76 0.14、TBG148 0.29 meV（Ef±2 eV） |
@@ -22,8 +22,8 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 孤立能带快速路径（不解纠缠） | ✅ | 0.3 eV 能隙判据自动分支；12 个孤立 TMD 0.001–0.04 meV |
-| 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` 已在 TBG76（3.80 meV / 0 假带）与 TBG1084（2.18 meV / 0 假带，严格收敛）实测闭环；万原子验收在跑 |
-| SOC 非磁 | 🟡 | 已打通 `./autowannier` 主链并默认走 Kramers-safe 配对 SCDM+MLWF；经 `dock` 转 DeepH v1 spinful 实测 `MoTe2_SOC`（0 假带，Kramers `3.0e-7 meV`，离网 TRS `0.065 meV`）与 `Bi2Se3_SOC`（0 假带，Kramers `7.3e-8 meV`，离网 TRS `0.278 meV`）；待加密网/窄窗压低宽窗 RMS |
+| 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` 已在 TBG76（3.72 meV / 0 假带）、TBG1084（0.562 meV）、TBG3676（1.093 meV）与 TBG11164（1.817 meV，非 Γ 0.534 meV）全尺度实测闭环 |
+| SOC 非磁 | ✅ 2D / 🟡 3D | 已打通 `./autowannier` 主链并默认走 Kramers-safe 配对 QR SCDM + 1500 步 MLWF；经 `dock` 转 DeepH v1 spinful 实测 **`MoTe2_SOC_v1_12x12` PASSED（`rc=0`，0.970 meV / Max 4.72 meV / 0 假带 / Kramers `3.01e-7 meV` / 离网 TRS `0.007 meV`）**；3D 拓扑绝缘体 `Bi2Se3_SOC`（6×6×6 全价带窗 36.54 meV / 0 假带 / 离网 TRS `0.278 meV`）待 8×8×8 全价带窗压低至 `<10 meV` |
 | 共线磁性 | 🟡 | 已实现自动自旋识别与 `spin_channel = "up"/"dn"` 拆通道及缓存隔离（CLI 契约测试 8/8 通过）；缺真实磁性 DFT 数据验证 |
 | 非共线磁性 | 🔴 | 无代码、无数据；现有 SOC 路径强制偶数/Kramers，对磁性是错的 |
 
@@ -85,7 +85,7 @@
 
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
-| 单元/回归测试 | ✅ | `tests/release/runtests.jl` 全部通过 + `tests/cli/test_fewband_contract.py` 8/8 通过 + `workflow/regression_stage0.py`（hBN/MoS₂/TBG76）3/3 端到端门禁通过 |
+| 单元/回归测试 | ✅ | `tests/release/runtests.jl` 全部通过 + `tests/cli/test_fewband_contract.py`（含真实 `wannier90.x` 验证 PR #2）**8/8** 通过 + `workflow/regression_stage0.py`（hBN/MoS₂/TBG76）3/3 端到端门禁通过 |
 | 统一配置文件 | 🟡 | `wannier.toml`（fewband）与 JSON config（旧 CLI）两套 |
 | 日志、错误码 | 🟡 | 结构化 `error_code` 与三态退出码已进 `report.json` 与 CLI 契约；统一结构化日志级别待补 |
 | 许可证 | 🟡 | 核心 MIT；与 GPL 的 DeepH-dock 只走文件/子进程 |
