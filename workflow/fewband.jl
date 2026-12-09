@@ -946,6 +946,7 @@ function build(pre_in, out, cli, report, state)
                         end
                         pre_cmp_metrics["num_wann"] = best_pre_ref["num_wann"]
                     end
+                    report["pre_refine_same_set_rms_meV"] = get(pre_cmp_metrics, "target_rms_meV", nothing)
                     nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
                     push!(phases_run, "refined_kmesh")
                     n_before = length(results)
