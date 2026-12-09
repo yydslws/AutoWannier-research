@@ -375,14 +375,29 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
                     c["scdm_sigma"] = clamp(0.35 * span, 2.5, 6.0)
                 end
             end
-        elseif auto_erfc_mu && c["scdm_entanglement"] == "erfc" && haskey(c, "target_local_ids")
-            e_nw = sort([e[min(nw, length(e))] for e in data.E])
-            med_nw = e_nw[cld(length(e_nw), 2)]
-            t_hi = maximum(maximum(e[ids_k]) for (e, ids_k) in zip(data.E, c["target_local_ids"]))
-            c["scdm_mu"] = max(t_hi, med_nw)
-            if !haskey(opts, "scdm_sigma")
-                span = max(1.0, maximum(e_nw) - minimum(first.(data.E)))
-                c["scdm_sigma"] = clamp(0.35 * span, 2.5, 6.0)
+        elseif haskey(c, "target_local_ids")
+            nb_cur = length(data.E[1])
+            is_iso_ids = nw < nb_cur &&
+                all(v -> !isempty(v) && first(v) == 1 && last(v) <= nw, c["target_local_ids"]) &&
+                (minimum(e -> e[nw + 1], data.E) - maximum(e -> e[nw], data.E) >= 0.25)
+            if is_iso_ids && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "num_wann")
+                use_data = _slice_prepared_take_first(data, nw)
+                c["num_band"] = nw
+                c["scdm_entanglement"] = "isolated"
+                c["scdm_frozen"] = false
+                c["subspace_opt_mode"] = "none"
+                c["use_MLWF"] = true
+                c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
+                c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
+            elseif auto_erfc_mu && c["scdm_entanglement"] == "erfc"
+                e_nw = sort([e[min(nw, length(e))] for e in data.E])
+                med_nw = e_nw[cld(length(e_nw), 2)]
+                t_hi = maximum(maximum(e[ids_k]) for (e, ids_k) in zip(data.E, c["target_local_ids"]))
+                c["scdm_mu"] = max(t_hi, med_nw)
+                if !haskey(opts, "scdm_sigma")
+                    span = max(1.0, maximum(e_nw) - minimum(first.(data.E)))
+                    c["scdm_sigma"] = clamp(0.35 * span, 2.5, 6.0)
+                end
             end
         end
     end
@@ -588,12 +603,47 @@ function build(pre_in, out, cli, report, state)
                 push!(gaps, minimum(min(e[occ - off - m + 1] - e[occ - off - m], e[occ - off + m + 1] - e[occ - off + m]) for (e, off) in zip(data.E, offsets)))
             end
             if spec.auto
-                isempty(gaps) && error("Increase num_band to resolve boundary gaps")
-                nf = 2argmax(gaps)
+                best_gap = -1.0
+                best_bands = nothing
+                best_kind = "symmetric"
+                if !isempty(gaps)
+                    m_best = argmax(gaps)
+                    best_gap = gaps[m_best]
+                    best_bands = (occ - m_best + 1):(occ + m_best)
+                end
+                # Also consider isolated valence clusters (occ-k+1:occ) for gapped semiconductors/insulators
+                # so --auto-target avoids forcing entangled conduction bands across a fundamental gap.
+                val_hi_ok = all(((e, off),) -> 1 <= occ - off && occ - off < length(e), zip(data.E, offsets))
+                if val_hi_ok
+                    val_hi_gap = minimum(e[occ - off + 1] - e[occ - off] for (e, off) in zip(data.E, offsets))
+                    if val_hi_gap > 0.15
+                        for k in 1:min(16, occ)
+                            lo_in = all(((e, off),) -> 1 <= occ - off - k + 1, zip(data.E, offsets))
+                            lo_in || break
+                            lo_g = if occ - k == 0
+                                val_hi_gap
+                            elseif all(((e, off),) -> 1 <= occ - off - k, zip(data.E, offsets))
+                                minimum(e[occ - off - k + 1] - e[occ - off - k] for (e, off) in zip(data.E, offsets))
+                            else
+                                -1.0
+                            end
+                            g_k = min(lo_g, val_hi_gap)
+                            if g_k > best_gap + 1e-6
+                                best_gap = g_k
+                                best_bands = (occ - k + 1):occ
+                                best_kind = "isolated_valence"
+                            end
+                        end
+                    end
+                end
+                isnothing(best_bands) && error("Increase num_band to resolve boundary gaps")
+                bands = best_bands
+                nf = length(bands)
             else
                 nf = opts["target_count"]
+                bands = occ - nf ÷ 2 + 1:occ + nf ÷ 2
+                best_kind = "config"
             end
-            bands = occ - nf ÷ 2 + 1:occ + nf ÷ 2
             ids = [collect(bands .- off) for off in offsets]
             all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids)) || error("Increase num_band")
             cfg["target_local_ids"] = ids
@@ -607,7 +657,7 @@ function build(pre_in, out, cli, report, state)
                 last(v) < length(e) ? (e[last(v) + 1] - e[last(v)]) : Inf
             end
             cfg["selection"] = Dict("n_occ" => occ, "n_occ_source" => source, "bands" => collect(bands),
-                                    "target_source" => spec.auto ? "auto (largest boundary gap)" : "config",
+                                    "target_source" => spec.auto ? "auto ($best_kind, largest boundary gap)" : "config",
                                     "min_gap_eV_m1_to_8" => gaps, "occupied_below_Ef" => below,
                                     "ef_min_distance_eV" => ef_min_dist,
                                     "lower_boundary_min_gap_eV" => isfinite(lo_gap) ? lo_gap : nothing,
@@ -626,7 +676,10 @@ function build(pre_in, out, cli, report, state)
             t_e_hi = maximum(maximum(e[v]) for (e, v) in zip(data.E, ids))
             if d.n <= 2048
                 n_drop = min(_count_deep_semicore(data.E, t_e_lo; spinful=isspinful), minimum(first, ids) - 1)
-                min_keep = max(2 * nf, isspinful ? 8 : 6)
+                if spec.auto && best_kind == "isolated_valence" && minimum(first, ids) > 1 && lo_gap >= 0.25
+                    n_drop = max(n_drop, minimum(first, ids) - 1)
+                end
+                min_keep = max(nf, isspinful ? 8 : 4)
                 if n_drop > 0 && length(data.E[1]) - n_drop >= min_keep
                     data = _slice_prepared_drop_low(data, n_drop)
                     ids = [v .- n_drop for v in ids]
@@ -717,6 +770,10 @@ function build(pre_in, out, cli, report, state)
                 iso_cap = min(length(data.E[1]) - 1, max(4 * nf, n_below_hi + (isspinful ? 16 : 8)))
                 isolated_nws = _isolated_prefix_counts(data.E, max(nf, n_below_hi), iso_cap; spinful=isspinful)
             end
+        elseif haskey(cfg, "target_local_ids") && all(v -> !isempty(v) && first(v) == 1, cfg["target_local_ids"])
+            max_id = maximum(last, cfg["target_local_ids"])
+            iso_cap = min(length(data.E[1]) - 1, max(4 * nf, max_id + (isspinful ? 16 : 8)))
+            isolated_nws = _isolated_prefix_counts(data.E, max(nf, max_id), iso_cap; spinful=isspinful)
         end
         report["sparse_frozen_fallback"] = sparse_frozen
         auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates") && (d.n <= 2048 || mesh[3] > 1)
@@ -755,24 +812,32 @@ function build(pre_in, out, cli, report, state)
         function _run_phase!(phase_tag::String, cfg_p::Dict{String,Any}, data_p, nws::Vector{Int},
                              mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false)
             passed_any = false
+            last_err = nothing
             for nw_try in nws
                 single_direct = (phase_tag == "default" && length(candidates) == 1 && !can_auto_recover)
                 dir_try = single_direct ? out : joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)")
-                metrics, _, used_data = construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_p, ref_p, eff_ef, hw;
-                                                  win, isspinful, opts, auto_erfc_mu=auto_erfc)
-                metrics["phase"] = phase_tag
-                metrics["kmesh"] = copy(mesh_p)
-                push!(results, metrics)
-                push!(cand_dirs, dir_try)
-                push!(cand_datas, used_data)
-                push!(cand_cfgs, cfg_p)
-                push!(cand_meshes, copy(mesh_p))
-                push!(cand_auto_erfc, auto_erfc)
-                if auto_esc && judge_quality(metrics, params)[1] == "passed"
-                    passed_any = true
-                    break
+                try
+                    metrics, _, used_data = construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_p, ref_p, eff_ef, hw;
+                                                      win, isspinful, opts, auto_erfc_mu=auto_erfc)
+                    metrics["phase"] = phase_tag
+                    metrics["kmesh"] = copy(mesh_p)
+                    push!(results, metrics)
+                    push!(cand_dirs, dir_try)
+                    push!(cand_datas, used_data)
+                    push!(cand_cfgs, cfg_p)
+                    push!(cand_meshes, copy(mesh_p))
+                    push!(cand_auto_erfc, auto_erfc)
+                    if auto_esc && judge_quality(metrics, params)[1] == "passed"
+                        passed_any = true
+                        break
+                    end
+                catch err
+                    last_err = err
+                    push!(get!(report, "warnings", String[]),
+                          "Candidate $(phase_tag)-nw-$(nw_try) failed and was skipped: $(sprint(showerror, err))")
                 end
             end
+            isempty(results) && !isnothing(last_err) && rethrow(last_err)
             return passed_any
         end
 

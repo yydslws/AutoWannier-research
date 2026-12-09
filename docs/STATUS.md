@@ -1,4 +1,4 @@
-# 现状（2026-12-09 23:40）
+# 现状（2026-12-10 00:05）
 
 每轮结束时更新。一页以内。旧版见 git 历史。
 
@@ -21,7 +21,11 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 3. **阶段 2（外部生态基准与复用 + `DeepH-dock` 集成）— 已闭环**：
    - PR #2 外部同口径基准完成（`docs/research/p2-external-benchmark.md`）；`deeph-dock 0.1.0` 纯子进程桥接 `workflow/dock_bridge.jl` 支持 `--from-dft` 转换（MIT 核心零污染）。
 4. **阶段 3–4（跨家族泛化 + 三阶段自动恢复控制器 + 真实 UMM 预测 $H$ 与共线铁磁金属闭环）**：
-   - **三阶段自动恢复控制器落地**（`subspace_opt.jl`、`scdm_entanglement.jl`、`workflow/fewband_lib.jl`、`workflow/fewband.jl`）：根治 `compress_active_problem` / `frozen_complete` 秩亏崩溃（`hBN count:4` 不再崩）；自适应 `scdm_sigma`、`count:N` 半芯/虚带裁剪与简并边界劈裂告警；放开中大体系 `auto_esc`（`n ≤ 2048`）；默认未达标时自动依次执行 **Phase 2a（Vitale `erfc` + 冻结精确 `damped_smv(α=0.5)` + `MLWF`）→ Phase 2b（SMV 暖启动 `erfc` 流形优化）→ Phase 3（受控各向异性解析内存约束 1 步 `refine_kmesh`）**，全程异常隔离、保留最优模型。
+   - **三阶段自动恢复控制器 + 智能 `--target auto` 落地**（`subspace_opt.jl`、`scdm_entanglement.jl`、`workflow/fewband_lib.jl`、`workflow/fewband.jl`）：根治 `compress_active_problem` / `frozen_complete` 秩亏崩溃；单候选 `try/catch` 异常隔离（单个 `nw` 报错绝不丢弃前序有效模型）；`--target auto` 自动在对称带群与完整孤立价带簇间按最大边界带隙择优并直通孤立快速路径；自适应 `scdm_sigma`、`count:N` 半芯/虚带裁剪与简并边界劈裂告警；放开中大体系 `auto_esc`（`n ≤ 2048`）；默认未达标自动依次执行 **Phase 2a（Vitale `erfc` + 冻结精确 `damped_smv(α=0.5)` + `MLWF`）→ Phase 2b（SMV 暖启动 `erfc` 流形优化）→ Phase 3（受控各向异性解析内存约束 1 步 `refine_kmesh`）**。
+   - **真正零干预 `--target auto`（仅指定 `--tolerance-meV 5.0`，零目标窗/零网格/零 `nw`/零求解器参数）全胜闭环**：
+     - **`hBN`**：DFT **`0.226 meV PASSED`** / **UMM 预测 $H$ `0.512 meV PASSED`**（自动选孤立价带 `[2..4]`、`12×12×1`、`nw=3`，66 s）；
+     - **`MoS₂`**：DFT **`0.202 meV PASSED`** / **UMM 预测 $H$ `0.211 meV PASSED`**（自动选孤立价带 `[7..13]`、`12×12×1`、`nw=7`，73–77 s）；
+     - **`GaP`**：DFT **`3.134 meV PASSED`**（自动选完整 3 重价带顶 `[7..9]`、`8³`、`nw=6`，113 s；UMM 价带窗 `GaP_UMM_val` **`4.023 meV / 0 假带 PASSED`**，73.5 s，`GaP_UMM_auto` 与 `TBG76_UMM_s0` 正在 `2026881` 收尾）。
    - **纯默认路径（仅 `--target` + `--tolerance-meV`，`manual=1`，零手调 `kmesh/nw/sigma/mode/kernel`）端到端 `PASSED`（已扩至 8 体系）**：
      - **1D 链**：`1D_chain_default`（自动 `[16,1,1]`、`nw=5`）→ **`3.737 meV / Max 10.25 meV / 0 假带 PASSED`**；
      - **2D SOC（DeepH v1）**：`MoTe2_SOC_default`（自动 `[12,12,1]`、`drop=32`、`nw=24`）→ **`2.707 meV / 0 假带 / Kramers 3.01e-7 meV / 离网 TRS 0.268 meV PASSED`**（调参 `nw=26` 可达 `0.970 meV`）；
