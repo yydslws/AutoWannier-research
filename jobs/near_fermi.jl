@@ -22,12 +22,14 @@ end
 
 function near_fermi(h, s, ef, nb; dense=false, tol=1e-11)
     n = size(h, 1)
-    1 <= nb < n - 1 || error("Invalid number of interior eigenpairs")
     if dense
+        1 <= nb <= n || error("Invalid number of interior eigenpairs")
         f = eigen(Hermitian(Matrix(h)), Hermitian(Matrix(s)))
+        nb == n && return f.values, f.vectors
         ids = sort(partialsortperm(abs.(f.values .- ef), 1:nb))
         return f.values[ids], f.vectors[:, ids]
     end
+    1 <= nb < n - 1 || error("Invalid number of interior eigenpairs")
     A = h - ef * s
     ps = MKLPardisoSolver()
     set_matrixtype!(ps, Pardiso.COMPLEX_HERM_INDEF)

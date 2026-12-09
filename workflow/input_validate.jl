@@ -19,7 +19,8 @@ function _hermitian_residual(blocks::Dict{Vector{Int}, SparseMatrixCSC{ComplexF6
     return max_diff, missing_pair
 end
 
-function detect_dimensionality(H_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}}; tol::Float64=1e-8)
+function detect_dimensionality(H_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}};
+                               S_R=nothing, n::Int=0, tol::Float64=1e-4)
     periodic = [false, false, false]
     for (r, mat) in H_R
         all(==(0), r) && continue
@@ -27,6 +28,25 @@ function detect_dimensionality(H_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64
         maximum(abs, nonzeros(mat); init=0.0) <= tol && continue
         for ax in 1:3
             r[ax] != 0 && (periodic[ax] = true)
+        end
+    end
+    # Origin-invariant dispersion check for small cells: a 2D slab or 1D chain straddling the
+    # z=0 / z=c cell boundary has intra-layer bonds with R[ax]=±1 (large H) yet zero Bloch
+    # dispersion E(0.5 e_ax) == E(0). Verify real dispersion along every candidate axis.
+    if !isnothing(S_R) && 0 < n <= 512 && any(periodic)
+        eval_k(k) = begin
+            Hk = Matrix(sum(cis(2π * dot(k, r)) * v for (r, v) in H_R))
+            Sk = Matrix(sum(cis(2π * dot(k, r)) * v for (r, v) in S_R))
+            real.(eigvals(Hermitian(0.5 * (Hk + Hk')), Hermitian(0.5 * (Sk + Sk'))))
+        end
+        e0 = eval_k([0.0, 0.0, 0.0])
+        for ax in 1:3
+            periodic[ax] || continue
+            k_half = [ax == j ? 0.5 : 0.0 for j in 1:3]
+            eh = eval_k(k_half)
+            if maximum(abs.(eh .- e0)) <= tol
+                periodic[ax] = false
+            end
         end
     end
     axes_tuple = (periodic[1], periodic[2], periodic[3])
@@ -76,7 +96,7 @@ function validate_ao_inputs(d; hermitian_tol::Float64=1e-4, check_pd::Bool=true)
         error("[ERR_S_NOT_PD] Overlap matrix S(Gamma) is not positive definite (min=$(s_min), method=$(pd_method))")
     end
 
-    dim, periodic_axes = detect_dimensionality(d.H)
+    dim, periodic_axes = detect_dimensionality(d.H; S_R=d.S, n=d.n)
     return Dict{String,Any}(
         "status" => "ok",
         "dimension" => dim,

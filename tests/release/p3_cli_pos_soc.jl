@@ -27,9 +27,16 @@
     @test p_soc["num_band"] == 80
     c_iso = FewbandLib.num_wann_candidates(Dict(), p_soc, 14; auto_escalate=true, spinful=true, min_nw=20, isolated_nws=[30])
     @test first(c_iso) == 30 && all(iseven, c_iso) && all(>=(20), c_iso)
+    @test FewbandLib.num_wann_candidates(Dict(), Dict("num_band" => 18), 12; auto_escalate=true) == [14, 16, 18]
+    # 2b. Physics-based recommend_kmesh (1D / 2D / 3D / large supercell)
+    @test FewbandLib.recommend_kmesh([true, false, false], Diagonal([2.56, 0.31, 0.31]), 36) == [16, 1, 1]
+    @test FewbandLib.recommend_kmesh([true, true, false], Diagonal([2.04, 2.04, 0.36]), 114) == [12, 12, 1]
+    @test FewbandLib.recommend_kmesh([true, true, true], Diagonal([1.9, 1.9, 1.9]), 39) == [8, 8, 8]
+    @test FewbandLib.recommend_kmesh([true, true, false], Diagonal([0.2, 0.2, 0.3]), 14092) == [4, 4, 1]
 
     # 3. position_matrix.h5 deepx_dock (3 x num_entries) parsing (spinless & spinful)
     include(joinpath(@__DIR__, "..", "..", "workflow", "deeph_v1.jl"))
+    include(joinpath(@__DIR__, "..", "..", "workflow", "spin_mode.jl"))
     mktempdir() do tmp
         pos_h5 = joinpath(tmp, "position_matrix.h5")
         # 1 atom, 2 spatial orbitals, single R=(0,0,0), diagonal positions (1.2, 2.3, 3.4) & (1.5, 2.5, 3.5), off-diag dipole 0.25
@@ -52,11 +59,16 @@
         @test Matrix(Ry[[0, 0, 0]]) ≈ ComplexF64.(r0y) atol=1e-13
         @test Matrix(Rz[[0, 0, 0]]) ≈ ComplexF64.(r0z) atol=1e-13
         # Un-doubled spinful expansion replicates identically into up & dn blocks
-        Rx_sp, _, _ = v1_position_blocks(pos_h5, [2], true)
+        Rx_sp, Ry_sp, Rz_sp = v1_position_blocks(pos_h5, [2], true)
         M_sp = Matrix(Rx_sp[[0, 0, 0]])
         @test size(M_sp) == (4, 4)
         @test M_sp[1:2, 1:2] ≈ ComplexF64.(r0x) && M_sp[3:4, 3:4] ≈ ComplexF64.(r0x)
         @test norm(M_sp[1:2, 3:4]) == 0.0
+        # Collinear channel_inputs must slice R_pos along with H and S
+        d_mock = (; spinful=true, counts=[4], n=4, H=Dict([0,0,0]=>spdiagm(0=>ComplexF64[1,2,3,4])),
+                    S=Dict([0,0,0]=>spdiagm(0=>ones(ComplexF64,4))), pos=zeros(3,4), R_pos=(Rx_sp, Ry_sp, Rz_sp))
+        d_up = channel_inputs(d_mock, "up")
+        @test d_up.n == 2 && size(d_up.R_pos[1][[0,0,0]]) == (2, 2)
     end
 
     # 4. DeepH-dock subprocess bridge resolves installed dock executable

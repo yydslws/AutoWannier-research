@@ -107,4 +107,11 @@
     v_ids, c_ids, nrv, nrc = part
     @test v_ids[1] == [1, 2] && c_ids[1] == [5, 6]
     @test nrv == [1, 1] && nrc == [1, 1]
+
+    # 3. 1D kmesh stencil along an arbitrary periodic axis (x-axis [8, 1, 1])
+    B1d = Diagonal([2.5, 0.3, 0.3])
+    b1d, w1d = kmesh.get_w_b([8, 1, 1], Matrix(B1d), "1d")
+    @test length(b1d) == 2 && length(b1d[1]) == 3
+    @test isapprox(sum(w1d[i] * b1d[i][1]^2 for i in 1:2), 1.0; atol=1e-12)
+    @test isapprox(b1d[1] + b1d[2], zeros(3); atol=1e-12)
 end

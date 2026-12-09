@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, num_wann_candidates, choose_candidate, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, num_wann_candidates, choose_candidate, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -233,6 +233,38 @@ function resolve_parameters(opts, n; target_hint=nothing, spinful::Bool=false)
     return params, sources, manual
 end
 
+"""Choose a physics-based default k-mesh from detected periodic axes, reciprocal lengths |b_i| (1/A), and AO size n."""
+function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
+    active = [Bool(periodic_axes[i]) for i in 1:3]
+    ndim = count(active)
+    ndim == 0 && return [1, 1, 1]
+    b_norms = [sqrt(sum(abs2, @view(B[:, i]))) for i in 1:3]
+    even_clamp(v, lo, hi) = clamp(2 * cld(Int(v), 2), lo, hi)
+    if ndim == 1
+        dk = n <= 256 ? 0.16 : 0.30
+        lo, hi = n <= 256 ? (8, 16) : (4, 8)
+        return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), lo, hi) : 1 for i in 1:3]
+    elseif ndim == 2
+        if n <= 256
+            dk = 0.20
+            return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), 6, 12) : 1 for i in 1:3]
+        elseif n <= 2048
+            return [active[i] ? 6 : 1 for i in 1:3]
+        else
+            return [active[i] ? 4 : 1 for i in 1:3]
+        end
+    else
+        if n <= 256
+            dk = 0.28
+            return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), 6, 10) : 1 for i in 1:3]
+        elseif n <= 2048
+            return [active[i] ? 4 : 1 for i in 1:3]
+        else
+            return [active[i] ? 2 : 1 for i in 1:3]
+        end
+    end
+end
+
 _round_even_up(x::Int, hi::Int) = iseven(x) ? x : (x + 1 <= hi ? x + 1 : max(2, x - 1))
 
 """Candidate Wannier counts for the controller: explicit num_wann wins, else a short scan."""
@@ -263,7 +295,11 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
             clamp(floor_nw + 3 * step, floor_nw, nb),
         ])
     else
-        raw = vcat(iso, Int[
+        extra = (2 * nf >= nb) ? Int[
+            clamp(floor_nw + 2, floor_nw, nb),
+            clamp(floor_nw + 4, floor_nw, nb),
+        ] : Int[]
+        raw = vcat(iso, extra, Int[
             clamp(2 * nf, floor_nw, nb),
             clamp(max(2 * nf + 4, 3 * nf), floor_nw, nb),
             clamp(max(2 * nf + 8, 4 * nf), floor_nw, nb),

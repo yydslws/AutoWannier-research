@@ -46,5 +46,7 @@ function channel_inputs(d, channel)
     ids = channel == "up" ? up : dn
     H = Dict(r => v[ids, ids] for (r, v) in d.H)
     S = Dict(r => v[ids, ids] for (r, v) in d.S)
-    return merge(d, (; spinful=false, counts=d.counts .÷ 2, n=length(ids), H, S, pos=d.pos[:, ids]))
+    R_pos = (hasproperty(d, :R_pos) && !isnothing(d.R_pos)) ?
+        Tuple(Dict(r => v[ids, ids] for (r, v) in comp) for comp in d.R_pos) : nothing
+    return merge(d, (; spinful=false, counts=d.counts .÷ 2, n=length(ids), H, S, pos=d.pos[:, ids], R_pos))
 end

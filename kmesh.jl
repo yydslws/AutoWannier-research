@@ -107,8 +107,12 @@ function get_kpoints(
     nkpts = size(ks, 2)
 
     # 判断维度和晶格类型
+    n_active = count(>(1), nkmesh)
     nz = nkmesh[3]
-    if nz == 1
+    if n_active == 1
+        nn = 2
+        type = "1d"
+    elseif nz == 1
         # 2D 情况
         if abs(dot(rlat[:, 1], rlat[:, 2])) > 1e-10
             nn = 6
@@ -139,8 +143,8 @@ function get_kpoints(
     # midpoint overlap edge is evaluated once via reciprocity M(k+b, -b) = M(k, b)'.
     jk_mat = Matrix{Int}(undef, nkpts, nn)
     for ik in 1:nkpts, j in 1:nn
-        k_target = nz == 1 ? (rlat[1:2, 1:2] * ks[:, ik][1:2] + b_vectors[j]) :
-                             (rlat[1:3, 1:3] * ks[:, ik][1:3] + b_vectors[j])
+        k_target = length(b_vectors[j]) == 2 ? (rlat[1:2, 1:2] * ks[:, ik][1:2] + b_vectors[j]) :
+                                               (rlat[1:3, 1:3] * ks[:, ik][1:3] + b_vectors[j])
         jk_mat[ik, j] = get_k_index_from_k(ks, k_target, rlat)
     end
     opp = zeros(Int, nn)
@@ -338,6 +342,12 @@ end
 
 function get_w_b(nkmesh::Array{Int64,1}, rlat::Array{Float64,2}, type::String)
     all(nkmesh .> 0) || throw(ArgumentError("kmesh entries must be positive"))
+    if count(>(1), nkmesh) == 1
+        ax = findfirst(>(1), nkmesh)
+        b1 = Vector{Float64}(rlat[:, ax] ./ nkmesh[ax])
+        w = 1.0 / (2.0 * dot(b1, b1))
+        return [b1, -b1], [w, w]
+    end
     nx, ny, nz = nkmesh
     nz>1 && return three_dimensional_stencil(nkmesh,rlat)
     norm(rlat[3,1:2])<1e-10 || throw(ArgumentError("2D reciprocal vectors must lie in the Cartesian xy plane; rotate the cell before using kmesh[3]=1"))

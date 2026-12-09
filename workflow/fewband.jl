@@ -212,6 +212,28 @@ function _count_deep_semicore(E::Vector{Vector{Float64}}, win_lo::Float64;
     return max(0, cut)
 end
 
+"""Count trailing high-energy virtual bands that lie well above `win_hi` and suffer severe
+non-orthogonal overlap ill-conditioning (max_k ||C_{:,b}||_2^2 > norm2_thr), which otherwise
+causes the midpoint overlap M(k,b) to exceed unitarity (sigma_max >> 1, Omega_I < 0)."""
+function _count_ill_conditioned_virtual(E::Vector{Vector{Float64}}, C::Vector{Matrix{ComplexF64}},
+                                        win_hi::Float64; norm2_thr::Float64=30.0,
+                                        min_margin_eV::Float64=10.0, spinful::Bool=false)
+    isempty(E) && return 0
+    nb = minimum(length, E)
+    first_bad = nb + 1
+    for b in 1:nb
+        bot_b = minimum(e -> e[b], E)
+        max_n2 = maximum(c -> sum(abs2, @view(c[:, b])), C)
+        if bot_b > win_hi + min_margin_eV && max_n2 > norm2_thr
+            first_bad = b
+            break
+        end
+    end
+    n_keep = first_bad - 1
+    spinful && (n_keep = min(nb, cld(n_keep, 2) * 2))
+    return nb - n_keep
+end
+
 """Drop `n_drop` lowest bands consistently across data.E, data.full_E, data.C, and data.K neighbor overlaps."""
 function _slice_prepared_drop_low(data, n_drop::Int)
     n_drop <= 0 && return data
@@ -284,14 +306,15 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
             job.near_fermi(H, S, ef, nb; dense)
         end
         if !isnothing(wlo)
+            nb_max = (dense && d.n <= 256) ? d.n : cfg["num_band"]
             hit = job.find_bracketing_eigenpairs(directory, k, ef, r_br, dense; trs)
             if !isnothing(hit)
                 e = hit[1]
             else
-                nb = min(32, cfg["num_band"])
+                nb = (dense && d.n <= 256) ? d.n : min(32, nb_max)
                 e, _ = solve(nb)
-                while !brackets(e, k, get_hs) && nb < cfg["num_band"]
-                    nb = min(2nb, cfg["num_band"])
+                while !brackets(e, k, get_hs) && nb < nb_max
+                    nb = min(2nb, nb_max)
                     e, _ = solve(nb)
                 end
             end
@@ -316,13 +339,13 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     c = deepcopy(cfg)
     c["num_wann"] = nw
     use_data = data
-    if !isnothing(win) && c["scdm_entanglement"] == "erfc" && !haskey(opts, "scdm_mu")
+    if !isnothing(win) && !haskey(opts, "scdm_mu")
         # Fast exact path if bands 1..nw form a globally isolated manifold covering all window targets
         nb_cur = length(data.E[1])
         is_iso = nw < nb_cur &&
             (minimum(e -> e[nw + 1], data.E) - maximum(e -> e[nw], data.E) >= 0.25) &&
             all(e -> count(x -> win[1] <= x <= win[2], e[1:nw]) == count(x -> win[1] <= x <= win[2], e), data.E)
-        if is_iso && !haskey(opts, "subspace_opt_mode")
+        if is_iso && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "num_wann")
             use_data = _slice_prepared_take_first(data, nw)
             c["num_band"] = nw
             c["scdm_entanglement"] = "isolated"
@@ -331,7 +354,16 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
             c["use_MLWF"] = true
             c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
             c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
-        elseif auto_erfc_mu
+        elseif is_iso && !haskey(opts, "subspace_opt_mode") && c["scdm_entanglement"] == "erfc"
+            use_data = _slice_prepared_take_first(data, nw)
+            c["num_band"] = nw
+            c["scdm_entanglement"] = "isolated"
+            c["scdm_frozen"] = false
+            c["subspace_opt_mode"] = "none"
+            c["use_MLWF"] = true
+            c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
+            c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
+        elseif auto_erfc_mu && c["scdm_entanglement"] == "erfc"
             # Vitale (2020) automated SCDM-k center/width anchored to the nw-th band
             e_nw = sort([e[min(nw, length(e))] for e in data.E])
             med_nw = e_nw[cld(length(e_nw), 2)]
@@ -358,6 +390,19 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     metrics["convergence_stages"] = stats["convergence_stages"]
     metrics["Omega"] = stats["Omega"]
     metrics["hr_roundtrip_max_diff_eV"] = hr_rt_diff
+    # Cross-gap training-grid #(E < ef) conservation diagnostic (catches intermediate-value ghost bands)
+    if !isnothing(win) && win[1] < ef < win[2] && all(e -> minimum(abs.(e .- ef)) > 0.05, use_data.E)
+        occ_w = Int[]
+        for ik in 1:size(U, 3)
+            Hk = U[:, :, ik]' * Diagonal(use_data.E[ik]) * U[:, :, ik]
+            ev = eigvals(Hermitian(0.5 .* (Hk .+ Hk')))
+            push!(occ_w, count(<(ef), ev))
+        end
+        metrics["cross_gap_occ_range"] = [minimum(occ_w), maximum(occ_w)]
+        if minimum(occ_w) != maximum(occ_w)
+            metrics["cross_gap_occ_warning"] = "Training-grid #(E < Ef) varies across k-points ($(minimum(occ_w))..$(maximum(occ_w))); Fourier interpolation will pull bands across the gap. Model isolated defect/valence manifolds separately."
+        end
+    end
     if isspinful
         for k in ("kramers_trim_max_splitting_meV", "trs_k_minus_k_ongrid_max_diff_meV",
                   "trs_k_minus_k_offgrid_max_diff_meV", "frozen_counts_all_even")
@@ -418,13 +463,24 @@ function build(pre_in, out, cli, report, state)
             win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
         end
         params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing), spinful=isspinful)
+        if !haskey(opts, "kmesh")
+            params["kmesh"] = recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n)
+            sources["kmesh"] = "controller"
+        end
+        backend = resolve_eigensolver_backend(opts, d.n)
+        if !haskey(opts, "num_band") && backend == "dense_interior" && d.n <= 256 && !isnothing(win)
+            # Dense LAPACK already computes all d.n eigenpairs; keeping all bands preserves exact
+            # global band-index alignment across k-points (prevents near_fermi offset shifts from
+            # hiding semi-core gaps or isolated manifolds).
+            params["num_band"] = d.n
+            sources["num_band"] = "controller"
+        end
         state[:params] = params
         report["parameters"] = params
         report["parameter_sources"] = sources
         report["manual_parameters"] = manual
         report["manual_parameter_count"] = length(manual)
         mesh = params["kmesh"]
-        backend = resolve_eigensolver_backend(opts, d.n)
         cfg = Dict{String,Any}("kmesh" => mesh, "num_band" => params["num_band"], "fermi_level" => eff_ef, "eigensolver" => backend,
             "scdm_entanglement" => params["scdm_entanglement_kernel"], "scdm_basis" => "lowdin", "scdm_anchor" => "optimal",
             "scdm_mu" => eff_ef, "scdm_sigma" => params["scdm_sigma"], "scdm_frozen" => true, "scdm_allow_rank_deficient_init" => (params["subspace_opt_mode"] != "none"),
@@ -489,6 +545,7 @@ function build(pre_in, out, cli, report, state)
         end
         inertia_seconds = 0.0
         semicore_dropped = 0
+        virtual_dropped = 0
         if isnothing(hw)
             inertia_seconds = @elapsed begin
                 below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
@@ -529,9 +586,15 @@ function build(pre_in, out, cli, report, state)
             all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids)) || error("Increase num_band")
             cfg["target_local_ids"] = ids
             cfg["target_policy"] = cfg["scdm_frozen_policy"] = "global_band_indices"
+            ef_min_dist = minimum(e -> minimum(abs.(e .- ef)), data.E)
             cfg["selection"] = Dict("n_occ" => occ, "n_occ_source" => source, "bands" => collect(bands),
                                     "target_source" => spec.auto ? "auto (largest boundary gap)" : "config",
-                                    "min_gap_eV_m1_to_8" => gaps, "occupied_below_Ef" => below)
+                                    "min_gap_eV_m1_to_8" => gaps, "occupied_below_Ef" => below,
+                                    "ef_min_distance_eV" => ef_min_dist)
+            if source == "Ef count mode" && ef_min_dist < 0.01
+                push!(get!(report, "warnings", String[]),
+                      "n_valence omitted and Ef lies within $(round(ef_min_dist*1000; digits=2)) meV of a band; verify fermi_energy_eV or set n_valence explicitly.")
+            end
         else
             all(brackets_train, 1:length(data.E)) || error("Increase num_band to bracket target window")
             cfg["scdm_frozen_bounds"] = [win[1] - eff_ef, win[2] - eff_ef]
@@ -553,9 +616,18 @@ function build(pre_in, out, cli, report, state)
                     params["num_band"] = length(data.E[1])
                     semicore_dropped = n_drop
                 end
+                n_drop_hi = _count_ill_conditioned_virtual(data.E, data.C, win[2]; spinful=isspinful)
+                min_keep_hi = max(nf + (isspinful ? 4 : 2), isspinful ? 8 : 6)
+                if n_drop_hi > 0 && length(data.E[1]) - n_drop_hi >= min_keep_hi
+                    data = _slice_prepared_take_first(data, length(data.E[1]) - n_drop_hi)
+                    cfg["num_band"] = length(data.E[1])
+                    params["num_band"] = length(data.E[1])
+                    virtual_dropped = n_drop_hi
+                end
             end
         end
         report["semicore_excluded_bands"] = semicore_dropped
+        report["ill_conditioned_virtual_excluded_bands"] = virtual_dropped
         # Detect sparse-frozen window (empty frozen states at some k-points, typical of 3D wide-band
         # semiconductors/oxides/metals under narrow Ef windows). Unanchored joint_manifold drifts at
         # empty-frozen k-points, so switch to smooth erfc SCDM + MLWF unless user explicitly pinned mode.
@@ -575,10 +647,13 @@ function build(pre_in, out, cli, report, state)
                     cfg["scdm_entanglement"] = "erfc"
                 end
             end
-            if cfg["scdm_entanglement"] == "erfc"
+            if cfg["scdm_entanglement"] == "erfc" || d.n <= 512
                 n_below_hi = maximum(e -> count(<=(win[2]), e), data.E)
-                min_nw_auto = max(nf, n_below_hi)
-                isolated_nws = _isolated_prefix_counts(data.E, min_nw_auto, cfg["num_band"]; spinful=isspinful)
+                if cfg["scdm_entanglement"] == "erfc"
+                    min_nw_auto = max(nf, n_below_hi)
+                end
+                iso_cap = min(length(data.E[1]) - 1, max(4 * nf, n_below_hi + (isspinful ? 16 : 8)))
+                isolated_nws = _isolated_prefix_counts(data.E, max(nf, n_below_hi), iso_cap; spinful=isspinful)
             end
         end
         report["sparse_frozen_fallback"] = sparse_frozen
@@ -596,6 +671,16 @@ function build(pre_in, out, cli, report, state)
         dense_backend = cfg["eigensolver"] == "dense_interior"
         report["eigensolver_backend"] = cfg["eigensolver"]
         reference_seconds = @elapsed ref = reference_spectra(d, vec(points), eff_ef, hw, cfg, directory; trs, dense=dense_backend, win)
+        if !isnothing(win)
+            empty_val_k = count(isempty, ref)
+            report["empty_target_validation_points"] = empty_val_k
+            if empty_val_k == length(ref)
+                error("Empty target window at all $(length(ref)) validation points; widen target window or check fermi_energy_eV.")
+            elseif empty_val_k > 0
+                push!(get!(report, "warnings", String[]),
+                      "Target window is empty at $empty_val_k of $(length(ref)) validation points.")
+            end
+        end
         results = Dict{String,Any}[]
         data_by_nw = Dict{Int,Any}()
         for nw in candidates
