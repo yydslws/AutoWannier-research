@@ -78,13 +78,20 @@ end
 
 function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
                      orbital_positions, b_vector)
-    dim=length(b_vector)
-    delta=rlat[1:dim,1:dim] \ b_vector
-    mid=copy(ks[:,i]);mid[1:dim].+=delta/2
-    S_mid = sum(cis(2π * dot(mid, R)) * block for (R, block) in S_R)
-    S_mid = (S_mid + S_mid') / 2
+    dim = length(b_vector)
+    delta = rlat[1:dim, 1:dim] \ b_vector
+    mid = copy(ks[:, i]); mid[1:dim] .+= delta / 2
     P = phase_b_matrix(b_vector / 2, orbital_positions)
-    return (P' * egvec_vec[i])' * (S_mid * (P * egvec_vec[j]))
+    Vj = P * egvec_vec[j]
+    # Matrix-free Hermitianized midpoint product: ((S_mid + S_mid')/2) * Vj
+    # avoids allocating a full N x N complex sparse matrix per neighbor edge.
+    Y = zeros(ComplexF64, size(Vj))
+    for (R, block) in S_R
+        ph = cis(2π * dot(mid, R))
+        mul!(Y, block, Vj, 0.5 * ph, 1.0)
+        mul!(Y, adjoint(block), Vj, 0.5 * conj(ph), 1.0)
+    end
+    return (P' * egvec_vec[i])' * Y
 end
 
 function get_kpoints(
@@ -128,19 +135,45 @@ function get_kpoints(
     b_vectors, weights = get_w_b(nkmesh, rlat, type)
     nn = length(b_vectors)
 
+    # Precompute target k-indices and exact opposite b-vector pairs so each undirected
+    # midpoint overlap edge is evaluated once via reciprocity M(k+b, -b) = M(k, b)'.
+    jk_mat = Matrix{Int}(undef, nkpts, nn)
+    for ik in 1:nkpts, j in 1:nn
+        k_target = nz == 1 ? (rlat[1:2, 1:2] * ks[:, ik][1:2] + b_vectors[j]) :
+                             (rlat[1:3, 1:3] * ks[:, ik][1:3] + b_vectors[j])
+        jk_mat[ik, j] = get_k_index_from_k(ks, k_target, rlat)
+    end
+    opp = zeros(Int, nn)
+    for j in 1:nn
+        for j2 in 1:nn
+            if norm(b_vectors[j] + b_vectors[j2]) < 1e-8
+                opp[j] = j2
+                break
+            end
+        end
+    end
+    tasks = Tuple{Int,Int,Int,Int}[]
+    for ik in 1:nkpts, j in 1:nn
+        jk = jk_mat[ik, j]
+        oj = opp[j]
+        if oj == 0 || ik < jk || (ik == jk && j <= oj)
+            push!(tasks, (ik, j, jk, oj))
+        end
+    end
+    ov_mat = Matrix{Matrix{ComplexF64}}(undef, nkpts, nn)
+    foreach_k(length(tasks)) do t, _
+        ik, j, jk, oj = tasks[t]
+        M = get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j])
+        ov_mat[ik, j] = M
+        if oj > 0 && !(ik == jk && j == oj)
+            ov_mat[jk, oj] = Matrix(M')
+        end
+    end
     kpoints = KPoints(undef, nkpts)
-
-    foreach_k(nkpts) do ik, _
+    for ik in 1:nkpts
         neighbors = Neighbors(undef, nn)
         for j in 1:nn
-            if nz == 1
-                k_target = rlat[1:2, 1:2] * ks[:, ik][1:2] + b_vectors[j]
-            else
-                k_target = rlat[1:3, 1:3] * ks[:, ik][1:3] + b_vectors[j]
-            end
-            jk = get_k_index_from_k(ks, k_target, rlat)
-            overlap = get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j])
-            neighbors[j] = Neighbor(jk, b_vectors[j], weights[j], overlap)
+            neighbors[j] = Neighbor(jk_mat[ik, j], b_vectors[j], weights[j], ov_mat[ik, j])
         end
         kpoints[ik] = KPoint(ik, nn, neighbors)
     end

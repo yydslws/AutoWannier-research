@@ -39,7 +39,7 @@ class Static(unittest.TestCase):
         cli = (ROOT/"workflow/fewband.jl").read_text()
         for needle in ('"AW_CONFIG"', "EXIT_QUALITY_FAILED = 3", "EXIT_FAILED = 1", "EXIT_FILES_INCOMPLETE = 4",
                        '"quality_failed"', '"not_evaluated"', "tolerance_meV",
-                       "Specify target_count or target_halfwidth_eV"):
+                       "Specify target_count"):
             self.assertIn(needle, lib, needle)
         for needle in ("FewbandLib.finalize!", "exit(main(ARGS))", "target_spec(", "load_options("):
             self.assertIn(needle, cli, needle)

@@ -59,6 +59,13 @@ function read_shards(dir, request)
     end
 end
 
+struct LazyBlochS <: AbstractVector{SparseMatrixCSC{ComplexF64,Int}}
+    S_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}}
+    ks::Matrix{Float64}
+end
+Base.size(L::LazyBlochS) = (size(L.ks, 2),)
+Base.getindex(L::LazyBlochS, i::Int) = bloch_sparse(L.S_R, L.ks[:, i])
+
 function prepare_interior(config, H_R, S_R, B, pos, deeph, ks, mesh, build_neighbors)
     ef = config["fermi_level"]
     nb = get(config, "num_band", 32)
@@ -67,7 +74,6 @@ function prepare_interior(config, H_R, S_R, B, pos, deeph, ks, mesh, build_neigh
     trs = is_real_hs(H_R, S_R)
     E = Vector{Float64}[]
     C = Matrix{ComplexF64}[]
-    S = SparseMatrixCSC{ComplexF64,Int}[]
     peaks = Int[]
     cpus = Int(get(config, "node_cpus", 24))
     peak = get(config, "single_k_peak_bytes", nothing)
@@ -77,6 +83,8 @@ function prepare_interior(config, H_R, S_R, B, pos, deeph, ks, mesh, build_neigh
     cache = get(config, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
     directory = eigen_cache_directory(cache, deeph; channel)
     n = size(first(values(H_R)), 1)
+    lazy_s = n > 4096
+    S_eager = SparseMatrixCSC{ComplexF64,Int}[]
     isdefined(Main, :RunTiming) && Main.RunTiming.phase!("k_solve")
     solve_seconds = @elapsed begin
         if !dense && (shards !== nothing || (n <= 20000 && workers > 1))
@@ -91,21 +99,24 @@ function prepare_interior(config, H_R, S_R, B, pos, deeph, ks, mesh, build_neigh
             end
             for (idx, (e, c, peak_bytes)) in enumerate(results)
                 push!(E, e); push!(C, c); push!(peaks, peak_bytes)
-                push!(S, bloch_sparse(S_R, ks[:, idx]))
+                lazy_s || push!(S_eager, bloch_sparse(S_R, ks[:, idx]))
             end
         else
             for k in eachcol(ks)
-                s = bloch_sparse(S_R, k)
-                # Lazy H(k) assembly: skip bloch_sparse(H_R, k) completely on cache/TRS/superset hit.
+                s_local = lazy_s ? nothing : bloch_sparse(S_R, k)
+                # Lazy H(k) & S(k) assembly: skip sparse Bloch assembly completely on cache hit for large n.
                 e, c = cached_eigenpairs(directory, k, ef, nb, dense; trs) do
+                    s_use = isnothing(s_local) ? bloch_sparse(S_R, k) : s_local
                     h = bloch_sparse(H_R, k)
-                    near_fermi(h, s, ef, nb; dense)
+                    near_fermi(h, s_use, ef, nb; dense)
                 end
-                push!(E, e); push!(C, c); push!(S, s)
+                push!(E, e); push!(C, c)
+                lazy_s || push!(S_eager, s_local)
                 push!(peaks, Sys.maxrss())
             end
         end
     end
+    S = lazy_s ? LazyBlochS(S_R, ks) : S_eager
     isdefined(Main, :RunTiming) && Main.RunTiming.phase!("neighbor_overlaps")
     overlap_seconds = @elapsed K = build_neighbors ? cached_neighbors(directory, mesh, ef, nb, dense, get(config, "overlap_mode", "midpoint"), C) do
         kmesh.get_kpoints(mesh, B, C, S_R, pos; config, deeph_dir=deeph)

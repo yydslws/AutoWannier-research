@@ -14,18 +14,23 @@ function v1_blocks(path, orbital_counts, spinful; overlap=false)
     end
     blocks = Dict{Vector{Int},SparseMatrixCSC{ComplexF64,Int}}()
     for (r,keys) in by_cell
-        copies = 1 + (spinful && overlap)
+        # Support both spinful overlap conventions: un-doubled (no_i, no_j) replicated across
+        # the two spin blocks, or pre-doubled (2*no_i, 2*no_j) stored directly.
+        k_first = first(keys)
+        i0, j0 = pairs[4:5, k_first] .+ 1
+        already_doubled = spinful && overlap && Tuple(shapes[:, k_first]) == (counts[i0], counts[j0])
+        copies = (spinful && overlap && !already_doubled) ? 2 : 1
         # Fill CSC column slices directly. Sorting atom rows keeps rowval ordered.
         order = sort(keys; by=k->(pairs[5,k],pairs[4,k]))
         lengths = zeros(Int,n)
         previous = (-1,-1)
         for k in order
             i,j = pairs[4:5,k] .+ 1
-            (i,j) != previous || error("Duplicate DeepH atom pair in cell $r")
+            (i,j) != previous || error("[ERR_INPUT_FORMAT] Duplicate DeepH atom pair in cell $r")
             previous = (i,j)
             nr,nc = shapes[:,k]
             (nr,nc)==(counts[i]÷copies,counts[j]÷copies) && nr*nc==bounds[k+1]-bounds[k] ||
-                error("Invalid DeepH block $k in $path")
+                error("[ERR_INPUT_FORMAT] Invalid DeepH block $k in $path")
             lengths[starts[j]+1:starts[j+1]] .+= nr
         end
         colptr = cumsum(vcat(1,lengths))
@@ -69,9 +74,12 @@ function deeph_v1_inputs(pre)
     spinful = Bool(info["spinful"])
     counts = orbitals .* (1+spinful)
     pos = scdm_utils.build_orbital_positions(positions,counts)
+    if any(f -> startswith(f, "hamiltonian") && endswith(f, ".h5") && occursin("_part", f), readdir(pre))
+        error("[ERR_INPUT_FORMAT] Split DeepH H(R) shards (split_hkb) must be merged before Wannierization")
+    end
     hfile = isfile(joinpath(pre,"hamiltonian_pred.h5")) ? "hamiltonian_pred.h5" : "hamiltonian.h5"
     H = v1_blocks(joinpath(pre,hfile),orbitals,spinful)
     orthogonal_basis = get(info,"orthogonal_basis",false)
     S = orthogonal_basis ? Dict([0,0,0]=>spdiagm(0=>ones(ComplexF64,sum(counts)))) : v1_blocks(joinpath(pre,"overlap.h5"),orbitals,spinful;overlap=true)
-    return (;fermi_energy_eV=get(info,"fermi_energy_eV",nothing),orthogonal_basis,spinful,counts,n=sum(counts),H,S,B=Matrix(B),pos)
+    return (;fermi_energy_eV=get(info,"fermi_energy_eV",get(info,"fermi_level",nothing)),orthogonal_basis,spinful,counts,n=sum(counts),H,S,B=Matrix(B),pos)
 end

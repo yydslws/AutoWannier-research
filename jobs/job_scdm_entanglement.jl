@@ -406,7 +406,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   H=cat([Uf[k]'*Diagonal(E[k])*Uf[k] for k in 1:nk]...;dims=3)
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_io")
   if get(config,"write_hr",get(config,"eigensolver","")=="sparse_interior")
-   write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"])
+   write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"]; lattice=2π*inv(B)')
   end
   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
   h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
@@ -473,7 +473,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    mkpath(dir)
    H=cat([frames[k]'*Diagonal(E[k])*frames[k] for k in 1:nk]...;dims=3)
    if get(config,"write_hr",get(config,"eigensolver","")=="sparse_interior")
-   write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"])
+   write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"]; lattice=2π*inv(B)')
   end
   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f
     f["H_k_wann"]=H

@@ -345,9 +345,10 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
  end
  U=Vector{Matrix{ComplexF64}}(undef,length(X));spectra=Vector{Any}(undef,length(X));ok_rank=trues(length(X))
  cols=selected["columns"]
+ allow_rd_init = Bool(get(config, "scdm_allow_rank_deficient_init", false))
  foreach_k(length(X)) do k,_
   A=X[k][:,cols];f=svd(A)
-  if minimum(f.S)>1e-12*max(1.,maximum(f.S))
+  if minimum(f.S)>1e-12*max(1.,maximum(f.S)) || allow_rd_init
    U[k]=f.U*f.Vt;spectra[k]=collect(f.S).^2
   else
    ok_rank[k]=false
