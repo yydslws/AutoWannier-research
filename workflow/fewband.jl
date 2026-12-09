@@ -217,7 +217,7 @@ end
 non-orthogonal overlap ill-conditioning (max_k ||C_{:,b}||_2^2 > norm2_thr), which otherwise
 causes the midpoint overlap M(k,b) to exceed unitarity (sigma_max >> 1, Omega_I < 0)."""
 function _count_ill_conditioned_virtual(E::Vector{Vector{Float64}}, C::Vector{Matrix{ComplexF64}},
-                                        win_hi::Float64; norm2_thr::Float64=30.0,
+                                        win_hi::Float64; norm2_thr::Float64=40.0,
                                         min_margin_eV::Float64=10.0, spinful::Bool=false)
     isempty(E) && return 0
     nb = minimum(length, E)
@@ -514,6 +514,10 @@ function build(pre_in, out, cli, report, state)
             # Medium supercells (e.g. TBG76 n=988) need enough outer bands (64) to allow nw up to 40.
             params["num_band"] = min(d.n - 2, max(params["num_band"], 64))
             sources["num_band"] = "controller"
+        elseif !haskey(opts, "num_band") && d.n > 2048
+            # Large supercells (e.g. TBG1084/3676/11164): keep 48 outer bands for auto nw up to 32-40.
+            params["num_band"] = min(d.n - 2, max(params["num_band"], 48))
+            sources["num_band"] = "controller"
         end
         state[:params] = params
         report["parameters"] = params
@@ -789,7 +793,7 @@ function build(pre_in, out, cli, report, state)
             isolated_nws = _isolated_prefix_counts(data.E, max(nf, max_id), iso_cap; spinful=isspinful)
         end
         report["sparse_frozen_fallback"] = sparse_frozen
-        auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates") && (d.n <= 2048 || mesh[3] > 1)
+        auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates")
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
@@ -948,7 +952,9 @@ function build(pre_in, out, cli, report, state)
                     something(get(pd_best, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
                 if !passed && !pd_strong
                     n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
-                    hi_cap_nw = if d.n > 256 && nf <= 6 && nb_cur >= 48
+                    hi_cap_nw = if d.n > 2048 && nf <= 6 && nb_cur >= 40
+                        min(8 * nf, nb_cur - 8)
+                    elseif d.n > 256 && nf <= 6 && nb_cur >= 48
                         min(10 * nf, nb_cur - 8)
                     elseif nf <= 6 && nb_cur >= 24
                         min(6 * nf, nb_cur - 2)
@@ -981,8 +987,8 @@ function build(pre_in, out, cli, report, state)
                                              auto_erfc=true, val_source=init_val_source)
                     end
 
-                    # Phase 2c: SMV-warmstarted joint/split_joint manifold (uses lbfgs & high capacity for medium supercells)
-                    if !passed && d.n <= 2048
+                    # Phase 2c: SMV-warmstarted joint/split_joint manifold (uses lbfgs & high capacity for medium/large supercells)
+                    if !passed
                         best_2 = choose_candidate(results)
                         best_nw_2 = isnothing(best_2) ? best_nw_1 : Int(best_2["num_wann"])
                         jm_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[hi_cap_nw, best_nw_2]))
@@ -995,7 +1001,7 @@ function build(pre_in, out, cli, report, state)
                         else
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
                             cfg_jm["subspace_opt_iters"] = 1500
-                            cfg_jm["subspace_opt_seconds"] = 180.0
+                            cfg_jm["subspace_opt_seconds"] = d.n > 2048 ? 360.0 : 180.0
                         end
                         cfg_jm["scdm_allow_rank_deficient_init"] = true
                         cfg_jm["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
@@ -1020,7 +1026,7 @@ function build(pre_in, out, cli, report, state)
                 p_axes = report["input_validation"]["periodic_axes"]
                 cur_mesh = copy(mesh)
                 prev_rms = something(get(best_pre_ref, "target_rms_meV", Inf), Inf)
-                for step_i in 1:2
+                for step_i in 1:3
                     next_mesh = refine_kmesh(cur_mesh, p_axes, d.B, d.n, length(data.E[1]))
                     isnothing(next_mesh) && break
                     cfg_ref = deepcopy(cand_cfgs[best_pre_idx])
@@ -1055,8 +1061,8 @@ function build(pre_in, out, cli, report, state)
                     ref_res["same_validation_set_comparison"] = true
                     cur_rms = something(get(ref_res, "target_rms_meV", Inf), Inf)
                     passed && break
-                    # Stop if converged (|Delta RMS| <= tol/2) or not improving
-                    if abs(prev_rms - cur_rms) <= 0.5 * params["tolerance_meV"] || cur_rms > prev_rms * 1.05
+                    # Stop only if relative improvement <= 5% AND absolute improvement <= 0.5 meV, or diverging
+                    if ((prev_rms - cur_rms) <= 0.05 * prev_rms && (prev_rms - cur_rms) <= 0.5) || cur_rms > prev_rms * 1.05
                         break
                     end
                     prev_rms = cur_rms
