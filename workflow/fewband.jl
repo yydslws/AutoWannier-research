@@ -232,7 +232,7 @@ function build(pre,out,cli,report,state)
     cfg = Dict{String,Any}("fermi_level"=>eff_ef,"scdm_mu"=>eff_ef,"scdm_sigma"=>params["scdm_sigma"],
         "kmesh"=>mesh,"num_band"=>params["num_band"],
         "scdm_entanglement"=>params["scdm_entanglement_kernel"],"scdm_basis"=>"dual","eigensolver"=>resolve_eigensolver_backend(opts, d.n),
-        "scdm_frozen"=>true,"scdm_frozen_policy"=>"window","target_policy"=>"frozen_window",
+        "scdm_frozen"=>true,"scdm_frozen_policy"=>"window","target_policy"=>"frozen_window","scdm_allow_rank_deficient_init"=>(params["subspace_opt_mode"] != "none"),
         "use_MLWF"=>false,"subspace_opt_mode"=>params["subspace_opt_mode"],
         "subspace_opt_optimizer"=>params["subspace_opt_optimizer"],"subspace_opt_prox"=>params["subspace_opt_prox"],
         "spread_form"=>"log","subspace_opt_iters"=>params["subspace_opt_iters"],"subspace_opt_seconds"=>params["subspace_opt_seconds"],
