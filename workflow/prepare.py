@@ -12,7 +12,6 @@ from .configuration import preset, extract_subspace_opt
 TRAIN = np.array([[i/16,j/16,0.] for i in range(16) for j in range(16)])
 DK_FINE_3D = 0.16
 DK_COARSE_3D = 0.24
-MAX_3D_KPTS = 2048
 
 
 def mesh_grid(mesh):
@@ -28,7 +27,7 @@ def _round_even_clip(val, lo=4, hi=24):
     return n
 
 
-def auto_dk_mesh(B, dk_target, periodic=(True, True, True), max_kpts=MAX_3D_KPTS):
+def auto_dk_mesh(B, dk_target, periodic=(True, True, True), max_kpts=None):
     """Even-rounded reciprocal-spacing mesh with isotropic rescaling under max_kpts."""
     B = np.asarray(B, dtype=float)
     b_lens = [float(np.linalg.norm(B[:, d])) for d in range(3)]
@@ -36,7 +35,7 @@ def auto_dk_mesh(B, dk_target, periodic=(True, True, True), max_kpts=MAX_3D_KPTS
     for _ in range(16):
         mesh = [_round_even_clip(b_lens[d] / dk) if periodic[d] else 1 for d in range(3)]
         prod = mesh[0] * mesh[1] * mesh[2]
-        if prod <= max_kpts:
+        if max_kpts is None or prod <= max_kpts:
             return mesh
         active = sum(1 for p in periodic if p)
         dk *= (prod / max_kpts) ** (1.0 / max(1, active)) * 1.02

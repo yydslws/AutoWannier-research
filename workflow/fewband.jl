@@ -342,6 +342,27 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
             end
         end
     end
+    # Reuse the existing PDWF implementation with training-only AO selection.
+    # Pivoted QR chooses independent projectors for the requested capacity.
+    if d.n <= 512 && !isspinful && !isnothing(win) && use_data === data &&
+       !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_mu")
+        weights = zeros(ComplexF64, d.n, d.n)
+        for k in eachindex(data.E)
+            ids = findall(e -> win[1] <= e <= win[2], data.E[k])
+            isempty(ids) && continue
+            projected = data.S[k] * data.C[k][:, ids]
+            weights .+= projected * projected'
+        end
+        pivots = qr(weights, ColumnNorm()).p
+        c["init_method"] = "pdwf"
+        c["pdwf_projector_ids"] = collect(pivots[1:nw])
+        c["pdwf_pmin"] = 0.01
+        c["pdwf_pmax"] = 0.95
+        c["pdwf_froz_max_eV"] = minimum(minimum, data.E) - 1.0
+        c["scdm_frozen"] = false
+        c["subspace_opt_mode"] = "damped_smv"
+        c["use_MLWF"] = true
+    end
     args = Dict("deeph_dir" => pre, "scdm_dir" => dir)
     stats = job.run(c, args, d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful; prepared=use_data)
     mv(joinpath(dir, "wannier_hr.dat"), joinpath(dir, "wannier90_hr.dat"))
@@ -351,7 +372,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     write_centres_xyz(joinpath(dir, "wannier90_centres.xyz"), use_data, U, d.pos)
     hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), use_data, U)
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
-    open(io -> JSON.print(io, (; points=vec(points), ref, ef, hw, window=win_json)), joinpath(dir, "reference.json"), "w")
+    open(io -> JSON.print(io, (; points=vec(points), ref, ef, hw, mesh, window=win_json)), joinpath(dir, "reference.json"), "w")
     run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
     metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
     metrics["num_wann"] = nw
@@ -424,6 +445,12 @@ function build(pre_in, out, cli, report, state)
         report["manual_parameters"] = manual
         report["manual_parameter_count"] = length(manual)
         mesh = params["kmesh"]
+        adaptive = !haskey(opts, "kmesh") && d.n <= 512
+        if adaptive
+            active = report["input_validation"]["periodic_axes"]
+            mesh = params["kmesh"] = get(state, :mesh, ifelse.(active, 4, 1))
+        end
+        state[:adaptive] = adaptive
         backend = resolve_eigensolver_backend(opts, d.n)
         cfg = Dict{String,Any}("kmesh" => mesh, "num_band" => params["num_band"], "fermi_level" => eff_ef, "eigensolver" => backend,
             "scdm_entanglement" => params["scdm_entanglement_kernel"], "scdm_basis" => "lowdin", "scdm_anchor" => "optimal",
@@ -593,6 +620,12 @@ function build(pre_in, out, cli, report, state)
         if haskey(opts, "validation_points_file")
             points = JSON.parsefile(joinpath(pre, opts["validation_points_file"]))
         end
+        if adaptive
+            points = get!(state, :development_points) do
+                # Irrational shift keeps development points off every refined mesh.
+                [ifelse.(mesh .> 1, mod.(k .+ sqrt(2) / 100, 1), 0.0) for k in points]
+            end
+        end
         dense_backend = cfg["eigensolver"] == "dense_interior"
         report["eigensolver_backend"] = cfg["eigensolver"]
         reference_seconds = @elapsed ref = reference_spectra(d, vec(points), eff_ef, hw, cfg, directory; trs, dense=dense_backend, win)
@@ -661,7 +694,31 @@ function main(args)
     state = Dict{Symbol,Any}(:params => nothing)
     try
         failure = try
-            build(cli.pre, stage, cli, report, state)
+            history = Any[]
+            previous = nothing
+            while true
+                build(cli.pre, stage, cli, report, state)
+                get(state, :adaptive, false) || break
+                metrics = JSON.parsefile(joinpath(stage, "metrics.json"))
+                mesh = report["parameters"]["kmesh"]
+                rms = metrics["target_rms_meV"]
+                tail = metrics["boundary_hopping_meV"]
+                push!(history, (; mesh, rms, tail))
+                report["mesh_history"] = history
+                tol = report["parameters"]["tolerance_meV"]
+                if !isnothing(previous) && !isnothing(rms) && abs(previous - rms) <= tol/2 && tail <= tol
+                    break
+                end
+                nextmesh = [x > 1 ? x + 2 : 1 for x in mesh]
+                nextmesh == mesh && break
+                estimate = Sys.maxrss() * prod(nextmesh) / prod(mesh)
+                estimate <= Sys.free_memory() || error("Mesh refinement exceeds available memory")
+                previous = rms
+                state[:mesh] = nextmesh
+                for name in readdir(stage; join=true)
+                    rm(name; recursive=true)
+                end
+            end
             nothing
         catch err
             showerror(stderr, err, catch_backtrace())

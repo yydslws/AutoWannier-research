@@ -41,4 +41,9 @@ metrics = dict(validation_points=len(data["points"]), matched_targets=len(errors
                target_max_meV=float(np.max(np.abs(errors))) if errors and not missing else None,
                unmatched_inside_target_span=int(index_ghosts) if not has_win else None,
                excess_window_states=int(ghosts) if has_win else None)
+if "mesh" in data:
+    mesh = np.asarray(data["mesh"])
+    boundary = np.any((mesh > 1) & (2 * np.abs(cells) >= mesh), axis=1)
+    metrics["boundary_hopping_meV"] = (float(np.max(
+        np.abs(h[boundary]) / weights[boundary, None, None])) * 1000 if boundary.any() else 0.)
 (out / "metrics.json").write_text(json.dumps(metrics))
