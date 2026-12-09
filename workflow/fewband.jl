@@ -837,7 +837,7 @@ function build(pre_in, out, cli, report, state)
                           "Candidate $(phase_tag)-nw-$(nw_try) failed and was skipped: $(sprint(showerror, err))")
                 end
             end
-            isempty(results) && !isnothing(last_err) && rethrow(last_err)
+            isempty(results) && !isnothing(last_err) && throw(last_err)
             return passed_any
         end
 
