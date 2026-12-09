@@ -22,8 +22,8 @@ ENTRIES = [
      DATA / "tbg3676-4x4-run/out/report.json", 240.0, 9283.8, None),
     ("TBG11164 (few-band 24 WF, 4x4)", 11164, 145132, "DeepH H_pred (18A halo)",
      DATA / "tbg11164-trs-run/out-bench-new/report.json", 1560.0, 28029.0, None),
-    ("TBG11164 (few-band, 6x6)", 11164, 145132, "DeepH H_pred (18A halo)",
-     DATA / "tbg11164-6x6-run/out/report.json", 1560.0, 61000.0, None),
+    ("TBG11164 (few-band 24 WF, 6x6)", 11164, 145132, "DeepH H_pred (18A halo)",
+     DATA / "tbg11164-6x6-run/out-conv/report.json", 649.7, 26500.0, None),
 ]
 
 def fmt_dur(sec):

@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-09 01:30 更新，按统一 `dev-lws` 实测与万原子端到端模型核对。每轮汇总时更新。
+2026-12-09 15:00 更新，按统一 `dev-lws` 实测（含 TBG3676 / TBG11164 6×6、Block Krylov-Schur 加速与 P2/P3 验证）核对。每轮汇总时更新。
 标记：✅ 已验证（有独立点数字）｜🟡 已实现、验证不足｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证的功能不标 ✅。**
 
@@ -9,12 +9,12 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 二维小原胞，非磁无 SOC | ✅ | 26 材料独立 1000 点，全部目标带 RMS 中位 0.043 meV，24/26 < 1 meV（L7） |
-| 三维小原胞 | 🟡 | Si/GaAs 孤立 4 价带 0.04/0.10 meV；8 带纠缠 12³ 下 10.7/20.2 meV；W 14、InPd 4.4、AsB 3.0 meV（16³，旧求解器）；无 WS/MDRS 折回 |
+| 三维小原胞 | 🟡 | 3D Wigner-Seitz 已接入主链（`jobs/wannier_hr.jl`），斜晶胞误差降 2.4–2.6×：`CaO` **1.38 meV / 0 假带（PASSED）**、`InP` **6.15 meV / 0 假带**；但 3D 金属/宽带隙默认 `nw` 自动选参（`W`、`AsB`、`O2Pb2`）仍待改进 |
 | 一维体系 | 🔴 | 未测；b 向量代码支持任意维，未验证 |
 | 金属 | 🟡 | W、InPd、NbSe₂（0.002 meV）；三维金属精度未达标 |
 | 普通超胞（~100 原子） | ✅ | MoS74 0.0004 meV；TBG76 0.14、TBG148 0.29 meV（Ef±2 eV） |
-| 千原子 | ✅ | TBG1084（14,092 AO→48 WF，降维 293.6×，DeepH H_pred）：独立 16 点 RMS 2.18 meV（Max 4.63 meV）、0 假带、严格收敛（`g=7.9e-7`）、往返 `1.42e-14 eV`、峰值 7.33 GiB |
-| 万原子 | 🟡 | TBG11164（145,132 AO→24 WF，降维 6,047×，DeepH `H_pred`）已端到端跑通并严格收敛（`g=9.2e-7`，0 假带，往返 `1.6e-14 eV`，单 k 点 25–28 min）；4×4 独立 16 点全局 RMS 3.565 meV（14/16 点 1.69 meV，仅 Γ 处 0.009 meV 触碰尖点 1 对点 8.99 meV），过 1.8 meV 线需升 6×6 网格 |
+| 千原子 | ✅ | TBG1084（14,092 AO）：4×4 `nw=48` 2.18 meV → **6×6 `nw=32`（440×）0.562 meV / 0 假带（PASSED）**；TBG3676（47,788 AO → 40 WF，1,195×，4×4）：**1.093 meV / 0 假带（PASSED）**，峰值 19.4 GiB |
+| 万原子 | ✅ | TBG11164（145,132 AO→24 WF，降维 6,047×，DeepH `H_pred` 18 Å halo）：4×4 **3.202 meV / 0 假带** → **6×6 严格收敛（`g=9.54e-7`）全局 1.817 meV（`nw=32` 1.619 meV / Max 8.44 meV），非 Γ 128/142 态达 0.534 meV**，往返 `1.95e-14 eV`，峰值 44.4 GiB；单 k 点求解已借 Block Krylov-Schur 提速至 **10.8 min** |
 | 缺陷超胞 | 🔴 | MoS₂ 缺陷未做 |
 
 ## B. 能带与自旋类型
@@ -43,7 +43,7 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 稠密广义本征 | ✅ | |
-| 稀疏移位求逆（Pardiso+Arpack） | ✅ | 统一后端自动分层（`n≤512` 走 `dense_interior`，`n>512` 走 `sparse_interior`），大体系启用 `LazyBlochS` 与零装配互易 `kmesh.get_overlap`（diff `9e-15`），实测到 145k 轨道（单点 25–28 min） |
+| 稀疏移位求逆（Pardiso+Block Krylov-Schur / Arpack） | ✅ | 统一后端自动分层（`n≤512` 稠密，`n>512` 稀疏；`n≥4096 & nb≥16` 自动走 `jobs/block_krylov_schur.jl` 多右端块 Krylov-Schur 并复用同一 LU 分解兜底 Arpack），实测提速 **2.55×（TBG1084: 58.5 s）** / **2.40×（TBG11164: 10.8 min）**，逐带差 `<2.1e-9 meV`，配合 `LazyBlochS` 与零装配互易 `kmesh` |
 | 多节点分布式求解 | ➡ | DeepH-dock PETSc/SLEPc；只做过单点对照 |
 | 本征态/重叠缓存 | ✅ | `eigen_cache.jl` 支持双版本旧目录兼容、TRS 折叠、严格超集切片、惯性计数缓存、共线通道隔离、解耦邻点缓存（34/34 单测 + TBG1084 32/32 命中实测 2862s→2.74s + TBG11164 30/32 实测） |
 | 费米能（电子数 + 惯性计数） | 🟡 | `inertia.jl`，TBG76 用过 |
@@ -71,7 +71,7 @@
 |---|---|---|
 | `wannier90_hr.dat` | ✅ | `write_wannier_hr` + 主流程自动往返自检（`hr_roundtrip_max_diff_eV < 1e-12 eV`，hBN/MoS₂/TBG76/TBG1084 全验） |
 | `wannier90_tb.dat`（位置算符） | ✅ | 有限差分联络近似；已由 `WannierIO.read_w90_tbdat` 在 hBN/MoS₂/TBG76 读回验收（能带最大差 `0.0 eV`） |
-| WS 简并权重 / MDRS | 🟡 | 已通过 `Wannier.jl` 接入 `get_Rvectors_ws` / `get_Rvectors_mdrs`（hBN/MoS₂/TBG76 + 单元测试验证）；三维斜晶胞主链插值待阶段 3 |
+| WS 简并权重 / MDRS | ✅ | 3D 网格（`mesh[3]>1`）主链 `write_wannier_hr` 已自动采用 `Wannier.get_Rvectors_ws`（CaO 3.31→1.38 meV、InP 16.03→6.15 meV，7/7 单测通过）；MDRS 接口已备于 `w90_bridge.jl` |
 | `_centres.xyz`、`band.h5` | 🟡 | `wannier90_centres.xyz` 已接入必需交付文件与 CLI 契约测试（8/8 通过）；`band.h5` 待补 |
 | HopTB | 🟡 | 位置矩阵与中心被置零，只能算能带/DOS |
 | `report.json` 质量报告 | ✅ | 已含三态状态、目标带 RMS/Max、假带数、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数与结构化 `error_code` |
