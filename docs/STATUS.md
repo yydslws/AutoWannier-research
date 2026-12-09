@@ -1,4 +1,4 @@
-# 现状（2026-12-09 21:45）
+# 现状（2026-12-09 23:40）
 
 每轮结束时更新。一页以内。旧版见 git 历史。
 
@@ -11,7 +11,7 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 ## 阶段进展总览（统一在 `dev-lws`，已严格按独立复核口径区分默认路径与调参路径）
 
 1. **阶段 0（软件骨架 + 外部读回 + CLI 对齐 + 1D/2D/3D 统一 WS 折叠）— 已闭环**：
-   - 测试全绿：`tests/release/runtests.jl` 100% 通过（含 `soc_scdm` 36/36、`split_joint_manifold` 22/22、`solve_cache` 35/35、`input_validate` 7/7、`p2_bridge` 9/9、`p3_generality` 14/14、`block_krylov` 8/8、`p3_cli_pos_soc` 27/27）；`tests/cli/test_fewband_contract.py`（含真实 `wannier90.x` 验证 PR #2）**8/8**。
+   - 测试全绿：`tests/release/runtests.jl` 100% 通过（含 `soc_scdm` 36/36、`split_joint_manifold` 22/22、`solve_cache` 35/35、`input_validate` 7/7、`p2_bridge` 9/9、`p3_generality` 19/19、`block_krylov` 8/8、`p3_cli_pos_soc` 33/33）；`tests/cli/test_fewband_contract.py`（含真实 `wannier90.x` 验证 PR #2）**8/8**。
    - **2D+3D 统一 Wigner-Seitz 折叠**（`jobs/wannier_hr.jl`，同步作用于 `_hr.dat` 与 `_tb.dat`）：`workflow/regression_stage0.py`（预设配置，空缓存独立复跑 `2026779`）**3/3 PASSED** — **`hBN` `0.0269 meV`、`MoS₂` `0.1387 meV`、`TBG76` `2.2924 meV`（反超 W90 SMV 2.662 meV），全 0 假带**。
    - **CLI 对齐 `docs/architecture.md`**（`--target`、`--tolerance-meV`、`--kmesh`、`--spin-channel`、`--config`、`--backend`、`--from-dft`）；外部读回 `WannierIO` `0.0 eV`、`WannierTools 2.2.1` `4.95–4.99e-10 eV`。
 2. **阶段 1（大体系主线 + 数值加速 + 多节点 MPI）— 千原子闭环，万原子修正重跑中**：
@@ -20,19 +20,21 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
    - **求解加速与分布式 MPI 闭环**：单节点 `jobs/block_krylov_schur.jl` 在 TBG1084 提速 **2.55×（58.5 s）**、TBG11164 提速 **2.40×（10.8 min）**（差 `<2.1e-9 meV`）；双节点 32 进程 MPI `PETSc 3.26.2 / SLEPc 3.26.1 + MUMPS`（`2026770`）跨 `node4+node6` 实测 `TBG1084` 286.1 s，与单节点 `Pardiso+BKS` 最大差 **`6.339e-14 eV`**。
 3. **阶段 2（外部生态基准与复用 + `DeepH-dock` 集成）— 已闭环**：
    - PR #2 外部同口径基准完成（`docs/research/p2-external-benchmark.md`）；`deeph-dock 0.1.0` 纯子进程桥接 `workflow/dock_bridge.jl` 支持 `--from-dft` 转换（MIT 核心零污染）。
-4. **阶段 3（跨家族泛化 + 默认路径自动化修复 + 真 `position_matrix.h5` Berry 曲率）— 重大突破，余项诚实收敛中**：
-   - **默认路径（仅 `--target` + `--tolerance-meV`，`manual=1`，自动维度/k 网格/半芯/孤立前缀）端到端 `PASSED`（6 体系）**：
-     - **1D 链**（首次验证 1D）：`1D_chain_default`（自动 `[16,1,1]`、`nw=5`）→ **`3.737 meV / Max 10.25 meV / 0 假带 PASSED`**；
-     - **2D SOC（DeepH v1）**：`MoTe2_SOC_default`（修复跨胞界 2D 维度判据 + 小原胞全带半芯检测，自动 `[12,12,1]`、`drop=32`、`nw=24`）→ **`2.707 meV / 0 假带 / Kramers 3.01e-7 meV / 离网 TRS 0.268 meV PASSED`**（原默认 151.9 meV / 6 假带；调参 `nw=26` 可达 `0.970 meV`）；
+4. **阶段 3–4（跨家族泛化 + 三阶段自动恢复控制器 + 真实 UMM 预测 $H$ 与共线铁磁金属闭环）**：
+   - **三阶段自动恢复控制器落地**（`subspace_opt.jl`、`scdm_entanglement.jl`、`workflow/fewband_lib.jl`、`workflow/fewband.jl`）：根治 `compress_active_problem` / `frozen_complete` 秩亏崩溃（`hBN count:4` 不再崩）；自适应 `scdm_sigma`、`count:N` 半芯/虚带裁剪与简并边界劈裂告警；放开中大体系 `auto_esc`（`n ≤ 2048`）；默认未达标时自动依次执行 **Phase 2a（Vitale `erfc` + 冻结精确 `damped_smv(α=0.5)` + `MLWF`）→ Phase 2b（SMV 暖启动 `erfc` 流形优化）→ Phase 3（受控各向异性解析内存约束 1 步 `refine_kmesh`）**，全程异常隔离、保留最优模型。
+   - **纯默认路径（仅 `--target` + `--tolerance-meV`，`manual=1`，零手调 `kmesh/nw/sigma/mode/kernel`）端到端 `PASSED`（已扩至 8 体系）**：
+     - **1D 链**：`1D_chain_default`（自动 `[16,1,1]`、`nw=5`）→ **`3.737 meV / Max 10.25 meV / 0 假带 PASSED`**；
+     - **2D SOC（DeepH v1）**：`MoTe2_SOC_default`（自动 `[12,12,1]`、`drop=32`、`nw=24`）→ **`2.707 meV / 0 假带 / Kramers 3.01e-7 meV / 离网 TRS 0.268 meV PASSED`**（调参 `nw=26` 可达 `0.970 meV`）；
      - **3D 拓扑绝缘体 SOC（DeepH v1）**：`Bi2Se3_SOC_v1_8x8x8`（自动 `drop=10`、`nw=34`）→ **`4.275 meV / Max 15.6 meV / 0 假带 / Kramers 3.27e-7 meV / 离网 TRS 0.0657 meV PASSED`**；
-     - **3D 价带（`GaP`、`AsB`、`O2Pb2`）**：`GaP`（含真 `position_matrix.h5`，自动 `[8,8,8]`、`nw=9`）**`4.113 meV PASSED`**；`AsB`（自动 `[10,10,10]`、`drop=5`、`nw=4`）**`2.409 meV PASSED`**；`O2Pb2` 价带（自动 `[6,6,6]`、`drop=12`、`nw=8`）**`3.153 meV PASSED`**。
-   - **空窗与跨带隙自动守卫**：`CaO` 落在带隙内的 `window:-1.5,1.5` 快速报 **`ERR_EMPTY_WINDOW`**；跨带隙模型自动检查训练网格 `#(E < Ef)` 守恒并在跳变时输出告警（已在 `MoS74` 自动触发 `occ_range=[11,13]`）。
-   - **真实 `position_matrix.h5` + WS 谱导数 Berry 曲率闭环**：`GaP`（`dock convert openmx --export-r`）实测 $\|r^\dagger - (r+i\partial S)\| \approx 1.1\times 10^{-4}$，`12×12×12`（调参 `0.695 meV PASSED`）相对精确 DFT/AO Kubo Berry 曲率误差 **5.27%–8.52%**（无位置矩阵 `TB_FD` 死卡在 **59.3%**）。
-   - **缺陷超胞**：`MoS74` 孤立 2 带硫空位缺陷态（`Ef+[0.0,0.8] eV, nw=2`）**`0.0377 meV / 0 假带 PASSED`**；跨带隙同时含致密价带+缺陷态的 `MoS74`（`23.81–27.88 meV / 12–16 假带`）与 `Si63`（`86.76 meV / 74 假带`）均 `quality_failed`。
-   - **共线磁性 bcc Fe**：修复共线通道 `R_pos` 切片 bug 与高能近零空间病态虚带截断（消除 $\Omega_I = -112.2$ 负展宽，恢复物理局部化 $\Omega = 6.91\ \text{Å}^2$；自旋向下由 `792.4 meV / 15 假带` 降至 `12.07 meV / 0 假带`，自旋向上 `nw=14` 降至 `41.90 meV / 0 假带`，`2026828` `nw=16` 与 `dn` 仍在运行中）。
+     - **3D 价带（`GaP`、`AsB`、`O2Pb2`）**：`GaP`（真 `position_matrix.h5`，自动 `[8,8,8]`、`nw=9`）**`4.113 meV PASSED`**；`AsB`（自动 `[10,10,10]`、`nw=4`）**`2.409 meV PASSED`**；`O2Pb2` 价带（自动 `[6,6,6]`、`nw=8`）**`3.153 meV PASSED`**；
+     - **3D 共线铁磁金属 bcc Fe（`dn` 通道，含真 `position_matrix.h5`）**：经三阶段自动恢复（`default 16.70 → SMV 9.16 → 10³ 3.031 meV`，`nw=12`、`drop_sc=8`、`drop_virt=10`）→ **`3.031 meV / 0 假带 PASSED`**（原 `792.4 meV / 15 假带`，压缩 261×；`up` 通道同命令经 `recovery_smv` 压至 **`21.43 meV / 0 假带`**）；
+     - **真实 UMM/DeepH 网络预测 $H$（`GaP_UMM_val`）**：与 DFT 相同纯默认命令（自动 `[8,8,8]`、`nw=9`、`drop_virt=9`，73.5 s）→ **`4.023 meV / 0 假带 PASSED`**（与 DFT `4.113 meV` 持平）；`TBG76_UMM_count4` 达 **`9.622 meV`**（与 DFT `10.16 meV` 持平，较旧版 60.2/124.7 meV 大降 6–12×）。
+   - **其他硬骨头纯默认显著改善（仍未 `< 5 meV`）**：`hBN (count:4)` 由崩溃 `rc=1` 改善至 **`11.38 meV`**（`12² 19.80 → joint 15.90 → 16² 11.38 meV`）；3D 金属 `W` 由 `806.8 / 109.6 meV` 改善至 **`38.08 meV / 12 假带`**（`recovery_joint` RMS 低至 `16.44 meV / 14 假带`）。
+   - **真实 `position_matrix.h5` + WS 谱导数 Berry 曲率闭环**：`GaP` `12×12×12`（调参 `0.695 meV PASSED`）相对精确 DFT/AO Kubo Berry 曲率误差 **5.27%–8.52%**（对照无位置矩阵 `TB_FD` 死卡在 **59.3%**）。
+   - **缺陷超胞**：`MoS74` 孤立 2 带硫空位缺陷态（`Ef+[0.0,0.8] eV, nw=2`）**`0.0377 meV / 0 假带 PASSED`**；跨带隙同时含致密价带+缺陷态的 `MoS74`（`23.81–27.88 meV`）与 `Si63`（`86.76 meV`）均 `quality_failed`（已装 `#(E < Ef)` 守恒自动告警）。
 
 ## 剩余诚实缺口
 
 1. **万原子 `TBG11164` 验收**：待 `fix-tbg`（`2026792`）按带序+修正 $E_F$ 跑出 0 假带通过结果及 `b11164cold`（`2026780`）冷启动端到端耗时。
-2. **窄窗跨带隙 3D 体系与 3D 金属**：`InP`（调参 `6.15 meV` / 默认 `26.2 meV`，均 `quality_failed`）、`CaO` 窄窗（`40.6 meV` 默认；调参 `1.38 meV PASSED`）、`O2Pb2` 跨带隙窄窗（`75.1 meV`）、`W`（`96.5–109.6 meV`）与 `Fe` 3D 磁性金属全自动选窗/解纠缠仍未达 `< 5 meV`。
+2. **窄窗跨带隙 3D 体系与部分 3D 金属**：`InP`（默认 `26.2` / 调参 `6.15 meV`）、`CaO` 窄窗、`O2Pb2` 跨带隙窄窗、`W`（`38.1 meV`）、`Fe_up`（`21.4 meV`）以及 `--target count:4` 硬跨宽带隙场景仍未达 `< 5 meV`。
 3. **跨带隙缺陷超胞（`MoS74` / `Si63`）**：需分流形建模或包入完整孤立价带簇以保证 `#(E < Ef)` 守恒。

@@ -3,7 +3,7 @@
 
     # 1. 3D Wigner-Seitz write_wannier_hr on an oblique FCC lattice
     include(joinpath(@__DIR__, "..", "..", "jobs", "wannier_hr.jl"))
-    include(joinpath(@__DIR__, "..", "..", "kmesh.jl"))
+    isdefined(Main, :kmesh) || include(joinpath(@__DIR__, "..", "..", "kmesh.jl"))
     mesh = [4, 4, 4]
     ks = kmesh.constructmeshkpts(mesh)
     nk = size(ks, 2)
@@ -114,4 +114,27 @@
     @test length(b1d) == 2 && length(b1d[1]) == 3
     @test isapprox(sum(w1d[i] * b1d[i][1]^2 for i in 1:2), 1.0; atol=1e-12)
     @test isapprox(b1d[1] + b1d[2], zeros(3); atol=1e-12)
+
+    # 4. compress_active_problem never drops active count below nw (prevents hBN Insufficient unfrozen rank)
+    M_ghost = 5.0 .* Matrix{ComplexF64}(I, 6, 6)
+    M_ghost[1:2, 1:2] .= Matrix{ComplexF64}(I, 2, 2)
+    K_ghost = [kmesh.KPoint(1, 1, [kmesh.Neighbor(1, [0.1, 0.0, 0.0], 1.0, M_ghost)])]
+    U_ghost = [Matrix{ComplexF64}(I, 6, 4)]
+    _, U_c, frz_c, _, act_u, _ = subspace_opt.compress_active_problem(
+        K_ghost, U_ghost, [[1, 2]], [[1, 2]]; energies=[[-2.0, -1.0, 30.0, 31.0, 32.0, 33.0]], outer_pad_eV=10.0)
+    @test length(act_u) >= 4
+    unfrz_c, Q0_c, W0_c, _ = subspace_opt._decompose_frozen_checked(U_c, frz_c)
+    @test size(Q0_c[1], 2) == 2 && size(W0_c[1]) == (4, 4)
+
+    # 5. frozen_complete rank-deficient unfrozen projection completes orthogonally without throwing
+    U0_rd = zeros(ComplexF64, 6, 4)
+    U0_rd[1:2, 1:2] .= I(2)
+    U0_rd[3, 3] = 1.0
+    U0_rd[1, 4] = 1.0 # deliberately collinear with frozen row 1 -> rank(U0_rd[3:6, :]) == 1 < nr == 2
+    U_comp, aud_rd = scdm_entanglement.frozen_complete(
+        U0_rd, copy(U0_rd), [-2.0, -1.0, 1.0, 2.0, 3.0, 4.0], 0.0, 2.0, [1.0, 1.0, 0.8, 0.5, 0.2, 0.1];
+        align=true, allow_rank_deficient_alignment=true, indices=[1, 2])
+    @test size(U_comp) == (6, 4)
+    @test norm(U_comp' * U_comp - I) < 1e-12
+    @test aud_rd["freeze_projector_error"] < 1e-12
 end

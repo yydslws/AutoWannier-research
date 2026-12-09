@@ -28,11 +28,17 @@
     c_iso = FewbandLib.num_wann_candidates(Dict(), p_soc, 14; auto_escalate=true, spinful=true, min_nw=20, isolated_nws=[30])
     @test first(c_iso) == 30 && all(iseven, c_iso) && all(>=(20), c_iso)
     @test FewbandLib.num_wann_candidates(Dict(), Dict("num_band" => 18), 12; auto_escalate=true) == [14, 16, 18]
-    # 2b. Physics-based recommend_kmesh (1D / 2D / 3D / large supercell)
+    # 2b. Physics-based recommend_kmesh (1D / 2D / 3D / large supercell), recommend_sigma & refine_kmesh
     @test FewbandLib.recommend_kmesh([true, false, false], Diagonal([2.56, 0.31, 0.31]), 36) == [16, 1, 1]
     @test FewbandLib.recommend_kmesh([true, true, false], Diagonal([2.04, 2.04, 0.36]), 114) == [12, 12, 1]
     @test FewbandLib.recommend_kmesh([true, true, true], Diagonal([1.9, 1.9, 1.9]), 39) == [8, 8, 8]
     @test FewbandLib.recommend_kmesh([true, true, false], Diagonal([0.2, 0.2, 0.3]), 14092) == [4, 4, 1]
+    @test FewbandLib.recommend_sigma(3.0) == 2.0
+    @test FewbandLib.recommend_sigma(11.0) == 5.5
+    @test FewbandLib.recommend_sigma(20.0) == 6.0
+    @test FewbandLib.refine_kmesh([8, 8, 8], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18) == [10, 10, 10]
+    @test isnothing(FewbandLib.refine_kmesh([12, 12, 12], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18))
+    @test isnothing(FewbandLib.refine_kmesh([8, 8, 8], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18; max_bytes=1024))
 
     # 3. position_matrix.h5 deepx_dock (3 x num_entries) parsing (spinless & spinful)
     include(joinpath(@__DIR__, "..", "..", "workflow", "deeph_v1.jl"))

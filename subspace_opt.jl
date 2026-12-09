@@ -169,6 +169,15 @@ function contract_kpoints(K::KPoints, frozen_ids::Vector{Vector{Int}}, target_id
                 !bad && push!(keep, b)
             end
         end
+        min_keep = U_init === nothing ? 0 : min(nb, size(U_init[1], 2))
+        if length(keep) < min_keep
+            rem = [b for b in 1:nb if !(b in keep)]
+            sort!(rem; by = b -> maximum(nei -> norm(@view nei.overlap[b, :]), K[k].neighbors))
+            for b in rem
+                push!(keep, b)
+                length(keep) >= min_keep && break
+            end
+        end
         active_ids[k] = sort!(collect(keep))
     end
 
@@ -475,6 +484,14 @@ function compress_active_problem(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                     end
                 end
                 !bad && push!(keep, b)
+            end
+        end
+        if length(keep) < nw
+            rem = [b for b in 1:nb if !(b in keep)]
+            sort!(rem; by = b -> maximum(nei -> norm(@view nei.overlap[b, :]), K[k].neighbors))
+            for b in rem
+                push!(keep, b)
+                length(keep) >= nw && break
             end
         end
         active_ids[k] = sort!(collect(keep))

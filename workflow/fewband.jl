@@ -321,7 +321,8 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
             brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
             return filter(x -> wlo <= x <= whi, e)
         end
-        e, _ = solve(cfg["num_band"])
+        nb_ref = (dense && d.n <= 256) ? d.n : cfg["num_band"]
+        e, _ = solve(nb_ref)
         below_k = job.cached_inertia(directory, k, ef; trs) do
             H, S = get_hs()
             occupied_below(H, S, ef)
@@ -339,35 +340,46 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     c = deepcopy(cfg)
     c["num_wann"] = nw
     use_data = data
-    if !isnothing(win) && !haskey(opts, "scdm_mu")
-        # Fast exact path if bands 1..nw form a globally isolated manifold covering all window targets
-        nb_cur = length(data.E[1])
-        is_iso = nw < nb_cur &&
-            (minimum(e -> e[nw + 1], data.E) - maximum(e -> e[nw], data.E) >= 0.25) &&
-            all(e -> count(x -> win[1] <= x <= win[2], e[1:nw]) == count(x -> win[1] <= x <= win[2], e), data.E)
-        if is_iso && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "num_wann")
-            use_data = _slice_prepared_take_first(data, nw)
-            c["num_band"] = nw
-            c["scdm_entanglement"] = "isolated"
-            c["scdm_frozen"] = false
-            c["subspace_opt_mode"] = "none"
-            c["use_MLWF"] = true
-            c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
-            c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
-        elseif is_iso && !haskey(opts, "subspace_opt_mode") && c["scdm_entanglement"] == "erfc"
-            use_data = _slice_prepared_take_first(data, nw)
-            c["num_band"] = nw
-            c["scdm_entanglement"] = "isolated"
-            c["scdm_frozen"] = false
-            c["subspace_opt_mode"] = "none"
-            c["use_MLWF"] = true
-            c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
-            c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
-        elseif auto_erfc_mu && c["scdm_entanglement"] == "erfc"
-            # Vitale (2020) automated SCDM-k center/width anchored to the nw-th band
+    if !haskey(opts, "scdm_mu")
+        if !isnothing(win)
+            # Fast exact path if bands 1..nw form a globally isolated manifold covering all window targets
+            nb_cur = length(data.E[1])
+            is_iso = nw < nb_cur &&
+                (minimum(e -> e[nw + 1], data.E) - maximum(e -> e[nw], data.E) >= 0.25) &&
+                all(e -> count(x -> win[1] <= x <= win[2], e[1:nw]) == count(x -> win[1] <= x <= win[2], e), data.E)
+            if is_iso && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "num_wann")
+                use_data = _slice_prepared_take_first(data, nw)
+                c["num_band"] = nw
+                c["scdm_entanglement"] = "isolated"
+                c["scdm_frozen"] = false
+                c["subspace_opt_mode"] = "none"
+                c["use_MLWF"] = true
+                c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
+                c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
+            elseif is_iso && !haskey(opts, "subspace_opt_mode") && c["scdm_entanglement"] == "erfc"
+                use_data = _slice_prepared_take_first(data, nw)
+                c["num_band"] = nw
+                c["scdm_entanglement"] = "isolated"
+                c["scdm_frozen"] = false
+                c["subspace_opt_mode"] = "none"
+                c["use_MLWF"] = true
+                c["mlwf_iterations"] = max(1500, Int(get(c, "mlwf_iterations", 1500)))
+                c["mlwf_seconds"] = max(180.0, Float64(get(c, "mlwf_seconds", 180.0)))
+            elseif auto_erfc_mu && c["scdm_entanglement"] == "erfc"
+                # Vitale (2020) automated SCDM-k center/width anchored to the nw-th band
+                e_nw = sort([e[min(nw, length(e))] for e in data.E])
+                med_nw = e_nw[cld(length(e_nw), 2)]
+                c["scdm_mu"] = max(win[2], med_nw)
+                if !haskey(opts, "scdm_sigma")
+                    span = max(1.0, maximum(e_nw) - minimum(first.(data.E)))
+                    c["scdm_sigma"] = clamp(0.35 * span, 2.5, 6.0)
+                end
+            end
+        elseif auto_erfc_mu && c["scdm_entanglement"] == "erfc" && haskey(c, "target_local_ids")
             e_nw = sort([e[min(nw, length(e))] for e in data.E])
             med_nw = e_nw[cld(length(e_nw), 2)]
-            c["scdm_mu"] = max(win[2], med_nw)
+            t_hi = maximum(maximum(e[ids_k]) for (e, ids_k) in zip(data.E, c["target_local_ids"]))
+            c["scdm_mu"] = max(t_hi, med_nw)
             if !haskey(opts, "scdm_sigma")
                 span = max(1.0, maximum(e_nw) - minimum(first.(data.E)))
                 c["scdm_sigma"] = clamp(0.35 * span, 2.5, 6.0)
@@ -468,7 +480,7 @@ function build(pre_in, out, cli, report, state)
             sources["kmesh"] = "controller"
         end
         backend = resolve_eigensolver_backend(opts, d.n)
-        if !haskey(opts, "num_band") && backend == "dense_interior" && d.n <= 256 && !isnothing(win)
+        if !haskey(opts, "num_band") && backend == "dense_interior" && d.n <= 256
             # Dense LAPACK already computes all d.n eigenpairs; keeping all bands preserves exact
             # global band-index alignment across k-points (prevents near_fermi offset shifts from
             # hiding semi-core gaps or isolated manifolds).
@@ -587,13 +599,57 @@ function build(pre_in, out, cli, report, state)
             cfg["target_local_ids"] = ids
             cfg["target_policy"] = cfg["scdm_frozen_policy"] = "global_band_indices"
             ef_min_dist = minimum(e -> minimum(abs.(e .- ef)), data.E)
+            # Check whether count:N boundaries slice through a degenerate multiplet (e.g. GaP 3-fold VBM at Gamma)
+            lo_gap = minimum(zip(data.E, ids)) do (e, v)
+                first(v) > 1 ? (e[first(v)] - e[first(v) - 1]) : Inf
+            end
+            hi_gap = minimum(zip(data.E, ids)) do (e, v)
+                last(v) < length(e) ? (e[last(v) + 1] - e[last(v)]) : Inf
+            end
             cfg["selection"] = Dict("n_occ" => occ, "n_occ_source" => source, "bands" => collect(bands),
                                     "target_source" => spec.auto ? "auto (largest boundary gap)" : "config",
                                     "min_gap_eV_m1_to_8" => gaps, "occupied_below_Ef" => below,
-                                    "ef_min_distance_eV" => ef_min_dist)
+                                    "ef_min_distance_eV" => ef_min_dist,
+                                    "lower_boundary_min_gap_eV" => isfinite(lo_gap) ? lo_gap : nothing,
+                                    "upper_boundary_min_gap_eV" => isfinite(hi_gap) ? hi_gap : nothing)
+            if min(lo_gap, hi_gap) < 1e-3
+                warn_deg = "Target band count boundary splits a near-degenerate state (min lower gap $(round(lo_gap*1000; digits=2)) meV, upper gap $(round(hi_gap*1000; digits=2)) meV); consider an energy window or full degenerate manifold."
+                cfg["selection"]["boundary_degeneracy_warning"] = warn_deg
+                push!(get!(report, "warnings", String[]), warn_deg)
+            end
             if source == "Ef count mode" && ef_min_dist < 0.01
                 push!(get!(report, "warnings", String[]),
                       "n_valence omitted and Ef lies within $(round(ef_min_dist*1000; digits=2)) meV of a band; verify fermi_energy_eV or set n_valence explicitly.")
+            end
+            # Apply the same deep semi-core & ill-conditioned virtual band filters to count:N small cells
+            t_e_lo = minimum(minimum(e[v]) for (e, v) in zip(data.E, ids))
+            t_e_hi = maximum(maximum(e[v]) for (e, v) in zip(data.E, ids))
+            if d.n <= 2048
+                n_drop = min(_count_deep_semicore(data.E, t_e_lo; spinful=isspinful), minimum(first, ids) - 1)
+                min_keep = max(2 * nf, isspinful ? 8 : 6)
+                if n_drop > 0 && length(data.E[1]) - n_drop >= min_keep
+                    data = _slice_prepared_drop_low(data, n_drop)
+                    ids = [v .- n_drop for v in ids]
+                    cfg["target_local_ids"] = ids
+                    cfg["num_band"] = length(data.E[1])
+                    params["num_band"] = length(data.E[1])
+                    semicore_dropped = n_drop
+                end
+                max_t_idx = maximum(last, ids)
+                n_drop_hi = min(_count_ill_conditioned_virtual(data.E, data.C, t_e_hi; spinful=isspinful),
+                                length(data.E[1]) - max(max_t_idx, nf + (isspinful ? 4 : 2)))
+                if n_drop_hi > 0 && length(data.E[1]) - n_drop_hi >= max(nf + (isspinful ? 4 : 2), isspinful ? 8 : 6)
+                    data = _slice_prepared_take_first(data, length(data.E[1]) - n_drop_hi)
+                    cfg["num_band"] = length(data.E[1])
+                    params["num_band"] = length(data.E[1])
+                    virtual_dropped = n_drop_hi
+                end
+            end
+            if !haskey(opts, "scdm_sigma") && !isspinful
+                sig_auto = recommend_sigma(t_e_hi - t_e_lo)
+                cfg["scdm_sigma"] = sig_auto
+                params["scdm_sigma"] = sig_auto
+                sources["scdm_sigma"] = "controller"
             end
         else
             all(brackets_train, 1:length(data.E)) || error("Increase num_band to bracket target window")
@@ -624,6 +680,12 @@ function build(pre_in, out, cli, report, state)
                     params["num_band"] = length(data.E[1])
                     virtual_dropped = n_drop_hi
                 end
+            end
+            if !haskey(opts, "scdm_sigma") && !isspinful
+                sig_auto = recommend_sigma(win[2] - win[1])
+                cfg["scdm_sigma"] = sig_auto
+                params["scdm_sigma"] = sig_auto
+                sources["scdm_sigma"] = "controller"
             end
         end
         report["semicore_excluded_bands"] = semicore_dropped
@@ -657,7 +719,7 @@ function build(pre_in, out, cli, report, state)
             end
         end
         report["sparse_frozen_fallback"] = sparse_frozen
-        auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates") && (d.n <= 512 || mesh[3] > 1)
+        auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates") && (d.n <= 2048 || mesh[3] > 1)
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
@@ -682,27 +744,153 @@ function build(pre_in, out, cli, report, state)
             end
         end
         results = Dict{String,Any}[]
-        data_by_nw = Dict{Int,Any}()
-        for nw in candidates
-            dir = length(candidates) == 1 ? out : joinpath(out, "candidates", "nw-$nw")
-            metrics, U, used_data = construct(dir, pre, d, cfg, data, nw, mesh, points, ref, eff_ef, hw;
-                                              win, isspinful, opts, auto_erfc_mu=sparse_frozen)
-            push!(results, metrics)
-            data_by_nw[nw] = used_data
-            if auto_esc && judge_quality(metrics, params)[1] == "passed"
-                break
+        cand_dirs = String[]
+        cand_datas = Any[]
+        cand_cfgs = Dict{String,Any}[]
+        cand_meshes = Vector{Int}[]
+        cand_auto_erfc = Bool[]
+        phases_run = String["default"]
+        can_auto_recover = auto_esc && !isspinful && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
+
+        function _run_phase!(phase_tag::String, cfg_p::Dict{String,Any}, data_p, nws::Vector{Int},
+                             mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false)
+            passed_any = false
+            for nw_try in nws
+                single_direct = (phase_tag == "default" && length(candidates) == 1 && !can_auto_recover)
+                dir_try = single_direct ? out : joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)")
+                metrics, _, used_data = construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_p, ref_p, eff_ef, hw;
+                                                  win, isspinful, opts, auto_erfc_mu=auto_erfc)
+                metrics["phase"] = phase_tag
+                metrics["kmesh"] = copy(mesh_p)
+                push!(results, metrics)
+                push!(cand_dirs, dir_try)
+                push!(cand_datas, used_data)
+                push!(cand_cfgs, cfg_p)
+                push!(cand_meshes, copy(mesh_p))
+                push!(cand_auto_erfc, auto_erfc)
+                if auto_esc && judge_quality(metrics, params)[1] == "passed"
+                    passed_any = true
+                    break
+                end
+            end
+            return passed_any
+        end
+
+        # Phase 1: default automated strategy
+        passed = _run_phase!("default", cfg, data, candidates, mesh, points, ref; auto_erfc=sparse_frozen)
+
+        # Phase 2: automatic complementary disentanglement recovery (erfc + SMV + MLWF, then SMV-warmstarted manifold)
+        if !passed && can_auto_recover && d.n <= 1024
+            try
+                best_so_far = choose_candidate(results)
+                best_nw_1 = isnothing(best_so_far) ? first(candidates) : Int(best_so_far["num_wann"])
+                nb_cur = length(data.E[1])
+                n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
+                hi_cap_nw = (nf <= 6 && nb_cur >= 24) ? min(6 * nf, nb_cur - 2) : clamp(max(n_below_rec, nf) + 4, nf, nb_cur)
+                rec_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[
+                    best_nw_1,
+                    hi_cap_nw,
+                    clamp(max(n_below_rec, nf) + 2, nf, nb_cur),
+                ]))
+                isempty(rec_nws) && (rec_nws = [best_nw_1])
+                rec_nws = rec_nws[1:min(2, length(rec_nws))]
+
+                # Phase 2a: Vitale erfc SCDM + textbook frozen-exact damped SMV (alpha=0.5) + MLWF (fast, robust for metals & 3D)
+                cfg_smv = deepcopy(cfg)
+                cfg_smv["scdm_entanglement"] = "erfc"
+                cfg_smv["scdm_allow_rank_deficient_init"] = true
+                cfg_smv["subspace_opt_mode"] = "damped_smv"
+                cfg_smv["subspace_opt_alpha"] = 0.5
+                cfg_smv["subspace_opt_lambda"] = 0.0
+                cfg_smv["subspace_opt_prox"] = 0.0
+                cfg_smv["subspace_opt_iters"] = 300
+                cfg_smv["subspace_opt_seconds"] = 60.0
+                cfg_smv["use_MLWF"] = true
+                cfg_smv["mlwf_iterations"] = 1500
+                cfg_smv["mlwf_seconds"] = 120.0
+                push!(phases_run, "recovery_smv")
+                passed = _run_phase!("recovery_smv", cfg_smv, data, rec_nws, mesh, points, ref; auto_erfc=true)
+
+                # Phase 2b: SMV-warmstarted erfc joint/split_joint manifold on best candidate (small & medium cells)
+                if !passed && d.n <= 1024
+                    best_2 = choose_candidate(results)
+                    best_nw_2 = isnothing(best_2) ? best_nw_1 : Int(best_2["num_wann"])
+                    jm_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[best_nw_2, hi_cap_nw]))
+                    isempty(jm_nws) && (jm_nws = [best_nw_2])
+                    jm_nws = jm_nws[1:min(2, length(jm_nws))]
+                    cfg_jm = deepcopy(cfg)
+                    cfg_jm["scdm_entanglement"] = "erfc"
+                    cfg_jm["scdm_allow_rank_deficient_init"] = true
+                    cfg_jm["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+                    cfg_jm["pre_joint_smv"] = true
+                    cfg_jm["subspace_opt_iters"] = 1000
+                    cfg_jm["subspace_opt_seconds"] = 120.0
+                    cfg_jm["subspace_opt_post_mlwf_iters"] = 500
+                    cfg_jm["subspace_opt_post_mlwf_seconds"] = 60.0
+                    push!(phases_run, "recovery_joint")
+                    passed = _run_phase!("recovery_joint", cfg_jm, data, jm_nws, mesh, points, ref; auto_erfc=true)
+                end
+            catch err
+                push!(get!(report, "warnings", String[]), "Auto-recovery Phase 2 skipped due to error: $(sprint(showerror, err))")
             end
         end
+
+        # Phase 3: controlled one-step anisotropic k-mesh refinement for small cells when interpolation error dominates
+        best_pre_ref = choose_candidate(results)
+        best_pre_idx = isnothing(best_pre_ref) ? 1 : something(findfirst(r -> r === best_pre_ref, results), 1)
+        best_ghosts = isnothing(best_pre_ref) ? 999 : something(get(best_pre_ref, "excess_window_states", 0), 0)
+        if !passed && auto_esc && !haskey(opts, "kmesh") && !haskey(opts, "validation_points_file") && d.n <= 256 && best_ghosts <= 2
+            try
+                p_axes = report["input_validation"]["periodic_axes"]
+                next_mesh = refine_kmesh(mesh, p_axes, d.B, d.n, length(data.E[1]))
+                if !isnothing(next_mesh)
+                    cfg_ref = deepcopy(cand_cfgs[best_pre_idx])
+                    cfg_ref["kmesh"] = copy(next_mesh)
+                    cfg_ref["num_band"] = d.n
+                    data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
+                    if semicore_dropped > 0
+                        data_ref = _slice_prepared_drop_low(data_ref, semicore_dropped)
+                    end
+                    if virtual_dropped > 0
+                        data_ref = _slice_prepared_take_first(data_ref, length(data_ref.E[1]) - virtual_dropped)
+                    end
+                    cfg_ref["num_band"] = length(data_ref.E[1])
+                    if isnothing(hw) && haskey(cfg_ref, "selection")
+                        b_sel = cfg_ref["selection"]["bands"]
+                        cfg_ref["target_local_ids"] = [collect(b_sel .- semicore_dropped) for _ in 1:size(data_ref.ks, 2)]
+                    end
+                    pts_ref = [(collect(I.I) .- 0.5) ./ next_mesh for I in CartesianIndices(Tuple(next_mesh))]
+                    for k in pts_ref
+                        k[next_mesh .== 1] .= 0
+                    end
+                    ref_ref = reference_spectra(d, vec(pts_ref), eff_ef, hw, cfg_ref, directory; trs, dense=dense_backend, win)
+                    nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
+                    push!(phases_run, "refined_kmesh")
+                    _run_phase!("refined_kmesh", cfg_ref, data_ref, Int[nw_ref], next_mesh, pts_ref, ref_ref;
+                                auto_erfc=cand_auto_erfc[best_pre_idx])
+                end
+            catch err
+                push!(get!(report, "warnings", String[]), "Auto-recovery Phase 3 (kmesh refine) skipped due to error: $(sprint(showerror, err))")
+            end
+        end
+
         chosen = choose_candidate(results)
         isnothing(chosen) && (chosen = first(results))
-        if length(candidates) > 1
-            src = joinpath(out, "candidates", "nw-$(chosen["num_wann"])")
+        chosen_idx = something(findfirst(r -> r === chosen, results), 1)
+        src = cand_dirs[chosen_idx]
+        if src != out
             for f in readdir(src)
                 cp(joinpath(src, f), joinpath(out, f); force=true)
             end
         end
         nw = chosen["num_wann"]
-        chosen_data = get(data_by_nw, nw, data)
+        chosen_data = cand_datas[chosen_idx]
+        chosen_mesh = cand_meshes[chosen_idx]
+        if chosen_mesh != mesh
+            params["kmesh"] = copy(chosen_mesh)
+            cfg["kmesh"] = copy(chosen_mesh)
+            mesh = chosen_mesh
+        end
         merge!(report, chosen)
         haskey(cfg, "selection") && merge!(report, cfg["selection"])
         if get(opts, "export_wannier90", true)
@@ -720,7 +908,10 @@ function build(pre_in, out, cli, report, state)
         merge!(report, Dict("fermi_energy_eV" => ef, "input_dimension" => d.n, "model_dimension" => nw, "target_policy" => cfg["target_policy"], "max_target_count" => nf,
             "dimension_ratio" => d.n / nw, "elapsed_seconds" => time() - start, "peak_julia_rss_bytes" => Sys.maxrss(),
             "solve_seconds" => data.solve_seconds, "overlap_seconds" => data.overlap_seconds, "inertia_seconds" => inertia_seconds, "reference_seconds" => reference_seconds,
-            "cache_stats" => copy(job.CACHE_STATS), "controller" => Dict("num_wann_candidates" => candidates, "results" => results, "chosen_num_wann" => nw, "auto_escalate" => auto_esc),
+            "cache_stats" => copy(job.CACHE_STATS),
+            "controller" => Dict("num_wann_candidates" => candidates, "results" => results, "chosen_num_wann" => nw,
+                                 "chosen_phase" => get(chosen, "phase", "default"), "phases_run" => phases_run,
+                                 "auto_escalate" => auto_esc, "recovery_triggered" => length(phases_run) > 1),
             "position_operator" => pos_op, "position_operator_quality" => pos_qual, "position_operator_note" => pos_note))
         return report
     finally

@@ -137,19 +137,33 @@ function frozen_complete(U0,X,energies,fermi,halfwidth,w;align=true,bounds=nothi
  keep=Int[]
  fac=nothing
  if !isempty(B_sub)
-  fac=svd(B_sub)
+  fac=svd(B_sub; full=true)
   if !isempty(fac.S)
    keep=findall(fac.S .> 1e-12*max(1.,maximum(fac.S)))
   end
  end
- length(keep)>=nr || error("Projected SCDM rank insufficient: $(length(keep)) < $nr")
+ length(unfrozen)>=nr || error("Insufficient unfrozen bands: $(length(unfrozen)) < $nr")
  gap=nothing
  if nr>0
-  R_sub=fac.U[:,keep];w_sub=w[unfrozen]
-  M=Hermitian(R_sub'*(w_sub.^2 .*R_sub));g=eigen(M)
-  if length(g.values)>nr;gap=g.values[end-nr+1]-g.values[end-nr];end
-  free=zeros(ComplexF64,nb,nr)
-  free[unfrozen,:]=R_sub*g.vectors[:,end-nr+1:end]
+  w_sub=w[unfrozen]
+  if length(keep)>=nr
+   R_sub=fac.U[:,keep]
+   M=Hermitian(R_sub'*(w_sub.^2 .*R_sub));g=eigen(M)
+   if length(g.values)>nr;gap=g.values[end-nr+1]-g.values[end-nr];end
+   free=zeros(ComplexF64,nb,nr)
+   free[unfrozen,:]=R_sub*g.vectors[:,end-nr+1:end]
+  else
+   # Rank-deficient projection onto unfrozen rows (e.g. wide-gap insulator with narrow Gaussian):
+   # keep all nonzero projected directions and complete from the orthogonal complement by weight.
+   R_keep = isempty(keep) ? zeros(ComplexF64, length(unfrozen), 0) : fac.U[:, keep]
+   comp_idx = setdiff(1:length(unfrozen), keep)
+   R_comp = fac.U[:, comp_idx]
+   need = nr - length(keep)
+   M_c = Hermitian(R_comp' * (w_sub.^2 .* R_comp)); g_c = eigen(M_c)
+   R_extra = R_comp * g_c.vectors[:, end-need+1:end]
+   free = zeros(ComplexF64, nb, nr)
+   free[unfrozen, :] = hcat(R_keep, R_extra)
+  end
   Q=hcat(F,free)
  else
   Q=F

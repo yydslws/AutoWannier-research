@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, num_wann_candidates, choose_candidate, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, refine_kmesh, recommend_sigma, num_wann_candidates, choose_candidate, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -263,6 +263,41 @@ function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
             return [active[i] ? 2 : 1 for i in 1:3]
         end
     end
+end
+
+"""Adaptive Gaussian/erfc SCDM width from the target energy span (eV).
+Preserves legacy 2.0 eV for narrow targets (<= 4 eV) while preventing numerical underflow on wide windows."""
+function recommend_sigma(target_span_eV::Real)
+    return clamp(max(2.0, 0.5 * Float64(target_span_eV)), 2.0, 6.0)
+end
+
+"""Anisotropically refine a small-cell k-mesh by one step while enforcing an analytic memory budget.
+Returns `nothing` if the mesh is already at cap or refining would exceed `max_bytes`."""
+function refine_kmesh(mesh::AbstractVector{<:Integer}, periodic_axes, B::AbstractMatrix{<:Real},
+                      n::Int, nb::Int; max_bytes::Int=4 * 1024^3)
+    active = [Bool(periodic_axes[i]) for i in 1:3]
+    ndim = count(active)
+    ndim == 0 && return nothing
+    cap = ndim == 1 ? 24 : (ndim == 2 ? 16 : 12)
+    b_norms = [sqrt(sum(abs2, @view(B[:, i]))) for i in 1:3]
+    # Current coarsest dk across periodic axes; scale down by 0.80 while guaranteeing >= +2 on active axes
+    dks = [active[i] ? b_norms[i] / max(Int(mesh[i]), 1) : 0.0 for i in 1:3]
+    target_dk = 0.80 * maximum(dks)
+    next_mesh = Int[Int(mesh[i]) for i in 1:3]
+    even_up(v) = 2 * cld(Int(v), 2)
+    for i in 1:3
+        active[i] || continue
+        cur = Int(mesh[i])
+        cur >= cap && continue
+        prop = target_dk > 0 ? even_up(ceil(Int, b_norms[i] / target_dk)) : (cur + 2)
+        next_mesh[i] = clamp(max(cur + 2, prop), cur, cap)
+    end
+    next_mesh == Int.(mesh) && return nothing
+    # Analytic memory estimate: eigenvectors (n*nb) + neighbor overlaps (~14*nb^2) + workspace (~32 B/complex entry)
+    nk_next = prod(next_mesh)
+    est_bytes = nk_next * (n * nb + 14 * nb * nb) * 32
+    est_bytes <= max_bytes || return nothing
+    return next_mesh
 end
 
 _round_even_up(x::Int, hi::Int) = iseven(x) ? x : (x + 1 <= hi ? x + 1 : max(2, x - 1))
