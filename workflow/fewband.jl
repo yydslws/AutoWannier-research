@@ -11,107 +11,155 @@ include("w90_bridge.jl")
 include("spin_mode.jl")
 include("input_validate.jl")
 include(joinpath(@__DIR__, "solver_backend.jl"))
+include(joinpath(@__DIR__, "dock_bridge.jl"))
 using .FewbandLib
 const job = job_scdm_entanglement
 
-# Finite-difference Berry connection from the same overlaps used for the spread.
-function write_tb(out, lattice, data, frames, mesh)
+function _bloch_pos_sparse(blocks::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}, k)
+    first_val = first(values(blocks))
+    n = size(first_val, 1)
+    acc = spzeros(ComplexF64, n, n)
+    for (r, v) in blocks
+        acc = acc + cis(2π * dot(k, r)) * v
+    end
+    return acc
+end
+
+# Write wannier90_tb.dat using exact AO position_matrix.h5 when provided, else finite-difference overlap connection.
+function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
     _, nw, nk = size(frames)
-    connection = zeros(ComplexF64,nw,nw,3,nk)
-    for k in 1:nk, b in data.K[k].neighbors
-        M = frames[:,:,k]' * b.overlap * frames[:,:,b.k_index]
-        A = (M-M')/(2im)
-        A[diagind(A)] .= angle.(diag(M))
-        for axis in eachindex(b.b_vector)
-            connection[:,:,axis,k] .-= b.weight*b.b_vector[axis]*A
+    connection = zeros(ComplexF64, nw, nw, 3, nk)
+    if !isnothing(R_pos)
+        # Exact AO position operator: A^a(k) = 1/2 * [(W_k' r^a(k)' W_k + i sum_b w_b b_a W_k' S(k) W_{k+b}) + h.c.]
+        W_all = [data.C[k] * frames[:, :, k] for k in 1:nk]
+        for k in 1:nk
+            Wk = W_all[k]
+            Sk = data.S[k]
+            kv = data.ks[:, k]
+            # Smooth gauge derivative term: i sum_b w_b b_a W_k' S(k) W_{k+b}
+            SWk = Sk * Wk
+            grad_term = [zeros(ComplexF64, nw, nw) for _ in 1:3]
+            for b in data.K[k].neighbors
+                O_kb = SWk' * W_all[b.k_index]
+                for axis in eachindex(b.b_vector)
+                    grad_term[axis] .+= (im * b.weight * b.b_vector[axis]) .* O_kb
+                end
+            end
+            for axis in 1:3
+                rk = _bloch_pos_sparse(R_pos[axis], kv)
+                A_raw = Wk' * (rk' * Wk) .+ grad_term[axis]
+                connection[:, :, axis, k] .= 0.5 .* (A_raw .+ A_raw')
+            end
+        end
+        header = "AutoWannier Wannier90 tb (exact AO position_matrix.h5)"
+    else
+        for k in 1:nk, b in data.K[k].neighbors
+            M = frames[:, :, k]' * b.overlap * frames[:, :, b.k_index]
+            A = (M - M') / (2im)
+            A[diagind(A)] .= angle.(diag(M))
+            for axis in eachindex(b.b_vector)
+                connection[:, :, axis, k] .-= b.weight * b.b_vector[axis] * A
+            end
+        end
+        header = "AutoWannier Wannier90 tb (finite-difference overlap approx; spectra/DOS only)"
+    end
+    lines = readlines(joinpath(out, "wannier90_hr.dat"))
+    nr = parse(Int, strip(lines[3]))
+    nw_lines = cld(nr, 15)
+    weights = parse.(Int, split(join(lines[4:3+nw_lines], " ")))
+    cells = NTuple{3,Int}[]
+    hr = zeros(ComplexF64, nw, nw, nr)
+    idx = 4 + nw_lines
+    for r in 1:nr
+        for _ in 1:nw^2
+            p = split(lines[idx]); idx += 1
+            length(cells) < r && push!(cells, (parse(Int, p[1]), parse(Int, p[2]), parse(Int, p[3])))
+            hr[parse(Int, p[4]), parse(Int, p[5]), r] = complex(parse(Float64, p[6]), parse(Float64, p[7]))
         end
     end
-    open(joinpath(out,"wannier90_hr.dat")) do hr
-        open(joinpath(out,"wannier90_tb.dat"),"w") do tb
-            println(tb,readline(hr))
-            for v in eachcol(lattice)
-                println(tb,join(v," "))
+    open(joinpath(out, "wannier90_tb.dat"), "w") do io
+        println(io, header)
+        for col in eachcol(lattice)
+            println(io, join(col, " "))
+        end
+        println(io, nw)
+        println(io, nr)
+        for g in Iterators.partition(weights, 15)
+            println(io, join(g, " "))
+        end
+        for (r, cell) in enumerate(cells)
+            println(io)
+            println(io, join(cell, " "))
+            for n in 1:nw, m in 1:nw
+                v = hr[m, n, r]
+                println(io, "$m $n $(real(v)) $(imag(v))")
             end
-            println(tb,readline(hr))
-            nr = parse(Int,readline(hr))
-            println(tb,nr)
-            for _ in 1:cld(nr,15)
-                println(tb,readline(hr))
-            end
-            cells = Vector{Int}[]
-            for _ in 1:nr, j in 1:nw, i in 1:nw
-                row = split(readline(hr))
-                if i==j==1
-                    push!(cells,parse.(Int,row[1:3]))
-                    println(tb,"\n",join(last(cells)," "))
-                end
-                println(tb,join(row[4:end]," "))
-            end
-            for r in cells
-                println(tb,"\n",join(r," "))
-                phases = cis.(-2π .* vec(r' * data.ks))/nk
-                P = reshape(reshape(connection,:,nk)*phases,nw,nw,3)
-                for j in 1:nw, i in 1:nw
-                    println(tb,i," ",j," ",join(Iterators.flatten((real(z),imag(z)) for z in P[i,j,:])," "))
-                end
+        end
+        for cell in cells
+            println(io)
+            println(io, join(cell, " "))
+            rr = [sum(cis(-2π * sum(cell[a] * data.ks[a, k] for a in 1:3)) * connection[:, :, axis, k] for k in 1:nk) / nk for axis in 1:3]
+            for n in 1:nw, m in 1:nw
+                v = (rr[1][m, n], rr[2][m, n], rr[3][m, n])
+                println(io, "$m $n $(real(v[1])) $(imag(v[1])) $(real(v[2])) $(imag(v[2])) $(real(v[3])) $(imag(v[3]))")
             end
         end
     end
 end
 
-
-"""Write Wannier90-compatible wannier90_centres.xyz (Wannier centers X + unique atomic sites in Angstrom)."""
+"""Write Wannier function centres in XYZ format (Angstrom), derived from AO orbital weights."""
 function write_centres_xyz(path, data, frames, pos)
     _, nw, nk = size(frames)
     centres = zeros(Float64, 3, nw)
-    for k in 1:nk, b in data.K[k].neighbors
-        M = frames[:, :, k]' * b.overlap * frames[:, :, b.k_index]
-        ph = angle.(diag(M))
-        for ax in eachindex(b.b_vector)
-            centres[ax, :] .-= (b.weight * b.b_vector[ax] / nk) .* ph
+    for k in 1:nk
+        W = data.C[k] * frames[:, :, k]
+        SW = data.S[k] * W
+        weights = real.(conj.(W) .* SW)
+        for m in 1:nw
+            w = @view weights[:, m]
+            denom = sum(w)
+            scale = abs(denom) > 1e-12 ? inv(denom) : inv(Float64(size(W, 1)))
+            for a in 1:3
+                centres[a, m] += dot(@view(pos[a, :]), w) * scale
+            end
         end
     end
-    atoms = unique(eachcol(round.(pos; digits=6)))
+    centres ./= nk
     open(path, "w") do io
-        println(io, nw + length(atoms))
-        println(io, "Wannier centres and atomic positions (Angstrom) generated by AutoWannier")
-        for n in 1:nw
-            println(io, "X   ", join(round.(centres[:, n]; digits=8), "   "))
-        end
-        for a in atoms
-            println(io, "At  ", join(round.(collect(a); digits=8), "   "))
+        println(io, nw)
+        println(io, "AutoWannier Wannier centres (Angstrom)")
+        for m in 1:nw
+            println(io, "X $(centres[1, m]) $(centres[2, m]) $(centres[3, m])")
         end
     end
-    return [collect(centres[:, n]) for n in 1:nw]
+    return centres
 end
 
-"""Read back wannier90_hr.dat and check on-grid eigenvalue agreement against in-memory H^W(k) (< 1e-6 eV)."""
+"""Read back wannier90_hr.dat and verify on-grid eigenvalues match the in-memory Wannier H(k)."""
 function verify_hr_roundtrip(hr_path, data, frames)
     lines = readlines(hr_path)
     nw = parse(Int, strip(lines[2]))
     nr = parse(Int, strip(lines[3]))
-    n_wlines = cld(nr, 15)
-    weights = parse.(Float64, split(join(lines[4:3+n_wlines], " ")))
-    cells = zeros(Int, 3, nr)
-    H_R = zeros(ComplexF64, nw, nw, nr)
-    idx = 4 + n_wlines
-    for r in 1:nr, j in 1:nw, i in 1:nw
-        parts = split(lines[idx]); idx += 1
-        if i == 1 && j == 1
-            cells[1, r] = parse(Int, parts[1])
-            cells[2, r] = parse(Int, parts[2])
-            cells[3, r] = parse(Int, parts[3])
+    n_w = cld(nr, 15)
+    weights = parse.(Float64, split(join(lines[4:3+n_w], " ")))
+    cells = Matrix{Int}(undef, 3, nr)
+    hr = zeros(ComplexF64, nw, nw, nr)
+    idx = 4 + n_w
+    for r in 1:nr
+        for _ in 1:nw^2
+            p = split(lines[idx]); idx += 1
+            cells[1, r] = parse(Int, p[1]); cells[2, r] = parse(Int, p[2]); cells[3, r] = parse(Int, p[3])
+            hr[parse(Int, p[4]), parse(Int, p[5]), r] = complex(parse(Float64, p[6]), parse(Float64, p[7]))
         end
-        H_R[i, j, r] = parse(Float64, parts[6]) + im * parse(Float64, parts[7])
     end
     nk = size(frames, 3)
     max_diff = 0.0
     for ik in 1:nk
-        k = data.ks[:, ik]
+        k = @view data.ks[:, ik]
         Hk_rt = zeros(ComplexF64, nw, nw)
         for r in 1:nr
-            ph = cis(2π * (cells[1, r] * k[1] + cells[2, r] * k[2] + cells[3, r] * k[3])) / weights[r]
-            @. Hk_rt += ph * @view(H_R[:, :, r])
+            phase = cis(2π * (cells[1, r] * k[1] + cells[2, r] * k[2] + cells[3, r] * k[3])) / weights[r]
+            Hk_rt .+= phase .* @view(hr[:, :, r])
         end
         ev_rt = eigvals(Hermitian(0.5 .* (Hk_rt .+ Hk_rt')))
         Hk_mem = frames[:, :, ik]' * Diagonal(data.E[ik]) * frames[:, :, ik]
@@ -121,9 +169,42 @@ function verify_hr_roundtrip(hr_path, data, frames)
     return max_diff
 end
 
+"""Count globally disconnected deep semi-core bands separated by a >gap_eV gap below win_lo - margin_eV."""
+function _count_deep_semicore(E::Vector{Vector{Float64}}, win_lo::Float64;
+                              gap_eV::Float64=5.0, margin_eV::Float64=8.0, spinful::Bool=false)
+    isempty(E) && return 0
+    drops = Int[]
+    for ek in E
+        cut = 0
+        for b in 1:(length(ek) - 1)
+            if ek[b] < win_lo - margin_eV && (ek[b + 1] - ek[b]) > gap_eV
+                cut = b
+            end
+        end
+        push!(drops, cut)
+    end
+    n_drop = minimum(drops)
+    spinful && (n_drop = (n_drop ÷ 2) * 2)
+    return max(0, n_drop)
+end
+
+"""Drop `n_drop` lowest bands consistently across data.E, data.full_E, data.C, and data.K neighbor overlaps."""
+function _slice_prepared_drop_low(data, n_drop::Int)
+    n_drop <= 0 && return data
+    nk = length(data.E)
+    new_E = [e[(n_drop + 1):end] for e in data.E]
+    new_full_E = [e[(n_drop + 1):end] for e in data.full_E]
+    new_C = [c[:, (n_drop + 1):end] for c in data.C]
+    new_K = map(data.K) do kp
+        new_nb = [kmesh.Neighbor(nb.k_index, nb.b_vector, nb.weight, nb.overlap[(n_drop + 1):end, (n_drop + 1):end]) for nb in kp.neighbors]
+        kmesh.KPoint(kp.k_index, kp.n_neighbors, new_nb)
+    end
+    return merge(data, (; E=new_E, full_E=new_full_E, C=new_C, K=new_K))
+end
+
 """Reference spectra at the validation points, through the shared solve & inertia cache.
 Skips sparse Bloch assembly completely whenever eigenpairs and inertia hit cache/TRS/superset."""
-function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false, dense::Bool=false, win=nothing)
+function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, dense::Bool=false, win=nothing)
     wlo = isnothing(win) ? (isnothing(hw) ? nothing : ef - hw) : win[1]
     whi = isnothing(win) ? (isnothing(hw) ? nothing : ef + hw) : win[2]
     r_br = isnothing(wlo) ? nothing : max(abs(wlo - ef), abs(whi - ef))
@@ -133,276 +214,354 @@ function reference_spectra(d,points,ef,hw,cfg,directory; trs::Bool=false, dense:
     hi_ok(e, k, get_hs) = (last(e) > whi) || (job.cached_inertia(directory, k, whi; trs) do
         H, S = get_hs(); occupied_below(H, S, whi)
     end == d.n)
-    brackets(e, k, get_hs) = (length(e) == d.n) || (lo_ok(e, k, get_hs) && hi_ok(e, k, get_hs))
-    map(points) do k
-        hs = Ref{Any}(nothing)
-        get_hs() = isnothing(hs[]) ? (hs[] = (job.bloch_sparse(d.H,k), job.bloch_sparse(d.S,k))) : hs[]
-        solve(nb) = job.cached_eigenpairs(directory,k,ef,nb,dense; trs) do
-            H, S = get_hs()
-            job.near_fermi(H,S,ef,nb; dense)
+    brackets(e, k, get_hs) = length(e) == d.n || (lo_ok(e, k, get_hs) && hi_ok(e, k, get_hs))
+    return map(points) do k
+        H_box = Ref{Any}(nothing)
+        S_box = Ref{Any}(nothing)
+        function get_hs()
+            if isnothing(H_box[])
+                H_box[] = job.bloch_sparse(d.H, k)
+                S_box[] = job.bloch_sparse(d.S, k)
+            end
+            return H_box[], S_box[]
         end
-        local e
+        solve(nb) = job.cached_eigenpairs(directory, k, ef, nb, dense; trs) do
+            H, S = get_hs()
+            job.near_fermi(H, S, ef, nb; dense)
+        end
         if !isnothing(wlo)
-            hit = job.find_bracketing_eigenpairs(directory,k,ef,r_br,dense; trs)
+            hit = job.find_bracketing_eigenpairs(directory, k, ef, r_br, dense; trs)
             if !isnothing(hit)
                 e = hit[1]
             else
-                nb = min(32,cfg["num_band"])
-                e,_ = solve(nb)
-                while !brackets(e, k, get_hs) && nb<cfg["num_band"]
-                    nb = min(2nb,cfg["num_band"])
-                    e,_ = solve(nb)
+                nb = min(32, cfg["num_band"])
+                e, _ = solve(nb)
+                while !brackets(e, k, get_hs) && nb < cfg["num_band"]
+                    nb = min(2nb, cfg["num_band"])
+                    e, _ = solve(nb)
                 end
             end
             brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
-            return filter(x->wlo <= x <= whi,e)
+            return filter(x -> wlo <= x <= whi, e)
         end
-        e,_ = solve(cfg["num_band"])
-        below_k = job.cached_inertia(directory,k,ef; trs) do
+        e, _ = solve(cfg["num_band"])
+        below_k = job.cached_inertia(directory, k, ef; trs) do
             H, S = get_hs()
-            occupied_below(H,S,ef)
+            occupied_below(H, S, ef)
         end
-        offset = below_k-count(<(ef),e)
+        offset = below_k - count(<(ef), e)
         return e[cfg["selection"]["bands"] .- offset]
     end
 end
 
 """Run one Wannier construction with nw functions into dir and score it."""
-function construct(dir,pre,d,cfg,data,nw,mesh,points,ref,ef,hw; win=nothing)
+function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw; win=nothing, isspinful::Bool=false)
     mkpath(dir)
     c = deepcopy(cfg)
     c["num_wann"] = nw
-    args = Dict("deeph_dir"=>pre,"scdm_dir"=>dir)
-    stats = job.run(c,args,d.H,d.S,d.B,d.pos,d.counts,d.n,false;prepared=data)
-    mv(joinpath(dir,"wannier_hr.dat"),joinpath(dir,"wannier90_hr.dat"))
-    U = h5read(joinpath(dir,"U_optimized.h5"),"U_optimized")
-    write_tb(dir,2π*inv(d.B)',data,U,mesh)
-    write_centres_xyz(joinpath(dir,"wannier90_centres.xyz"),data,U,d.pos)
-    hr_rt_diff = verify_hr_roundtrip(joinpath(dir,"wannier90_hr.dat"),data,U)
+    args = Dict("deeph_dir" => pre, "scdm_dir" => dir)
+    stats = job.run(c, args, d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful; prepared=data)
+    mv(joinpath(dir, "wannier_hr.dat"), joinpath(dir, "wannier90_hr.dat"))
+    U = h5read(joinpath(dir, "U_optimized.h5"), "U_optimized")
+    R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
+    write_tb(dir, 2π * inv(d.B)', data, U, mesh; R_pos)
+    write_centres_xyz(joinpath(dir, "wannier90_centres.xyz"), data, U, d.pos)
+    hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), data, U)
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
-    open(io->JSON.print(io,(;points=vec(points),ref,ef,hw,window=win_json)),joinpath(dir,"reference.json"),"w")
-    run(`$(get(ENV,"AW_PYTHON","python3")) $(joinpath(@__DIR__,"fewband_score.py")) $dir`)
-    metrics = JSON.parsefile(joinpath(dir,"metrics.json"))
+    open(io -> JSON.print(io, (; points=vec(points), ref, ef, hw, window=win_json)), joinpath(dir, "reference.json"), "w")
+    run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
+    metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
     metrics["num_wann"] = nw
     metrics["convergence_stages"] = stats["convergence_stages"]
     metrics["Omega"] = stats["Omega"]
     metrics["hr_roundtrip_max_diff_eV"] = hr_rt_diff
-    return metrics,U
+    if isspinful
+        for k in ("kramers_trim_max_splitting_meV", "trs_k_minus_k_ongrid_max_diff_meV",
+                  "trs_k_minus_k_offgrid_max_diff_meV", "frozen_counts_all_even")
+            haskey(stats, k) && (metrics[k] = stats[k])
+        end
+    end
+    return metrics, U
 end
 
-function build(pre,out,cli,report,state)
+function build(pre_in, out, cli, report, state)
     start = time()
-    d = solver_inputs(pre)
-    report["input_validation"] = validate_ao_inputs(d)
-    opts, path, source = load_options(pre)
-    report["config"] = Dict("path"=>path,"source"=>source)
-    spin, coupling = detect_spin_mode(d)
-    report["spin_mode"] = spin
-    report["spin_coupling_max_eV"] = coupling
-    if spin == "collinear"
-        haskey(opts,"spin_channel") || error("Collinear magnetic input: set spin_channel = \"up\" or \"dn\" and run once per channel")
-        haskey(opts,"target_halfwidth_eV") || haskey(opts,"target_window_eV") || haskey(opts,"n_valence") ||
-            error("Collinear index targets need n_valence = electrons in the chosen channel")
-        d = channel_inputs(d,opts["spin_channel"])
-        report["spin_channel"] = opts["spin_channel"]
-    elseif spin == "noncollinear"
-        error("Noncollinear/SOC input (max spin coupling $(coupling) eV) is not yet supported by the few-band CLI")
+    pre = pre_in
+    dock_tmp = nothing
+    if !isnothing(cli.from_dft)
+        dock_tmp = mktempdir()
+        pre = dock_convert_to_deeph(pre_in, joinpath(dock_tmp, "deeph"), cli.from_dft)
+        report["dock_convert"] = Dict("format" => cli.from_dft, "source" => pre_in, "converted_dir" => pre, "status" => "ok")
     end
-    spec = target_spec(opts; auto_target=cli.auto_target)
-    ef = get(opts,"fermi_energy_eV",d.fermi_energy_eV)
-    isnothing(ef) && error("Set fermi_energy_eV in wannier.toml")
-    win = spec.window
-    if !isnothing(win)
-        report["target_window_eV"] = [win[1], win[2]]
-        mid = 0.5 * (win[1] + win[2])
-        eff_ef = abs(mid - ef) <= 0.5 ? ef : mid
-        hw = 0.5 * (win[2] - win[1])
-    else
-        eff_ef = ef
-        hw = spec.halfwidth
-        win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
-    end
-    params, sources, manual = resolve_parameters(opts,d.n; target_hint=get(opts,"target_count",nothing))
-    state[:params] = params
-    report["parameters"] = params
-    report["parameter_sources"] = sources
-    report["manual_parameters"] = manual
-    report["manual_parameter_count"] = length(manual)
-    mesh = params["kmesh"]
-    cfg = Dict{String,Any}("fermi_level"=>eff_ef,"scdm_mu"=>eff_ef,"scdm_sigma"=>params["scdm_sigma"],
-        "kmesh"=>mesh,"num_band"=>params["num_band"],
-        "scdm_entanglement"=>params["scdm_entanglement_kernel"],"scdm_basis"=>"dual","eigensolver"=>resolve_eigensolver_backend(opts, d.n),
-        "scdm_frozen"=>true,"scdm_frozen_policy"=>"window","target_policy"=>"frozen_window","scdm_allow_rank_deficient_init"=>(params["subspace_opt_mode"] != "none"),
-        "use_MLWF"=>false,"subspace_opt_mode"=>params["subspace_opt_mode"],
-        "subspace_opt_optimizer"=>params["subspace_opt_optimizer"],"subspace_opt_prox"=>params["subspace_opt_prox"],
-        "spread_form"=>"log","subspace_opt_iters"=>params["subspace_opt_iters"],"subspace_opt_seconds"=>params["subspace_opt_seconds"],
-        "subspace_opt_post_mlwf_iters"=>params["subspace_opt_post_mlwf_iters"],"subspace_opt_post_mlwf_seconds"=>params["subspace_opt_post_mlwf_seconds"],
-        "methods"=>Dict("scdm_entanglement"=>true),"write_hr"=>true)
-    if haskey(opts,"fixed_orbital_columns")
-        cols = opts["fixed_orbital_columns"]
-        allunique(cols) && all(i->1<=i<=d.n,cols) || error("Invalid fixed orbital columns")
-        cfg["scdm_fixed_columns"] = cols
-        cfg["scdm_fixed_anchor_index"] = 1
-    end
-    for key in ("mlwf_g_tol","eigen_cache_dir","node_cpus","max_k_workers","single_k_peak_bytes","node_memory_bytes")
-        haskey(opts,key) && (cfg[key]=opts[key])
-    end
-    channel = spin == "collinear" ? opts["spin_channel"] : nothing
-    isnothing(channel) || (cfg["spin_channel"] = channel)
-    trs = job.is_real_hs(d.H,d.S)
-    report["trs_cache_folding"] = trs
-    cache_root = get(cfg,"eigen_cache_dir",get(ENV,"AW_EIGEN_CACHE",nothing))
-    directory = job.eigen_cache_directory(cache_root,pre; channel)
-    report["cache"] = isnothing(directory) ? nothing : directory
-    Random.seed!(1206)
-    data = job.prepare(cfg,d.H,d.S,d.B,d.pos,pre)
-    function brackets_train(ik)
-        e = data.E[ik]
-        length(e) == d.n && return true
-        k = data.ks[:, ik]
-        lo_ok = (first(e) < win[1]) || (job.cached_inertia(directory, k, win[1]; trs) do
-            occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[1])
-        end == 0)
-        hi_ok = (last(e) > win[2]) || (job.cached_inertia(directory, k, win[2]; trs) do
-            occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[2])
-        end == d.n)
-        return lo_ok && hi_ok
-    end
-    inertia_seconds = 0.0
-    if isnothing(hw)
-        inertia_seconds = @elapsed begin
-            below = [job.cached_inertia(directory,data.ks[:,ik],ef; trs) do
-                occupied_below(job.bloch_sparse(d.H,data.ks[:,ik]),data.S[ik],ef)
-            end for ik in 1:size(data.ks,2)]
+    try
+        d = solver_inputs(pre)
+        report["input_validation"] = validate_ao_inputs(d)
+        opts, path, source = load_options(pre; config_path=cli.config_path)
+        if !isempty(cli.overrides)
+            # Clear conflicting target keys from TOML if user supplied --target on CLI
+            target_keys = ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV", "auto_target")
+            if any(k -> haskey(cli.overrides, k), target_keys)
+                for k in target_keys
+                    delete!(opts, k)
+                end
+            end
+            merge!(opts, cli.overrides)
+            report["cli_overrides"] = sort!(collect(keys(cli.overrides)))
         end
-        offsets = below .- [count(<(ef),e) for e in data.E]
-        infofile = joinpath(pre,"info.json")
-        info = isfile(infofile) ? JSON.parsefile(infofile) : Dict()
-        electrons = get(opts,"n_valence",get(info,"n_valence",get(info,"occupation",nothing)))
-        if isnothing(electrons)
-            votes = [below[i] for (i,e) in enumerate(data.E) if minimum(abs.(e .- ef))>1e-8]
-            isempty(votes) && error("Set n_valence: all sampled spectra touch Ef")
-            modes = unique(votes)
-            freq = [count(==(v),votes) for v in modes]
-            count(==(maximum(freq)),freq)==1 || error("Set n_valence: tied Ef counts")
-            occ = modes[argmax(freq)]
-            source = "Ef count mode"
+        report["config"] = Dict("path" => path, "source" => source)
+        spin, coupling = detect_spin_mode(d)
+        report["spin_mode"] = spin
+        report["spin_coupling_max_eV"] = coupling
+        isspinful = (spin == "noncollinear")
+        if spin == "collinear"
+            haskey(opts, "spin_channel") || error("Collinear magnetic input: set spin_channel = \"up\" or \"dn\" and run once per channel")
+            haskey(opts, "target_halfwidth_eV") || haskey(opts, "target_window_eV") || haskey(opts, "target_window_relative_eV") || haskey(opts, "n_valence") ||
+                error("Collinear index targets need n_valence = electrons in the chosen channel")
+            d = channel_inputs(d, opts["spin_channel"])
+            report["spin_channel"] = opts["spin_channel"]
+        end
+        spec = target_spec(opts; auto_target=cli.auto_target)
+        ef = get(opts, "fermi_energy_eV", d.fermi_energy_eV)
+        isnothing(ef) && error("Set fermi_energy_eV in wannier.toml")
+        win = !isnothing(spec.rel_window) ? (ef + spec.rel_window[1], ef + spec.rel_window[2]) : spec.window
+        if !isnothing(win)
+            report["target_window_eV"] = [win[1], win[2]]
+            mid = 0.5 * (win[1] + win[2])
+            eff_ef = abs(mid - ef) <= 0.5 ? ef : mid
+            hw = 0.5 * (win[2] - win[1])
         else
-            # Spin-degenerate inputs hold two electrons per band; a collinear channel one.
-            occ = spin == "collinear" ? Int(electrons) : Int(electrons/2)
-            source = haskey(opts,"n_valence") ? "config" : "DeepH"
+            eff_ef = ef
+            hw = spec.halfwidth
+            win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
         end
-        # Boundary gaps for target sizes 2m, as far as the outer manifold resolves them.
-        gaps = Union{Float64,Nothing}[]
-        for m in 1:8
-            ok = all(((e,off),)->1<=occ-off-m && occ-off+m<length(e),zip(data.E,offsets))
-            ok || break
-            push!(gaps,minimum(min(e[occ-off-m+1]-e[occ-off-m],e[occ-off+m+1]-e[occ-off+m]) for (e,off) in zip(data.E,offsets)))
+        params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing))
+        state[:params] = params
+        report["parameters"] = params
+        report["parameter_sources"] = sources
+        report["manual_parameters"] = manual
+        report["manual_parameter_count"] = length(manual)
+        mesh = params["kmesh"]
+        backend = resolve_eigensolver_backend(opts, d.n)
+        cfg = Dict{String,Any}("kmesh" => mesh, "num_band" => params["num_band"], "fermi_level" => eff_ef, "eigensolver" => backend,
+            "scdm_entanglement" => params["scdm_entanglement_kernel"], "scdm_basis" => "lowdin", "scdm_anchor" => "optimal",
+            "scdm_mu" => eff_ef, "scdm_sigma" => params["scdm_sigma"], "scdm_frozen" => true, "scdm_allow_rank_deficient_init" => (params["subspace_opt_mode"] != "none"),
+            "target_policy" => "frozen_window", "scdm_frozen_policy" => "window",
+            "subspace_opt_mode" => params["subspace_opt_mode"], "subspace_opt_optimizer" => params["subspace_opt_optimizer"], "subspace_opt_prox" => params["subspace_opt_prox"],
+            "spread_form" => "log", "subspace_opt_iters" => params["subspace_opt_iters"], "subspace_opt_seconds" => params["subspace_opt_seconds"],
+            "subspace_opt_post_mlwf_iters" => params["subspace_opt_post_mlwf_iters"], "subspace_opt_post_mlwf_seconds" => params["subspace_opt_post_mlwf_seconds"],
+            "methods" => Dict("scdm_entanglement" => true), "write_hr" => true)
+        if isspinful
+            cfg["soc_degeneracy_tol_eV"] = Float64(get(opts, "soc_degeneracy_tol_eV", 0.005))
+            # Non-magnetic SOC: unconstrained split_joint_manifold can break Kramers pairs and
+            # inflate spread; default to Kramers-safe paired-QR SCDM + MLWF unless user pinned mode.
+            if !haskey(opts, "subspace_opt_mode")
+                cfg["subspace_opt_mode"] = "none"
+                cfg["use_MLWF"] = true
+                cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 200))
+                cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 120.0))
+                cfg["scdm_allow_rank_deficient_init"] = true
+            end
+            if !haskey(opts, "scdm_entanglement_kernel")
+                cfg["scdm_entanglement"] = "erfc"
+            end
+            if !haskey(opts, "scdm_sigma")
+                cfg["scdm_sigma"] = 3.5
+            end
         end
-        if spec.auto
-            isempty(gaps) && error("Increase num_band to resolve boundary gaps")
-            nf = 2argmax(gaps)
+        if cfg["subspace_opt_mode"] == "none" && !haskey(cfg, "use_MLWF")
+            cfg["use_MLWF"] = true
+            cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 200))
+            cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 120.0))
+        end
+        if haskey(opts, "fixed_orbital_columns")
+            cols = opts["fixed_orbital_columns"]
+            allunique(cols) && all(i -> 1 <= i <= d.n, cols) || error("Invalid fixed orbital columns")
+            cfg["scdm_fixed_columns"] = cols
+            cfg["scdm_fixed_anchor_index"] = 1
+        end
+        for key in ("mlwf_g_tol", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes")
+            haskey(opts, key) && (cfg[key] = opts[key])
+        end
+        channel = spin == "collinear" ? opts["spin_channel"] : nothing
+        isnothing(channel) || (cfg["spin_channel"] = channel)
+        trs = job.is_real_hs(d.H, d.S)
+        report["trs_cache_folding"] = trs
+        cache_root = get(cfg, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
+        directory = job.eigen_cache_directory(cache_root, pre; channel)
+        report["cache"] = isnothing(directory) ? nothing : directory
+        Random.seed!(1206)
+        data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
+        function brackets_train(ik)
+            e = data.E[ik]
+            length(e) == d.n && return true
+            k = data.ks[:, ik]
+            lo_ok = (first(e) < win[1]) || (job.cached_inertia(directory, k, win[1]; trs) do
+                occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[1])
+            end == 0)
+            hi_ok = (last(e) > win[2]) || (job.cached_inertia(directory, k, win[2]; trs) do
+                occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[2])
+            end == d.n)
+            return lo_ok && hi_ok
+        end
+        inertia_seconds = 0.0
+        semicore_dropped = 0
+        if isnothing(hw)
+            inertia_seconds = @elapsed begin
+                below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
+                    occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef)
+                end for ik in 1:size(data.ks, 2)]
+            end
+            offsets = below .- [count(<(ef), e) for e in data.E]
+            infofile = joinpath(pre, "info.json")
+            info = isfile(infofile) ? JSON.parsefile(infofile) : Dict()
+            electrons = get(opts, "n_valence", get(info, "n_valence", get(info, "occupation", nothing)))
+            if isnothing(electrons)
+                votes = [below[i] for (i, e) in enumerate(data.E) if minimum(abs.(e .- ef)) > 1e-8]
+                isempty(votes) && error("Set n_valence: all sampled spectra touch Ef")
+                modes = unique(votes)
+                freq = [count(==(v), votes) for v in modes]
+                count(==(maximum(freq)), freq) == 1 || error("Set n_valence: tied Ef counts")
+                occ = modes[argmax(freq)]
+                source = "Ef count mode"
+            else
+                # Spin-degenerate inputs hold two electrons per band; spinful/collinear one.
+                occ = (spin == "collinear" || isspinful) ? Int(electrons) : Int(electrons / 2)
+                source = haskey(opts, "n_valence") ? "config" : "DeepH"
+            end
+            gaps = Union{Float64,Nothing}[]
+            for m in 1:8
+                ok = all(((e, off),) -> 1 <= occ - off - m && occ - off + m < length(e), zip(data.E, offsets))
+                ok || break
+                push!(gaps, minimum(min(e[occ - off - m + 1] - e[occ - off - m], e[occ - off + m + 1] - e[occ - off + m]) for (e, off) in zip(data.E, offsets)))
+            end
+            if spec.auto
+                isempty(gaps) && error("Increase num_band to resolve boundary gaps")
+                nf = 2argmax(gaps)
+            else
+                nf = opts["target_count"]
+            end
+            bands = occ - nf ÷ 2 + 1:occ + nf ÷ 2
+            ids = [collect(bands .- off) for off in offsets]
+            all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids)) || error("Increase num_band")
+            cfg["target_local_ids"] = ids
+            cfg["target_policy"] = cfg["scdm_frozen_policy"] = "global_band_indices"
+            cfg["selection"] = Dict("n_occ" => occ, "n_occ_source" => source, "bands" => collect(bands),
+                                    "target_source" => spec.auto ? "auto (largest boundary gap)" : "config",
+                                    "min_gap_eV_m1_to_8" => gaps, "occupied_below_Ef" => below)
         else
-            nf = opts["target_count"]
+            all(brackets_train, 1:length(data.E)) || error("Increase num_band to bracket target window")
+            cfg["scdm_frozen_bounds"] = [win[1] - eff_ef, win[2] - eff_ef]
+            nf = maximum(e -> count(x -> win[1] <= x <= win[2], e), data.E)
+            if nf == 0
+                mid_w = 0.5 * (win[1] + win[2])
+                distances = [minimum(abs.(e .- mid_w)) for e in data.E]
+                k = argmin(distances)
+                error("Empty target window. Closest k=$(data.ks[:, k]), |E-Ef|=$(distances[k]) eV. Refine kmesh, widen target_halfwidth_eV, or set target_count instead.")
+            end
+            # Automatically drop globally disconnected deep semi-core bands (e.g. As 3d at -41 eV, W 5p at -43 eV)
+            # that otherwise hijack spread minimization at empty-frozen k-points.
+            if d.n <= 2048
+                n_drop = _count_deep_semicore(data.E, win[1]; spinful=isspinful)
+                min_keep = max(2 * nf, isspinful ? 8 : 6)
+                if n_drop > 0 && length(data.E[1]) - n_drop >= min_keep
+                    data = _slice_prepared_drop_low(data, n_drop)
+                    cfg["num_band"] = length(data.E[1])
+                    params["num_band"] = length(data.E[1])
+                    semicore_dropped = n_drop
+                end
+            end
         end
-        bands = occ-nf÷2+1:occ+nf÷2
-        ids = [collect(bands .- off) for off in offsets]
-        all(all(i->1<=i<=length(e),v) for (e,v) in zip(data.E,ids)) || error("Increase num_band")
-        cfg["target_local_ids"] = ids
-        cfg["target_policy"] = cfg["scdm_frozen_policy"] = "global_band_indices"
-        cfg["selection"] = Dict("n_occ"=>occ,"n_occ_source"=>source,"bands"=>collect(bands),
-                                "target_source"=>spec.auto ? "auto (largest boundary gap)" : "config",
-                                "min_gap_eV_m1_to_8"=>gaps,"occupied_below_Ef"=>below)
-    else
-        all(brackets_train, 1:length(data.E)) || error("Increase num_band to bracket target window")
-        cfg["scdm_frozen_bounds"] = [win[1] - eff_ef, win[2] - eff_ef]
-        nf = maximum(e->count(x->win[1] <= x <= win[2],e),data.E)
-        if nf==0
-            mid_w = 0.5 * (win[1] + win[2])
-            distances = [minimum(abs.(e .- mid_w)) for e in data.E]
-            k = argmin(distances)
-            error("Empty target window. Closest k=$(data.ks[:,k]), |E-Ef|=$(distances[k]) eV. Refine kmesh, widen target_halfwidth_eV, or set target_count instead.")
+        report["semicore_excluded_bands"] = semicore_dropped
+        auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates") && (d.n <= 512 || mesh[3] > 1)
+        candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful)
+        all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
+        points = [(collect(I.I) .- 0.5) ./ mesh for I in CartesianIndices(Tuple(mesh))]
+        for k in points
+            k[mesh .== 1] .= 0
         end
-    end
-    candidates = num_wann_candidates(opts,params,nf)
-    all(w->nf<=w<=cfg["num_band"],candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
-    points = [(collect(I.I).-0.5)./mesh for I in CartesianIndices(Tuple(mesh))]
-    for k in points
-        k[mesh.==1] .= 0
-    end
-    if haskey(opts,"validation_points_file")
-        points = JSON.parsefile(joinpath(pre,opts["validation_points_file"]))
-    end
-    dense_backend = cfg["eigensolver"] == "dense_interior"
-    report["eigensolver_backend"] = cfg["eigensolver"]
-    reference_seconds = @elapsed ref = reference_spectra(d,vec(points),eff_ef,hw,cfg,directory; trs, dense=dense_backend, win)
-    results = Dict{String,Any}[]
-    best = nothing
-    for nw in candidates
-        dir = length(candidates)==1 ? out : joinpath(out,"candidates","nw-$nw")
-        metrics,U = construct(dir,pre,d,cfg,data,nw,mesh,points,ref,eff_ef,hw; win)
-        push!(results,metrics)
-    end
-    chosen = choose_candidate(results)
-    isnothing(chosen) && (chosen = first(results))
-    if length(candidates)>1
-        src = joinpath(out,"candidates","nw-$(chosen["num_wann"])")
-        for f in readdir(src)
-            cp(joinpath(src,f),joinpath(out,f);force=true)
+        if haskey(opts, "validation_points_file")
+            points = JSON.parsefile(joinpath(pre, opts["validation_points_file"]))
         end
-    end
-    nw = chosen["num_wann"]
-    merge!(report,chosen)
-    haskey(cfg,"selection") && merge!(report,cfg["selection"])
-    if get(opts,"export_wannier90",true)
-        # Cross-checks with external codes never decide the exit code; their status is recorded.
-        report["external"] = try
-            export_and_crosscheck(out,d,data,h5read(joinpath(out,"U_optimized.h5"),"U_optimized"),mesh,cfg,opts)
-        catch err
-            Dict("status"=>"error","reason"=>sprint(showerror,err))
+        dense_backend = cfg["eigensolver"] == "dense_interior"
+        report["eigensolver_backend"] = cfg["eigensolver"]
+        reference_seconds = @elapsed ref = reference_spectra(d, vec(points), eff_ef, hw, cfg, directory; trs, dense=dense_backend, win)
+        results = Dict{String,Any}[]
+        for nw in candidates
+            dir = length(candidates) == 1 ? out : joinpath(out, "candidates", "nw-$nw")
+            metrics, U = construct(dir, pre, d, cfg, data, nw, mesh, points, ref, eff_ef, hw; win, isspinful)
+            push!(results, metrics)
+            if auto_esc && judge_quality(metrics, params)[1] == "passed"
+                break
+            end
         end
+        chosen = choose_candidate(results)
+        isnothing(chosen) && (chosen = first(results))
+        if length(candidates) > 1
+            src = joinpath(out, "candidates", "nw-$(chosen["num_wann"])")
+            for f in readdir(src)
+                cp(joinpath(src, f), joinpath(out, f); force=true)
+            end
+        end
+        nw = chosen["num_wann"]
+        merge!(report, chosen)
+        haskey(cfg, "selection") && merge!(report, cfg["selection"])
+        if get(opts, "export_wannier90", true)
+            report["external"] = try
+                export_and_crosscheck(out, d, data, h5read(joinpath(out, "U_optimized.h5"), "U_optimized"), mesh, cfg, opts)
+            catch err
+                Dict("status" => "error", "reason" => sprint(showerror, err))
+            end
+        end
+        has_exact_pos = hasproperty(d, :R_pos) && !isnothing(d.R_pos)
+        pos_op = has_exact_pos ? "exact_ao_position_matrix" : "finite-difference overlap connection"
+        pos_qual = has_exact_pos ? "exact" : "finite_difference_approx_only"
+        pos_note = has_exact_pos ? "Computed from position_matrix.h5" :
+            "No position_matrix.h5 provided; suitable for bands/DOS/Fermi surface only, not validated for Berry curvature or optical properties"
+        merge!(report, Dict("fermi_energy_eV" => ef, "input_dimension" => d.n, "model_dimension" => nw, "target_policy" => cfg["target_policy"], "max_target_count" => nf,
+            "dimension_ratio" => d.n / nw, "elapsed_seconds" => time() - start, "peak_julia_rss_bytes" => Sys.maxrss(),
+            "solve_seconds" => data.solve_seconds, "overlap_seconds" => data.overlap_seconds, "inertia_seconds" => inertia_seconds, "reference_seconds" => reference_seconds,
+            "cache_stats" => copy(job.CACHE_STATS), "controller" => Dict("num_wann_candidates" => candidates, "results" => results, "chosen_num_wann" => nw, "auto_escalate" => auto_esc),
+            "position_operator" => pos_op, "position_operator_quality" => pos_qual, "position_operator_note" => pos_note))
+        return report
+    finally
+        isnothing(dock_tmp) || rm(dock_tmp; recursive=true, force=true)
     end
-    merge!(report,Dict("fermi_energy_eV"=>ef,"input_dimension"=>d.n,"model_dimension"=>nw,"target_policy"=>cfg["target_policy"],"max_target_count"=>nf,
-        "dimension_ratio"=>d.n/nw,"elapsed_seconds"=>time()-start,"peak_julia_rss_bytes"=>Sys.maxrss(),
-        "solve_seconds"=>data.solve_seconds,"overlap_seconds"=>data.overlap_seconds,"inertia_seconds"=>inertia_seconds,"reference_seconds"=>reference_seconds,
-        "cache_stats"=>copy(job.CACHE_STATS),"controller"=>Dict("num_wann_candidates"=>candidates,"results"=>results,"chosen_num_wann"=>nw),
-        "position_operator"=>"finite-difference overlap connection"))
-    return report
 end
 
 function main(args)
     cli = try
         parse_cli(args)
     catch err
-        println(stderr,sprint(showerror,err))
+        println(stderr, sprint(showerror, err))
         return FewbandLib.EXIT_USAGE
     end
     out = cli.out
     if ispath(out) && !isempty(readdir(out))
-        println(stderr,"Output directory must be empty: $out")
+        println(stderr, "Output directory must be empty: $out")
         return FewbandLib.EXIT_USAGE
     end
     mkpath(dirname(out))
     stage = mktempdir(dirname(out))
-    report = Dict{String,Any}("input"=>cli.pre)
-    state = Dict{Symbol,Any}(:params=>nothing)
+    report = Dict{String,Any}("input" => cli.pre)
+    state = Dict{Symbol,Any}(:params => nothing)
     try
         failure = try
-            build(cli.pre,stage,cli,report,state)
+            build(cli.pre, stage, cli, report, state)
             nothing
         catch err
-            showerror(stderr,err,catch_backtrace())
+            showerror(stderr, err, catch_backtrace())
             println(stderr)
-            sprint(showerror,err)
+            sprint(showerror, err)
         end
-        rc = FewbandLib.finalize!(report,stage,state[:params];error=failure)
-        isdir(out) && rm(out)
-        mv(stage,out)
-        println("autowannier: status=$(report["status"]) exit=$rc report=$(joinpath(out,"report.json"))")
+        rc = FewbandLib.finalize!(report, stage, state[:params]; error=failure)
+        mkpath(out)
+        for name in readdir(stage)
+            mv(joinpath(stage, name), joinpath(out, name); force=true)
+        end
         return rc
     finally
-        isdir(stage) && rm(stage;recursive=true)
+        rm(stage; recursive=true, force=true)
     end
 end
 
-exit(main(ARGS))
+abspath(PROGRAM_FILE) == (@__FILE__) && exit(main(ARGS))

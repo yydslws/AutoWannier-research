@@ -27,18 +27,125 @@ const DEFAULTS = Dict{String,Any}(
     "subspace_opt_post_mlwf_iters" => 500, "subspace_opt_post_mlwf_seconds" => 60.0,
 )
 
-"""Parse `<deeph_dir> <out_dir> [--auto-target]`."""
-function parse_cli(args)
-    flags = filter(a -> startswith(a, "--"), args)
-    paths = filter(a -> !startswith(a, "--"), args)
-    length(paths) == 2 || throw(ArgumentError("Usage: fewband.jl <deeph_dir> <out_dir> [--auto-target]"))
-    unknown = setdiff(flags, ["--auto-target"])
-    isempty(unknown) || throw(ArgumentError("Unknown option(s): $(join(unknown, ' '))"))
-    return (pre=abspath(paths[1]), out=abspath(paths[2]), auto_target="--auto-target" in flags)
+function _parse_target_flag(spec::AbstractString, overrides::Dict{String,Any})
+    s = strip(spec)
+    if s == "auto"
+        overrides["auto_target"] = true
+        return
+    elseif startswith(s, "window:")
+        parts = split(s[8:end], ",")
+        length(parts) == 2 || throw(ArgumentError("--target window:a,b expects two numbers"))
+        lo, hi = parse(Float64, strip(parts[1])), parse(Float64, strip(parts[2]))
+        lo < hi || throw(ArgumentError("--target window:a,b requires a < b"))
+        overrides["target_window_relative_eV"] = [lo, hi]
+        return
+    elseif startswith(s, "abs-window:")
+        parts = split(s[12:end], ",")
+        length(parts) == 2 || throw(ArgumentError("--target abs-window:a,b expects two numbers"))
+        lo, hi = parse(Float64, strip(parts[1])), parse(Float64, strip(parts[2]))
+        lo < hi || throw(ArgumentError("--target abs-window:a,b requires a < b"))
+        overrides["target_window_eV"] = [lo, hi]
+        return
+    elseif startswith(s, "halfwidth:")
+        hw = parse(Float64, strip(s[11:end]))
+        hw > 0 || throw(ArgumentError("--target halfwidth:x requires x > 0"))
+        overrides["target_halfwidth_eV"] = hw
+        return
+    elseif startswith(s, "count:")
+        cnt = parse(Int, strip(s[7:end]))
+        overrides["target_count"] = cnt
+        return
+    end
+    throw(ArgumentError("Invalid --target '$spec'; expected window:a,b, abs-window:a,b, halfwidth:x, count:N, or auto"))
 end
 
-"""Read AW_CONFIG if set (it must exist), else `<pre>/wannier.toml` if present."""
-function load_options(pre; env=ENV)
+"""Parse CLI arguments. Supports both:
+  - legacy: `<deeph_dir> <out_dir> [--auto-target]`
+  - full:   `<deeph_dir> -o <out_dir> [--target ...] [--tolerance-meV ...] [--kmesh ...] [--spin-channel ...] [--config ...] [--backend ...] [--from-dft ...]`"""
+function parse_cli(args)
+    positionals = String[]
+    out = nothing
+    auto_target = false
+    config_path = nothing
+    from_dft = nothing
+    overrides = Dict{String,Any}()
+    i = 1
+    n = length(args)
+    while i <= n
+        a = args[i]
+        if a == "-o" || a == "--output"
+            i < n || throw(ArgumentError("Missing value for $a"))
+            out = args[i + 1]; i += 2
+        elseif startswith(a, "--output=")
+            out = split(a, "=", limit=2)[2]; i += 1
+        elseif a == "--auto-target"
+            auto_target = true; i += 1
+        elseif a == "--target"
+            i < n || throw(ArgumentError("Missing value for --target"))
+            _parse_target_flag(args[i + 1], overrides)
+            get(overrides, "auto_target", false) && (auto_target = true)
+            i += 2
+        elseif startswith(a, "--target=")
+            _parse_target_flag(split(a, "=", limit=2)[2], overrides)
+            get(overrides, "auto_target", false) && (auto_target = true)
+            i += 1
+        elseif a == "--tolerance-meV"
+            i < n || throw(ArgumentError("Missing value for --tolerance-meV"))
+            overrides["tolerance_meV"] = parse(Float64, args[i + 1]); i += 2
+        elseif startswith(a, "--tolerance-meV=")
+            overrides["tolerance_meV"] = parse(Float64, split(a, "=", limit=2)[2]); i += 1
+        elseif a == "--kmesh"
+            i < n || throw(ArgumentError("Missing value for --kmesh"))
+            parts = split(args[i + 1], ",")
+            length(parts) == 3 || throw(ArgumentError("--kmesh expects nx,ny,nz"))
+            overrides["kmesh"] = [parse(Int, strip(x)) for x in parts]; i += 2
+        elseif startswith(a, "--kmesh=")
+            parts = split(split(a, "=", limit=2)[2], ",")
+            length(parts) == 3 || throw(ArgumentError("--kmesh expects nx,ny,nz"))
+            overrides["kmesh"] = [parse(Int, strip(x)) for x in parts]; i += 1
+        elseif a == "--spin-channel"
+            i < n || throw(ArgumentError("Missing value for --spin-channel"))
+            overrides["spin_channel"] = args[i + 1]; i += 2
+        elseif startswith(a, "--spin-channel=")
+            overrides["spin_channel"] = split(a, "=", limit=2)[2]; i += 1
+        elseif a == "--backend"
+            i < n || throw(ArgumentError("Missing value for --backend"))
+            overrides["eigensolver_backend"] = args[i + 1]; i += 2
+        elseif startswith(a, "--backend=")
+            overrides["eigensolver_backend"] = split(a, "=", limit=2)[2]; i += 1
+        elseif a == "--config"
+            i < n || throw(ArgumentError("Missing value for --config"))
+            config_path = args[i + 1]; i += 2
+        elseif startswith(a, "--config=")
+            config_path = split(a, "=", limit=2)[2]; i += 1
+        elseif a == "--from-dft"
+            i < n || throw(ArgumentError("Missing value for --from-dft"))
+            from_dft = lowercase(strip(args[i + 1])); i += 2
+        elseif startswith(a, "--from-dft=")
+            from_dft = lowercase(strip(split(a, "=", limit=2)[2])); i += 1
+        elseif startswith(a, "-")
+            throw(ArgumentError("Unknown option(s): $a"))
+        else
+            push!(positionals, a); i += 1
+        end
+    end
+    if isnothing(out)
+        length(positionals) == 2 || throw(ArgumentError("Usage: autowannier <deeph_dir> -o <out_dir> [--target ...] [--tolerance-meV ...]"))
+        pre, out_dir = positionals[1], positionals[2]
+    else
+        length(positionals) == 1 || throw(ArgumentError("Usage: autowannier <deeph_dir> -o <out_dir> [--target ...] [--tolerance-meV ...]"))
+        pre, out_dir = positionals[1], out
+    end
+    return (pre=abspath(pre), out=abspath(out_dir), auto_target=auto_target,
+            config_path=config_path, from_dft=from_dft, overrides=overrides)
+end
+
+"""Read explicit config_path, else AW_CONFIG if set (must exist), else `<pre>/wannier.toml` if present."""
+function load_options(pre; env=ENV, config_path=nothing)
+    if !isnothing(config_path)
+        isfile(config_path) || error("Missing configuration: $config_path")
+        return TOML.parsefile(config_path), abspath(config_path), "cli:--config"
+    end
     if haskey(env, "AW_CONFIG")
         path = env["AW_CONFIG"]
         isfile(path) || error("Missing configuration: $path")
@@ -54,9 +161,10 @@ function target_spec(opts; auto_target=false)
     auto = auto_target || get(opts, "auto_target", false) == true
     hw = get(opts, "target_halfwidth_eV", nothing)
     raw_win = get(opts, "target_window_eV", nothing)
+    raw_rwin = get(opts, "target_window_relative_eV", nothing)
     has_cnt = haskey(opts, "target_count")
-    n_modes = Int(!isnothing(hw)) + Int(!isnothing(raw_win)) + Int(has_cnt)
-    n_modes > 1 && error("Choose only one of target_count, target_halfwidth_eV, or target_window_eV")
+    n_modes = Int(!isnothing(hw)) + Int(!isnothing(raw_win)) + Int(!isnothing(raw_rwin)) + Int(has_cnt)
+    n_modes > 1 && error("Choose only one of target_count, target_halfwidth_eV, target_window_eV, or target_window_relative_eV")
     if !isnothing(hw)
         hw isa Real && hw > 0 || error("target_halfwidth_eV must be positive")
     end
@@ -68,14 +176,22 @@ function target_spec(opts; auto_target=false)
         lo < hi || error("target_window_eV requires emin < emax")
         win = (lo, hi)
     end
+    rel_win = nothing
+    if !isnothing(raw_rwin)
+        (raw_rwin isa AbstractVector && length(raw_rwin) == 2 && all(x -> x isa Real, raw_rwin)) ||
+            error("target_window_relative_eV must be a 2-element numeric array [emin_rel, emax_rel]")
+        lo, hi = Float64(raw_rwin[1]), Float64(raw_rwin[2])
+        lo < hi || error("target_window_relative_eV requires emin_rel < emax_rel")
+        rel_win = (lo, hi)
+    end
     if n_modes == 0 && !auto
-        error("Specify target_count, target_halfwidth_eV, or target_window_eV (or pass --auto-target)")
+        error("Specify target_count or target_halfwidth_eV (or target_window_eV / --target window:a,b) (or pass --auto-target)")
     end
     if has_cnt
         nf = opts["target_count"]
         nf isa Integer && iseven(nf) && nf > 0 || error("target_count must be a positive even integer")
     end
-    return (halfwidth=hw, window=win, auto=auto && n_modes == 0)
+    return (halfwidth=hw, window=win, rel_window=rel_win, auto=auto && n_modes == 0)
 end
 
 """
@@ -98,8 +214,6 @@ function resolve_parameters(opts, n; target_hint=nothing)
     params["kmesh"] = Int.(mesh)
     params["scdm_entanglement_kernel"] in ("gaussian", "erfc") ||
         error("scdm_entanglement_kernel must be gaussian or erfc")
-    # Outer manifold: enough states for the target plus disentanglement room and the
-    # +-8 boundary-gap scan of auto-target. Users may still pin it.
     if haskey(opts, "num_band")
         params["num_band"] = opts["num_band"]; sources["num_band"] = "config"
     else
@@ -118,12 +232,33 @@ function resolve_parameters(opts, n; target_hint=nothing)
     return params, sources, manual
 end
 
+_round_even_up(x::Int, hi::Int) = iseven(x) ? x : (x + 1 <= hi ? x + 1 : max(2, x - 1))
+
 """Candidate Wannier counts for the controller: explicit num_wann wins, else a short scan."""
-function num_wann_candidates(opts, params, nf)
+function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinful::Bool=false)
     nb = params["num_band"]
-    haskey(opts, "num_wann") && return [opts["num_wann"]]
-    haskey(params, "num_wann_candidates") && return filter(w -> nf <= w <= nb, params["num_wann_candidates"])
-    return [min(2nf, nb)]
+    if haskey(opts, "num_wann")
+        return [opts["num_wann"]]
+    end
+    if haskey(params, "num_wann_candidates")
+        c = filter(w -> nf <= w <= nb && (!spinful || iseven(w)), params["num_wann_candidates"])
+        return c
+    end
+    if !auto_escalate
+        w = min(2nf, nb)
+        spinful && (w = _round_even_up(max(nf, w), nb))
+        return [w]
+    end
+    raw = Int[
+        clamp(2 * nf, nf, nb),
+        clamp(max(2 * nf + 4, 3 * nf), nf, nb),
+        clamp(max(2 * nf + 8, 4 * nf), nf, nb),
+    ]
+    if spinful
+        raw = [_round_even_up(w, nb) for w in raw]
+        raw = filter(w -> w >= nf && w <= nb && iseven(w), raw)
+    end
+    return unique(raw)
 end
 
 """Pick the best candidate: fewest ghost/unmatched states, then lowest RMS, then smaller nw."""
@@ -158,16 +293,12 @@ function check_files(dir)
     return isempty(missing) ? "complete" : "incomplete", missing
 end
 
-"""
-Fill the three states into `report` and return the exit code.
-`error` is `nothing` when the build ran to completion.
-"""
 function classify_error_code(status, err)
     status == "passed" && return "OK"
     status == "quality_failed" && return "ERR_QUALITY_FAILED"
     status == "files_incomplete" && return "ERR_FILES_INCOMPLETE"
     msg = isnothing(err) ? "" : string(err)
-    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_INPUT_INVALID")
+    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_INPUT_INVALID", "ERR_DOCK_UNAVAILABLE")
         occursin(tag, msg) && return tag
     end
     occursin("Missing configuration", msg) && return "ERR_CONFIG_MISSING"

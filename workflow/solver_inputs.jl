@@ -17,5 +17,5 @@ function solver_inputs(pre)
  B=Matrix{Float64}(readdlm(joinpath(pre,"rlat.dat")))
  pos=scdm_utils.build_orbital_positions(Matrix{Float64}(readdlm(joinpath(pre,"site_positions.dat"))),counts)
  info=isfile(joinpath(pre,"info.json")) ? JSON.parsefile(joinpath(pre,"info.json")) : Dict()
- return (;fermi_energy_eV=get(info,"fermi_level",nothing),orthogonal_basis=get(info,"isorthogonal",false),spinful,counts,n,H,S,B,pos)
+ return (;fermi_energy_eV=get(info,"fermi_level",nothing),orthogonal_basis=get(info,"isorthogonal",false),spinful,counts,n,H,S,B,pos,R_pos=nothing)
 end

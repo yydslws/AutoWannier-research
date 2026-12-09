@@ -281,9 +281,9 @@ function _degeneracy_groups_soc(e; tolerance=0.005)
 end
 
 """Multiplet-safe even frozen band indices for non-magnetic SOC (matches Python capacity_soc)."""
-function frozen_indices_soc(e, config; offset=get(config,"scdm_exclude_bands",0))
+function frozen_indices_soc(e, config; k=nothing, offset=get(config,"scdm_exclude_bands",0))
  tol = Float64(get(config, "soc_degeneracy_tol_eV", 0.005))
- raw = frozen_indices(e, config; offset=offset)
+ raw = frozen_indices(e, config; k=k, offset=offset)
  raw_set = Set(raw)
  groups = _degeneracy_groups_soc(e; tolerance=tol)
  kept_groups = Vector{Int}[]

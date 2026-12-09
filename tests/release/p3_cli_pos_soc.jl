@@ -1,0 +1,62 @@
+@testset "Stage 3: CLI alignment, position_matrix.h5 exact TB, semicore filter, auto_escalate & dock bridge" begin
+    using LinearAlgebra, SparseArrays, HDF5, JSON
+
+    # 1. Full architecture.md CLI parsing + backward compatibility
+    c1 = FewbandLib.parse_cli(["./in", "--target", "window:-0.5,0.5", "--tolerance-meV", "1.5", "--kmesh", "6,6,1", "-o", "./out"])
+    @test c1.overrides["target_window_relative_eV"] == [-0.5, 0.5]
+    @test c1.overrides["tolerance_meV"] == 1.5
+    @test c1.overrides["kmesh"] == [6, 6, 1]
+    @test basename(c1.out) == "out"
+
+    c2 = FewbandLib.parse_cli(["./in", "-o", "./out", "--target=abs-window:8.28,8.31", "--spin-channel=up", "--from-dft=openmx", "--backend=auto"])
+    @test c2.overrides["target_window_eV"] == [8.28, 8.31]
+    @test c2.overrides["spin_channel"] == "up"
+    @test c2.from_dft == "openmx"
+    @test c2.overrides["eigensolver_backend"] == "auto"
+
+    c3 = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "count:4"])
+    @test c3.overrides["target_count"] == 4
+    c4 = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "auto"])
+    @test c4.auto_target == true
+
+    # 2. auto_escalate + spinful even num_wann_candidates
+    p_def, _, _ = FewbandLib.resolve_parameters(Dict(), 100)
+    @test FewbandLib.num_wann_candidates(Dict(), p_def, 3; auto_escalate=true) == [6, 10, 14]
+    @test all(iseven, FewbandLib.num_wann_candidates(Dict(), p_def, 3; auto_escalate=true, spinful=true))
+
+    # 3. position_matrix.h5 deepx_dock (3 x num_entries) parsing (spinless & spinful)
+    include(joinpath(@__DIR__, "..", "..", "workflow", "deeph_v1.jl"))
+    mktempdir() do tmp
+        pos_h5 = joinpath(tmp, "position_matrix.h5")
+        # 1 atom, 2 spatial orbitals, single R=(0,0,0), diagonal positions (1.2, 2.3, 3.4) & (1.5, 2.5, 3.5), off-diag dipole 0.25
+        r0x = [1.2 0.25; 0.25 1.5]
+        r0y = [2.3 0.0; 0.0 2.5]
+        r0z = [3.4 0.1; 0.1 3.5]
+        # Flatten row-major (DeepH convention) into (num_entries, 3) in Julia column-major
+        e_x = vec(permutedims(r0x))
+        e_y = vec(permutedims(r0y))
+        e_z = vec(permutedims(r0z))
+        entries = hcat(e_x, e_y, e_z)
+        h5open(pos_h5, "w") do f
+            f["atom_pairs"] = reshape(Int64[0, 0, 0, 0, 0], 5, 1)
+            f["chunk_boundaries"] = Int64[0, 4]
+            f["chunk_shapes"] = reshape(Int64[2, 2], 2, 1)
+            f["entries"] = entries
+        end
+        Rx, Ry, Rz = v1_position_blocks(pos_h5, [2], false)
+        @test Matrix(Rx[[0, 0, 0]]) ≈ ComplexF64.(r0x) atol=1e-13
+        @test Matrix(Ry[[0, 0, 0]]) ≈ ComplexF64.(r0y) atol=1e-13
+        @test Matrix(Rz[[0, 0, 0]]) ≈ ComplexF64.(r0z) atol=1e-13
+        # Un-doubled spinful expansion replicates identically into up & dn blocks
+        Rx_sp, _, _ = v1_position_blocks(pos_h5, [2], true)
+        M_sp = Matrix(Rx_sp[[0, 0, 0]])
+        @test size(M_sp) == (4, 4)
+        @test M_sp[1:2, 1:2] ≈ ComplexF64.(r0x) && M_sp[3:4, 3:4] ≈ ComplexF64.(r0x)
+        @test norm(M_sp[1:2, 3:4]) == 0.0
+    end
+
+    # 4. DeepH-dock subprocess bridge resolves installed dock executable
+    include(joinpath(@__DIR__, "..", "..", "workflow", "dock_bridge.jl"))
+    dock_exe = resolve_dock_exe()
+    @test isnothing(dock_exe) || isfile(dock_exe)
+end

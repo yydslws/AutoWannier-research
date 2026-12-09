@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-09 15:00 更新，按统一 `dev-lws` 实测（含 TBG3676 / TBG11164 6×6、Block Krylov-Schur 加速与 P2/P3 验证）核对。每轮汇总时更新。
+2026-12-09 16:00 更新，按统一 `dev-lws` 实测（含 CLI 对齐、DeepH-dock/PETSc 接入、SOC/v1 spinful 端到端与 `position_matrix.h5` 支持）核对。每轮汇总时更新。
 标记：✅ 已验证（有独立点数字）｜🟡 已实现、验证不足｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证的功能不标 ✅。**
 
@@ -23,7 +23,7 @@
 |---|---|---|
 | 孤立能带快速路径（不解纠缠） | ✅ | 0.3 eV 能隙判据自动分支；12 个孤立 TMD 0.001–0.04 meV |
 | 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` 已在 TBG76（3.80 meV / 0 假带）与 TBG1084（2.18 meV / 0 假带，严格收敛）实测闭环；万原子验收在跑 |
-| SOC 非磁 | 🟡 | MoTe₂-SOC 可用；强 SOC 离网 TRS 误差 0.4 meV，无辛约束 |
+| SOC 非磁 | 🟡 | 已打通 `./autowannier` 主链并默认走 Kramers-safe 配对 SCDM+MLWF；经 `dock` 转 DeepH v1 spinful 实测 `MoTe2_SOC`（0 假带，Kramers `3.0e-7 meV`，离网 TRS `0.065 meV`）与 `Bi2Se3_SOC`（0 假带，Kramers `7.3e-8 meV`，离网 TRS `0.278 meV`）；待加密网/窄窗压低宽窗 RMS |
 | 共线磁性 | 🟡 | 已实现自动自旋识别与 `spin_channel = "up"/"dn"` 拆通道及缓存隔离（CLI 契约测试 8/8 通过）；缺真实磁性 DFT 数据验证 |
 | 非共线磁性 | 🔴 | 无代码、无数据；现有 SOC 路径强制偶数/Kramers，对磁性是错的 |
 
@@ -33,9 +33,9 @@
 |---|---|---|
 | DeepH v0（OpenMX 预处理格式） | ✅ | 全部历史实验 |
 | DeepH v1 无自旋 | ✅ | TBG76（3.80 meV / 0 假带）与 TBG1084（2.18 meV / 0 假带）经统一 `./autowannier` CLI 端到端实测通过；v0（hBN/MoS₂）同步回归通过 |
-| DeepH v1 spinful / `split_hkb` / 自旋分块序 | 🟡 | `deeph_v1.jl` 已兼容未倍增/预倍增 spinful overlap、`fermi_energy_eV` 别名与 `split_hkb` 显式 `[ERR_INPUT_FORMAT]` 报错（单元测试通过）；缺真实 v1 spinful 端到端数据验证 |
+| DeepH v1 spinful / `split_hkb` / 自旋分块序 | ✅ | 已通过 `dock convert deeph upgrade` 现场转成 DeepH v1 spinful 在 `MoTe2_SOC`（与 v0 偏差 `0.00025 meV`）与 `Bi2Se3_SOC` 端到端闭环；`split_hkb` 显式报错 `[ERR_INPUT_FORMAT]` |
 | 真实 DeepH 网络预测 H | 🔴 | 所有材料都是 DFT H；26 材料中 21 个 `_pred` 与 DFT 逐字节相同 |
-| 其他 DFT 软件转换 | ➡ | 经 DeepH-dock 转换（待 Gemini 核实支持列表） |
+| 其他 DFT 软件转换 | ✅ | 已在 `w003` 隔离环境安装 `deeph-dock 0.1.0`（`deepx-dock 0.9.11`），经纯子进程 `workflow/dock_bridge.jl` 接入 `--from-dft`（支持 `openmx/abacus/fhi-aims/qe/siesta/vasp/deeph-v0`），已在 `MoTe2_SOC` 与 `Bi2Se3_SOC` 实测 |
 | 输入校验（厄米、S 正定、单位、维度） | ✅ | `workflow/input_validate.jl` 已接入主流程：厄米残差、`S(Gamma)` 正定性（稠密特征值 / ≤50k 稀疏 Cholesky / >50k 对角保护）、1D/2D/3D 维度自动识别；7/7 单元测试 + 3 体系回归验证 |
 
 ## D. 求解与参数自动化
@@ -44,7 +44,7 @@
 |---|---|---|
 | 稠密广义本征 | ✅ | |
 | 稀疏移位求逆（Pardiso+Block Krylov-Schur / Arpack） | ✅ | 统一后端自动分层（`n≤512` 稠密，`n>512` 稀疏；`n≥4096 & nb≥16` 自动走 `jobs/block_krylov_schur.jl` 多右端块 Krylov-Schur 并复用同一 LU 分解兜底 Arpack），实测提速 **2.55×（TBG1084: 58.5 s）** / **2.40×（TBG11164: 10.8 min）**，逐带差 `<2.1e-9 meV`，配合 `LazyBlochS` 与零装配互易 `kmesh` |
-| 多节点分布式求解 | ➡ | DeepH-dock PETSc/SLEPc；只做过单点对照 |
+| 多节点分布式求解 | 🟡 | 已新增 BSD-2 `workflow/petsc_slepc_solver.py` 并实测通过集群 `PETSc 3.26.2 / SLEPc 3.26.1`（与 LAPACK 最大差 `3.26e-15 eV`）；待 3 万+ 原子场景接多节点 MPI |
 | 本征态/重叠缓存 | ✅ | `eigen_cache.jl` 支持双版本旧目录兼容、TRS 折叠、严格超集切片、惯性计数缓存、共线通道隔离、解耦邻点缓存（34/34 单测 + TBG1084 32/32 命中实测 2862s→2.74s + TBG11164 30/32 实测） |
 | 费米能（电子数 + 惯性计数） | 🟡 | `inertia.jl`，TBG76 用过 |
 | 目标空间：能窗 / N 条带 / 轨道 | ✅ | 统一 CLI 支持 `target_count`、`target_halfwidth_eV`、非对称 `target_window_eV=[emin,emax]` 与 `--auto-target`（最孤立组），已在 hBN/MoS₂/TBG76/TBG1084 实测通过 |
@@ -75,8 +75,8 @@
 | `_centres.xyz`、`band.h5` | 🟡 | `wannier90_centres.xyz` 已接入必需交付文件与 CLI 契约测试（8/8 通过）；`band.h5` 待补 |
 | HopTB | 🟡 | 位置矩阵与中心被置零，只能算能带/DOS |
 | `report.json` 质量报告 | ✅ | 已含三态状态、目标带 RMS/Max、假带数、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数与结构化 `error_code` |
-| 正式 CLI | ✅ | `./autowannier <dir> -o <out>` 已提交 `dev-lws`，支持无自旋/共线、对称与非对称能窗/带数/`--auto-target`，在 hBN/MoS₂/TBG76/TBG1084 全部端到端达标（旧 `autowannier.py` 待后续退休） |
-| 位置算符严格值（来自 AO 位置矩阵） | 🔴 | 可读 dock `position_matrix.h5`；S2/J2 拟合线可作补充 |
+| 正式 CLI | ✅ | `./autowannier <dir> --target window:a,b|abs-window:a,b|halfwidth:x|count:N|auto --tolerance-meV X --kmesh ... --spin-channel ... --from-dft ... -o <out>` 已对齐 `architecture.md` 设计稿（CLI 覆盖 TOML，8/8 契约 + 19/19 单测通过） |
+| 位置算符严格值（来自 AO 位置矩阵） | 🟡 | 已实现 `deepx-dock` 格式 `position_matrix.h5` 解析与严格 $\langle w_m|\hat{\mathbf{r}}|w_n\rangle$ 变换（单测通过），缺该文件时 `report.json` 与 `_tb.dat` 显式标明 `finite_difference_approx_only`；待真带 `position_matrix.h5` 数据集验收 Berry 曲率 |
 | 自旋算符 | 🔴 | |
 | 能谱下游（能带/DOS/费米面） | ✅ | 自有插值 + `WannierTools 2.2.1 (wt.x)` 读回 `wannier90_hr.dat` 体能带实测最大差 `5.0e-10 eV`（hBN/MoS₂/TBG76 全验，见 `docs/research/p2-external-benchmark.md`） |
 | 物性下游（Berry/光学/拓扑） | ➡ | 交 WannierTools / WannierBerri；前提是位置算符可信 |

@@ -1,4 +1,4 @@
-# 现状（2026-12-09 15:00）
+# 现状（2026-12-09 16:00）
 
 每轮结束时更新。一页以内。旧版见 git 历史。
 
@@ -10,26 +10,25 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 
 ## 阶段闭环总览（统一在 `dev-lws`，已同步 GitHub `origin/dev-lws`）
 
-1. **阶段 0（软件骨架 + 外部读回）— 100% 闭环**：
-   - `tests/release/runtests.jl` 全绿（含 `soc_scdm` 36/36、`split_joint_manifold` 22/22、缓存 35/35、`input_validate` 7/7、`p2_bridge` 9/9、`p3_generality` 7/7、`block_krylov` 8/8）；`tests/cli/test_fewband_contract.py` **8/8**；`workflow/regression_stage0.py` **3/3 PASSED**（hBN 0.197 meV、MoS₂ 0.443 meV、TBG76 3.804 meV，均 0 假带）。
-   - 外部读回全部达标（`< 1e-6 eV`）：`WannierIO.read_w90_tbdat` 读回 `_tb.dat` 偏差 **`0.0 eV`**，`WannierTools 2.2.1 (wt.x)` 读回 `_hr.dat` 偏差 **`5.0e-10 eV`**。
-2. **阶段 1（大体系主线 + 数值加速）— 100% 闭环**：
-   - **完整五尺度跨度曲线**（`tools/report_scaling.py`，全部实测、冷/热耗时分列）：
-     - `TBG76`（988 AO → 40 WF，6×6）：**3.804 meV** / 0 假带（2.77 GiB）
-     - `TBG148`（1,924 AO → 48 WF，6×6）：**2.117 meV** / 0 假带（6.51 GiB）
-     - `TBG1084`（14,092 AO → 48/32 WF）：4×4 **2.180 meV** → 6×6 **0.562 meV**（Max 2.44 meV，0 假带，11.91 GiB）
-     - `TBG3676`（47,788 AO → 40 WF，1,195× 降维，4×4）：**1.093 meV**（Max 2.31 meV，0 假带，19.41 GiB）
-     - **`TBG11164`（145,132 AO → 24 WF，6,047× 降维）**：4×4 **3.202 meV**（非 Γ 1.688 meV，0 假带，41.0 GiB）→ **6×6 严格收敛（`g=9.54e-7`）1.817 meV（`nw=32` 达 1.619 meV / Max 8.44 meV），非 Γ 邻域 128/142 态达 0.534 meV（提精 3.2×）**，回读 `1.95e-14 eV`，峰值 44.4 GiB；唯一 1 个边缘态（`8.2894 eV` vs 窗口下界 `8.2881 eV`）源自魔角 Γ 尖点本征近接触。
-   - **大体系核心性能优化全部入生产**：
-     - `kmesh.jl` 零装配原位 `mul!` + 互易性砍半 + `LazyBlochS`：TBG11164 4×4 重叠 `41 min → 13.3 min`（3.1×）、内存 `64.2 → 41.0 GiB`。
-     - **`jobs/block_krylov_schur.jl` 精确厚重启块移位反演 Krylov-Schur 接入 `jobs/near_fermi.jl`**（自动对 $n\ge 4096, n_b\ge 16$ 启用，复用同一份 Pardiso LU 分解兜底 Arpack）：生产路径实测 **TBG1084 提速 2.55×（149.1 s → 58.5 s，差 `2.06e-9 meV`）**、**TBG11164 提速 2.40×（26.0 min → 10.8 min，差 `1.60e-11 meV`，残差 `9.61e-8 < 1e-7`，42.0 GiB）**。同时实测证实 MKL Pardiso FP32 (`iparm[28]=1`) 反慢 6×，已排除。
-3. **阶段 2（外部生态基准与复用）— 100% 闭环**：
-   - 详见 `docs/research/p2-external-benchmark.md`：`workflow/solver_backend.jl` 统一预留 `petsc_slepc` 槽位；`Wannier.jl` / `WannierIO.jl` / `Wannier90 v3.1.0` / `WannierTools 2.2.1` 全部同输入对照完成（在纠缠 TBG76 上 Native 3.80 meV / 0 假带显著优于 Wannier90 SMV 的 37.34 meV / 82 假带，且规避了 `Wannier.jl` 上游 `orthonorm_freeze` 崩溃）。
-4. **阶段 3（跨家族泛化）— 已启动并首获进展**：
-   - `jobs/wannier_hr.jl` 接入 3D Wigner-Seitz 折叠：斜晶胞 3D 误差立降 **2.4×–2.6×**（`CaO` 3.31 → **1.38 meV / 0 假带 PASSED**；`InP` 16.03 → **6.15 meV / 0 假带**）。
-   - `scdm_allow_rank_deficient_init` 解除金属 bcc W 崩溃。
+1. **阶段 0（软件骨架 + 外部读回 + CLI 对齐设计稿）— 100% 闭环**：
+   - 完整测试全绿：`tests/release/runtests.jl`（含 `soc_scdm` 36/36、`split_joint_manifold` 22/22、缓存 35/35、`input_validate` 7/7、`p2_bridge` 9/9、`p3_generality` 7/7、`block_krylov` 8/8、`p3_cli_pos_soc` 19/19）；`tests/cli/test_fewband_contract.py` **8/8**；`workflow/regression_stage0.py` **3/3 PASSED**（hBN 0.197 meV、MoS₂ 0.443 meV、TBG76 3.804 meV，0 假带）。
+   - **CLI 已对齐 `docs/architecture.md`**：支持 `./autowannier <dir> --target window:a,b | abs-window:a,b | halfwidth:x | count:N | auto --tolerance-meV X --kmesh nx,ny,nz --spin-channel up|dn --config path --backend ... --from-dft ... -o <out>`（命令行覆盖 TOML，向下兼容旧调用）。
+   - **位置算符诚实标注 + `position_matrix.h5` 解析入库**：`workflow/deeph_v1.jl` 支持按 `deepx-dock` 格式读入 `position_matrix.h5`（spinless/spinful）并在 `write_tb` 计算严格 $\langle w_m|\hat{\mathbf{r}}|w_n\rangle$；缺位置矩阵时 `report.json` 与 `_tb.dat` 显式标明 `position_operator_quality = "finite_difference_approx_only"`（仅承诺能带/DOS）。
+   - 外部读回全部达标：`WannierIO.read_w90_tbdat` 偏差 **`0.0 eV`**，`WannierTools 2.2.1 (wt.x)` 偏差 **`5.0e-10 eV`**。
+2. **阶段 1（大体系主线 + 生产级数值加速）— 100% 闭环**：
+   - **五尺度跨度曲线**（`tools/report_scaling.py`）：`TBG76`（3.804 meV）→ `TBG148`（2.117 meV）→ `TBG1084`（4×4 `2.180` → 6×6 **0.562 meV**）→ `TBG3676`（47,788 AO → 40 WF，**1.093 meV** / 0 假带）→ **`TBG11164`（145,132 AO → 24 WF，6,047× 降维）**：4×4 `3.202 meV` → **6×6 严格收敛（`g=9.54e-7`）全局 1.817 meV（`nw=32` 达 1.619 meV / Max 8.44 meV），非 Γ 128/142 态 0.534 meV**，回读 `1.95e-14 eV`，峰值 44.4 GiB。
+   - **生产求解器加速入库**（`jobs/block_krylov_schur.jl` → `jobs/near_fermi.jl`，自动对 $n\ge 4096, n_b\ge 16$ 启用，同 LU 分解兜底 Arpack）：生产路径实测 **TBG1084 提速 2.55×（149.1 s → 58.5 s，差 `2.06e-9 meV`）**、**TBG11164 提速 2.40×（26.0 min → 10.8 min，差 `1.60e-11 meV`，残差 `9.61e-8 < 1e-7`，42.0 GiB）**。
+3. **阶段 2（外部生态基准与复用 + DeepH-dock & PETSc/SLEPc 就位）— 100% 闭环**：
+   - `Wannier.jl` / `WannierIO.jl` / `Wannier90 v3.1.0` / `WannierTools 2.2.1` 全对照完成（`docs/research/p2-external-benchmark.md`）。
+   - **`deeph-dock 0.1.0`（`deepx-dock 0.9.11`）** 已装入隔离 `dock-venv` 并经纯子进程 `workflow/dock_bridge.jl` 接入 `--from-dft`（MIT 核心零污染）；**`PETSc 3.26.2 / SLEPc 3.26.1`** 外部求解器 `workflow/petsc_slepc_solver.py` 实测最大差 **`3.26e-15 eV`**。
+4. **阶段 3（跨家族泛化：SOC / DeepH v1 spinful / 3D 体系）— 关键链路打通，精调进行中**：
+   - **SOC + DeepH v1 spinful 全链路打通**：`workflow/fewband.jl` 放开 `noncollinear` 并默认走 Kramers-safe 配对 QR SCDM + MLWF；经 `DeepH-dock` 现场转换的 DeepH v1 spinful 实测通过：
+     - `MoTe2_SOC_v1_dock`（`nw=26`, 6×6×1, 7.5 eV 窗）：**0 假带、Kramers `3.01e-7 meV`、离网 TRS `0.065 meV`**、回读 `3.55e-14 eV`（宽窗粗网 RMS 25.89 meV，远优于拆池前的 126.4 meV / 3999 meV Kramers）；
+     - `Bi2Se3_SOC_v1_dock`（`nw=30`, 6×6×6, 3D 拓扑绝缘体）：**0 假带、Kramers `7.33e-8 meV`、离网 TRS `0.278 meV`**、回读 `6.57e-14 eV`（5 eV 窗 RMS 36.54 meV）。
+   - **3D 泛化改进**：3D Wigner-Seitz 折叠已使 `CaO` 达 **1.38 meV / 0 假带 PASSED**、`InP` 达 **6.15 meV / 0 假带**；深层半芯自动剔除（`AsB` 踢 5、`O2Pb2` 踢 8、`W` 踢 3）与多档 `nw` 达标即停升级已入库。
 
-## 当前队列与下一步（阶段 3 主攻项）
+## 下一步明确重点（P3 精调）
 
-- PBS 队列无自建在跑作业（仅余历史僵尸 `2024843.w003` 待管理员清）。
-- 阶段 3 明确待办：① 在 `workflow/fewband.jl` 打通 `noncollinear/SOC` 主流程（复用已验证的 `soc_scdm.jl` 在 `MoTe2_2D_SOC` 与 `Bi2Se3_3D_SOC` 上端到端闭环）；② 改进 3D 金属/宽带隙半导体（`W`、`AsB`、`O2Pb2`）默认 `nw` 自动候选与窗口策略；③ 缺陷超胞（`MoS74`、`Si63`）带隙缺陷态定向窗口验证与共线磁性真实数据验证。
+1. **稀疏冻结 3D 宽带体系保护**：当窄能窗导致 >50% k 点空冻结（`AsB` / `O2Pb2` / `W`）时，零锚定 `joint_manifold` (`prox=0`) 在空冻结区会漂移，需增加稀疏冻结保护（切 `prox > 0` 或 `erfc` SCDM + MLWF 回退）。
+2. **真 `position_matrix.h5` 物性验收**：待获取带 `position_matrix.h5` 的真实 DFT 输出（或用 `dock convert openmx/abacus --export-r` 导出），结合 `WannierTools` / `WannierBerri` 对照 Berry 曲率。
+3. **缺陷超胞 & 共线磁性真实数据**：`MoS74`/`Si63` 带隙缺陷态与 bcc Fe 共线磁性联合公共 $E_F$ 实测。

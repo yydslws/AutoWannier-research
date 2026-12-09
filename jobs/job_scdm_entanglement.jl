@@ -209,7 +209,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  if get(config,"scdm_frozen",false) && !get(config,"scdm_frozen_clip_to_manifold",false)
   lastband=get(config,"scdm_last_band",length(data.full_E[1]))
   for k in eachindex(E)
-   ids=spinful ? first(scdm_entanglement.frozen_indices_soc(data.full_E[k],config;offset=0)) : scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0,k=k)
+   ids=spinful ? first(scdm_entanglement.frozen_indices_soc(data.full_E[k],config;k=k,offset=0)) : scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0,k=k)
    all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
   end
  end
@@ -273,7 +273,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
- frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
+ frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
  if method in ("pdwf_seed","atomic_projection")
   for k in eachindex(U)
    ids=frozen_ids_vec[k]

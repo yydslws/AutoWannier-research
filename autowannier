@@ -2,11 +2,28 @@
 # Exit codes: 0 passed physical acceptance, 1 build failed, 2 usage,
 # 3 model written but failed acceptance, 4 build finished but files missing.
 set -eu
-usage() { echo 'Usage: autowannier <deeph_dir> -o <out_dir> [--auto-target]' >&2; exit 2; }
-[ "$#" -ge 3 ] && [ "$2" = "-o" ] || usage
-input=$1; out=$3; shift 3
-for flag in "$@"; do
-    case "$flag" in --auto-target) ;; *) usage ;; esac
-done
+usage() {
+    cat >&2 <<'USAGE'
+Usage:
+  autowannier <deeph_dir> -o <out_dir> [options]
+  autowannier <deeph_dir> --target <spec> [--tolerance-meV <val>] -o <out_dir> [options]
+
+Options:
+  -o, --output <dir>         Output directory (required, must be empty or absent)
+  --target <spec>            Target space: window:a,b (relative to Ef), abs-window:a,b,
+                             halfwidth:x, count:N, or auto
+  --auto-target              Equivalent to --target auto
+  --tolerance-meV <val>      Target RMS tolerance in meV
+  --kmesh <nx,ny,nz>         k-point mesh (e.g. 6,6,1)
+  --spin-channel <up|dn>     Collinear spin channel
+  --config <path>            Explicit TOML config file (CLI flags override config)
+  --backend <name>           Solver backend: auto|dense_interior|sparse_interior|petsc_slepc
+  --from-dft <fmt>           Convert raw DFT directory via DeepH-dock subprocess first
+                             (openmx|abacus|fhi-aims|qe|siesta|vasp|deeph-v0)
+USAGE
+    exit 2
+}
+
+[ "$#" -ge 3 ] || usage
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$input" "$out" "$@"
+exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$@"
