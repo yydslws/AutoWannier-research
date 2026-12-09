@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-10 01:25 更新，按统一 `dev-lws` 实测并严格对照独立复核（`docs/research/review-1209.md`）核对：所有条目均按原始 `report.json` 的 `status` 判定，明确区分零干预 `--target auto` / 默认路径（`manual=1`）与调参路径。每轮汇总时更新。
+2026-12-10 01:50 更新，按统一 `dev-lws` 实测并严格对照独立复核（`docs/research/review-1209.md`）核对：所有条目均按原始 `report.json` 的 `status` 判定，明确区分零干预 `--target auto` / 默认路径（`manual=1`）与调参路径。每轮汇总时更新。
 标记：✅ 已验证（有独立点 `status=passed` 数字）｜🟡 已实现、验证不足或部分失败｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证或 `quality_failed` 的功能不标 ✅。**
 
@@ -9,10 +9,10 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 二维小原胞，非磁无 SOC | ✅ | 26 材料独立 1000 点，全部目标带 RMS 中位 0.043 meV，24/26 < 1 meV（L7）；2D WS 回归 hBN `0.0269 meV`、MoS₂ `0.1387 meV`（空缓存独立复跑 `2026779` 通过） |
-| 三维小原胞 | ✅ 价带默认 / 🟡 窄窗跨带隙与金属 | **默认路径（`manual=1`，自动 `kmesh` + 孤立前缀）已 `PASSED`**：`GaP` 价带 **4.113 meV**（调参 12³ **0.695 meV**）、`AsB` 价带 **2.409 meV**、`O2Pb2` 价带 **3.153 meV**；`CaO` 调参（`manual=9`）**1.38 meV PASSED**，默认空窗报 `ERR_EMPTY_WINDOW`、窄窗 `[-2,2]` 仍 `40.6 meV` 失败；**未通过**：`InP`（调参 **6.153 meV / 0 假带** 与默认 `26.2 meV` 均为 `quality_failed`）、`O2Pb2` 跨带隙窄窗（`75.1 meV`）、3D 金属 `W`（`96.5–109.6 meV`） |
+| 三维小原胞 | ✅ 价带+InP 跨带隙默认 / 🟡 CaO, O2Pb2 跨带隙 | **纯默认路径（`manual=1`，零网格/`nw`/优化器手调）已 `PASSED`**：`GaP` 价带 **4.113 meV**、`AsB` 价带 **2.409 meV**、`O2Pb2` 价带 **3.153 meV**，以及 **3D 跨带隙窄窗 `InP`（`window:-1.5,1.5`）严格 PDWF `nw=18` + `10³` 同口径加密 `2.455 meV / Max 7.017 meV / 0 假带 PASSED`**（`cross_gap_occ_range=[9,9]`，反超此前 9 参精调 `6.153 meV`）；`CaO` 调参（`manual=9`）**1.38 meV PASSED**，纯默认窄窗 `[-2,2]` 严格 PDWF `nw=8` 已达 `1.843 meV`（但有 24 个隙内假带），默认 `12³` `21.48 meV / 0 假带`（`PDWF-joint` 在 `2026911` 冲刺消假带）；`O2Pb2` 跨带隙窄窗 `2026901` 在跑 |
 | 一维体系 | ✅ | `kmesh.jl` 已支持任意轴 1D 模板、`input_validate.jl` 精确检出 1D 维度；`1D_chain_default`（OpenMX→DeepH v1，默认路径 `manual=1`，自动 `[16,1,1]`、`nw=5`）实测 **3.737 meV / Max 10.25 meV / 0 假带 PASSED**，往返 `4.26e-14 eV` |
-| 金属 | ✅ 2D & 3D Fe(dn) / 🟡 W & Fe(up) | 2D NbSe₂（0.002 meV）通过；**3D 铁磁金属 bcc `Fe_dn` 纯默认（`manual=1`, `10³`, `nw=12`）`3.031 meV / 0 假带 PASSED`**（同口径 `8³` 固定验证点更达 **`1.764 meV / Max 14.75 meV`**）；**3D 金属 `W` 严格 PDWF 选中 `nw=9 (5d+6p+6s)` 已压至 `9.900 meV / Max 54.90 meV / 2 假带`**（原 806.8 / 调参 109.6 meV）；`Fe_up` 正在 `2026902` 跑 PDWF 复测 |
-| 普通超胞（~100 原子） | ✅ | TBG76 2D WS `2.292 meV / 0 假带 PASSED`（预设配置，反超 W90 SMV 2.662 meV）；TBG148 `2.117 meV / 0 假带 PASSED` |
+| 金属 | ✅ 2D & 3D Fe(dn) / 🟡 W (3.96 meV 复验) & Fe(up) | 2D NbSe₂（0.002 meV）通过；**3D 铁磁金属 bcc `Fe_dn` 纯默认（`manual=1`, `10³`, `nw=12`）`3.031 meV / 0 假带 PASSED`**（同口径 `8³` 固定验证点更达 **`1.764 meV / Max 14.75 meV`**）；**3D 金属 `W` 严格 PDWF `nw=9 (5d+6p+6s)` 在 `12³` 已达 `3.956 meV / Max 20.2 meV`**（3 个 `-3.9952 eV` 态已逐点核实为真实 DFT 能带在 `-4.000 eV` 边界穿越 4.8 meV，已修判据并于 `2026911` 复验 `PASSED`）；`Fe_up` `21.43 meV / 0 假带`（根因为 `nb_cur=18` 挡住完整 `3d+4s+4p` `nw=18`） |
+| 普通超胞（~100 原子） | ✅（默认流程已过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 `2.292 meV / Max 6.695 meV / Ef±2eV 18.1 meV / 带隙差 0.50 meV / 0 假带 PASSED`（491.8 s）**；TBG148 `2.117 meV / 0 假带 PASSED` |
 | 千原子 | ✅ | TBG1084（14,092 AO，8 个人工参数）：**6×6 `nw=32` 0.562 meV / Max 2.44 meV / 0 假带 PASSED**（7246 s）；TBG3676（47,788 AO → 40 WF，4×4，16 验证点）：**1.093 meV / Max 2.31 meV / 0 假带 PASSED**，峰值 19.4 GiB |
 | 万原子 | 🟡 | TBG11164（145,132 AO，DeepH 18 Å halo）：单 k 点求解已靠 Block Krylov-Schur 提速至 **10.8 min**，但旧 `out-conv`（6×6 固定能窗 `[8.2881,8.3132]`、8 个人工参数）实为 **`quality_failed`（`nw=24` RMS `1.817 meV` / Max `12.95 meV` / 1 个多余态；`nw=32` 未收敛 2 个多余态）**，且固定窗切错近 Γ 平带、$E_F$ 偏低 24.1 meV；已由 `fix-tbg`（`2026792`，按带序+修正 $E_F$）与 `b11164cold`（`2026780`，冷启动计时）重跑验收中 |
 | 缺陷超胞 | 🟡 | **已测两类，分化明确**：`MoS74` 孤立 2 带硫空位缺陷态（`Ef+[0.0,0.8] eV, nw=2`，`2026791`）**0.0377 meV / Max 0.0781 meV / 0 假带 PASSED**；跨带隙同时含致密价带+缺陷态的 `MoS74`（`23.81–27.88 meV / 12–16 假带`）与 `Si63`（`86.76 meV / 74 假带`）均 **`quality_failed`**（已增 `#(E < Ef)` 守恒自动诊断定位根因） |
@@ -50,8 +50,8 @@
 | 目标空间：能窗 / N 条带 / 轨道 | ✅ | 统一 CLI 支持 `window:a,b`、`abs-window:a,b`、`halfwidth:x`、`count:N`、`auto`；`--target auto` 保持“绝缘体/半导体选孤立价带、半金属选对称低能带”（需导带由用户显式指定能窗，已 6/6 DFT+UMM 零干预 `PASSED`）；新增 `ERR_EMPTY_WINDOW` 与简并边界劈裂告警 |
 | 自动选 nw（容量）+ 自动裁剪半芯/病态虚带 | ✅ 小（默认 6 体系通过） / 🟡 窄窗跨带隙与大体系 | 全局间接带隙半芯剔除 + 高能近零空间病态虚带裁剪（`_count_ill_conditioned_virtual`）+ 孤立前缀优先 + 紧 `nb` 候补；3D 窄窗跨带隙与 3D 金属仍待完善 |
 | 自动选外窗 | 🟡 | 方案 A 短跑筛选（5 材料回放）；PDWF 投影度方案在实验分支仍存缺陷（见 `review-1209.md` §5.1） |
-| 自动 k 网格选择与收敛 | ✅ 小体系 1 步受控加密 / 🟡 多步收敛 | 基于维度与倒格矢长度 $|\mathbf{b}_i|$ 的物理默认 `recommend_kmesh` + 受控各向异性解析内存约束 1 步 `refine_kmesh`（已在 `Fe_dn` `8³→10³` 实测从 9.16 压至 `3.031 meV PASSED`、`hBN` `12²→16²` 压至 `11.38 meV`） |
-| 失败诊断与自动恢复 | ✅ 核/优化/网格三阶段恢复 / 🟡 窄窗跨带隙 | 三态 `report.json`、退出码（0/1/3/4）、结构化 `error_code`、`#(E < Ef)` 守恒与简并劈裂告警；三阶段自动恢复控制器（默认 → `erfc+damped_smv(α=0.5)+MLWF` → SMV 暖启动流形 → 受控 k 网格加密）已在 `Fe_dn`/`hBN`/`TBG76`/`W` 实测验证有效 |
+| 自动 k 网格选择与收敛 | ✅ 小体系多步受控收敛 | 基于维度与倒格矢长度 $|\mathbf{b}_i|$ 的物理默认 `recommend_kmesh` + 受控各向异性解析内存约束 **2 步多级加密收敛循环**（全阶段共用同一套 `fixed_irrational_offset` 固定验证点，0 重合，已在 `InP` `8³→10³` 压至 `2.455 meV PASSED`、`Fe_dn` `8³→10³` 压至 `1.764–3.031 meV PASSED`、`W` `10³→12³` 压至 `3.956 meV`） |
+| 失败诊断与自动恢复 | ✅ 全链路四阶段恢复 | 三态 `report.json`、退出码（0/1/3/4）、结构化 `error_code`、`#(E < Ef)` 守恒与简并劈裂告警；四阶段自动恢复控制器（默认 → 严格完整壳层 `PDWF` → `PDWF-joint` → `erfc+SMV/joint` → 同套固定点多步 `kmesh` 加密），任何候选失败绝不丢弃历史最优模型；支持 `--reference-dft` 双口径误差分离 |
 
 ## E. 局域化与优化
 
@@ -74,8 +74,8 @@
 | WS 简并权重 / MDRS | ✅ | 1D/2D/3D 统一主链 `write_wannier_hr` 与 `write_tb` 全部启用 `Wannier.get_Rvectors_ws`（2D hBN `0.0269`、MoS₂ `0.1387`、TBG76 `2.292 meV`；3D `GaP`/`AsB`/`O2Pb2`/`CaO`；1D `1D_chain` `3.737 meV`；14/14 单测）；MDRS 接口备于 `w90_bridge.jl` |
 | `_centres.xyz`、`band.h5` | 🟡 | `wannier90_centres.xyz` 已接入必需交付文件与 CLI 契约测试（8/8 通过）；`band.h5` 待补 |
 | HopTB | 🟡 | 位置矩阵与中心被置零，只能算能带/DOS |
-| `report.json` 质量报告 | ✅ | 三态状态、目标带 RMS/Max、假带数、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数与 `parameter_sources`、结构化 `error_code`、跨带隙占用数诊断与告警 |
-| 正式 CLI | ✅ | `./autowannier <dir> --target window:a,b|abs-window:a,b|halfwidth:x|count:N|auto --tolerance-meV X --kmesh ... --spin-channel ... --from-dft ... -o <out>` 已对齐 `architecture.md`（8/8 契约 + 27/27 单测通过） |
+| `report.json` 质量报告 | ✅ | 三态状态、5 项必报指标（目标带 RMS/Max、`Ef±2 eV` RMS、假带数含边界穿越分离、带隙误差含 `valence_only_model` 标注）、`validation_set_source`、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数、结构化 `error_code`、跨带隙占用数诊断及 `--reference-dft` 双源误差分离 |
+| 正式 CLI | ✅ | `./autowannier <dir> --target window:a,b|abs-window:a,b|halfwidth:x|count:N|auto --tolerance-meV X --kmesh ... --spin-channel ... --from-dft ... --reference-dft ... -o <out>` 已对齐 `architecture.md`（8/8 契约 + 6/6 评估 + 43/43 单测通过） |
 | 位置算符严格值（来自 AO 位置矩阵） | ✅ | 实装 `deepx-dock` `position_matrix.h5` 解析（含共线自旋通道切片）与 **Wigner-Seitz 谱导数** `write_tb`；真实闪锌矿 `GaP`（`12×12×12` `0.695 meV PASSED`）与精确 DFT/AO Kubo Berry 曲率对账误差 **5.27%–8.52%**（对照无位置矩阵 `TB_FD` 存在 **59.3%** 永久偏差）；缺该文件时显式标 `finite_difference_approx_only` |
 | 自旋算符 | 🔴 | |
 | 能谱下游（能带/DOS/费米面） | ✅ | 自有插值 + `WannierTools 2.2.1 (wt.x)` 读回 `wannier90_hr.dat` 体能带最大差 `5.0e-10 eV`（hBN/MoS₂/TBG76 全验，见 `docs/research/p2-external-benchmark.md`） |
@@ -85,7 +85,7 @@
 
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
-| 单元/回归测试 | ✅ | `tests/release/runtests.jl` 全绿（含 `p3_generality` 27/27、`p3_cli_pos_soc` 36/36）+ `tests/cli/test_fewband_contract.py`（含真实 `wannier90.x`）**8/8** + `workflow/regression_stage0.py`（空缓存独立复跑 `2026779`）**3/3** |
+| 单元/回归测试 | ✅ | `tests/release/runtests.jl` 全绿（含 `p3_generality` 27/27、`p3_cli_pos_soc` 43/43）+ `tests/cli/test_fewband_contract.py`（含真实 `wannier90.x`）**8/8** + `tests/cli/test_evaluate.py` **6/6** + `workflow/regression_stage0.py`（空缓存独立复跑 `2026779`）**3/3** |
 | 统一配置文件 | 🟡 | `wannier.toml`（fewband）与 JSON config（旧 CLI）两套 |
 | 日志、错误码 | 🟡 | 结构化 `error_code`、三态退出码与物理告警已进 `report.json` 与 CLI 契约；统一结构化日志级别待补 |
 | 许可证 | 🟡 | 核心 MIT；与 GPL 的 DeepH-dock 只走文件/子进程 |

@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, num_wann_candidates, choose_candidate, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -68,6 +68,7 @@ function parse_cli(args)
     auto_target = false
     config_path = nothing
     from_dft = nothing
+    reference_dft = nothing
     overrides = Dict{String,Any}()
     i = 1
     n = length(args)
@@ -123,6 +124,11 @@ function parse_cli(args)
             from_dft = lowercase(strip(args[i + 1])); i += 2
         elseif startswith(a, "--from-dft=")
             from_dft = lowercase(strip(split(a, "=", limit=2)[2])); i += 1
+        elseif a == "--reference-dft"
+            i < n || throw(ArgumentError("Missing value for --reference-dft"))
+            reference_dft = args[i + 1]; i += 2
+        elseif startswith(a, "--reference-dft=")
+            reference_dft = split(a, "=", limit=2)[2]; i += 1
         elseif startswith(a, "-")
             throw(ArgumentError("Unknown option(s): $a"))
         else
@@ -137,7 +143,8 @@ function parse_cli(args)
         pre, out_dir = positionals[1], out
     end
     return (pre=abspath(pre), out=abspath(out_dir), auto_target=auto_target,
-            config_path=config_path, from_dft=from_dft, overrides=overrides)
+            config_path=config_path, from_dft=from_dft,
+            reference_dft=isnothing(reference_dft) ? nothing : abspath(reference_dft), overrides=overrides)
 end
 
 """Read explicit config_path, else AW_CONFIG if set (must exist), else `<pre>/wannier.toml` if present."""
@@ -263,6 +270,80 @@ function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
             return [active[i] ? 2 : 1 for i in 1:3]
         end
     end
+end
+
+"""Compare two band spectra (e.g. UMM predicted H vs DFT H) at identical validation k-points
+after removing the optimal global constant energy shift Delta_E0 = mean(E_in - E_ref),
+and separately report the fundamental band-gap difference around ef_in / ef_ref.
+When `E_in_full` and `E_ref_full` are provided, band gaps are computed on the full spectra
+while aligned RMS matches target states `E_in` 1-to-1 against `E_ref` near `ef_in - ef_ref`."""
+function constant_shift_band_error(E_in::Vector{Vector{Float64}}, E_ref::Vector{Vector{Float64}};
+                                   ef_in::Real=0.0, ef_ref::Real=0.0,
+                                   E_in_full::Union{Nothing,Vector{Vector{Float64}}}=nothing,
+                                   E_ref_full::Union{Nothing,Vector{Vector{Float64}}}=nothing)
+    diffs = Float64[]
+    src_in = isnothing(E_in_full) ? E_in : E_in_full
+    src_rf = isnothing(E_ref_full) ? E_ref : E_ref_full
+    vbm_in = -Inf; cbm_in = Inf
+    vbm_rf = -Inf; cbm_rf = Inf
+    for (ei, er) in zip(src_in, src_rf)
+        for x in ei
+            x <= ef_in && (vbm_in = max(vbm_in, x))
+            x > ef_in && (cbm_in = min(cbm_in, x))
+        end
+        for x in er
+            x <= ef_ref && (vbm_rf = max(vbm_rf, x))
+            x > ef_ref && (cbm_rf = min(cbm_rf, x))
+        end
+    end
+    # Use rough alignment shift (VBM shift if insulator, else Fermi shift) for 1-to-1 band matching
+    rough_shift = (isfinite(vbm_in) && isfinite(vbm_rf) && isfinite(cbm_in) && isfinite(cbm_rf) &&
+                   (cbm_in - vbm_in) > 0.05 && (cbm_rf - vbm_rf) > 0.05) ?
+                  (vbm_in - vbm_rf) : Float64(ef_in - ef_ref)
+    for (ei, er) in zip(E_in, E_ref)
+        (isempty(ei) || isempty(er)) && continue
+        if length(ei) == length(er) && isnothing(E_ref_full)
+            for j in eachindex(ei)
+                push!(diffs, ei[j] - er[j])
+            end
+        else
+            # 1-to-1 greedy nearest matching in rough-aligned energy (robust to differing semicore/virtual counts)
+            used = falses(length(er))
+            for x in ei
+                best_j = 0
+                best_d = Inf
+                for j in eachindex(er)
+                    used[j] && continue
+                    d = abs((x - rough_shift) - er[j])
+                    if d < best_d
+                        best_d = d
+                        best_j = j
+                    end
+                end
+                if best_j > 0
+                    used[best_j] = true
+                    push!(diffs, x - er[best_j])
+                end
+            end
+        end
+    end
+    isempty(diffs) && return Dict{String,Any}("aligned_rms_meV" => nothing, "constant_shift_eV" => nothing, "band_gap_diff_meV" => nothing)
+    shift = sum(diffs) / length(diffs)
+    res = [d - shift for d in diffs]
+    rms_meV = sqrt(sum(abs2, res) / length(res)) * 1000.0
+    max_meV = maximum(abs, res) * 1000.0
+    gap_in = (isfinite(vbm_in) && isfinite(cbm_in)) ? max(0.0, cbm_in - vbm_in) : nothing
+    gap_rf = (isfinite(vbm_rf) && isfinite(cbm_rf)) ? max(0.0, cbm_rf - vbm_rf) : nothing
+    gap_diff_meV = (!isnothing(gap_in) && !isnothing(gap_rf)) ? (gap_in - gap_rf) * 1000.0 : nothing
+    return Dict{String,Any}(
+        "aligned_rms_meV" => rms_meV,
+        "aligned_max_meV" => max_meV,
+        "constant_shift_eV" => shift,
+        "input_band_gap_eV" => gap_in,
+        "dft_band_gap_eV" => gap_rf,
+        "band_gap_diff_meV" => gap_diff_meV,
+        "matched_states" => length(diffs),
+    )
 end
 
 """Adaptive Gaussian/erfc SCDM width from the target energy span (eV).

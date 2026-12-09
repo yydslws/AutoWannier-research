@@ -59,4 +59,52 @@ class Evaluate(unittest.TestCase):
    pre,out=write_case(Path(t));(out/'scdm_config.json').write_text(json.dumps(dict(kmesh=[8,6,1])))
    with self.assertRaises(SystemExit):autowannier.main(['evaluate','--deeph_dir',str(pre),'--scdm_dir',str(out),'--offset','0','--occupied','1'])
 
+ def test_fewband_score_boundary_vs_ghost_and_valence_only(self):
+  import subprocess
+  score_py = ROOT / 'workflow' / 'fewband_score.py'
+  def write_diag_hr(path, diag_vals):
+   nw = len(diag_vals)
+   lines = ['test', str(nw), '1', '1']
+   for n in range(1, nw + 1):
+    for m in range(1, nw + 1):
+     re = diag_vals[m - 1] if m == n else 0.0
+     lines.append(f'0 0 0 {m} {n} {re:.8f} 0.0')
+   path.write_text('\n'.join(lines) + '\n')
+  with tempfile.TemporaryDirectory() as t:
+   d1 = Path(t) / 'boundary'; d1.mkdir()
+   # Real DFT band at -4.001 eV crosses -4.000 window edge to -3.995 eV -> NOT a ghost
+   write_diag_hr(d1 / 'wannier90_hr.dat', [-3.995, -2.0, 1.0])
+   (d1 / 'reference.json').write_text(json.dumps(dict(
+    points=[[0.1, 0.2, 0.3]], ef=0.0, true_ef=0.0, hw=None, window=[-4.0, 2.0],
+    ref=[[-2.0, 1.0]], ref_ef2=[[-2.0, 1.0]], ref_full=[[-4.001, -2.0, 1.0, 3.0]]
+   )))
+   subprocess.check_call([sys.executable, str(score_py), str(d1)])
+   m1 = json.loads((d1 / 'metrics.json').read_text())
+   self.assertEqual(m1['ghosts_total'], 0)
+   self.assertEqual(m1['boundary_crossing_states'], 1)
+   # Genuine in-gap ghost at -1.2 eV (no DFT band near it) -> MUST be counted as ghost
+   d2 = Path(t) / 'ghost'; d2.mkdir()
+   write_diag_hr(d2 / 'wannier90_hr.dat', [-1.2, 1.5])
+   (d2 / 'reference.json').write_text(json.dumps(dict(
+    points=[[0.1, 0.2, 0.3]], ef=0.0, true_ef=0.0, hw=None, window=[-2.0, 2.0],
+    ref=[[1.5]], ref_ef2=[[1.5]], ref_full=[[-2.3, 1.5, 3.0]]
+   )))
+   subprocess.check_call([sys.executable, str(score_py), str(d2)])
+   m2 = json.loads((d2 / 'metrics.json').read_text())
+   self.assertEqual(m2['ghosts_total'], 1)
+   self.assertEqual(m2['boundary_crossing_states'], 0)
+   # Valence-only target with an extra auxiliary Wannier band above Ef -> valence_only_model
+   d3 = Path(t) / 'valonly'; d3.mkdir()
+   write_diag_hr(d3 / 'wannier90_hr.dat', [-2.0, -1.0, 2.5])
+   (d3 / 'reference.json').write_text(json.dumps(dict(
+    points=[[0.1, 0.2, 0.3]], ef=0.0, true_ef=0.0, hw=None, window=None,
+    ref=[[-2.0, -1.0]], ref_ef2=[[-2.0, -1.0, 1.8]], ref_full=[[-2.0, -1.0, 1.8]]
+   )))
+   subprocess.check_call([sys.executable, str(score_py), str(d3)])
+   m3 = json.loads((d3 / 'metrics.json').read_text())
+   self.assertEqual(m3['band_gap_note'], 'valence_only_model')
+   self.assertIsNone(m3['band_gap_error_meV'])
+   self.assertEqual(m3['ef2_note'], 'valence_only_model')
+   self.assertIsNone(m3['ef2_rms_meV'])
+
 if __name__=='__main__':unittest.main()

@@ -16,8 +16,27 @@
 
     c3 = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "count:4"])
     @test c3.overrides["target_count"] == 4
-    c4 = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "auto"])
+    c4 = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "auto", "--reference-dft", "./dft_ref"])
     @test c4.auto_target == true
+    @test basename(c4.reference_dft) == "dft_ref"
+    # Constant-shift band comparison separates global zero shift from true shape + band-gap error
+    e_dft_mock = [[-2.0, -1.0, 1.0, 2.0], [-2.5, -1.2, 1.3, 2.2]]
+    e_umm_mock = [[-2.0 + 3.5, -1.0 + 3.5, 1.0 + 3.5 + 0.25, 2.0 + 3.5 + 0.25],
+                  [-2.5 + 3.5, -1.2 + 3.5, 1.3 + 3.5 + 0.25, 2.2 + 3.5 + 0.25]]
+    cmp_m = FewbandLib.constant_shift_band_error(e_umm_mock, e_dft_mock; ef_in=3.5, ef_ref=0.0)
+    @test isapprox(cmp_m["constant_shift_eV"], 3.625; atol=1e-9)
+    @test isapprox(cmp_m["band_gap_diff_meV"], 250.0; atol=1e-6)
+    @test isapprox(cmp_m["aligned_rms_meV"], 125.0; atol=1e-6)
+    # Differing deep semicore/virtual bands must not pollute target aligned_rms_meV while preserving band_gap_diff_meV
+    e_dft_full_m = [[-40.0, -2.0, -1.0, 1.0, 2.0, 50.0], [-40.0, -2.5, -1.2, 1.3, 2.2, 55.0]]
+    e_umm_full_m = [[-2.0 + 3.5, -1.0 + 3.5, 1.0 + 3.5 + 0.03, 2.0 + 3.5 + 0.03, 90.0],
+                    [-2.5 + 3.5, -1.2 + 3.5, 1.3 + 3.5 + 0.03, 2.2 + 3.5 + 0.03, 95.0]]
+    e_umm_tgt_m = [[-2.0 + 3.5, -1.0 + 3.5], [-2.5 + 3.5, -1.2 + 3.5]]
+    cmp_t = FewbandLib.constant_shift_band_error(e_umm_tgt_m, e_dft_full_m; ef_in=3.5, ef_ref=0.0,
+                                                 E_in_full=e_umm_full_m, E_ref_full=e_dft_full_m)
+    @test isapprox(cmp_t["aligned_rms_meV"], 0.0; atol=1e-6)
+    @test isapprox(cmp_t["constant_shift_eV"], 3.5; atol=1e-6)
+    @test isapprox(cmp_t["band_gap_diff_meV"], 30.0; atol=1e-6)
 
     # 2. auto_escalate + spinful even num_wann_candidates + isolated prefix priority
     p_def, _, _ = FewbandLib.resolve_parameters(Dict(), 100)
