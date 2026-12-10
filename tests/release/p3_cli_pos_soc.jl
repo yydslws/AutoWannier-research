@@ -176,3 +176,14 @@ end
     @test p_med["subspace_opt_optimizer"] == "cg"
     @test FewbandLib.ghost_count(Dict("excess_window_states" => 2, "unmatched_inside_target_span" => 3)) == 5
 end
+
+@testset "Skewed 3D bct stencil (AlRe2) & moire flat-band auto-select" begin
+    # Exact bct AlRe2 lattice (c/a = 3.21) that previously failed [-1,1]^3 stencil search
+    lat_alre2 = [-1.49996359  1.49996359  1.49996359;
+                  1.49996359 -1.49996359  1.49996359;
+                  4.81749425  4.81749425 -4.81749425]
+    B_alre2 = 2π * inv(lat_alre2)'
+    b_vecs, w_b = kmesh.get_w_b([8, 8, 8], B_alre2, "non_orthogonal")
+    @test !isempty(b_vecs) && all(>(0.0), w_b)
+    @test norm(sum(w_b[i] * b_vecs[i] * b_vecs[i]' for i in eachindex(b_vecs)) - I) < 1e-9
+end

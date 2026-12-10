@@ -280,7 +280,7 @@ end
 # Skewed reciprocal cells (e.g. AlRe2) or anisotropic meshes need b-vectors beyond the 26 nearest
 # grid steps for a complete nonnegative stencil, as in Wannier90's shell search. Widen the step range
 # until a complete, connected stencil is found.
-function three_dimensional_stencil(mesh, B; max_range::Int=3)
+function three_dimensional_stencil(mesh, B; max_range::Int=4)
     for r in 1:max_range
         res = three_dimensional_stencil_range(mesh, B, r)
         isnothing(res) || return res
@@ -293,9 +293,13 @@ function three_dimensional_stencil_range(mesh, B, r::Int)
     int_steps = [collect(t) for t in Iterators.product(-r:r, -r:r, -r:r)
                  if any(!iszero, t) && first(filter(!iszero, collect(t))) > 0 &&
                     (r == 1 || all(abs(t[ax]) <= max(1, (Int(mesh[ax]) - 1) ÷ 2) for ax in 1:3))]
+    isempty(int_steps) && return nothing
     vectors = [B * (Float64.(t) ./ mesh) for t in int_steps]
     lens = [norm(v) for v in vectors]
     perm = sortperm(lens)
+    if max_step > 1 && length(perm) > 64
+        perm = perm[1:64]
+    end
     int_steps = int_steps[perm]; vectors = vectors[perm]; lens = lens[perm]
 
     # Group into equal-length shells (shortest first, preserving crystal symmetry).

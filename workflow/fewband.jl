@@ -447,18 +447,18 @@ function _restore_full_budget!(cfg_f::Dict{String,Any}, opts::AbstractDict)
     mode = get(cfg_f, "subspace_opt_mode", "none")
     nw_f = Int(get(cfg_f, "num_wann", 16))
     if mode == "damped_smv"
-        haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 800))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 120.0))
-        haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 1500))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), nw_f >= 24 ? 240.0 : 120.0))
+        haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
+        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 150.0))
+        haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 2000))
+        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 240.0))
     elseif mode in ("joint_manifold", "split_joint_manifold")
-        haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 800))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 120.0))
-        haskey(opts, "subspace_opt_post_mlwf_iters") || (cfg_f["subspace_opt_post_mlwf_iters"] = max(Int(get(cfg_f, "subspace_opt_post_mlwf_iters", 0)), 500))
-        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 60.0))
+        haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
+        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 150.0))
+        haskey(opts, "subspace_opt_post_mlwf_iters") || (cfg_f["subspace_opt_post_mlwf_iters"] = max(Int(get(cfg_f, "subspace_opt_post_mlwf_iters", 0)), 600))
+        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 90.0))
     else
         haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 1500))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 150.0))
+        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 180.0))
     end
     return cfg_f
 end
@@ -670,10 +670,15 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
         max_k = isspinful ? 8 : 6
         for b1 in (b_min + 1):(b_max - 1)
             lo_gap = band_lo[b1] - band_hi[b1 - 1]
-            lo_gap >= 0.015 || continue
+            dir_lo = minimum(e[b1 - off] - e[b1 - off - 1] for (e, off) in zip(data.E, offsets))
+            # Standard isolated threshold (>= 15 meV), or narrow direct-gap moire supercell flat manifold (d.n > 2048)
+            lo_ok = (lo_gap >= 0.015) || (d.n > 2048 && dir_lo >= 1e-4 && lo_gap >= -0.015)
+            lo_ok || continue
             for b2 in b1:min(b_max - 1, b1 + max_k - 1)
                 hi_gap = band_lo[b2 + 1] - band_hi[b2]
-                hi_gap >= 0.015 || continue
+                dir_hi = minimum(e[b2 - off + 1] - e[b2 - off] for (e, off) in zip(data.E, offsets))
+                hi_ok = (hi_gap >= 0.015) || (d.n > 2048 && dir_hi >= 1e-4 && hi_gap >= -0.015)
+                hi_ok || continue
                 k_cnt = b2 - b1 + 1
                 isspinful && !iseven(k_cnt) && continue
                 c_lo = band_lo[b1]
@@ -684,12 +689,20 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
                 near_ef || continue
                 min_g = min(lo_gap, hi_gap)
                 if straddles
-                    # Flat-band / semimetal / straddling defect cluster (e.g. TBG76/1084, Si63 t2)
-                    (width <= 1.0 && min_g >= 0.015) || continue
-                    # Require cluster to be genuinely separated relative to its bandwidth or clearly gapped
-                    (min_g >= 0.03 || (width <= 0.35 && min_g >= 0.015)) || continue
-                    kind = (k_cnt in (2, 4, 6, 8) && width <= 0.65 && (minimum(below) != maximum(below) || fund_gap < 0.15)) ? "flat_manifold" : "defect_ingap"
-                    score = min_g + 0.5 - 0.02 * k_cnt
+                    is_ultra_flat_moire = (d.n > 2048 && k_cnt in (2, 4, 6, 8) && width <= 0.12 &&
+                                           dir_lo >= 1e-4 && dir_hi >= 1e-4 && max(dir_lo, dir_hi) >= 0.002)
+                    if is_ultra_flat_moire && min_g < 0.015
+                        # Magic-angle moire flat manifold (e.g. TBG11164: 4 flat bands, W ~ 36 meV, direct gaps 0.2..5 meV)
+                        kind = "flat_manifold"
+                        score = min(dir_lo, dir_hi) + 0.45 - 0.02 * k_cnt - 0.5 * width
+                    else
+                        # Flat-band / semimetal / straddling defect cluster (e.g. TBG76/1084, Si63 t2)
+                        (width <= 1.0 && min_g >= 0.015) || continue
+                        # Require cluster to be genuinely separated relative to its bandwidth or clearly gapped
+                        (min_g >= 0.03 || (width <= 0.35 && min_g >= 0.015)) || continue
+                        kind = (k_cnt in (2, 4, 6, 8) && width <= 0.65 && (minimum(below) != maximum(below) || fund_gap < 0.15)) ? "flat_manifold" : "defect_ingap"
+                        score = min_g + 0.5 - 0.02 * k_cnt
+                    end
                 else
                     # Strictly in-gap defect manifold (e.g. MoS74 2 in-gap bands separated from host VBM & CBM)
                     (d.n > 256 && width <= 0.6 && min_g >= 0.15) || continue
@@ -758,8 +771,16 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
     if auto_mode in ("smart", "fermi")
         occ_varies = (minimum(below) != maximum(below))
         if fund_gap < 0.05 || occ_varies
-            # Metal (or gapless system without an isolated flat manifold): Ef +/- 2.0 eV window
+            # Metal (or gapless system without an isolated flat manifold): Ef +/- 2.0 eV window.
+            # Guard ultra-large supercells (d.n > 2048) against grabbing dozens of bands and OOMing:
+            # only accept metal_fermi_window if max target count <= 12, else fall through to symmetric band selector.
             w = _fit_bracketed_window(ef - 2.0, ef + 2.0)
+            if !isnothing(w) && d.n > 2048
+                nf_est = maximum(e -> count(x -> w[1] <= x <= w[2], e), data.E)
+                if nf_est > 12
+                    w = nothing
+                end
+            end
             if !isnothing(w)
                 return (kind=:window, win=w,
                         target_source="auto (metal_fermi_window, Ef-2.0..Ef+2.0 eV)",
@@ -1448,8 +1469,8 @@ function build(pre_in, out, cli, report, state)
                                                               norm2_thr=18.0, min_margin_eV=3.5, spinful=isspinful)
                     nb_tight = clamp(nb_full_pv - nd_tight, min_keep_pv, nb_full_pv)
                     nd_relax = _count_ill_conditioned_virtual(data_pre_virt.E, data_pre_virt.C, win_hi_pv;
-                                                              norm2_thr=200.0, min_margin_eV=12.0, spinful=isspinful)
-                    nb_relax = clamp(nb_full_pv - nd_relax, min_keep_pv, nb_full_pv)
+                                                              norm2_thr=120.0, min_margin_eV=12.0, spinful=isspinful)
+                    nb_relax = clamp(min(nb_full_pv - nd_relax, nb_cur + 6), min_keep_pv, nb_full_pv)
                     if nb_tight != nb_cur && nb_tight >= min_keep_pv
                         push!(alt_cuts, ("tight", nb_tight, true))
                     end
