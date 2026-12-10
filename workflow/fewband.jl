@@ -1559,7 +1559,7 @@ function build(pre_in, out, cli, report, state)
                 pd_rms = isnothing(pd_best) ? Inf : something(get(pd_best, "target_rms_meV", Inf), Inf)
                 pd_strong = !isnothing(pd_best) && (
                     (pd_ghosts == 0 && pd_rms <= 2.5 * params["tolerance_meV"]) ||
-                    (get(pd_best, "phase", "") in ("recovery_pdwf", "recovery_pdwf_joint") &&
+                    (startswith(get(pd_best, "phase", ""), "recovery_pdwf") &&
                      pd_ghosts <= 2 && pd_rms <= 2.5 * params["tolerance_meV"]))
                 skip_bad_primary = (d.n <= 512 && !isempty(alt_cuts) && (pd_ghosts > 2 || pd_rms > 15.0))
                 if !passed && !pd_strong && !skip_bad_primary
