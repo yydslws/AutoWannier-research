@@ -1456,6 +1456,27 @@ function build(pre_in, out, cli, report, state)
                                                  auto_erfc=false, val_source=init_val_source, contracted=do_contract)
                             passed && break
                         end
+                        # Also run PDWF-seeded joint manifold on the best PDWF shell candidate for this cut
+                        # (recovers Fe_up nb=20/nw=18 from 16.7 meV/8g -> 11.7 meV/1g -> 2.41 meV/0g after kmesh refine)
+                        if !passed
+                            pd_cut = [r for r in results if get(r, "phase", "") == ptag_a]
+                            pd_cut_win = choose_candidate(pd_cut)
+                            if !isnothing(pd_cut_win) && Int(pd_cut_win["num_wann"]) < nb_alt
+                                pd_c_idx = something(findfirst(r -> r === pd_cut_win, results), 1)
+                                cfg_pj = deepcopy(cand_cfgs[pd_c_idx])
+                                cfg_pj["init_method"] = "pdwf_seed"
+                                cfg_pj["scdm_frozen"] = true
+                                cfg_pj["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+                                cfg_pj["pre_joint_smv"] = true
+                                cfg_pj["subspace_opt_iters"] = 800
+                                cfg_pj["subspace_opt_seconds"] = 120.0
+                                cfg_pj["subspace_opt_post_mlwf_iters"] = 500
+                                cfg_pj["subspace_opt_post_mlwf_seconds"] = 60.0
+                                push!(phases_run, ptag_a * "_joint")
+                                passed = _run_phase!(ptag_a * "_joint", cfg_pj, d_alt, Int[Int(pd_cut_win["num_wann"])],
+                                                     mesh, points, ref; auto_erfc=false, val_source=init_val_source, contracted=do_contract)
+                            end
+                        end
                         # Also test 1 Vitale erfc-SMV candidate at the best nw for this cut (e.g. Fe_up nw=14)
                         if !passed && nb_alt > max(nf, n_below_alt)
                             nw_smv_a = clamp(max(n_below_alt + 2, best_nw_1), nf, nb_alt - 1)
