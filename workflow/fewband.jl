@@ -1034,11 +1034,20 @@ function build(pre_in, out, cli, report, state)
         ox = _openmx_input_for(pre)
         if !isnothing(ox) && !isspinful && d.n <= 256 &&
            get(opts, "overlap_mode", "auto") in ("auto", "exact_pao")
-            cfg["overlap_mode"] = "exact_pao"
-            cfg["exact_pao_openmx"] = ox
-            cfg["exact_pao_cache"] = isnothing(directory) ? joinpath(out, "exact_pao") : directory
-            report["overlap_mode"] = "exact_pao"
-            report["exact_pao_openmx"] = ox
+            ex_cache = isnothing(directory) ? joinpath(out, "exact_pao") : directory
+            try
+                # Integrate (and audit against S(R)) once up front; on failure fall back to midpoint overlaps.
+                kmesh.exact_pao_blocks(pre, ox, kmesh.stencil(Int.(mesh), d.B)[1]; cache_dir=ex_cache)
+                cfg["overlap_mode"] = "exact_pao"
+                cfg["exact_pao_openmx"] = ox
+                cfg["exact_pao_cache"] = ex_cache
+                report["overlap_mode"] = "exact_pao"
+                report["exact_pao_openmx"] = ox
+            catch err
+                report["overlap_mode"] = "midpoint"
+                push!(get!(report, "warnings", String[]),
+                      "Exact PAO overlaps unavailable, using midpoint overlaps: $(first(sprint(showerror, err), 300))")
+            end
         else
             report["overlap_mode"] = get(cfg, "overlap_mode", "midpoint")
         end
@@ -1060,7 +1069,9 @@ function build(pre_in, out, cli, report, state)
         semicore_dropped = 0
         virtual_dropped = 0
         data_pre_virt = nothing
-        virt_thr = Float64(get(opts, "virtual_norm2_threshold", 30.0))
+        # With exact overlaps the high AO states no longer corrupt M(k,b), so keep them in the outer window
+        # (Fe_up 6.7 -> 1.7 meV, AgSc 3.7 -> 1.9 meV with the natural 18-function spd model).
+        virt_thr = Float64(get(opts, "virtual_norm2_threshold", get(cfg, "overlap_mode", "midpoint") == "exact_pao" ? 1.0e4 : 30.0))
         auto_sel = nothing
         if spec.auto
             d_with_dir = merge(d, (; dir=pre))

@@ -188,7 +188,9 @@ def block(task):
     pos, lat, bs = G["pos"], G["lat"], G["bs"]
     d = pos[j] + lat @ r - pos[i]
     rc = G["cut"][i] + G["cut"][j]
-    x, w = nodes(d, max(G["cut"][i], G["cut"][j]) + 0.5, *G["quality"])
+    # On-site blocks (few, but with the sharpest integrands: hard PAOs such as Cu6.0H) get a finer grid.
+    q = G["quality"] if np.linalg.norm(d) > 1e-8 else tuple(max(a, b) for a, b in zip(G["quality"], (300, 160, 64)))
+    x, w = nodes(d, max(G["cut"][i], G["cut"][j]) + 0.5, *q)
     ni, nj = G["counts"][i], G["counts"][j]
     out = np.zeros((len(bs) + 1, ni, nj), complex)
     if not len(w):

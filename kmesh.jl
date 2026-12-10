@@ -137,6 +137,19 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
     return [sgn > 0 ? blocks[r] : Dict(R => conj.(M) for (R, M) in blocks[r]) for (r, sgn) in which]
 end
 
+"""Finite-difference b-vectors and weights used by get_kpoints for this mesh and reciprocal cell."""
+function stencil(nkmesh::Vector{Int64}, rlat::Array{Float64,2})
+    n_active = count(>(1), nkmesh)
+    type = if n_active == 1
+        "1d"
+    elseif nkmesh[3] == 1
+        abs(dot(rlat[:, 1], rlat[:, 2])) > 1e-10 ? "non_orthogonal" : "orthogonal"
+    else
+        all(abs(dot(rlat[:, a], rlat[:, b])) < 1e-10 for (a, b) in ((1, 2), (1, 3), (2, 3))) ? "orthogonal" : "non_orthogonal"
+    end
+    return get_w_b(nkmesh, rlat, type)
+end
+
 """Exact M(k,b) = C_k' [sum_R e^{i(k+b).R} I_R(b)] C_{k+b} (k + b unwrapped, lattice gauge)."""
 function exact_overlap(egvec_vec, i, j, I_b, ks, rlat, b_vector)
     dim = length(b_vector)
@@ -190,7 +203,7 @@ function get_kpoints(
         end
     end
 
-    b_vectors, weights = get_w_b(nkmesh, rlat, type)
+    b_vectors, weights = stencil(nkmesh, rlat)
     nn = length(b_vectors)
 
     # Precompute target k-indices and exact opposite b-vector pairs so each undirected
