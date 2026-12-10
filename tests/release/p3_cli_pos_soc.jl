@@ -189,7 +189,11 @@ end
 end
 
 # These helpers live in workflow/fewband.jl, which no earlier test loads (the test failed on dev-lws too).
-isdefined(Main, :_propose_norm_cliff_cuts) || include(joinpath(@__DIR__, "..", "..", "workflow", "fewband.jl"))
+# Load it in its own module: in Main its `construct` collides with scdm_entanglement.construct.
+module _FewbandCLI
+include(joinpath(@__DIR__, "..", "..", "workflow", "fewband.jl"))
+end
+using ._FewbandCLI: _propose_norm_cliff_cuts, _audit_hr_decay
 
 @testset "Norm-cliff cut detector, H(R) decay audit, & mlwf_optimizer audit" begin
     # Synthetic spectrum with norm2 cliff at band 9 (jumps from 60 -> 400)
@@ -226,7 +230,7 @@ isdefined(Main, :_propose_norm_cliff_cuts) || include(joinpath(@__DIR__, "..", "
 
     # mlwf_optimizer counted as manual solver param when explicitly provided
     opts_opt = Dict{String,Any}("mlwf_optimizer" => "lbfgs")
-    _, _, sm_opt = FewbandLib.resolve_parameters(opts_opt, 100)
-    ma_opt = FewbandLib.audit_manual_parameters(opts_opt, sm_opt)
+    _, _, sm_opt = _FewbandCLI.FewbandLib.resolve_parameters(opts_opt, 100)
+    ma_opt = _FewbandCLI.FewbandLib.audit_manual_parameters(opts_opt, sm_opt)
     @test "mlwf_optimizer" in ma_opt.solver
 end
