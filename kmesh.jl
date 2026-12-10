@@ -129,7 +129,13 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
         open(io -> JSON.print(io, reps), bj, "w")
         tool = normpath(joinpath(@__DIR__, "tools", "exact_overlaps.py"))
         tmp = h5 * ".tmp.h5"
-        run(`$python $tool $deeph_dir $openmx_dat $bj $tmp --quality $(collect(quality)) --workers $(max(1, Sys.CPU_THREADS - 1))`)
+        # Retry once on a finer grid if the b = 0 audit fails (large PAO cutoffs such as Y10.0 need it).
+        ok = false
+        for q in (collect(quality), [2 * quality[1], 2 * quality[2], max(48, quality[3])])
+            ok = success(run(ignorestatus(`$python $tool $deeph_dir $openmx_dat $bj $tmp --quality $q --workers $(max(1, Sys.CPU_THREADS - 1))`)))
+            ok && break
+        end
+        ok || error("exact_overlaps.py failed (b = 0 audit) at both quadrature levels for $deeph_dir")
         mv(tmp, h5; force=true)
         isfile(tmp[1:end-3] * ".json") && mv(tmp[1:end-3] * ".json", h5[1:end-3] * ".json"; force=true)
     end
