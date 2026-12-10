@@ -47,6 +47,7 @@ using DelimitedFiles
 include("soc_scdm.jl")
 
 include("fewband_status.jl")
+include("deterministic_budget.jl")
 include("eigen_cache.jl")
 
 include("spin_mode.jl")
