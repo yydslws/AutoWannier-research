@@ -71,6 +71,23 @@ class AgentTunerTests(unittest.TestCase):
         r_clean = agent_tuner.candidate_rank({"target_rms_meV": 4.5, "ghosts_total": 0, "num_wann": 12})
         self.assertLess(r_clean, r_ghost)
 
+    def test_diagnostics_use_selection_metrics_not_holdout(self):
+        report = {
+            "status": "quality_failed", "target_rms_meV": 5.4, "ghosts_total": 0, "num_wann": 9,
+            "tolerance_meV": 5.0, "quality": {"tolerance_meV": 5.0, "max_ghost_states": 0},
+            "selection_metrics": {"target_rms_meV": 4.6, "ghosts_total": 0, "unmatched_targets": 0},
+        }
+        diag = agent_tuner.extract_diagnostics(report, {"target_rms_meV": 4.6})
+        self.assertEqual(diag["target_rms_meV"], 4.6)
+        self.assertEqual(diag["selection_status"], "passed")
+        self.assertEqual(diag["holdout_status"], "quality_failed")
+        self.assertEqual(diag["holdout_target_rms_meV"], 5.4)
+
+    def test_diagnostics_without_holdout_fall_back_to_report(self):
+        diag = agent_tuner.extract_diagnostics({"status": "passed", "target_rms_meV": 1.0})
+        self.assertEqual(diag["selection_status"], "passed")
+        self.assertEqual(diag["target_rms_meV"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

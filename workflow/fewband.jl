@@ -1225,6 +1225,7 @@ function build(pre_in, out, cli, report, state)
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
+        holdout_mesh = copy(mesh)
         points = [(collect(I.I) .- 0.5) ./ mesh for I in CartesianIndices(Tuple(mesh))]
         for k in points
             k[mesh .== 1] .= 0
@@ -1766,12 +1767,42 @@ function build(pre_in, out, cli, report, state)
         end
         merge!(report, chosen)
         _materialize_winner_deliverables!(out, d, chosen_data, chosen_mesh, report)
-        if judge_quality(chosen, params)[1] != "passed" && haskey(chosen, "worst_target_states")
-            wao = _worst_band_ao_character(pre, d, chosen["worst_target_states"]; isspinful=isspinful)
+        # Hold-out scoring: every candidate choice, early stop and k-mesh refinement above used the
+        # selection points. The reported metrics and the pass/fail status come from a disjoint set
+        # that is solved and read only here, once, for the chosen model.
+        report["selection_validation_set_source"] = init_val_source
+        if get(opts, "holdout_validation", true) != false
+            hpts = holdout_points(holdout_mesh)
+            points_disjoint_from_mesh(hpts, chosen_mesh) ||
+                push!(get!(report, "warnings", String[]), "Hold-out points coincide with the chosen k-mesh $(chosen_mesh)")
+            ho_seconds = @elapsed (ho_ref, ho_ef2, ho_full) = reference_spectra(d, hpts, eff_ef, hw, cfg, directory;
+                                                                                trs, dense=dense_backend, win, true_ef=ef)
+            for (f, g) in (("reference.json", "reference_selection.json"), ("metrics.json", "metrics_selection.json"))
+                isfile(joinpath(out, f)) && mv(joinpath(out, f), joinpath(out, g); force=true)
+            end
+            win_json = isnothing(win) ? nothing : [win[1], win[2]]
+            open(io -> JSON.print(io, (; points=hpts, ref=ho_ref, ef=eff_ef, true_ef=ef, hw, window=win_json,
+                                       ref_ef2=ho_ef2, ref_full=ho_full)), joinpath(out, "reference.json"), "w")
+            run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $out`)
+            ho_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
+            report["selection_metrics"] = Dict{String,Any}(k => chosen[k] for k in keys(ho_metrics) if haskey(chosen, k))
+            merge!(report, ho_metrics)
+            report["validation_set_source"] = "holdout_irrational_offset"
+            report["holdout_validation"] = Dict{String,Any}(
+                "enabled" => true, "points" => length(hpts), "shift" => HOLDOUT_SHIFT, "mesh" => holdout_mesh,
+                "reference_seconds" => ho_seconds, "used_for_selection" => false,
+                "selection_target_rms_meV" => get(chosen, "target_rms_meV", nothing),
+                "holdout_target_rms_meV" => get(ho_metrics, "target_rms_meV", nothing))
+        else
+            report["holdout_validation"] = Dict{String,Any}("enabled" => false,
+                "note" => "holdout_validation = false: reported metrics come from the selection set and are optimistic")
+        end
+        if judge_quality(report, params)[1] != "passed" && haskey(report, "worst_target_states")
+            wao = _worst_band_ao_character(pre, d, report["worst_target_states"]; isspinful=isspinful)
             isnothing(wao) || (report["worst_band_ao_character"] = wao)
         end
         if haskey(report, "input_vs_dft")
-            report["input_vs_dft"]["wannier_fit_rms_meV"] = get(chosen, "target_rms_meV", nothing)
+            report["input_vs_dft"]["wannier_fit_rms_meV"] = get(report, "target_rms_meV", nothing)
         end
         haskey(cfg, "selection") && merge!(report, cfg["selection"])
         if get(opts, "export_wannier90", true)

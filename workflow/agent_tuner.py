@@ -112,10 +112,31 @@ def candidate_rank(diag: dict[str, Any]) -> tuple[int, float, int]:
 
 
 def extract_diagnostics(report: dict[str, Any], metrics: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Diagnostics the tuner acts on. Accuracy fields come from the selection set
+    (report["selection_metrics"]) so the loop never tunes or stops on the hold-out set;
+    the hold-out score is carried along only for the final summary."""
     m = metrics or {}
     params = report.get("parameters") or {}
     qual = report.get("quality") or {}
+    sel = report.get("selection_metrics")
+    holdout = {
+        "holdout_status": report.get("status"),
+        "holdout_target_rms_meV": report.get("target_rms_meV"),
+        "holdout_ghosts_total": report.get("ghosts_total"),
+    }
+    if sel:
+        report = {**report, **sel}
+        m = {}
+        tol = report.get("tolerance_meV") or qual.get("tolerance_meV")
+        max_g = qual.get("max_ghost_states", 0) or 0
+        rms = sel.get("target_rms_meV")
+        gh = int(sel.get("ghosts_total") or 0) + int(sel.get("unmatched_targets") or 0)
+        sel_status = "passed" if (rms is not None and tol is not None and rms <= tol and gh <= max_g) else "failed"
+    else:
+        sel_status = report.get("status")
     return {
+        **holdout,
+        "selection_status": sel_status,
         "status": report.get("status"),
         "error_code": report.get("error_code"),
         "target_source": report.get("target_source"),
@@ -351,7 +372,10 @@ def run_trial(
     proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
     dt = round(time.time() - t0, 2)
     rep_p = trial_dir / "report.json"
-    met_p = trial_dir / "metrics.json"
+    # Decisions use the selection-set metrics; metrics.json holds the hold-out score of the chosen model.
+    met_p = trial_dir / "metrics_selection.json"
+    if not met_p.exists():
+        met_p = trial_dir / "metrics.json"
     report = json.loads(rep_p.read_text()) if rep_p.exists() else {"status": "failed", "stderr_tail": proc.stderr[-500:]}
     metrics = json.loads(met_p.read_text()) if met_p.exists() else {}
     return proc.returncode, report, metrics, dt
@@ -417,9 +441,13 @@ def main(argv: list[str] | None = None) -> int:
         tdir = trials_root / f"trial_{step:02d}"
         rc, report, metrics, dt = run_trial(deeph_dir, tdir, base_flags, patch, pinned_val_path, env)
         diag = extract_diagnostics(report, metrics)
-        # Pin trial_00's independent validation points for all subsequent trials (strict apples-to-apples!)
-        if step == 0 and (tdir / "reference.json").exists():
-            ref_obj = json.loads((tdir / "reference.json").read_text())
+        # Pin trial_00's selection points for all subsequent trials (strict apples-to-apples). The hold-out
+        # set (reference.json when reference_selection.json exists) is never fed back into the loop.
+        sel_ref = tdir / "reference_selection.json"
+        if not sel_ref.exists():
+            sel_ref = tdir / "reference.json"
+        if step == 0 and sel_ref.exists():
+            ref_obj = json.loads(sel_ref.read_text())
             if ref_obj.get("points"):
                 pts_file = out_dir / "pinned_validation_points.json"
                 pts_file.write_text(json.dumps(ref_obj["points"]))
@@ -445,11 +473,11 @@ def main(argv: list[str] | None = None) -> int:
         history.append(rec)
         (out_dir / "agent_trace.json").write_text(json.dumps(history, indent=2))
         print(
-            f"[trial_{step:02d}] rc={rc} status={diag.get('status')} rms={diag.get('target_rms_meV')} "
+            f"[trial_{step:02d}] rc={rc} selection={diag.get('selection_status')} rms={diag.get('target_rms_meV')} "
             f"max={diag.get('target_max_meV')} gh={diag.get('ghosts_total')} improved={improved} | {hypothesis}",
             flush=True,
         )
-        if diag.get("status") == "passed":
+        if diag.get("selection_status") == "passed":
             break
 
     # Promote winning trial into <out_dir>/best
@@ -466,8 +494,9 @@ def main(argv: list[str] | None = None) -> int:
         "tolerance_meV": args.tolerance_meV,
         "trials_run": len(history),
         "best_trial": best_idx,
-        "best_status": history[best_idx]["diagnostics"].get("status") if best_idx >= 0 else "failed",
-        "best_rms_meV": history[best_idx]["diagnostics"].get("target_rms_meV") if best_idx >= 0 else None,
+        "best_status": history[best_idx]["diagnostics"].get("holdout_status") if best_idx >= 0 else "failed",
+        "best_rms_meV": history[best_idx]["diagnostics"].get("holdout_target_rms_meV") if best_idx >= 0 else None,
+        "best_selection_rms_meV": history[best_idx]["diagnostics"].get("target_rms_meV") if best_idx >= 0 else None,
         "best_max_meV": history[best_idx]["diagnostics"].get("target_max_meV") if best_idx >= 0 else None,
         "best_ghosts": history[best_idx]["diagnostics"].get("ghosts_total") if best_idx >= 0 else None,
         "best_patch": best_patch,

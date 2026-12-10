@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -436,6 +436,27 @@ end
 Preserves legacy 2.0 eV for narrow targets (<= 4 eV) while preventing numerical underflow on wide windows."""
 function recommend_sigma(target_span_eV::Real)
     return clamp(max(2.0, 0.5 * Float64(target_span_eV)), 2.0, 6.0)
+end
+
+"""Irrational offset of the hold-out set. Differs irrationally from the selection-set offset
+(sqrt(2)/100 or 0), so the hold-out points never coincide with the selection points or with any
+rational Gamma-centred training / refined k-mesh."""
+const HOLDOUT_SHIFT = (sqrt(5.0) - 1.0) / 100.0
+
+"""Hold-out validation points: the half-grid of `mesh` shifted by `HOLDOUT_SHIFT` along periodic
+axes (non-periodic axes, mesh == 1, stay at 0). Used only to score the finally chosen model; never
+for candidate selection, early stopping or k-mesh refinement."""
+function holdout_points(mesh::AbstractVector{<:Integer})
+    m = Int.(collect(mesh))
+    pts = Vector{Vector{Float64}}()
+    for I in CartesianIndices(Tuple(m))
+        k = (collect(I.I) .- 0.5) ./ m
+        for ax in 1:3
+            k[ax] = m[ax] > 1 ? mod(k[ax] + HOLDOUT_SHIFT, 1.0) : 0.0
+        end
+        push!(pts, k)
+    end
+    return pts
 end
 
 """Return true iff none of the fractional k-points in `pts` coincide with the rational Gamma-centered `mesh`."""

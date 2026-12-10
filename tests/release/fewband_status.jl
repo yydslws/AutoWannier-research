@@ -1,6 +1,6 @@
 # Contract of the few-band CLI outcome (regression guard for the 45f37f8 rollback):
 # AW_CONFIG, required target specification, tolerance, three-state report, exit codes.
-using Test, JSON
+using Test, JSON, LinearAlgebra
 include("../../workflow/fewband_lib.jl")
 using .FewbandLib
 const FL = FewbandLib
@@ -79,5 +79,27 @@ end
         @test FL.finalize!(report, dir, params) == FL.EXIT_QUALITY_FAILED
         report = Dict{String,Any}("target_rms_meV"=>nothing,"unmatched_targets"=>2)
         @test FL.finalize!(report, dir, params) == FL.EXIT_QUALITY_FAILED
+    end
+end
+
+@testset "hold-out validation points" begin
+    for mesh in ([8, 8, 8], [12, 12, 1], [16, 1, 1], [4, 4, 1], [10, 10, 10])
+        hp = holdout_points(mesh)
+        @test length(hp) == prod(mesh)
+        @test all(k -> all(ax -> mesh[ax] > 1 || k[ax] == 0.0, 1:3), hp)
+        @test all(k -> all(0.0 .<= k .< 1.0), hp)
+        # Disjoint from the training mesh and every refined mesh the controller may use
+        for m2 in (mesh, mesh .+ 2 .* (mesh .> 1), 2 .* mesh, [24, 24, 24], [6, 6, 6])
+            @test points_disjoint_from_mesh(hp, m2)
+        end
+        # Disjoint from both selection sets: plain half-grid and the sqrt(2)/100 shifted half-grid
+        sel = [(collect(I.I) .- 0.5) ./ mesh for I in CartesianIndices(Tuple(mesh))]
+        for k in sel
+            k[mesh .== 1] .= 0
+        end
+        sel_irr = [mod.(k .+ [mesh[ax] > 1 ? sqrt(2.0) / 100.0 : 0.0 for ax in 1:3], 1.0) for k in sel]
+        dmin(a, b) = minimum(norm(mod.(x .- y .+ 0.5, 1.0) .- 0.5) for x in a, y in b)
+        @test dmin(hp, sel) > 1e-4
+        @test dmin(hp, sel_irr) > 1e-4
     end
 end
