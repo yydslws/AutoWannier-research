@@ -53,7 +53,7 @@ function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
         for k in 1:nk
             W_arr[:, :, k] .= data.C[k] * frames[:, :, k]
         end
-        use_spectral = (Int64(n_ao) * Int64(nw) * Int64(nr) <= 50_000_000)
+        use_spectral = (Int64(n_ao) * Int64(nw) * Int64(nr) <= 50_000_000) && get(ENV, "AW_TB_DERIVATIVE", "spectral") != "fd"
         dW_spec = nothing
         if use_spectral
             phase_inv = [cis(-2π * (cells[r][1] * data.ks[1, k] + cells[r][2] * data.ks[2, k] + cells[r][3] * data.ks[3, k])) / nk
