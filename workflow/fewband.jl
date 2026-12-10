@@ -577,6 +577,23 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
             end
         end
     end
+    # Frozen-window margin: states at the edge of a frozen window are the least accurate (O2Pb2: largest
+    # errors sit on the upper target edge). Freeze [lo - m, hi + m] but keep scoring on [lo, hi]; m is the
+    # largest of 0.5 / 0.3 / 0.15 eV that leaves at least one free direction at every k.
+    fm = 0.0
+    if !isnothing(win) && get(c, "scdm_frozen", false) && get(c, "scdm_entanglement", "") != "isolated" &&
+       !haskey(opts, "scdm_frozen_bounds") && get(opts, "frozen_margin", true) != false &&
+       get(c, "init_method", "scdm") in ("scdm", "pdwf_seed")
+        cand_m = haskey(opts, "frozen_margin_eV") ? [Float64(opts["frozen_margin_eV"])] : [0.5, 0.3, 0.15]
+        for m in cand_m
+            nfz = maximum(e -> count(x -> win[1] - m <= x <= win[2] + m, e), use_data.E)
+            if nfz <= nw - 1
+                fm = m
+                break
+            end
+        end
+        fm > 0 && (c["scdm_frozen_bounds"] = [win[1] - fm - ef, win[2] + fm - ef])
+    end
     args = Dict("deeph_dir" => pre, "scdm_dir" => dir)
     stats = job.run(c, args, d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful; prepared=use_data)
     mv(joinpath(dir, "wannier_hr.dat"), joinpath(dir, "wannier90_hr.dat"))
@@ -593,6 +610,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
     metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
     metrics["num_wann"] = nw
+    metrics["frozen_margin_eV"] = fm
     metrics["convergence_stages"] = stats["convergence_stages"]
     metrics["Omega"] = stats["Omega"]
     metrics["hr_roundtrip_max_diff_eV"] = hr_rt_diff
@@ -1231,9 +1249,22 @@ function build(pre_in, out, cli, report, state)
             k[mesh .== 1] .= 0
         end
         init_val_source = "initial_halfgrid"
+        dense_selection = d.n <= 256 && get(opts, "dense_selection", true) != false
         if haskey(opts, "validation_points_file")
             points = JSON.parsefile(joinpath(pre, opts["validation_points_file"]))
             init_val_source = "custom_file"
+        elseif dense_selection
+            # Dense selection set (same density as the hold-out set, different irrational offset):
+            # Wannier bands that spike into the target window between half-grid points (hBN near Gamma)
+            # are caught while choosing candidates instead of only at hold-out scoring.
+            sel_mesh = holdout_mesh_for(mesh, d.n)
+            points = [(collect(I.I) .- 0.5) ./ sel_mesh for I in CartesianIndices(Tuple(sel_mesh))]
+            for k in points
+                for ax in 1:3
+                    k[ax] = sel_mesh[ax] > 1 ? mod(k[ax] + sqrt(2.0) / 100.0, 1.0) : 0.0
+                end
+            end
+            init_val_source = "dense_irrational_offset"
         elseif !haskey(opts, "kmesh") && d.n <= 256
             # Fixed irrational-offset validation points guarantee 0 overlap with BOTH the initial
             # k-mesh AND every subsequent refined k-mesh, keeping all phases on one identical grid.
@@ -1243,7 +1274,9 @@ function build(pre_in, out, cli, report, state)
         end
         dense_backend = cfg["eigensolver"] == "dense_interior"
         report["eigensolver_backend"] = cfg["eigensolver"]
-        reference_seconds = @elapsed (ref, ref_ef2, ref_full) = reference_spectra(d, vec(points), eff_ef, hw, cfg, directory; trs, dense=dense_backend, win, true_ef=ef)
+        reference_seconds = @elapsed (ref, ref_ef2, ref_full) = reference_spectra(d, vec(points), eff_ef, hw, cfg,
+                                                                                   (dense_selection ? nothing : directory);
+                                                                                   trs, dense=dense_backend, win, true_ef=ef)
         if !isnothing(win)
             empty_val_k = count(isempty, ref)
             report["empty_target_validation_points"] = empty_val_k
