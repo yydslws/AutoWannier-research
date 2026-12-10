@@ -879,7 +879,7 @@ function build(pre_in, out, cli, report, state)
         # 2a-bis: PDWF-seeded joint manifold refinement (minimizes Omega_I + Omega_tilde jointly from PDWF shell seed)
         # 2b: Vitale erfc SCDM + frozen-exact damped SMV + MLWF
         # 2c: SMV-warmstarted erfc joint/split_joint manifold (with lbfgs + higher nw capacity for medium supercells)
-        if !passed && can_auto_recover && d.n <= 2048
+        if !passed && can_auto_recover
             try
                 best_so_far = choose_candidate(results)
                 best_nw_1 = isnothing(best_so_far) ? first(candidates) : Int(best_so_far["num_wann"])
