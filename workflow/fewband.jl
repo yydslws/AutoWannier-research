@@ -1356,7 +1356,8 @@ function build(pre_in, out, cli, report, state)
         src = cand_dirs[chosen_idx]
         if src != out
             for f in readdir(src)
-                cp(joinpath(src, f), joinpath(out, f); force=true)
+                # Use same-filesystem atomic mv instead of cp to avoid libuv sendfile >2 GiB overflow on large W_AO.h5 (TBG11164)
+                mv(joinpath(src, f), joinpath(out, f); force=true)
             end
         end
         nw = chosen["num_wann"]
