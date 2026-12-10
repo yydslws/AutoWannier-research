@@ -12,4 +12,4 @@
 | [STAGE1-STAGE2-BOUNDARY.md](STAGE1-STAGE2-BOUNDARY.md) | `docs/` | 路线 A 第一 / 第二阶段边界 |
 | [KNOWN-LIMITATIONS-route-a.md](KNOWN-LIMITATIONS-route-a.md) | `docs/KNOWN-LIMITATIONS.md` | 11-30 版限制说明（当前版见 [KNOWN-LIMITATIONS](../../KNOWN-LIMITATIONS.md)） |
 
-“测试集只用一次、同口径对比”的原则保留在 [workflow](../../workflow.md)。
+“测试集只用一次、同口径对比”的原则保留在 [workflow](../../workflow.md) 的“研究原则”。
