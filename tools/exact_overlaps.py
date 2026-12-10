@@ -182,7 +182,8 @@ def nodes(d, rc, nz, nrho, nphi):
 
 
 def block(task):
-    """All b for one (R, i, j): returns (key, array[nb+1, ni, nj]); index 0 is b = 0."""
+    """All b for one (R, i, j): returns (key, array[nb+4, ni, nj]); index 0 is b = 0, 1..nb the b-vectors,
+    nb+1..nb+3 the position matrix <phi_i,0| r_a |phi_j,R> (absolute r, Angstrom)."""
     key = task
     r = np.array(key[:3]); i, j = key[3] - 1, key[4] - 1
     pos, lat, bs = G["pos"], G["lat"], G["bs"]
@@ -192,7 +193,7 @@ def block(task):
     q = G["quality"] if np.linalg.norm(d) > 1e-8 else tuple(max(a, b) for a, b in zip(G["quality"], (300, 160, 64)))
     x, w = nodes(d, max(G["cut"][i], G["cut"][j]) + 0.5, *q)
     ni, nj = G["counts"][i], G["counts"][j]
-    out = np.zeros((len(bs) + 1, ni, nj), complex)
+    out = np.zeros((len(bs) + 4, ni, nj), complex)
     if not len(w):
         return key, out
     left = orbitals(x + d / 2, i); right = orbitals(x - d / 2, j)
@@ -200,6 +201,8 @@ def block(task):
     centre = pos[i] + d / 2
     for q, b in enumerate(bs):
         out[q + 1] = left.T @ ((w * np.exp(-1j * (x @ b)))[:, None] * right) * np.exp(-1j * (b @ centre))
+    for a in range(3):
+        out[len(bs) + 1 + a] = left.T @ ((w * (x[:, a] + centre[a]))[:, None] * right) * BOHR
     return key, out
 
 
@@ -245,12 +248,15 @@ def main():
         sys.exit("b=0 PAO audit failed: integrals do not reproduce overlaps.h5 (check PAO files / quadrature)")
     rs = sorted(set(k[:3] for k in keys)); rmap = {r: n for n, r in enumerate(rs)}
     data = np.zeros((len(bs), len(rs), off[-1], off[-1]), complex)
+    X = np.zeros((3, len(rs), off[-1], off[-1]))
     for k in keys:
         i, j = k[3] - 1, k[4] - 1
-        data[:, rmap[k[:3]], off[i]:off[i + 1], off[j]:off[j + 1]] = results[k][1:]
+        data[:, rmap[k[:3]], off[i]:off[i + 1], off[j]:off[j + 1]] = results[k][1:len(bs) + 1]
+        X[:, rmap[k[:3]], off[i]:off[i + 1], off[j]:off[j + 1]] = results[k][len(bs) + 1:].real
     with h5py.File(a.out, "w") as f:
         f["R"] = np.array(rs, dtype=np.int64); f["b"] = bs_ang
         f["I_re"] = data.real; f["I_im"] = data.imag
+        f["X"] = X
         f["report_json"] = json.dumps(report)
 
 

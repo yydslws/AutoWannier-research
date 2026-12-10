@@ -102,7 +102,7 @@ Only the half of the b-vectors with a positive leading component is integrated; 
 for real orbitals. Results are cached on disk under `cache_dir`, keyed by the input files, the
 OpenMX input, the b-vectors and the quadrature."""
 function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
-                          quality=(100, 60, 32), python=get(ENV, "AW_PYTHON", "python3"))
+                          quality=(100, 60, 32), python=get(ENV, "AW_PYTHON", "python3"), position::Bool=false)
     canon(b) = (s = findfirst(x -> abs(x) > 1e-12, b); isnothing(s) || b[s] > 0 ? (copy(b), 1) : (-b, -1))
     reps = Vector{Vector{Float64}}(); which = Tuple{Int,Int}[]
     for b in b_vectors
@@ -120,6 +120,9 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
     dir = isnothing(cache_dir) ? mktempdir() : cache_dir
     mkpath(dir)
     h5 = joinpath(dir, "exact_pao_" * key * ".h5")
+    if isfile(h5) && !HDF5.h5open(f -> haskey(f, "X"), h5, "r")   # cache from before the position matrix was stored
+        rm(h5)
+    end
     if !isfile(h5)
         bj = joinpath(dir, "exact_pao_" * key * "_b.json")
         open(io -> JSON.print(io, reps), bj, "w")
@@ -135,7 +138,17 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
     # HDF5.jl reverses the axes of the python array (nb, nR, n, n) -> (n, n, nR, nb); undo the n x n transpose.
     blocks = [Dict{Vector{Int},Matrix{ComplexF64}}(Vector{Int}(Rs[:, r]) => Matrix(transpose(complex.(Ire[:, :, r, q], Iim[:, :, r, q])))
                                                 for r in 1:size(Rs, 2)) for q in 1:length(reps)]
-    return [sgn > 0 ? blocks[r] : Dict(R => conj.(M) for (R, M) in blocks[r]) for (r, sgn) in which]
+    out = [sgn > 0 ? blocks[r] : Dict(R => conj.(M) for (R, M) in blocks[r]) for (r, sgn) in which]
+    return position ? (out, _read_exact_position(h5)) : out
+end
+
+"""PAO position matrix X_a(R) = <phi_mu,0| r_a |phi_nu,R> (absolute r, Angstrom) from an exact_pao cache file,
+in the format of DeepH position_matrix.h5 blocks (one Dict R => sparse matrix per Cartesian axis)."""
+function _read_exact_position(h5)
+    Rs, X = HDF5.h5open(f -> (HDF5.read(f, "R"), HDF5.read(f, "X")), h5, "r")
+    # python (3, nR, n, n) -> julia (n, n, nR, 3) with transposed n x n
+    return Tuple(Dict{Vector{Int},SparseMatrixCSC{ComplexF64,Int}}(Vector{Int}(Rs[:, r]) => sparse(ComplexF64.(transpose(X[:, :, r, a])))
+                                                             for r in 1:size(Rs, 2)) for a in 1:3)
 end
 
 """Finite-difference b-vectors and weights used by get_kpoints for this mesh and reciprocal cell."""

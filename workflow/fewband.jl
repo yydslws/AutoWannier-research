@@ -1037,7 +1037,13 @@ function build(pre_in, out, cli, report, state)
             ex_cache = isnothing(directory) ? joinpath(out, "exact_pao") : directory
             try
                 # Integrate (and audit against S(R)) once up front; on failure fall back to midpoint overlaps.
-                kmesh.exact_pao_blocks(pre, ox, kmesh.stencil(Int.(mesh), d.B)[1]; cache_dir=ex_cache)
+                _, X_pao = kmesh.exact_pao_blocks(pre, ox, kmesh.stencil(Int.(mesh), d.B)[1]; cache_dir=ex_cache, position=true)
+                # No position_matrix.h5 (DeepH v0): use the PAO position matrix for wannier90_tb.dat instead of the
+                # finite-difference connection, which gave 25-43 % errors in the hBN valley Berry curvature.
+                if !hasproperty(d, :R_pos) || isnothing(d.R_pos)
+                    d = merge(d, (; R_pos=X_pao))
+                    report["position_matrix_source"] = "exact_pao"
+                end
                 cfg["overlap_mode"] = "exact_pao"
                 cfg["exact_pao_openmx"] = ox
                 cfg["exact_pao_cache"] = ex_cache
