@@ -23,7 +23,11 @@ end
     # canonicalisation must treat a 2-component b like its 3D embedding (regression: hBN fell back to midpoint)
     b2 = [[0.1, 0.0], [0.0, 0.1], [-0.1, 0.0], [0.0, -0.1], [0.1, 0.1], [-0.1, -0.1]]
     canon(b) = (s = findfirst(x -> abs(x) > 1e-12, b); isnothing(s) || b[s] > 0 ? b : -b)
-    reps = unique([canon(vcat(b, zeros(3 - length(b)))) for b in b2])
+    reps = Vector{Vector{Float64}}()
+    for b in b2
+        c = canon(vcat(b, zeros(3 - length(b))))
+        any(r -> norm(r - c) < 1e-10, reps) || push!(reps, c)   # same tolerance-based dedup as kmesh
+    end
     @test length(reps) == 3 && all(length(r) == 3 for r in reps)
 end
 
