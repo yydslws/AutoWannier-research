@@ -1,6 +1,8 @@
-# 方法与入口
+# 方法与入口（路线 A：`autowannier.py`）
 
-推荐流程是 `autowannier.py select`：14 个固定候选→开发集分别挑全目标/Ef±2配置→每配置四种子→最小 Ω_log。
+> 本页是路线 A 旧入口 `autowannier.py select/run` 的开关说明（2026-11）。当前主线 `./autowannier`（`workflow/fewband.jl`）不读这些开关，它有自己的四阶段恢复链（含 PDWF、SMV、联合优化、多外窗），见 [README](../README.md) 与 [能力矩阵](../docs/capability-matrix.md)。下文“已删除”“默认”都只就 `autowannier.py` 而言。
+
+当时的推荐流程是 `autowannier.py select`：14 个固定候选→开发集分别挑全目标/Ef±2配置→每配置四种子→最小 Ω_log。
 全部 16×16，筛选 native600 s，确认 native3600 s。完整规则、目标、结果见 [顶层 README](../README.md)。
 
 单配置用 `autowannier.py run`。当前默认 `spread_form=log`；SCDM 开关启用时默认 `use_MLWF=true`、`scdm_frozen=true`、`scdm_basis=lowdin`、`scdm_frozen_allow_rank_deficient_alignment=true`。
@@ -17,7 +19,7 @@
 
 开关默认关闭，未知开关/非布尔值报错；SCDM 与其他方法互斥。
 后端 native（默认）/wannierjl/auto 可显式选择，select 固定 native。
-SMV 及其窗口搜索、scdm_seed_smv、project_to_reference、reuse_window 已删除，配置显式报错；历史重跑使用归档源码。
+`autowannier.py` 中 SMV 及其窗口搜索、scdm_seed_smv、project_to_reference、reuse_window 已删除，配置显式报错；历史重跑使用归档源码。（fewband 主线另有独立的 SMV 恢复候选。）
 
 显式 `baseline=original/fixed` 且不开方法时运行固定历史源码，保留历史 standard 及其他默认值；省略 baseline 的当前代码不再隐式导出 fixed。
 `spread_form=standard`、`scdm_frozen_bounds=[-2,2]`、对齐补全 false 也可在当前单模型流程中显式设置。

@@ -1,8 +1,43 @@
 # AutoWannier
 
-从 OpenMX/DeepH 的 AO Hamiltonian 与 overlap 构造 Wannier 模型。当前定型方法为加权 Löwdin SCDM、冻结态补全和固定子空间 log-spread MLWF：24×24按投影度决定容量扫描，再将四个随机端点与一个由16×16 Wannier函数逐级初始化的端点合并，用开发集全目标误差选择最终模型（L6）。可选第 7 层（L7）在有额外容量且 `Ω_I/nw ≥ 0.60 Å²` 时自动开启 Grassmann×Unitary 联合子空间优化并重选容量，见下文“26 材料第 7 层联合子空间优化”一节。主要验证范围为非 SOC 二维非磁材料；SOC 与三维体相为实验性功能，限制见 [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md)。
+面向 DeepH 工作流的通用自动 Wannier 化工具：输入 DeepH（v0/v1）的 AO H(R)/S(R) 目录、目标物理空间和精度，输出经独立 k 点验证的 Wannier 模型（`wannier90_hr.dat`、`wannier90_tb.dat`、`wannier90_centres.xyz`、`report.json`）。覆盖 1D/2D/3D、金属、SOC 非磁、共线磁性和千–万原子超胞。现状见 [STATUS](docs/STATUS.md)，逐项能力与证据见 [能力矩阵](docs/capability-matrix.md)，限制见 [已知限制](docs/KNOWN-LIMITATIONS.md)，测试见 [testing](docs/testing.md)。
 
-## 方法
+本文后半部分“历史：路线 A”记录 11 月的二维定型方法（`autowannier.py select/run`），其中的协议与默认值不约束当前主线；该时期的规定已归档到 [docs/archive/route-a](docs/archive/route-a/README.md)。
+
+## 当前主线：`./autowannier`（fewband CLI）
+
+```bash
+./autowannier INPUT -o EMPTY_OUTPUT --target auto|window:a,b|abs-window:a,b|halfwidth:x|count:N \
+    [--tolerance-meV X] [--spin-channel up|dn] [--kmesh nx,ny,nz] [--backend NAME] \
+    [--from-dft FMT] [--reference-dft DIR] [--config wannier.toml]
+```
+
+- 配置：`AW_CONFIG` 指向 TOML（设了但文件不存在直接失败），否则读 `INPUT/wannier.toml`。
+- 目标空间：`--target window:a,b`（相对 Ef）/ `abs-window:a,b` / `halfwidth:x` / `count:N`，或 TOML 中的 `target_count`、`target_halfwidth_eV` 等；都不给时报错。`--target auto`（旧写法 `--auto-target`）按体系自动选：超胞孤立平带 / 隙内缺陷态、金属 `Ef±2 eV`、半导体跨带隙近费米窗；另有 `auto:fermi`、`auto:valence`。所选目标与人工参数计数写进 `report.json`。
+- 验收：`tolerance_meV`（默认 1）限制独立点目标带 RMS，`max_ghost_states`（默认 0）限制假带数。
+- 参数控制器：`num_band` 不给时自动定（≥32，随目标数增大）；`kmesh`、`scdm_entanglement_kernel`（gaussian/erfc）、优化预算可配；`num_wann_candidates = [..]` 在同一份缓存上扫描 nw，按“假带/缺失最少 → RMS 最低 → nw 最小”选。报告列出每个参数的来源和人工参数个数。
+- 缓存：`AW_EIGEN_CACHE=<dir>` 后，训练网格本征态、邻点重叠 M(k,b)、验证点参考谱都进同一缓存；输入文件指纹按 (路径, 大小, mtime) 记忆，只在第一次算 SHA-256。坏条目自动重算。`julia --project=. workflow/cache_check.jl INPUT CACHE [config.toml]` 一次性列出缺失/损坏的 k 点。
+- 外部模块：每次都用 WannierIO.jl 写 `wannier90/aw.{win,eig,mmn,amn}`（Wannier.jl 生成 Wannier90 兼容 b 矢量），用 Wannier.jl 计算 MV spread 并在同一子空间做 `max_localize`；有 `wannier90.x`（`AW_WANNIER90` 或 PATH）时实际运行它并对其 `_hr.dat` 用同一参考谱评分。外部复核失败只记录，不改变退出码。`export_wannier90 = false` 关闭。
+- 自旋：自动识别 spinless / collinear / noncollinear。共线磁性按通道运行（`--spin-channel up|dn`，每通道各跑一次）；用 `count:N` 这类按带序号的目标时还需给出该通道电子数 `n_valence`。SOC 非磁按旋量路径运行（Kramers 配对初值，未加严格 TRS 约束）；非共线磁性尚未实现，见 [已知限制](docs/KNOWN-LIMITATIONS.md)。
+
+`report.json` 分开记录三种状态，退出码对应：
+
+| 退出码 | `status` | 程序正常退出 `process` | 文件齐全 `files` | 物理验收 `quality` |
+|---|---|---|---|---|
+| 0 | passed | completed | complete | passed |
+| 3 | quality_failed | completed | complete | failed（原因列在 `quality.reasons`） |
+| 4 | files_incomplete | completed | incomplete | not_evaluated |
+| 1 | failed | error（原因在 `process.reason`） | 视情况 | not_evaluated |
+| 2 | — | 用法错误 | — | — |
+
+PBS：`workflow/pbs/submit_fewband.sh INPUT OUT CACHE CONFIG [--auto-target]`（路径直接写进作业脚本；w003 上 `qsub -v` 传不进作业）。`OUT.status` 总以 `EXITED <码> <状态>` 结尾，脚本中途出错也一样。
+回归测试：`julia --project=. tests/release/fewband_status.jl`、`tests/release/eigen_cache.jl`、`tests/release/spin_mode.jl`；`python -m unittest tests.cli.test_fewband_contract`（有 Julia 时在合成小模型上跑真实 CLI）。
+
+## 历史：路线 A 二维定型方法（2026-11，代码冻结于 tag `route-a-stage1-20d3a0d`）
+
+以下内容保留为历史记录：文中“默认”“推荐”“正式入口”均指当时的 `autowannier.py` 流程。
+
+### 方法
 
 1. 使用Γ中心24×24×1训练网格、midpoint重叠、erfc权重和optimal锚点。目标训练谱边界为L/U，W=U−L；μ=U−0.1W、σ=0.2W。目标带及投影轨道按输入材料预先固定。
 2. 容量判据（2026-12-01 起）：训练网格上目标能带与最近外部能带的最小直接能隙 ≥0.3 eV（孤立）时固定nw=N；否则（缠绕）扫描extra=0/1/2/4/6，不扫描μ。此前的0.25投影度规则见下文历史记录。默认时间上限：筛选1800 s、确认10800 s、联合优化5400 s、联合后MLWF 1800 s；迭代上限与g_tol不变。
@@ -13,7 +48,7 @@
 
 完整规则与一次性留出协议见[定型混合方法](experiments/final-validation/final-hybrid-rule/README.md)。`select --capacity-policy legacy`保留历史14候选16×16流程；现有CLI的默认行为没有随这次实验报告改变。定型方法的复现与审计入口为`tools/final_hybrid_validation.py`，本轮复用已登记端点和输入，生成新材料模型仍须按上述步骤构造完整候选。
 
-## 26材料最终留出检验（2026-11-26）
+### 26材料最终留出检验（2026-11-26）
 
 规则先提交，开发选择及新旧模型哈希冻结后，首次生成共享1000个新留出点，只评分一次。基线为final-validation的16×16扫描全目标开发选择端点（其余10材料为对应前瞻扫描臂）。下表误差均为meV，按新旧共同目标带区间比较；不同完整目标的结果另列[完整CSV](experiments/final-validation/final-hybrid-rule/comparison.csv)。Ef±2掩码由PAO参考和物理Ef定义，不另选近费米模型。
 
@@ -52,7 +87,7 @@
 
 [完整报告](experiments/final-validation/final-hybrid-rule/RESULTS.md)、[冻结与缓存审计](experiments/final-validation/final-hybrid-rule/final-audit.json)、[留出比较图](experiments/final-validation/final-hybrid-rule/holdout-comparison.png)。留出结果未用于换端点或调整方法；以下开发登记和16材料表保留为历史记录。
 
-## 加速内核耗时重测与网格/方法 2×2 消融拆解（2026-11-26）
+### 加速内核耗时重测与网格/方法 2×2 消融拆解（2026-11-26）
 
 在合并 `SpreadWorkspace` + 具体类型 `FastPowerStiefel` 流形加速及冻结行未冻结子块 SVD 修复（提交 `ff127de`）后，我们在独立目录完整重跑了 26 材料全流程计时，并补齐了 **“旧方法直接跑 24×24（`OldConfig-24`）”** 对照以分离网格贡献与方法贡献（不修改原已冻结 `final-hybrid-rule` 记录；所有端点选择仅用 224 开发点或 $\Omega$，1000 点数据为只读事后消融归因）：
 
@@ -70,7 +105,7 @@
 
 完整报告、224 开发集拆解、逐材料 CSV 与对比图见 [加速计时与 2×2 消融报告](experiments/final-validation/speedup-and-mesh-ablation/README.md) 及 [RESULTS.md](experiments/final-validation/speedup-and-mesh-ablation/RESULTS.md)。
 
-## 26 材料 6 层逐层对照实验（毕业论文原方案 → 最终定型方法，2026-11-27）
+### 26 材料 6 层逐层对照实验（毕业论文原方案 → 最终定型方法，2026-11-27）
 
 为补齐从毕业论文原方案（`Original`, `1278e092`）出发的完整证据链，全部 6 层在统一 `24×24×1` 网格、`3600 s` 预算与 `g_tol=1e-6, f_tol=0` 严格停止口径下逐层递进对照（L3 同时切换加速内核、子空间构造与 4 种子选优，并非单变量改动）（1000 点共同目标带只读参考；原始回执归档于 `$AW_DATA/thesis-6layer-ablation-20261127/`）：
 
@@ -87,7 +122,7 @@
 
 完整报告、23 材料配对与分群拆解、逐材料明细 CSV 与对比图见 [6 层逐层消融报告](experiments/final-validation/thesis-6layer-ablation/README.md) 及 [RESULTS.md](experiments/final-validation/thesis-6layer-ablation/RESULTS.md)。
 
-## 26 材料第 7 层联合子空间优化（2026-11-29）
+### 26 材料第 7 层联合子空间优化（2026-11-29）
 
 L7 在 L6 之上加入 Grassmann×Unitary 联合子空间优化（Grassmann-CG）与双条件自动门控（`nw > N` 且 `Ω_I/nw ≥ 0.60 Å²`），触发后端到端重选容量。代码在 `9ce466e` 冻结并记录 SHA256 后，才生成全新 1000 点留出集一次性评分（新留出集上 L6 均值为 `0.8656 meV`，与上表旧留出集 `0.8813 meV` 不是同一组点）。
 
@@ -100,7 +135,7 @@ L7 在 L6 之上加入 Grassmann×Unitary 联合子空间优化（Grassmann-CG�
 - **局限**：留出集只在 k 点层面独立；L7 超参数和 `0.60 Å²` 阈值（Stage 2 用的是 `0.75 Å²`）都在同一批 26 个材料上确定，跨材料泛化需要前瞻性新材料实验，结果尚未入库。严格收敛率由 26/26 降到 21/26；重体系联合阶段单材料用时可达 `1800 s`。
 - 完整报告见 [thesis-7layer-ablation/RESULTS.md](experiments/final-validation/thesis-7layer-ablation/RESULTS.md)。
 
-## 开发登记：按最高目标带投影度决定是否扫描容量
+### 开发登记：按最高目标带投影度决定是否扫描容量
 
 2026-11-24 登记以下规则：**最高目标能带的全 BZ 平均投影度 < 0.25 → 扫描 `num_wann`；否则 `num_wann = 目标能带数 N`，不扫描。** 恰好等于 0.25 时走不扫描分支。判据只使用已有 16×16×1 训练网格，不使用开发集 RMS 或留出集评分作分支判断。
 
@@ -112,7 +147,7 @@ L7 在 L6 之上加入 Grassmann×Unitary 联合子空间优化（Grassmann-CG�
 
 完整逐带数据、补齐检查与分支判定见 [投影度规则核验](experiments/final-validation/projectability-rule/README.md)。服务器原始记录：`/home/public/dftcourse3/liwensheng/autowannier-data/no-scan-dev-20261124/projectability-training/`。判据只针对最高目标带；最高两三条带整体与对照组存在投影度重叠。
 
-## 新六材料前瞻验证登记（2026-11-24）
+### 新六材料前瞻验证登记（2026-11-24）
 
 在任何新材料计算前登记：WS2、PtS2、ZrTe2、NbSe2、InS、GaN（六角单层）。从既有 C2DB 结构库选非磁性六角候选，按每原子能量、结构 ID 排序选首个；保留结构、不弛豫，真空沿用至少 20 Å，OpenMX PBE19/Standard 基组、无 SOC/非自旋极化、12×12×1 SCF、400 Ry、300 K、NormRD<1e−8，转换 AO H/S。无合格结构或 SCF 不收敛如实记失败，不按模型误差换结构。
 
@@ -126,7 +161,7 @@ L7 在 L6 之上加入 Grassmann×Unitary 联合子空间优化（Grassmann-CG�
 
 六材料已完成：开发集预登记判据 **6/6 命中**；WS2/PtS2/ZrTe2/NbSe2 预测不扫且扫描均选额外0条，InS/GaN 预测扫描且均选额外2条。所有12个主路径所选端点收敛。冻结306个文件的哈希后生成1000个独立新留出点一次评分；InS 目标RMS不扫8.497010、扫描1.574927 meV，GaN 不扫174.507576、扫描5.121767 meV。完整两臂目标/Ef±2留出表、训练预测、失败候选与冻结凭证见 [六材料前瞻验证报告](experiments/final-validation/prospective-six/README.md)。NbSe2 一次预登记收敛修复及原失败记录同时保留，补充预测先于该材料优化提交。
 
-## 新五材料阈值前瞻登记（2026-11-24）
+### 新五材料阈值前瞻登记（2026-11-24）
 
 固定名单：**BP、SiC、AlN（六角单层）、InTe、TiS2**。沿用 prospective-six 的结构选择、DFT、训练预测、两臂开发比较及冻结后一次留出评分流程；主族 s+p，Ti d＋配体 s,p（均第一径向壳层）。名单与协议先提交，再生成训练输入；仅用 16×16×1 训练数据计算最高目标带平均 Löwdin 投影度，严格 <0.25 预测扫描，否则不扫描，预测与输入摘要提交后才允许 MLWF。固定 μ=U−0.1W、σ=0.2W；不扫描 nw=N，扫描 extra=0/1/2/4/6/9；600 s 筛选、四种子各 3600 s 确认并取最小有限 Ω。开发点224个，目标及 Ef±2 各选配置；配置相同时可共享确认。
 
@@ -138,27 +173,27 @@ Hf/Zr 只读诊断已完成：[逐带与半芯报告](experiments/final-validati
 
 2026-11-25 名单修订：原 C2DB 包按 `CSi` 和 `SiC` 均检索不到结构，按用户要求删除SiC，不自行构造。有效前瞻名单为BP、AlN、InTe、TiS2；开发判据4/4命中；冻结237个文件后已完成1000个新留出点一次评分，8个主路径端点全部收敛。目标RMS不扫→扫描（meV）：BP 28.402920→16.759055、AlN 107.699122→9.264001、InTe 7.593956→1.962443、TiS2 0.089047→0.089047。见[四材料完整结果](experiments/final-validation/prospective-five/README.md)及[名单修订记录](experiments/final-validation/prospective-five/SiC-removal.json)。
 
-## 最高两目标带的缺失成分与最小投影阈值（训练诊断，2026-11-25）
+### 最高两目标带的缺失成分与最小投影阈值（训练诊断，2026-11-25）
 
 已用既有训练AO Löwdin缓存分解16材料最高两带的全部轨道权重，列出所选投影之外的主要元素/径向壳层；[完整报告与32带逐壳层表](experiments/final-validation/top-band-missing-components/README.md)。Hf顶部两带缺失主要为配体d、第二径向Hf d及f极化；Zr也存在第二径向d缺失，不能仅据成分作因果判断。
 
 若仅要求将原扫描组GaS/GaSe/GaTe/InSe/hBN再加入HfS2、其他分组不变，则“最高目标带256训练点最小投影度 < t”存在区间 **0.087999234641 < t ≤ 0.152104375528**，例如t=0.1；两端分别由HfS2、SnS2限制。这里是训练集事后可分性检验，不是独立准确率，也未替换已登记的均值0.25前瞻规则。
 
-## 第三批前瞻登记（2026-11-25）
+### 第三批前瞻登记（2026-11-25）
 
 名单先登记：**HfTe2、TiSe2、TaS2、PtTe2**。流程同前两批；两条规则都在优化前提交训练预测：规则1最高目标带平均Löwdin投影度<0.25扫描；规则2最高目标带256点最小投影度<0.1扫描。相等时不扫。相同两臂、相同开发判据分别评判两规则；全部端点及判定冻结后才生成1000个新留出点一次评分。完整设置见[第三批预登记](experiments/final-validation/prospective-third/README.md)。
 
 Hf插值开发检验另行固定HfS2、HfSe2、ZrS2的现有13带不扫描配置，仅将训练网格由16×16改为20×20、24×24；从既有AO H(R)/S(R)生成，不重跑DFT，不扫描容量，不读取留出。μ/σ、投影池、冻结窗和目标区间沿用16网格数值；每网格四种子各3600s取最小有限Ω，16网格复用已有四种子端点，统一使用每材料原224开发点。同时报告有限网格log展宽及H_W(R)随距离衰减。
 
-## Hf/Zr 网格插值开发检验结果（2026-11-25）
+### Hf/Zr 网格插值开发检验结果（2026-11-25）
 
 只改变训练网格，H(R)/S(R)、13带不扫描配置及原224开发点固定，不重跑DFT、不读取留出。16/20/24网格开发目标RMS（meV）：HfS2 **5.351341→3.072142→1.778655**，HfSe2 **2.853820→1.563223→0.825780**，ZrS2 **0.207670→0.073674→0.032083**。9个选定端点全部收敛，共同离网格子集保持同样趋势。训练误差远小于开发误差，支持有限网格插值不足是重要来源；Hf具有更大的平面内展宽及更强的远距H_W(R)尾部。见[完整表、逐WF展宽与距离衰减图](experiments/final-validation/hf-mesh-development/README.md)。
 
-## 第三批前瞻结果（2026-11-25）
+### 第三批前瞻结果（2026-11-25）
 
 两条规则的四材料训练预测均为“不扫描”，先提交ab1a131再优化；开发判据分别4/4命中，8个主路径端点全部收敛。冻结202个文件后生成1000个独立新留出点一次评分。留出目标RMS不扫→扫描（meV）：HfTe2 **2.665436→1.739927**、TiSe2 **0.046522→0.046522**、TaS2 **0.196633→0.196633**、PtTe2 **0.123313→0.123313**。HfTe2留出比值约1.532>1.5，开发命中不代表留出也满足该比例；留出未重新判定或调参。两规则本批预测相同，不能区分其优劣。完整训练预测、开发判定、同端点目标/Ef±2评分与第二近费米路径见[第三批完整报告](experiments/final-validation/prospective-third/README.md)。
 
-## 历史16材料最终检验（16×16扫描）
+### 历史16材料最终检验（16×16扫描）
 
 以下全部误差单位 meV，来自固定方案在新 1000 留出点的一次性评分。起点为原 A（Ef±2 冻结窗）+standard Ω 的三个 3600 s 种子 RMS 算术均值；最终值是主路径四种子中按 Ω 选出的单端点，预算也是 3600 s。原 12 材料已有开发历史；最后四行为此前未用过的新材料。
 
@@ -185,11 +220,11 @@ Hf插值开发检验另行固定HfS2、HfSe2、ZrS2的现有13带不扫描配置
 
 按开发集 Ef±2 另选配置的第二路径，在 15 个适用材料上近 Ef 均值为 0.662218（主路径 0.939795）；hBN 该项 NA。三项误差、第二路径及直接 SCDM 对照完整表见 [final-validation](experiments/final-validation/README.md)。结果比较的是整个方法流程，不能单独归因于 log、容量、窗口、补全或四种子。
 
-## 构型空间连续 Wannier 规范构造（CRAC-Wannier，2026-11-27）
+### 构型空间连续 Wannier 规范构造（CRAC-Wannier，2026-11-27）
 
 面向机器学习低能有效哈密顿量预测，针对原子位移、晶格应变与磁矩旋转下的规范跳变与多盆地不连续问题，实现了**共动参考锚定连续 Wannier 化（CRAC-Wannier）**内核（`continuous_gauge.jl` 及 `spread_functional.jl`/`maximally_localized.jl` 零分配正则锚定接口，默认 `anchor_gamma = 0.0` 保持原有行为完全不变）。在 WS₂（44 组 DFT）、AlN（44 组 DFT）与公平 14 带 MoTe₂-SOC 磁矩旋转三场景验证中，揭示了临界锚定锁定相变（$\gamma_c \approx 0.1$）及孤立流形下 $\gamma = \infty$ 解析恒等式：在强纠缠 AlN 上将 3D 热微扰下游 ML 端到端能带 RMS 由 **5953 meV** 降至 **2.58 meV**（$\gamma = \infty$，0 迭代）/ **7.20 meV**（$\gamma = 1.0$，0.96 s，提速 36×），避免 `PostPerK` 的展宽爆炸（$\Omega_{\max}=15.6 \to 7.8$）。需要注意：5953 meV 是最弱的独立 Wannier 基线；更简单的逐 k 极分解基线 `PostPerK` 在 AlN 上 ML 能带 RMS 为 **1.745 meV**，优于 CRAC 的 2.58 / 7.20 meV，WS₂ 上两者相同（21.13 meV，CRAC $\gamma=1$ 为 24.32 meV）；CRAC 的优势在于免迭代速度与规范平滑性，而非能带精度与顺序延续法的闭合回路和乐累积（6.93–18.01 eV $\to < 10^{-12}$ eV）；在 MoTe₂-SOC 自旋旋转上测地线 $SU(2)$ 协变输运将布洛赫球回路和乐压至 $3.6\times 10^{-7}$–$<10^{-12}$ eV。完整方法、评测表与图表见 [continuous-gauge-crac](experiments/final-validation/continuous-gauge-crac/README.md)。
 
-## 安装与使用
+### 安装与使用
 
 需要 Julia 1.10 和 Python（numpy、scipy、h5py、matplotlib）；安装 Julia 依赖：
 
@@ -213,43 +248,16 @@ python autowannier.py select \
 
 原版/修正基线通过显式 `baseline=original` / `baseline=fixed` 导出固定历史提交执行，算法和历史默认值不受当前默认改动影响。孤立带旧流程和当前单配置流程均保留。SMV、SMV 窗口搜索及 agent 框架已移出当前实现；旧实验用归档版本复现。
 
-## 新材料、数据与证据
+### 新材料、数据与证据
 
 本次新材料沿用七材料流程：C2DB 非磁性二维候选按每原子总能量、ID 选结构；PBE19/无 SOC/不弛豫，OpenMX Standard 基组；12×12×1 SCF、400 Ry、300 K、NormRD<1e−8，转换到 AO H/S。最小价基由 VPS 占据壳层与 pseudo.NandL 交集定义；主族最外 ns+np，过渡金属 (n−1)d+ns，其他全满价壳排为半芯；训练网格须有全局半芯间隙。完整 DFT 参数和生成脚本归档在服务器。老材料沿用原 224 开发点（包含原路径端点）；新四材料共用另一个种子产生的 224 离网格点，不改写旧点。
 
 [六组实验](experiments/README.md) 保存结论、关键表和配置，以及[最终验证的 18 张 PNG 结果图](experiments/final-validation/README.md#能带图与绘图代码)；PDF、NPZ 缓存和全部原件/回执/JSON/gz/模型/Excel 在服务器 `/home/public/dftcourse3/liwensheng/autowannier-data/`，各组 README 记录精确路径与版本。新 1000 留出点已在全部选择冻结后打开一次；本次整理与复现只用开发集，不重复开封。
 
-[历史结论与更正](docs/findings.md) · [测试](docs/testing.md) · [指标定义](docs/evaluation.md) · [基线](baselines/README.md)
+[历史结论与更正](docs/findings.md) · [测试](docs/testing.md) · [指标定义](docs/archive/route-a/evaluation.md) · [基线](baselines/README.md)
 
 本次整理验收：MoS2 从 AO 输入完整重跑14候选与四种子确认；配置/失败状态、两项选择及最终种子均相同，三项开发误差逐值一致。Julia233+物理回归12断言、Python52项全部通过，详见 [验收记录](experiments/reproduction/README.md)。
 
-### NbSe2 SCF 收敛修复登记（模型优化前）
+#### NbSe2 SCF 收敛修复登记（模型优化前）
 
 首次正常退出但末次 NormRD=1.7145e−8，原始失败及输出完整保留。仅允许再做一次相同结构、基组和其他参数的 SCF，停止阈值由 `scf.criterion=1e−8` 收紧为 `1e−10`；验收线仍为末次 NormRD<1e−8。该修复属于已授权的六材料 H/S 生成工作，先前的额外确认请求撤回；未改变投影度规则、开发判据或留出协议。新输入独立存放于 `retries/NbSe2-criterion-1e10/`，若再次不合格照实报失败；若合格，训练预测须另行提交后才优化该材料。
-
-### Few-band CLI（`./autowannier`）
-
-```bash
-./autowannier INPUT -o EMPTY_OUTPUT [--auto-target]
-```
-
-- 配置：`AW_CONFIG` 指向 TOML（设了但文件不存在直接失败），否则读 `INPUT/wannier.toml`。
-- 目标空间必须给出：`target_count = 4`（费米面附近按占据带序号）或 `target_halfwidth_eV = 0.5`；都不给时报错，除非加 `--auto-target`（或 `auto_target = true`）按最大边界能隙自动选。
-- 验收：`tolerance_meV`（默认 1）限制独立点目标带 RMS，`max_ghost_states`（默认 0）限制假带数。
-- 参数控制器：`num_band` 不给时自动定（≥32，随目标数增大）；`kmesh`、`scdm_entanglement_kernel`（gaussian/erfc）、优化预算可配；`num_wann_candidates = [..]` 在同一份缓存上扫描 nw，按“假带/缺失最少 → RMS 最低 → nw 最小”选。报告列出每个参数的来源和人工参数个数。
-- 缓存：`AW_EIGEN_CACHE=<dir>` 后，训练网格本征态、邻点重叠 M(k,b)、验证点参考谱都进同一缓存；输入文件指纹按 (路径, 大小, mtime) 记忆，只在第一次算 SHA-256。坏条目自动重算。`julia --project=. workflow/cache_check.jl INPUT CACHE [config.toml]` 一次性列出缺失/损坏的 k 点。
-- 外部模块：每次都用 WannierIO.jl 写 `wannier90/aw.{win,eig,mmn,amn}`（Wannier.jl 生成 Wannier90 兼容 b 矢量），用 Wannier.jl 计算 MV spread 并在同一子空间做 `max_localize`；有 `wannier90.x`（`AW_WANNIER90` 或 PATH）时实际运行它并对其 `_hr.dat` 用同一参考谱评分。外部复核失败只记录，不改变退出码。`export_wannier90 = false` 关闭。
-- 自旋：自动识别 spinless / collinear / noncollinear。共线磁性按通道运行：`spin_channel = "up"|"dn"`，并给出该通道电子数 `n_valence`。非共线/SOC 目前明确报错。
-
-`report.json` 分开记录三种状态，退出码对应：
-
-| 退出码 | `status` | 程序正常退出 `process` | 文件齐全 `files` | 物理验收 `quality` |
-|---|---|---|---|---|
-| 0 | passed | completed | complete | passed |
-| 3 | quality_failed | completed | complete | failed（原因列在 `quality.reasons`） |
-| 4 | files_incomplete | completed | incomplete | not_evaluated |
-| 1 | failed | error（原因在 `process.reason`） | 视情况 | not_evaluated |
-| 2 | — | 用法错误 | — | — |
-
-PBS：`workflow/pbs/submit_fewband.sh INPUT OUT CACHE CONFIG [--auto-target]`（路径直接写进作业脚本；w003 上 `qsub -v` 传不进作业）。`OUT.status` 总以 `EXITED <码> <状态>` 结尾，脚本中途出错也一样。
-回归测试：`julia --project=. tests/release/fewband_status.jl`、`tests/release/eigen_cache.jl`、`tests/release/spin_mode.jl`；`python -m unittest tests.cli.test_fewband_contract`（有 Julia 时在合成小模型上跑真实 CLI）。

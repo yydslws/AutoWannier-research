@@ -16,7 +16,7 @@
 `--workers` 1～8（默认4），每 worker 应单 BLAS/Julia 线程；`--julia` 或 AW_JULIA 指定解释器。
 
 默认目标 log；显式 standard 保留旧目标。SCDM 默认冻结、Löwdin、允许最终对齐 SVD 补全；窗默认 [L−0.1,Ef+2]（绝对），显式 scdm_frozen_bounds 为相对 Ef。
-底层见 [methods](../methods/README.md)。`scdm_exclude_bands` 固定输入排芯数，common_target_offset/count 固定误差目标；增加 num_wann 不改变目标。
+底层见 [methods](../../../methods/README.md)。`scdm_exclude_bands` 固定输入排芯数，common_target_offset/count 固定误差目标；增加 num_wann 不改变目标。
 
 单配置 `run` 保留孤立带 diag_all_k→find_valid_anchors→anchor→mlwf，和 SCDM 单阶段。
 显式 baseline=original/fixed 时导出固定历史源码。当前无 baseline 的单配置不再隐式导出 fixed。
@@ -29,4 +29,4 @@ MLWF 后端 native/wannierjl/auto 仅单配置可选；正式 select 固定 nati
 独立评价：`autowannier.py evaluate --deeph_dir INPUT --scdm_dir MODEL --offset O --occupied N --kpoints POINTS`；指标见 [evaluation](evaluation.md)。
 已开封最终留出不再评估，复现只用开发集。输入、模型、完整结果/回执保存在服务器，见各组实验 README。
 
-开发集单因素实验及按 k 点冻结/μ 的定义见 [实验协议](../experiments/final-validation/development-ablation.md)。这些策略目前显式选择，默认流程保持原规则。
+开发集单因素实验及按 k 点冻结/μ 的定义见 [实验协议](../../../experiments/final-validation/development-ablation.md)。这些策略目前显式选择，默认流程保持原规则。
