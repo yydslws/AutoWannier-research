@@ -74,7 +74,7 @@
 | WS 简并权重 / MDRS | ✅ | 1D/2D/3D 统一主链 `write_wannier_hr` 与 `write_tb` 全部启用 `Wannier.get_Rvectors_ws`（2D hBN `0.0269`、MoS₂ `0.1387`、TBG76 `2.292 meV`；3D `GaP`/`AsB`/`O2Pb2`/`CaO`；1D `1D_chain` `3.737 meV`；14/14 单测）；MDRS 接口备于 `w90_bridge.jl` |
 | `_centres.xyz`、`band.h5` | 🟡 | `wannier90_centres.xyz` 已接入必需交付文件与 CLI 契约测试（8/8 通过）；`band.h5` 待补 |
 | HopTB | 🟡 | 位置矩阵与中心被置零，只能算能带/DOS |
-| `report.json` 质量报告 | ✅ | 三态状态、5 项必报指标（目标带 RMS/Max、`Ef±2 eV` RMS、假带数含边界穿越分离、带隙误差含 `valence_only_model` 标注）、`validation_set_source`、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数、结构化 `error_code`、跨带隙占用数诊断及 `--reference-dft` 双源误差分离 |
+| `report.json` 质量报告 | ✅ | **12-10 起成绩与 `status` 来自与选择集不相交的留出集（`holdout_validation`），此前各条目数字均为选择集数值、靠近容差时偏乐观**；三态状态、5 项必报指标（目标带 RMS/Max、`Ef±2 eV` RMS、假带数含边界穿越分离、带隙误差含 `valence_only_model` 标注）、`validation_set_source`、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数、结构化 `error_code`、跨带隙占用数诊断及 `--reference-dft` 双源误差分离 |
 | 正式 CLI | ✅ | `./autowannier <dir> --target window:a,b|abs-window:a,b|halfwidth:x|count:N|auto --tolerance-meV X --kmesh ... --spin-channel ... --from-dft ... --reference-dft ... -o <out>` 已对齐 `architecture.md`（8/8 契约 + 6/6 评估 + 43/43 单测通过） |
 | 位置算符严格值（来自 AO 位置矩阵） | ✅ | 实装 `deepx-dock` `position_matrix.h5` 解析（含共线自旋通道切片）与 **Wigner-Seitz 谱导数** `write_tb`；真实闪锌矿 `GaP`（`12×12×12` `0.695 meV PASSED`）与精确 DFT/AO Kubo Berry 曲率对账误差 **5.27%–8.52%**（对照无位置矩阵 `TB_FD` 存在 **59.3%** 永久偏差）；缺该文件时显式标 `finite_difference_approx_only` |
 | 自旋算符 | 🔴 | |

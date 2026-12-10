@@ -1225,7 +1225,7 @@ function build(pre_in, out, cli, report, state)
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
-        holdout_mesh = copy(mesh)
+        holdout_mesh = holdout_mesh_for(mesh, d.n)
         points = [(collect(I.I) .- 0.5) ./ mesh for I in CartesianIndices(Tuple(mesh))]
         for k in points
             k[mesh .== 1] .= 0

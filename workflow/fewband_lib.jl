@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -457,6 +457,23 @@ function holdout_points(mesh::AbstractVector{<:Integer})
         push!(pts, k)
     end
     return pts
+end
+
+"""Hold-out mesh: for small cells (n_ao <= 256, cheap dense solves) scale the periodic axes of `mesh`
+until it has at least `min_points` points, because metal RMS estimated from ~10^3 points varies by
+tens of percent between point sets; large cells keep `mesh`."""
+function holdout_mesh_for(mesh::AbstractVector{<:Integer}, n_ao::Integer; min_points::Integer=4000)
+    m = Int.(collect(mesh))
+    n_ao > 256 && return m
+    per = findall(>(1), m)
+    isempty(per) && return m
+    s = (min_points / prod(m))^(1 / length(per))
+    s <= 1 && return m
+    out = [ax in per ? ceil(Int, m[ax] * s - 1e-9) : m[ax] for ax in 1:3]
+    while prod(out) < min_points
+        out[per[argmin(out[per])]] += 1
+    end
+    return out
 end
 
 """Return true iff none of the fractional k-points in `pts` coincide with the rational Gamma-centered `mesh`."""

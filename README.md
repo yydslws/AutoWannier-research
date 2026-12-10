@@ -1,6 +1,6 @@
 # AutoWannier
 
-面向 DeepH 工作流的通用自动 Wannier 化工具：输入 DeepH（v0/v1）的 AO H(R)/S(R) 目录、目标物理空间和精度，输出经独立 k 点验证的 Wannier 模型（`wannier90_hr.dat`、`wannier90_tb.dat`、`wannier90_centres.xyz`、`report.json`）。覆盖 1D/2D/3D、金属、SOC 非磁、共线磁性和千–万原子超胞。现状见 [STATUS](docs/STATUS.md)，逐项能力与证据见 [能力矩阵](docs/capability-matrix.md)，限制见 [已知限制](docs/KNOWN-LIMITATIONS.md)，测试见 [testing](docs/testing.md)。
+面向 DeepH 工作流的通用自动 Wannier 化工具：输入 DeepH（v0/v1）的 AO H(R)/S(R) 目录、目标物理空间和精度，输出经独立 k 点验证的 Wannier 模型（`wannier90_hr.dat`、`wannier90_tb.dat`、`wannier90_centres.xyz`、`report.json`）。覆盖 1D/2D/3D、金属、SOC 非磁、共线磁性和千–万原子超胞。现状见 [STATUS](docs/STATUS.md)，逐项能力与证据见 [能力矩阵](docs/capability-matrix.md)，限制见 [已知限制](docs/KNOWN-LIMITATIONS.md)，测试见 [testing](docs/testing.md)，开发集 / 盲测集与防过拟合规则见 [benchmark-protocol](docs/benchmark-protocol.md)。
 
 本文后半部分“历史：路线 A”记录 11 月的二维定型方法（`autowannier.py select/run`），其中的协议与默认值不约束当前主线；该时期的规定已归档到 [docs/archive/route-a](docs/archive/route-a/README.md)。
 
@@ -14,7 +14,7 @@
 
 - 配置：`AW_CONFIG` 指向 TOML（设了但文件不存在直接失败），否则读 `INPUT/wannier.toml`。
 - 目标空间：`--target window:a,b`（相对 Ef）/ `abs-window:a,b` / `halfwidth:x` / `count:N`，或 TOML 中的 `target_count`、`target_halfwidth_eV` 等；都不给时报错。`--target auto`（旧写法 `--auto-target`）按体系自动选：超胞孤立平带 / 隙内缺陷态、金属 `Ef±2 eV`、半导体跨带隙近费米窗；另有 `auto:fermi`、`auto:valence`。所选目标与人工参数计数写进 `report.json`。
-- 验收：`tolerance_meV`（默认 1）限制独立点目标带 RMS，`max_ghost_states`（默认 0）限制假带数。
+- 验收：`tolerance_meV`（默认 1）限制独立点目标带 RMS，`max_ghost_states`（默认 0）限制假带数。验证点分两套：**选择集**（训练网格半格点，小原胞再加 √2/100 偏移）用于候选挑选、早停和 k 网格加密；**留出集**（半格点加 (√5−1)/100 偏移，与选择集和任何有理网格都不重合；小原胞 n ≤ 256 加密到 ≥ 4000 点，因为金属 RMS 用 10³ 个点估计时不同点集之间可差几十个百分点）只在选定模型后算一次，`report.json` 顶层指标与 `status` 都来自留出集，选择集数值在 `selection_metrics`（文件 `metrics_selection.json`、`reference_selection.json`）。`holdout_validation = false` 可关闭，此时报告标注结果偏乐观。
 - 参数控制器：`num_band` 不给时自动定（≥32，随目标数增大）；`kmesh`、`scdm_entanglement_kernel`（gaussian/erfc）、优化预算可配；`num_wann_candidates = [..]` 在同一份缓存上扫描 nw，按“假带/缺失最少 → RMS 最低 → nw 最小”选。报告列出每个参数的来源和人工参数个数。
 - 缓存：`AW_EIGEN_CACHE=<dir>` 后，训练网格本征态、邻点重叠 M(k,b)、验证点参考谱都进同一缓存；输入文件指纹按 (路径, 大小, mtime) 记忆，只在第一次算 SHA-256。坏条目自动重算。`julia --project=. workflow/cache_check.jl INPUT CACHE [config.toml]` 一次性列出缺失/损坏的 k 点。
 - 外部模块：每次都用 WannierIO.jl 写 `wannier90/aw.{win,eig,mmn,amn}`（Wannier.jl 生成 Wannier90 兼容 b 矢量），用 Wannier.jl 计算 MV spread 并在同一子空间做 `max_localize`；有 `wannier90.x`（`AW_WANNIER90` 或 PATH）时实际运行它并对其 `_hr.dat` 用同一参考谱评分。外部复核失败只记录，不改变退出码。`export_wannier90 = false` 关闭。

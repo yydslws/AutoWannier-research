@@ -103,3 +103,14 @@ end
         @test dmin(hp, sel_irr) > 1e-4
     end
 end
+
+@testset "hold-out mesh density" begin
+    @test holdout_mesh_for([10, 10, 10], 18) == [16, 16, 16]
+    @test holdout_mesh_for([12, 12, 12], 18) == [16, 16, 16]
+    @test holdout_mesh_for([12, 12, 1], 30) == [64, 64, 1]
+    @test holdout_mesh_for([20, 20, 20], 18) == [20, 20, 20]
+    @test holdout_mesh_for([16, 1, 1], 8) == [4000, 1, 1]
+    @test holdout_mesh_for([4, 4, 1], 14092) == [4, 4, 1]
+    @test prod(holdout_mesh_for([8, 8, 10], 72)) >= 4000
+end
+
