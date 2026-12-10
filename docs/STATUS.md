@@ -29,6 +29,14 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
    - **缺陷超胞 `Si63`（`p8-5mev/out/Si63_defect_k6_5mev`，`6³`）**：**`0.922 meV` RMS / `3.041 meV` Max / `0` 假带 PASSED (`rc=0`)**；`MoS74` 隙内态 `0.012 meV PASSED`。
    - **千原子 `TBG1084`**：`6×6` 自动 `nb=48/nw=8` **`4.521 meV / 0 假带 PASSED`**（3.3 min，7.17 GB）；`TBG76` 默认 DFT **`2.292`** / UMM **`2.754 meV PASSED`**。
 
+## 12-10 留出集复核（以此为准）
+
+`tools/holdout_rescore.jl` 对已有模型在与选择集不相交的密集留出集（小原胞 ≥ 4000 点）上重算，不重新优化。数据：w003 `autowannier-data/holdout-check-1210/rescore_dense.json`。
+
+- **不通过（5 meV、0 假带）**：hBN 2.67 meV 但 **3 条假带**；O₂Pb₂ **5.40 meV**；Fe_dn 旧版（e610720 / p10）1 条假带、最大误差 240 meV；Fe_up 8.43 meV、8 条假带（原本就不过）。
+- **通过**：W 4.39、CaO 4.85–4.89（贴近阈值）、InPd 2.91、Fe_dn（2512199 版）2.86、Pt 3.13、Al 4.25、BiNa 4.33、Au2Y 3.86、AsB 2.78、InP 2.27–3.62、F2Ti 1.08、PtS2 2.07、CaI2 3.45、GaSe 4.47、InSe 4.15、WSe2 3.87、Bi₂Se₃-SOC 1.91、MoTe₂-SOC 2.66、MoS₂ 0.08、1D 链 0.006 meV。
+- **口径变化**：旧选择集是训练网格半格点，离训练点最远，平滑体系在密集留出集上反而低 15–20%；但它会漏掉局部假带和尖峰（hBN、Fe_dn 旧版）。本节以下及能力矩阵中的旧数字均为选择集数值。
+
 ## 口径说明（12-10 复核，详见 `docs/research/review-1210.md`）
 
 - 此前 `2026907` 的 Wannier90 对照已作废，现全部以 `p9`（15/15 全正 $\Omega_I$、同初值、同固定点）为准。
