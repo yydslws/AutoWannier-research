@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -43,6 +43,7 @@ const EXTRA_SOLVER_MANUAL_KEYS = (
     "mlwf_seconds",
     "mlwf_g_tol",
     "mlwf_optimizer",
+    "deterministic_budget",
     "fixed_orbital_columns",
     "soc_degeneracy_tol_eV",
     "eigensolver_backend",
@@ -725,6 +726,273 @@ function finalize!(report, dir, params; error=nothing)
     report["exit_code"] = rc
     open(f -> JSON.print(f, report, 2), joinpath(dir, "report.json"), "w")
     return rc
+end
+
+# ==============================================================================
+# Deterministic Iteration Budget (Cost-Model-Based Per-Stage Iteration Caps)
+# ==============================================================================
+# Calibrated on w003 single-node exclusive clean micro-benchmarks:
+#   Date:       2026-12-11
+#   Commit:     1c55849 (branch agy/iter-budget)
+#   Cases:      Cu4Sc2, W, Fe_up, AsB, O2Pb2, hBN (6 dev-set materials)
+#   Settings:   JULIA_NUM_THREADS=8, OPENBLAS_NUM_THREADS=1, MKL_NUM_THREADS=1,
+#               parallel_candidates=false, calibration_fixed_iters=30
+#   Filtering:  Exclude first invocation of each underlying solver algorithm per
+#               process (!first_alg) to remove JIT compilation overhead.
+#   Fitting:    Linear-space non-negative least squares (NNLS); log-residual
+#               p90 <= ln(2) = 0.6931 required and passed for all 5 submodels.
+#   nb source:  nb_compressed from compress_active_problem for joint fitting
+#               (effective_nb for damped_smv); runtime construct() uses
+#               effective_nb because compress_active_problem has not run yet.
+#
+# Submodel calibration summary (all p90 <= 0.6931):
+#   damped_smv_pdwf : N=29, p90=0.4165, max=0.5182  (c0*nk*nbvec + c1*nk*nbvec*nb^3)
+#   damped_smv_scdm : N=15, p90=0.2176, max=1.4679  (c0*nk*nbvec + c1*nk*nbvec*nb^3)
+#   joint           : N=12, p90=0.2381, max=0.2787  (c0*nk*nbvec + c1*nk*nbvec*nb*nw)
+#   mlwf_cg         : N=12, p90=0.1498, max=0.2503  (c0*nk*nbvec + c1*nk*nbvec*nw^3)
+#   mlwf_lbfgs      : N=52, p90=0.2917, max=0.5270  (c0*nk*nbvec + c1*nk*nbvec*nw^3)
+const DETERMINISTIC_BUDGET_CALIBRATION_DATE = "2026-12-11"
+const DETERMINISTIC_BUDGET_CALIBRATION_COMMIT = "1c55849"
+const DETERMINISTIC_BUDGET_CALIBRATION_CASES = ("Cu4Sc2", "W", "Fe_up", "AsB", "O2Pb2", "hBN")
+
+# Micro-benchmarks are measured under contention-free single-process conditions.
+# In production, concurrent candidate construction runs slower per wall-clock second,
+# but iteration counts do not change — only wall-clock time stretches (covered by the
+# 4x safety timeout). Kept at 1.0 in a single place so budgets stay deterministic.
+const DETERMINISTIC_BUDGET_LOAD_FACTOR = 1.0
+const DETERMINISTIC_BUDGET_MIN_ITERS = 10
+const DETERMINISTIC_BUDGET_SAFETY_FACTOR = 4.0
+const DETERMINISTIC_BUDGET_MAX_N_AO = 2048
+
+const DETERMINISTIC_BUDGET_MODELS = Dict{String,NamedTuple{(:c0,:c1,:N,:p90,:max,:form),Tuple{Float64,Float64,Int,Float64,Float64,String}}}(
+    "damped_smv_pdwf" => (c0=4.786903e-6, c1=3.527142e-10, N=29, p90=0.4165, max=0.5182, form="c0*nk*nbvec + c1*nk*nbvec*nb^3"),
+    "damped_smv_scdm" => (c0=5.997830e-5, c1=5.933971e-10, N=15, p90=0.2176, max=1.4679, form="c0*nk*nbvec + c1*nk*nbvec*nb^3"),
+    "joint"           => (c0=0.0,         c1=6.697281e-8,  N=12, p90=0.2381, max=0.2787, form="c0*nk*nbvec + c1*nk*nbvec*nb*nw"),
+    "mlwf_cg"         => (c0=1.043447e-5, c1=1.062193e-9,  N=12, p90=0.1498, max=0.2503, form="c0*nk*nbvec + c1*nk*nbvec*nw^3"),
+    "mlwf_lbfgs"      => (c0=1.165948e-5, c1=1.446770e-9,  N=52, p90=0.2917, max=0.5270, form="c0*nk*nbvec + c1*nk*nbvec*nw^3"),
+)
+
+function deterministic_budget_constants_dict()
+    models = Dict{String,Any}()
+    for (k, v) in DETERMINISTIC_BUDGET_MODELS
+        models[k] = Dict{String,Any}(
+            "c0" => v.c0,
+            "c1" => v.c1,
+            "N" => v.N,
+            "p90" => v.p90,
+            "max" => v.max,
+            "form" => v.form,
+        )
+    end
+    return Dict{String,Any}(
+        "calibration_date" => DETERMINISTIC_BUDGET_CALIBRATION_DATE,
+        "calibration_commit" => DETERMINISTIC_BUDGET_CALIBRATION_COMMIT,
+        "calibration_cases" => collect(DETERMINISTIC_BUDGET_CALIBRATION_CASES),
+        "load_factor" => DETERMINISTIC_BUDGET_LOAD_FACTOR,
+        "min_iters" => DETERMINISTIC_BUDGET_MIN_ITERS,
+        "safety_factor" => DETERMINISTIC_BUDGET_SAFETY_FACTOR,
+        "max_n_ao_default" => DETERMINISTIC_BUDGET_MAX_N_AO,
+        "runtime_nb_source" => "effective_nb",
+        "models" => models,
+    )
+end
+
+"""Resolve whether deterministic iteration budgeting is enabled.
+Defaults to true for n_ao <= 2048 and false for larger supercells, unless explicitly set in `opts`."""
+function resolve_deterministic_budget(opts::AbstractDict, n_ao::Int)
+    if haskey(opts, "deterministic_budget")
+        return Bool(opts["deterministic_budget"])
+    end
+    return n_ao <= DETERMINISTIC_BUDGET_MAX_N_AO
+end
+
+"""Predict wall-clock seconds per iteration and dominant work term for a given cost submodel."""
+function budget_t_iter(model::AbstractString, nk::Int, nbvec::Int, nb::Int, nw::Int)
+    haskey(DETERMINISTIC_BUDGET_MODELS, model) || throw(ArgumentError("Unknown deterministic budget model: $model"))
+    m = DETERMINISTIC_BUDGET_MODELS[String(model)]
+    base = Float64(nk) * Float64(nbvec)
+    work = if model == "damped_smv_pdwf" || model == "damped_smv_scdm"
+        base * Float64(nb)^3
+    elseif model == "joint"
+        base * Float64(nb) * Float64(nw)
+    elseif model == "mlwf_cg" || model == "mlwf_lbfgs"
+        base * Float64(nw)^3
+    else
+        throw(ArgumentError("Unknown deterministic budget model: $model"))
+    end
+    t_iter = m.c0 * base + m.c1 * work
+    return t_iter, work
+end
+
+"""Compute deterministic iteration cap and 4x safety timeout for one optimization stage."""
+function compute_stage_iters_cap(model::AbstractString, seconds_nominal::Float64, iters_configured::Int,
+                                 nk::Int, nbvec::Int, nb::Int, nw::Int;
+                                 load_factor::Float64=DETERMINISTIC_BUDGET_LOAD_FACTOR,
+                                 min_iters::Int=DETERMINISTIC_BUDGET_MIN_ITERS,
+                                 safety_factor::Float64=DETERMINISTIC_BUDGET_SAFETY_FACTOR)
+    t_iter, work = budget_t_iter(model, nk, nbvec, nb, nw)
+    safety_sec = isfinite(seconds_nominal) ? (seconds_nominal * safety_factor) : Inf
+    if iters_configured <= 0
+        return (model=String(model), work=work, t_iter_model=t_iter,
+                seconds_nominal=seconds_nominal, safety_seconds=safety_sec,
+                iters_configured=iters_configured, iters_cap=0)
+    end
+    lo = min(min_iters, iters_configured)
+    raw = (isfinite(seconds_nominal) && seconds_nominal > 0.0 && t_iter > 0.0) ?
+          floor(Int, seconds_nominal * load_factor / t_iter) : iters_configured
+    iters_cap = clamp(raw, lo, iters_configured)
+    return (model=String(model), work=work, t_iter_model=t_iter,
+            seconds_nominal=seconds_nominal, safety_seconds=safety_sec,
+            iters_configured=iters_configured, iters_cap=iters_cap)
+end
+
+"""Calibration-only switch: pin every optimization stage to `N` fixed iterations,
+infinite wall-clock limit, and disable convergence early stopping."""
+function apply_calibration_fixed_iters!(c::Dict{String,Any}, opts::AbstractDict)
+    cal = get(opts, "calibration_fixed_iters", get(c, "calibration_fixed_iters", nothing))
+    (isnothing(cal) || cal === false) && return false
+    n = Int(cal)
+    n > 0 || throw(ArgumentError("calibration_fixed_iters must be a positive integer, got $cal"))
+    c["subspace_opt_iters"] = n
+    c["subspace_opt_seconds"] = Inf
+    c["subspace_opt_warmstart_iters"] = n
+    c["subspace_opt_warmstart_seconds"] = Inf
+    c["pre_joint_smv_iters"] = n
+    c["pre_joint_smv_seconds"] = Inf
+    c["mlwf_iterations"] = n
+    c["mlwf_seconds"] = Inf
+    c["subspace_opt_post_mlwf_iters"] = n
+    c["subspace_opt_post_mlwf_seconds"] = Inf
+    c["calibration_disable_early_stop"] = true
+    c["calibration_fixed_iters"] = n
+    return true
+end
+
+function _stage_budget_entry(st)
+    return Dict{String,Any}(
+        "model" => st.model,
+        "work" => st.work,
+        "t_iter_model" => st.t_iter_model,
+        "seconds_nominal" => st.seconds_nominal,
+        "safety_seconds" => st.safety_seconds,
+        "iters_configured" => st.iters_configured,
+        "iters_cap" => st.iters_cap,
+        "hit_fallback" => false,
+    )
+end
+
+"""Translate nominal wall-clock stage budgets in `c` into deterministic iteration caps
+plus 4x safety timeouts. Leaves `c` completely untouched when deterministic budgeting
+is disabled (explicitly `deterministic_budget = false` or default off for `n_ao > 2048`)."""
+function apply_deterministic_budget!(c::Dict{String,Any}, opts::AbstractDict,
+                                     n_ao::Int, nk::Int, nbvec::Int, nb::Int, nw::Int)
+    if !resolve_deterministic_budget(opts, n_ao)
+        return Dict{String,Any}(
+            "mode" => "wall_clock",
+            "enabled" => false,
+            "any_fallback_hit" => false,
+            "stages" => Dict{String,Any}(),
+        )
+    end
+
+    stages = Dict{String,Any}()
+    sub_mode = String(get(c, "subspace_opt_mode", "none"))
+    init_method = String(get(c, "init_method", "scdm"))
+    mlwf_opt = String(get(c, "mlwf_optimizer", "cg"))
+    mlwf_model = (mlwf_opt == "cg") ? "mlwf_cg" : "mlwf_lbfgs"
+
+    # Snapshot nominal subspace_opt values before mutating them (used as fallback defaults
+    # for pre_joint_smv and split_joint_manifold warmstart).
+    nom_sub_iters = Int(get(c, "subspace_opt_iters", 1500))
+    nom_sub_sec = Float64(get(c, "subspace_opt_seconds", 180.0))
+
+    if get(c, "pre_joint_smv", false) == true
+        pj_iters_cfg = Int(get(c, "pre_joint_smv_iters", nom_sub_iters))
+        pj_sec_nom = Float64(get(c, "pre_joint_smv_seconds", nom_sub_sec))
+        st = compute_stage_iters_cap("damped_smv_scdm", pj_sec_nom, pj_iters_cfg, nk, nbvec, nb, nw)
+        c["pre_joint_smv_iters"] = st.iters_cap
+        c["pre_joint_smv_seconds"] = st.safety_seconds
+        stages["pre_joint_smv"] = _stage_budget_entry(st)
+    end
+
+    if get(c, "use_MLWF", false) == true
+        mlwf_iters_cfg = Int(get(c, "mlwf_iterations", 12000))
+        mlwf_sec_nom = Float64(get(c, "mlwf_seconds", Inf))
+        st = compute_stage_iters_cap(mlwf_model, mlwf_sec_nom, mlwf_iters_cfg, nk, nbvec, nb, nw)
+        c["mlwf_iterations"] = st.iters_cap
+        c["mlwf_seconds"] = st.safety_seconds
+        stages["pre_mlwf"] = _stage_budget_entry(st)
+    end
+
+    if sub_mode != "none"
+        sub_model = if sub_mode == "damped_smv"
+            (init_method in ("pdwf", "pdwf_seed")) ? "damped_smv_pdwf" : "damped_smv_scdm"
+        else
+            "joint"
+        end
+        st = compute_stage_iters_cap(sub_model, nom_sub_sec, nom_sub_iters, nk, nbvec, nb, nw)
+        c["subspace_opt_iters"] = st.iters_cap
+        c["subspace_opt_seconds"] = st.safety_seconds
+        stages["subspace_opt"] = _stage_budget_entry(st)
+
+        if sub_mode == "split_joint_manifold" && String(get(c, "spread_form", "log")) == "log"
+            warm_iters_cfg = Int(get(c, "subspace_opt_warmstart_iters", 50))
+            warm_sec_nom = Float64(get(c, "subspace_opt_warmstart_seconds", min(nom_sub_sec * 0.25, 30.0)))
+            st_w = compute_stage_iters_cap("joint", warm_sec_nom, warm_iters_cfg, nk, nbvec, nb, nw)
+            c["subspace_opt_warmstart_iters"] = st_w.iters_cap
+            c["subspace_opt_warmstart_seconds"] = st_w.safety_seconds
+            stages["subspace_opt_warmstart"] = _stage_budget_entry(st_w)
+        end
+
+        if sub_mode in ("joint_manifold", "split_joint_manifold") && get(c, "subspace_opt_post_mlwf", true) == true
+            post_iters_cfg = Int(get(c, "subspace_opt_post_mlwf_iters", 5000))
+            post_sec_nom = Float64(get(c, "subspace_opt_post_mlwf_seconds", 1800.0))
+            st_p = compute_stage_iters_cap(mlwf_model, post_sec_nom, post_iters_cfg, nk, nbvec, nb, nw)
+            c["subspace_opt_post_mlwf_iters"] = st_p.iters_cap
+            c["subspace_opt_post_mlwf_seconds"] = st_p.safety_seconds
+            stages["post_mlwf"] = _stage_budget_entry(st_p)
+        end
+    end
+
+    return Dict{String,Any}(
+        "mode" => "deterministic",
+        "enabled" => true,
+        "load_factor" => DETERMINISTIC_BUDGET_LOAD_FACTOR,
+        "safety_factor" => DETERMINISTIC_BUDGET_SAFETY_FACTOR,
+        "nb_source" => "effective_nb",
+        "nk" => nk,
+        "nbvec" => nbvec,
+        "nb" => nb,
+        "nw" => nw,
+        "any_fallback_hit" => false,
+        "stages" => stages,
+    )
+end
+
+"""Inspect `convergence_stages` after a candidate run, mark any stage that hit its 4x
+wall-clock safety timeout (`stop_reason == \"time_limit\"`), and return warning strings."""
+function finalize_iteration_budget!(budget_plan::Dict{String,Any}, convergence_stages::AbstractDict)
+    warnings = String[]
+    get(budget_plan, "enabled", false) == true || return warnings
+    stages = get(budget_plan, "stages", Dict{String,Any}())
+    any_hit = false
+    for (st_name, entry) in stages
+        stop_reason = if st_name == "subspace_opt_warmstart"
+            so = get(convergence_stages, "subspace_opt", nothing)
+            so isa AbstractDict ? get(so, "warmstart_stop_reason", nothing) : nothing
+        else
+            st_info = get(convergence_stages, st_name, nothing)
+            st_info isa AbstractDict ? get(st_info, "stop_reason", nothing) : nothing
+        end
+        hit = (stop_reason == "time_limit")
+        entry["hit_fallback"] = hit
+        if hit
+            any_hit = true
+            push!(warnings, "Deterministic budget safety timeout (4x=$(round(Float64(entry["safety_seconds"]); digits=1))s) hit in stage $(st_name) (model=$(entry["model"]), iters_cap=$(entry["iters_cap"])).")
+        end
+    end
+    budget_plan["any_fallback_hit"] = any_hit
+    return warnings
 end
 
 end

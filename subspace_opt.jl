@@ -1293,7 +1293,10 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
     warm_iters_actual = 0
     warm_f_calls = 0
     warm_g_calls = 0
+    warm_seconds_actual = 0.0
+    warm_stop_reason = nothing
     if spread_form == "log" && warmstart_iters > 0
+        tw0 = time()
         w_opts = if disable_early_stop
             Optim.Options(iterations=warmstart_iters, time_limit=warmstart_seconds,
                           g_abstol=-1.0, g_reltol=-1.0, f_abstol=-1.0, f_reltol=-1.0,
@@ -1303,10 +1306,13 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
                           g_tol=1e-4, f_tol=0.0, allow_f_increases=true)
         end
         res_w = Optim.optimize(Optim.only_fg!(fg_std), x_start, method, w_opts)
+        warm_seconds_actual = time() - tw0
         x_start = copy(Optim.minimizer(res_w))
         warm_iters_actual = Optim.iterations(res_w)
         warm_f_calls = Optim.f_calls(res_w)
         warm_g_calls = Optim.g_calls(res_w)
+        warm_conv = (!disable_early_stop && Optim.converged(res_w))
+        warm_stop_reason = warm_conv ? "optimizer_criterion" : (warm_seconds_actual >= warmstart_seconds ? "time_limit" : (warm_iters_actual >= warmstart_iters ? "iteration_limit" : "early_stop"))
     end
 
     fg_main = make_fg(spread_form)
@@ -1355,6 +1361,8 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
         "nrc_min" => minimum(nrc),
         "nrc_max" => maximum(nrc),
         "warmstart_iterations" => warm_iters_actual,
+        "warmstart_seconds" => warm_seconds_actual,
+        "warmstart_stop_reason" => warm_stop_reason,
         "warmstart_f_calls" => warm_f_calls,
         "warmstart_g_calls" => warm_g_calls,
         "iterations" => jm_iters,
