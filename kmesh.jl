@@ -2,6 +2,8 @@ module kmesh
 
 using LinearAlgebra
 using SparseArrays
+using SHA
+import JSON, HDF5
 
 export KPoints
 export constructmeshkpts, get_kpoints, precompute_S_k
@@ -94,6 +96,57 @@ function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
     return (P' * egvec_vec[i])' * Y
 end
 
+"""Exact finite-b AO overlaps I_R(b) = <phi_mu,0|exp(-i b.r)|phi_nu,R> from OpenMX PAOs
+(tools/exact_overlaps.py), one Dict R => dense matrix per entry of `b_vectors`.
+Only the half of the b-vectors with a positive leading component is integrated; I_R(-b) = conj(I_R(b))
+for real orbitals. Results are cached on disk under `cache_dir`, keyed by the input files, the
+OpenMX input, the b-vectors and the quadrature."""
+function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
+                          quality=(100, 60, 32), python=get(ENV, "AW_PYTHON", "python3"))
+    canon(b) = (s = findfirst(x -> abs(x) > 1e-12, b); isnothing(s) || b[s] > 0 ? (copy(b), 1) : (-b, -1))
+    reps = Vector{Vector{Float64}}(); which = Tuple{Int,Int}[]
+    for b in b_vectors
+        c, sgn = canon(Vector{Float64}(b))
+        r = findfirst(x -> norm(x - c) < 1e-10, reps)
+        isnothing(r) && (push!(reps, c); r = length(reps))
+        push!(which, (r, sgn))
+    end
+    stamp = join([string(f, ":", filesize(joinpath(deeph_dir, f)), ":", mtime(joinpath(deeph_dir, f)))
+                  for f in ("overlaps.h5", "lat.dat", "site_positions.dat", "orbital_types.dat")], "|")
+    key = bytes2hex(sha256(join((realpath(deeph_dir), stamp, realpath(openmx_dat), string(quality),
+                                 join([join(round.(b; digits=10), ",") for b in reps], ";")), "#")))[1:24]
+    dir = isnothing(cache_dir) ? mktempdir() : cache_dir
+    mkpath(dir)
+    h5 = joinpath(dir, "exact_pao_" * key * ".h5")
+    if !isfile(h5)
+        bj = joinpath(dir, "exact_pao_" * key * "_b.json")
+        open(io -> JSON.print(io, reps), bj, "w")
+        tool = normpath(joinpath(@__DIR__, "tools", "exact_overlaps.py"))
+        tmp = h5 * ".tmp.h5"
+        run(`$python $tool $deeph_dir $openmx_dat $bj $tmp --quality $(collect(quality)) --workers $(max(1, Sys.CPU_THREADS - 1))`)
+        mv(tmp, h5; force=true)
+        isfile(tmp[1:end-3] * ".json") && mv(tmp[1:end-3] * ".json", h5[1:end-3] * ".json"; force=true)
+    end
+    Rs, Ire, Iim = HDF5.h5open(h5, "r") do f
+        HDF5.read(f, "R"), HDF5.read(f, "I_re"), HDF5.read(f, "I_im")
+    end
+    # HDF5.jl reverses the axes of the python array (nb, nR, n, n) -> (n, n, nR, nb); undo the n x n transpose.
+    blocks = [Dict{Vector{Int},Matrix{ComplexF64}}(Vector{Int}(Rs[:, r]) => Matrix(transpose(complex.(Ire[:, :, r, q], Iim[:, :, r, q])))
+                                                for r in 1:size(Rs, 2)) for q in 1:length(reps)]
+    return [sgn > 0 ? blocks[r] : Dict(R => conj.(M) for (R, M) in blocks[r]) for (r, sgn) in which]
+end
+
+"""Exact M(k,b) = C_k' [sum_R e^{i(k+b).R} I_R(b)] C_{k+b} (k + b unwrapped, lattice gauge)."""
+function exact_overlap(egvec_vec, i, j, I_b, ks, rlat, b_vector)
+    dim = length(b_vector)
+    kfull = copy(ks[:, i]); kfull[1:dim] .+= rlat[1:dim, 1:dim] \ b_vector
+    O = zeros(ComplexF64, size(egvec_vec[i], 1), size(egvec_vec[j], 1))
+    for (R, blk) in I_b
+        O .+= cis(2π * dot(kfull, R)) .* blk
+    end
+    return egvec_vec[i]' * (O * egvec_vec[j])
+end
+
 function get_kpoints(
     nkmesh::Vector{Int64},
     rlat::Array{Float64,2},
@@ -102,7 +155,7 @@ function get_kpoints(
     orbital_positions::Matrix{Float64}; config=Dict(), deeph_dir=nothing
 )
     mode=get(config,"overlap_mode","midpoint")
-    mode == "midpoint" || error("Only midpoint overlap is supported; exact finite-b overlap is archived")
+    mode in ("midpoint", "exact_pao") || error("overlap_mode must be midpoint or exact_pao")
     ks = constructmeshkpts(nkmesh)
     nkpts = size(ks, 2)
 
@@ -165,9 +218,14 @@ function get_kpoints(
         end
     end
     ov_mat = Matrix{Matrix{ComplexF64}}(undef, nkpts, nn)
+    I_exact = mode == "exact_pao" ?
+        exact_pao_blocks(deeph_dir, config["exact_pao_openmx"], b_vectors;
+                         cache_dir=get(config, "exact_pao_cache", nothing),
+                         quality=Tuple(get(config, "exact_pao_quality", [100, 60, 32]))) : nothing
     foreach_k(length(tasks)) do t, _
         ik, j, jk, oj = tasks[t]
-        M = get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j])
+        M = isnothing(I_exact) ? get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j]) :
+                                 exact_overlap(egvec_vec, ik, jk, I_exact[j], ks, rlat, b_vectors[j])
         ov_mat[ik, j] = M
         if oj > 0 && !(ik == jk && j == oj)
             ov_mat[jk, oj] = Matrix(M')

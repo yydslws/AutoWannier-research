@@ -506,6 +506,19 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
     end
 end
 
+"""OpenMX input that produced a DeepH v0 directory (needed for exact PAO overlaps), or nothing."""
+function _openmx_input_for(pre)
+    all(f -> isfile(joinpath(pre, f)), ("overlaps.h5", "lat.dat", "site_positions.dat", "element.dat", "orbital_types.dat")) ||
+        return nothing
+    for c in (joinpath(pre, "..", "raw", "openmx.dat"), joinpath(pre, "openmx.dat"), joinpath(pre, "..", "openmx.dat"),
+              joinpath(pre, "..", "input.dat"))
+        if isfile(c) && occursin(r"Definition\.of\.Atomic\.Species"i, read(c, String))
+            return normpath(c)
+        end
+    end
+    return nothing
+end
+
 """Run one Wannier construction with nw functions into dir and score it."""
 function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
                    win=nothing, isspinful::Bool=false, opts::Dict{String,Any}=Dict{String,Any}(),
@@ -1012,6 +1025,21 @@ function build(pre_in, out, cli, report, state)
         cache_root = get(cfg, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
         directory = job.eigen_cache_directory(cache_root, pre; channel)
         report["cache"] = isnothing(directory) ? nothing : directory
+        # Exact finite-b overlaps from the OpenMX PAOs when the run that produced the input is at hand.
+        # The midpoint approximation leaves M(k,b) far from unitary for high AO states (Fe: max singular
+        # value 2.6 at the 18 bands an spd model needs, CaO: 157 at +36 eV), which forces tight outer
+        # windows; the exact integrals keep it <= 1 for every band.
+        ox = _openmx_input_for(pre)
+        if !isnothing(ox) && !isspinful && spin != "collinear" && d.n <= 256 &&
+           get(opts, "overlap_mode", "auto") in ("auto", "exact_pao")
+            cfg["overlap_mode"] = "exact_pao"
+            cfg["exact_pao_openmx"] = ox
+            cfg["exact_pao_cache"] = isnothing(directory) ? joinpath(out, "exact_pao") : directory
+            report["overlap_mode"] = "exact_pao"
+            report["exact_pao_openmx"] = ox
+        else
+            report["overlap_mode"] = get(cfg, "overlap_mode", "midpoint")
+        end
         Random.seed!(1206)
         data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
         function brackets_train(ik)
