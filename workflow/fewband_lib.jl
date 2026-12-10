@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -27,10 +27,45 @@ const DEFAULTS = Dict{String,Any}(
     "subspace_opt_post_mlwf_iters" => 500, "subspace_opt_post_mlwf_seconds" => 60.0,
 )
 
+const TARGET_MANUAL_KEYS = (
+    "target_window_relative_eV",
+    "target_window_eV",
+    "target_halfwidth_eV",
+    "target_count",
+)
+
+const EXTRA_SOLVER_MANUAL_KEYS = (
+    "num_wann",
+    "scdm_basis",
+    "scdm_mu",
+    "scdm_allow_rank_deficient_init",
+    "mlwf_iterations",
+    "mlwf_seconds",
+    "mlwf_g_tol",
+    "fixed_orbital_columns",
+    "soc_degeneracy_tol_eV",
+    "eigensolver_backend",
+)
+
+const INPUT_OVERRIDE_KEYS = (
+    "fermi_energy_eV",
+    "n_valence",
+    "spin_channel",
+)
+
 function _parse_target_flag(spec::AbstractString, overrides::Dict{String,Any})
     s = strip(spec)
     if s == "auto"
         overrides["auto_target"] = true
+        overrides["auto_target_mode"] = "smart"
+        return
+    elseif s == "auto:fermi"
+        overrides["auto_target"] = true
+        overrides["auto_target_mode"] = "fermi"
+        return
+    elseif s == "auto:valence"
+        overrides["auto_target"] = true
+        overrides["auto_target_mode"] = "valence"
         return
     elseif startswith(s, "window:")
         parts = split(s[8:end], ",")
@@ -56,7 +91,7 @@ function _parse_target_flag(spec::AbstractString, overrides::Dict{String,Any})
         overrides["target_count"] = cnt
         return
     end
-    throw(ArgumentError("Invalid --target '$spec'; expected window:a,b, abs-window:a,b, halfwidth:x, count:N, or auto"))
+    throw(ArgumentError("Invalid --target '$spec'; expected window:a,b, abs-window:a,b, halfwidth:x, count:N, auto, auto:fermi, or auto:valence"))
 end
 
 """Parse CLI arguments. Supports both:
@@ -198,7 +233,33 @@ function target_spec(opts; auto_target=false)
         nf = opts["target_count"]
         nf isa Integer && iseven(nf) && nf > 0 || error("target_count must be a positive even integer")
     end
-    return (halfwidth=hw, window=win, rel_window=rel_win, auto=auto && n_modes == 0)
+    auto_mode = String(get(opts, "auto_target_mode", "smart"))
+    auto_mode in ("smart", "fermi", "valence") ||
+        error("auto_target_mode must be smart, fermi, or valence")
+    return (halfwidth=hw, window=win, rel_window=rel_win, auto=auto && n_modes == 0, auto_mode=auto_mode)
+end
+
+"""
+Audit all user-supplied manual parameters across target specification, solver knobs,
+and physics/channel input overrides so report.json never undercounts --target windows
+or explicit num_wann / spin_channel / fermi_energy_eV settings.
+"""
+function audit_manual_parameters(opts::AbstractDict, solver_manual::AbstractVector{<:AbstractString})
+    target_m = sort!([k for k in TARGET_MANUAL_KEYS if haskey(opts, k)])
+    extra_s = [k for k in EXTRA_SOLVER_MANUAL_KEYS if haskey(opts, k)]
+    solver_m = sort!(unique(vcat(String.(solver_manual), extra_s)))
+    input_m = sort!([k for k in INPUT_OVERRIDE_KEYS if haskey(opts, k)])
+    all_m = sort!(unique(vcat(target_m, solver_m, input_m)))
+    return (
+        all=all_m,
+        target=target_m,
+        solver=solver_m,
+        input_overrides=input_m,
+        count=length(all_m),
+        target_count=length(target_m),
+        solver_count=length(solver_m),
+        input_override_count=length(input_m),
+    )
 end
 
 """

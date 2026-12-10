@@ -449,6 +449,242 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     return metrics, U, use_data
 end
 
+"""Automatically select a physically appropriate target (near-Fermi window or isolated
+flat/defect/valence manifold) from the prepared band spectrum `data.E` around `ef`.
+Supports `auto_mode`:
+  - `"smart"` (default): isolated flat/defect manifold for supercells -> metal near-Fermi window ->
+    cross-gap semiconductor near-Fermi window (VBM+CBM).
+  - `"fermi"`: always prefer a near-Fermi energy window around Ef (or VBM..CBM when wider).
+  - `"valence"`: legacy isolated-valence / largest-boundary-gap band-index selector."""
+function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful::Bool,
+                             directory, trs::Bool, auto_mode::String)
+    nk = length(data.E)
+    vbm = -Inf
+    cbm = Inf
+    for e in data.E
+        for x in e
+            x <= ef && (vbm = max(vbm, x))
+            x > ef && (cbm = min(cbm, x))
+        end
+    end
+    fund_gap = (isfinite(vbm) && isfinite(cbm)) ? (cbm - vbm) : 0.0
+    full_dense = all(e -> length(e) == d.n, data.E)
+    e_lo_avail = maximum(first, data.E)
+    e_hi_avail = minimum(last, data.E)
+
+    # Compute occupation counts below Ef (free when full dense spectrum is present).
+    inertia_seconds = 0.0
+    if full_dense
+        below = [count(<(ef), e) for e in data.E]
+    else
+        inertia_seconds = @elapsed begin
+            below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
+                occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef)
+            end for ik in 1:nk]
+        end
+    end
+    offsets = below .- [count(<(ef), e) for e in data.E]
+
+    # Helper: scan globally aligned isolated narrow clusters near Ef (for flat-band Moire & defect supercells).
+    function _find_isolated_near_ef_cluster()
+        b_min = maximum(off + 1 for off in offsets)
+        b_max = minimum(off + length(e) for (e, off) in zip(data.E, offsets))
+        b_max - b_min < 2 && return nothing
+        band_lo = Dict{Int,Float64}()
+        band_hi = Dict{Int,Float64}()
+        for b in b_min:b_max
+            band_lo[b] = minimum(e[b - off] for (e, off) in zip(data.E, offsets))
+            band_hi[b] = maximum(e[b - off] for (e, off) in zip(data.E, offsets))
+        end
+        best = nothing
+        best_score = -Inf
+        max_k = isspinful ? 8 : 6
+        for b1 in (b_min + 1):(b_max - 1)
+            lo_gap = band_lo[b1] - band_hi[b1 - 1]
+            lo_gap >= 0.015 || continue
+            for b2 in b1:min(b_max - 1, b1 + max_k - 1)
+                hi_gap = band_lo[b2 + 1] - band_hi[b2]
+                hi_gap >= 0.015 || continue
+                k_cnt = b2 - b1 + 1
+                isspinful && !iseven(k_cnt) && continue
+                c_lo = band_lo[b1]
+                c_hi = band_hi[b2]
+                width = c_hi - c_lo
+                straddles = (c_lo <= ef <= c_hi)
+                near_ef = (c_hi >= ef - 0.8 && c_lo <= ef + 1.0)
+                near_ef || continue
+                min_g = min(lo_gap, hi_gap)
+                if straddles
+                    # Flat-band / semimetal / straddling defect cluster (e.g. TBG76/1084, Si63 t2)
+                    (width <= 1.0 && min_g >= 0.015) || continue
+                    # Require cluster to be genuinely separated relative to its bandwidth or clearly gapped
+                    (min_g >= 0.03 || (width <= 0.35 && min_g >= 0.015)) || continue
+                    kind = (k_cnt in (2, 4, 6, 8) && width <= 0.65 && (minimum(below) != maximum(below) || fund_gap < 0.15)) ? "flat_manifold" : "defect_ingap"
+                    score = min_g + 0.5 - 0.02 * k_cnt
+                else
+                    # Strictly in-gap defect manifold (e.g. MoS74 2 in-gap bands separated from host VBM & CBM)
+                    (d.n > 256 && width <= 0.6 && min_g >= 0.15) || continue
+                    kind = "defect_ingap"
+                    score = min_g + 0.25 - 0.02 * k_cnt
+                end
+                if score > best_score
+                    best_score = score
+                    best = (bands=b1:b2, kind=kind, lo_gap=lo_gap, hi_gap=hi_gap, width=width)
+                end
+            end
+        end
+        return best
+    end
+
+    # Helper: resolve integer occupation occ for band-index selectors.
+    function _resolve_occ()
+        infofile = joinpath(d.dir, "info.json")
+        info = isfile(infofile) ? JSON.parsefile(infofile) : Dict()
+        electrons = get(opts, "n_valence", get(info, "n_valence", get(info, "occupation", nothing)))
+        if isnothing(electrons)
+            votes = [below[i] for (i, e) in enumerate(data.E) if minimum(abs.(e .- ef)) > 1e-8]
+            isempty(votes) && return nothing, "unavailable"
+            modes = unique(votes)
+            freq = [count(==(v), votes) for v in modes]
+            count(==(maximum(freq)), freq) == 1 || return nothing, "tied"
+            return modes[argmax(freq)], "Ef count mode"
+        else
+            occ = (spin == "collinear" || isspinful) ? Int(electrons) : Int(electrons / 2)
+            return occ, (haskey(opts, "n_valence") ? "config" : "DeepH")
+        end
+    end
+
+    # Helper: validate that a proposed energy window is bracketed by data.E and non-empty.
+    function _fit_bracketed_window(lo::Float64, hi::Float64)
+        wlo, whi = lo, hi
+        if !full_dense
+            if !(e_lo_avail < wlo && whi < e_hi_avail)
+                wlo = max(wlo, e_lo_avail + 0.05)
+                whi = min(whi, e_hi_avail - 0.05)
+            end
+        end
+        wlo < whi || return nothing
+        has_states = any(e -> any(x -> wlo <= x <= whi, e), data.E)
+        has_states || return nothing
+        return (wlo, whi)
+    end
+
+    # 1. Supercell isolated flat-band or in-gap defect manifold (smart mode)
+    if auto_mode == "smart" && d.n > 256
+        iso = _find_isolated_near_ef_cluster()
+        if !isnothing(iso)
+            occ, occ_src = _resolve_occ()
+            occ_val = isnothing(occ) ? round(Int, sum(below) / length(below)) : occ
+            return (kind=:bands, bands=iso.bands, occ=occ_val, occ_source=occ_src,
+                    below=below, offsets=offsets, gaps=Union{Float64,Nothing}[],
+                    best_kind=iso.kind,
+                    target_source="auto ($(iso.kind), isolated near-Ef cluster)",
+                    inertia_seconds=inertia_seconds,
+                    selection_info=Dict{String,Any}("material_class" => iso.kind,
+                                                    "fundamental_gap_eV" => fund_gap))
+        end
+    end
+
+    # 2. Near-Fermi energy windows for metals and gapped semiconductors/insulators ("smart" or "fermi")
+    if auto_mode in ("smart", "fermi")
+        occ_varies = (minimum(below) != maximum(below))
+        if fund_gap < 0.05 || occ_varies
+            # Metal (or gapless system without an isolated flat manifold): Ef +/- 2.0 eV window
+            w = _fit_bracketed_window(ef - 2.0, ef + 2.0)
+            if !isnothing(w)
+                return (kind=:window, win=w,
+                        target_source="auto (metal_fermi_window, Ef-2.0..Ef+2.0 eV)",
+                        inertia_seconds=inertia_seconds,
+                        selection_info=Dict{String,Any}(
+                            "material_class" => "metal",
+                            "fundamental_gap_eV" => fund_gap,
+                            "auto_window_relative_eV" => [w[1] - ef, w[2] - ef],
+                            "occupied_below_Ef" => below,
+                        ))
+            end
+        elseif full_dense || auto_mode == "fermi"
+            # Semiconductor / insulator with complete spectrum (or explicit auto:fermi): cross-gap near-Fermi window anchored to Ef and VBM/CBM
+            pad = 0.5
+            w = _fit_bracketed_window(min(ef - 1.5, vbm - pad), max(ef + 1.5, cbm + pad))
+            if !isnothing(w) && w[1] < vbm && w[2] > cbm
+                return (kind=:window, win=w,
+                        target_source="auto (semiconductor_fermi_window, cross-gap VBM+CBM)",
+                        inertia_seconds=inertia_seconds,
+                        selection_info=Dict{String,Any}(
+                            "material_class" => "semiconductor_or_insulator",
+                            "fundamental_gap_eV" => fund_gap,
+                            "vbm_relative_eV" => vbm - ef,
+                            "cbm_relative_eV" => cbm - ef,
+                            "auto_window_relative_eV" => [w[1] - ef, w[2] - ef],
+                            "occupied_below_Ef" => below,
+                        ))
+            end
+            # Tighter fallback if user explicitly capped num_band tightly around the gap
+            w2 = _fit_bracketed_window(min(ef - 1.5, vbm - 0.15), max(ef + 1.5, cbm + 0.15))
+            if !isnothing(w2) && w2[1] < vbm && w2[2] > cbm
+                return (kind=:window, win=w2,
+                        target_source="auto (semiconductor_fermi_window, bracket-fitted VBM+CBM)",
+                        inertia_seconds=inertia_seconds,
+                        selection_info=Dict{String,Any}(
+                            "material_class" => "semiconductor_or_insulator",
+                            "fundamental_gap_eV" => fund_gap,
+                            "vbm_relative_eV" => vbm - ef,
+                            "cbm_relative_eV" => cbm - ef,
+                            "auto_window_relative_eV" => [w2[1] - ef, w2[2] - ef],
+                            "occupied_below_Ef" => below,
+                        ))
+            end
+        end
+    end
+
+    # 3. Isolated valence / symmetric largest-boundary-gap fallback (also explicit auto:valence)
+    occ, occ_src = _resolve_occ()
+    isnothing(occ) && error("Set n_valence: could not determine occupation automatically ($occ_src)")
+    gaps = Union{Float64,Nothing}[]
+    for m in 1:8
+        ok = all(((e, off),) -> 1 <= occ - off - m && occ - off + m < length(e), zip(data.E, offsets))
+        ok || break
+        push!(gaps, minimum(min(e[occ - off - m + 1] - e[occ - off - m], e[occ - off + m + 1] - e[occ - off + m]) for (e, off) in zip(data.E, offsets)))
+    end
+    best_gap = -1.0
+    best_bands = nothing
+    best_kind = "symmetric"
+    if !isempty(gaps)
+        m_best = argmax(gaps)
+        best_gap = gaps[m_best]
+        best_bands = (occ - m_best + 1):(occ + m_best)
+    end
+    val_hi_ok = all(((e, off),) -> 1 <= occ - off && occ - off < length(e), zip(data.E, offsets))
+    if val_hi_ok
+        val_hi_gap = minimum(e[occ - off + 1] - e[occ - off] for (e, off) in zip(data.E, offsets))
+        if val_hi_gap > 0.15
+            for k in 1:min(16, occ)
+                lo_in = all(((e, off),) -> 1 <= occ - off - k + 1, zip(data.E, offsets))
+                lo_in || break
+                lo_g = if occ - k == 0
+                    val_hi_gap
+                elseif all(((e, off),) -> 1 <= occ - off - k, zip(data.E, offsets))
+                    minimum(e[occ - off - k + 1] - e[occ - off - k] for (e, off) in zip(data.E, offsets))
+                else
+                    -1.0
+                end
+                g_k = min(lo_g, val_hi_gap)
+                if g_k > best_gap + 1e-6
+                    best_gap = g_k
+                    best_bands = (occ - k + 1):occ
+                    best_kind = "isolated_valence"
+                end
+            end
+        end
+    end
+    isnothing(best_bands) && error("Increase num_band to resolve boundary gaps")
+    return (kind=:bands, bands=best_bands, occ=occ, occ_source=occ_src,
+            below=below, offsets=offsets, gaps=gaps, best_kind=best_kind,
+            target_source="auto ($best_kind, largest boundary gap)",
+            inertia_seconds=inertia_seconds,
+            selection_info=Dict{String,Any}("material_class" => best_kind, "fundamental_gap_eV" => fund_gap))
+end
+
 function build(pre_in, out, cli, report, state)
     start = time()
     pre = pre_in
@@ -464,7 +700,7 @@ function build(pre_in, out, cli, report, state)
         opts, path, source = load_options(pre; config_path=cli.config_path)
         if !isempty(cli.overrides)
             # Clear conflicting target keys from TOML if user supplied --target on CLI
-            target_keys = ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV", "auto_target")
+            target_keys = ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV", "auto_target", "auto_target_mode")
             if any(k -> haskey(cli.overrides, k), target_keys)
                 for k in target_keys
                     delete!(opts, k)
@@ -478,14 +714,15 @@ function build(pre_in, out, cli, report, state)
         report["spin_mode"] = spin
         report["spin_coupling_max_eV"] = coupling
         isspinful = (spin == "noncollinear")
+        spec = target_spec(opts; auto_target=cli.auto_target)
         if spin == "collinear"
             haskey(opts, "spin_channel") || error("Collinear magnetic input: set spin_channel = \"up\" or \"dn\" and run once per channel")
-            haskey(opts, "target_halfwidth_eV") || haskey(opts, "target_window_eV") || haskey(opts, "target_window_relative_eV") || haskey(opts, "n_valence") ||
+            if !spec.auto && !(haskey(opts, "target_halfwidth_eV") || haskey(opts, "target_window_eV") || haskey(opts, "target_window_relative_eV") || haskey(opts, "n_valence"))
                 error("Collinear index targets need n_valence = electrons in the chosen channel")
+            end
             d = channel_inputs(d, opts["spin_channel"])
             report["spin_channel"] = opts["spin_channel"]
         end
-        spec = target_spec(opts; auto_target=cli.auto_target)
         ef = get(opts, "fermi_energy_eV", d.fermi_energy_eV)
         isnothing(ef) && error("Set fermi_energy_eV in wannier.toml")
         win = !isnothing(spec.rel_window) ? (ef + spec.rel_window[1], ef + spec.rel_window[2]) : spec.window
@@ -520,11 +757,21 @@ function build(pre_in, out, cli, report, state)
             params["num_band"] = min(d.n - 2, max(params["num_band"], 48))
             sources["num_band"] = "controller"
         end
+        manual_audit = audit_manual_parameters(opts, manual)
+        for k in manual_audit.all
+            sources[k] = haskey(cli.overrides, k) ? "cli" : "config"
+        end
         state[:params] = params
         report["parameters"] = params
         report["parameter_sources"] = sources
-        report["manual_parameters"] = manual
-        report["manual_parameter_count"] = length(manual)
+        report["manual_parameters"] = manual_audit.all
+        report["manual_parameter_count"] = manual_audit.count
+        report["manual_target_parameters"] = manual_audit.target
+        report["manual_target_parameter_count"] = manual_audit.target_count
+        report["manual_solver_parameters"] = manual_audit.solver
+        report["manual_solver_parameter_count"] = manual_audit.solver_count
+        report["manual_input_overrides"] = manual_audit.input_overrides
+        report["manual_input_override_count"] = manual_audit.input_override_count
         mesh = params["kmesh"]
         scdm_basis = String(get(opts, "scdm_basis", d.n > 4096 ? "mulliken" : "lowdin"))
         cfg = Dict{String,Any}("kmesh" => mesh, "num_band" => params["num_band"], "fermi_level" => eff_ef, "eigensolver" => backend,
@@ -592,76 +839,70 @@ function build(pre_in, out, cli, report, state)
         inertia_seconds = 0.0
         semicore_dropped = 0
         virtual_dropped = 0
+        auto_sel = nothing
+        if spec.auto
+            d_with_dir = merge(d, (; dir=pre))
+            auto_sel = _auto_select_target(data, ef, d_with_dir, opts, spin, isspinful, directory, trs, spec.auto_mode)
+            inertia_seconds = auto_sel.inertia_seconds
+            if auto_sel.kind == :window
+                win = auto_sel.win
+                mid = 0.5 * (win[1] + win[2])
+                eff_ef = abs(mid - ef) <= 0.5 ? ef : mid
+                hw = 0.5 * (win[2] - win[1])
+                cfg["fermi_level"] = eff_ef
+                cfg["scdm_mu"] = eff_ef
+                report["target_window_eV"] = [win[1], win[2]]
+                report["target_window_relative_eV"] = [win[1] - ef, win[2] - ef]
+                cfg["selection"] = merge(Dict{String,Any}(
+                    "target_source" => auto_sel.target_source,
+                    "auto_target_mode" => spec.auto_mode,
+                ), auto_sel.selection_info)
+            end
+        end
         if isnothing(hw)
-            inertia_seconds = @elapsed begin
-                below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
-                    occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef)
-                end for ik in 1:size(data.ks, 2)]
-            end
-            offsets = below .- [count(<(ef), e) for e in data.E]
-            infofile = joinpath(pre, "info.json")
-            info = isfile(infofile) ? JSON.parsefile(infofile) : Dict()
-            electrons = get(opts, "n_valence", get(info, "n_valence", get(info, "occupation", nothing)))
-            if isnothing(electrons)
-                votes = [below[i] for (i, e) in enumerate(data.E) if minimum(abs.(e .- ef)) > 1e-8]
-                isempty(votes) && error("Set n_valence: all sampled spectra touch Ef")
-                modes = unique(votes)
-                freq = [count(==(v), votes) for v in modes]
-                count(==(maximum(freq)), freq) == 1 || error("Set n_valence: tied Ef counts")
-                occ = modes[argmax(freq)]
-                source = "Ef count mode"
-            else
-                # Spin-degenerate inputs hold two electrons per band; spinful/collinear one.
-                occ = (spin == "collinear" || isspinful) ? Int(electrons) : Int(electrons / 2)
-                source = haskey(opts, "n_valence") ? "config" : "DeepH"
-            end
-            gaps = Union{Float64,Nothing}[]
-            for m in 1:8
-                ok = all(((e, off),) -> 1 <= occ - off - m && occ - off + m < length(e), zip(data.E, offsets))
-                ok || break
-                push!(gaps, minimum(min(e[occ - off - m + 1] - e[occ - off - m], e[occ - off + m + 1] - e[occ - off + m]) for (e, off) in zip(data.E, offsets)))
-            end
-            if spec.auto
-                best_gap = -1.0
-                best_bands = nothing
-                best_kind = "symmetric"
-                if !isempty(gaps)
-                    m_best = argmax(gaps)
-                    best_gap = gaps[m_best]
-                    best_bands = (occ - m_best + 1):(occ + m_best)
-                end
-                # Also consider isolated valence clusters (occ-k+1:occ) for gapped semiconductors/insulators
-                # so --auto-target avoids forcing entangled conduction bands across a fundamental gap.
-                val_hi_ok = all(((e, off),) -> 1 <= occ - off && occ - off < length(e), zip(data.E, offsets))
-                if val_hi_ok
-                    val_hi_gap = minimum(e[occ - off + 1] - e[occ - off] for (e, off) in zip(data.E, offsets))
-                    if val_hi_gap > 0.15
-                        for k in 1:min(16, occ)
-                            lo_in = all(((e, off),) -> 1 <= occ - off - k + 1, zip(data.E, offsets))
-                            lo_in || break
-                            lo_g = if occ - k == 0
-                                val_hi_gap
-                            elseif all(((e, off),) -> 1 <= occ - off - k, zip(data.E, offsets))
-                                minimum(e[occ - off - k + 1] - e[occ - off - k] for (e, off) in zip(data.E, offsets))
-                            else
-                                -1.0
-                            end
-                            g_k = min(lo_g, val_hi_gap)
-                            if g_k > best_gap + 1e-6
-                                best_gap = g_k
-                                best_bands = (occ - k + 1):occ
-                                best_kind = "isolated_valence"
-                            end
-                        end
-                    end
-                end
-                isnothing(best_bands) && error("Increase num_band to resolve boundary gaps")
-                bands = best_bands
+            if !isnothing(auto_sel) && auto_sel.kind == :bands
+                below = auto_sel.below
+                offsets = auto_sel.offsets
+                occ = auto_sel.occ
+                source = auto_sel.occ_source
+                gaps = auto_sel.gaps
+                bands = auto_sel.bands
+                best_kind = auto_sel.best_kind
+                target_src_str = auto_sel.target_source
                 nf = length(bands)
             else
+                inertia_seconds = @elapsed begin
+                    below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
+                        occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef)
+                    end for ik in 1:size(data.ks, 2)]
+                end
+                offsets = below .- [count(<(ef), e) for e in data.E]
+                infofile = joinpath(pre, "info.json")
+                info = isfile(infofile) ? JSON.parsefile(infofile) : Dict()
+                electrons = get(opts, "n_valence", get(info, "n_valence", get(info, "occupation", nothing)))
+                if isnothing(electrons)
+                    votes = [below[i] for (i, e) in enumerate(data.E) if minimum(abs.(e .- ef)) > 1e-8]
+                    isempty(votes) && error("Set n_valence: all sampled spectra touch Ef")
+                    modes = unique(votes)
+                    freq = [count(==(v), votes) for v in modes]
+                    count(==(maximum(freq)), freq) == 1 || error("Set n_valence: tied Ef counts")
+                    occ = modes[argmax(freq)]
+                    source = "Ef count mode"
+                else
+                    # Spin-degenerate inputs hold two electrons per band; spinful/collinear one.
+                    occ = (spin == "collinear" || isspinful) ? Int(electrons) : Int(electrons / 2)
+                    source = haskey(opts, "n_valence") ? "config" : "DeepH"
+                end
+                gaps = Union{Float64,Nothing}[]
+                for m in 1:8
+                    ok = all(((e, off),) -> 1 <= occ - off - m && occ - off + m < length(e), zip(data.E, offsets))
+                    ok || break
+                    push!(gaps, minimum(min(e[occ - off - m + 1] - e[occ - off - m], e[occ - off + m + 1] - e[occ - off + m]) for (e, off) in zip(data.E, offsets)))
+                end
                 nf = opts["target_count"]
                 bands = occ - nf ÷ 2 + 1:occ + nf ÷ 2
                 best_kind = "config"
+                target_src_str = "config"
             end
             ids = [collect(bands .- off) for off in offsets]
             all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids)) || error("Increase num_band")
@@ -676,11 +917,15 @@ function build(pre_in, out, cli, report, state)
                 last(v) < length(e) ? (e[last(v) + 1] - e[last(v)]) : Inf
             end
             cfg["selection"] = Dict("n_occ" => occ, "n_occ_source" => source, "bands" => collect(bands),
-                                    "target_source" => spec.auto ? "auto ($best_kind, largest boundary gap)" : "config",
+                                    "target_source" => target_src_str,
                                     "min_gap_eV_m1_to_8" => gaps, "occupied_below_Ef" => below,
                                     "ef_min_distance_eV" => ef_min_dist,
                                     "lower_boundary_min_gap_eV" => isfinite(lo_gap) ? lo_gap : nothing,
                                     "upper_boundary_min_gap_eV" => isfinite(hi_gap) ? hi_gap : nothing)
+            if !isnothing(auto_sel)
+                merge!(cfg["selection"], auto_sel.selection_info)
+                cfg["selection"]["auto_target_mode"] = spec.auto_mode
+            end
             if min(lo_gap, hi_gap) < 1e-3
                 warn_deg = "Target band count boundary splits a near-degenerate state (min lower gap $(round(lo_gap*1000; digits=2)) meV, upper gap $(round(hi_gap*1000; digits=2)) meV); consider an energy window or full degenerate manifold."
                 cfg["selection"]["boundary_degeneracy_warning"] = warn_deg
@@ -1117,9 +1362,11 @@ function build(pre_in, out, cli, report, state)
         nw = chosen["num_wann"]
         chosen_data = cand_datas[chosen_idx]
         chosen_mesh = cand_meshes[chosen_idx]
+        chosen_cfg = cand_cfgs[chosen_idx]
         if chosen_mesh != mesh
             params["kmesh"] = copy(chosen_mesh)
             cfg["kmesh"] = copy(chosen_mesh)
+            chosen_cfg["kmesh"] = copy(chosen_mesh)
             mesh = chosen_mesh
         end
         merge!(report, chosen)
@@ -1129,7 +1376,15 @@ function build(pre_in, out, cli, report, state)
         haskey(cfg, "selection") && merge!(report, cfg["selection"])
         if get(opts, "export_wannier90", true)
             report["external"] = try
-                export_and_crosscheck(out, d, chosen_data, h5read(joinpath(out, "U_optimized.h5"), "U_optimized"), mesh, cfg, opts)
+                u_h5_path = joinpath(out, "U_optimized.h5")
+                U_opt, A_init, A_src = h5open(u_h5_path, "r") do f
+                    u = read(f, "U_optimized")
+                    a = haskey(f, "A_initial") ? read(f, "A_initial") : nothing
+                    s = haskey(f, "A_initial_source") ? String(read(f, "A_initial_source")) : "U_optimized"
+                    (u, a, s)
+                end
+                export_and_crosscheck(out, d, chosen_data, U_opt, mesh, chosen_cfg, opts;
+                                      win=win, A_init=A_init, A_init_source=A_src)
             catch err
                 Dict("status" => "error", "reason" => sprint(showerror, err))
             end

@@ -134,21 +134,70 @@ function verify_tb_and_ws_readback(out::AbstractString, lattice, mesh, centers::
     return audit
 end
 
-function _run_w90(exe::AbstractString, dir::AbstractString, seedname::AbstractString)
+function _run_w90(exe::AbstractString, dir::AbstractString, seedname::AbstractString; run_pp::Bool=true)
     env = copy(ENV)
     get!(env, "I_MPI_FABRICS", "shm")
+    mpi_n = tryparse(Int, get(ENV, "AW_W90_MPI_RANKS", ""))
     cd(dir) do
-        Base.run(pipeline(setenv(`$exe -pp $seedname`, env); stdout=devnull, stderr=devnull))
-        Base.run(pipeline(setenv(`$exe $seedname`, env); stdout=devnull, stderr=devnull))
+        if run_pp
+            Base.run(pipeline(setenv(`$exe -pp $seedname`, env); stdout=devnull, stderr=devnull))
+        end
+        if !isnothing(mpi_n) && mpi_n > 1 && !isnothing(Sys.which("mpirun"))
+            Base.run(pipeline(setenv(`mpirun -np $mpi_n $exe $seedname`, env); stdout=devnull, stderr=devnull))
+        else
+            Base.run(pipeline(setenv(`$exe $seedname`, env); stdout=devnull, stderr=devnull))
+        end
     end
 end
 
-function export_and_crosscheck(out, d, data, U, mesh, cfg, opts)
+"""Build Wannier90-fair overlaps for SMV + MLWF:
+  1) Apply a pure rigid origin shift along non-periodic vacuum axes (`mesh[a] == 1`) so
+     slab/chain atoms sit near fractional 0.0 instead of 0.5 (avoids the Im ln(-1) branch
+     cut on vacuum +/-b_z shells that otherwise blows up MLWF spread to >1000 Ang^2).
+  2) Project each reciprocal overlap pair onto the physical Cauchy-Schwarz contraction ball
+     ||M(k,b)||_2 <= 1 via polar-clipped SVD while preserving exact reciprocity M(k+b,-b)=M(k,b)',
+     preventing non-orthogonal LCAO virtual bands (sigma > 1) from driving Omega_I < 0."""
+function _fair_smv_overlaps(M::Array{ComplexF64,4}, ks, bvecs, shift_frac::Vector{Float64})
+    nb, _, nbv, nk = size(M)
+    M_fair = similar(M)
+    done = falses(nbv, nk)
+    max_raw_sv = 0.0
+    n_clamped = 0
+    for ik in 1:nk, ib in 1:nbv
+        done[ib, ik] && continue
+        jk = bvecs.kpb_k[ib, ik]
+        g = bvecs.kpb_b[:, ib, ik]
+        b_frac = ks[:, jk] .+ g .- ks[:, ik]
+        ph = cis(2π * (b_frac[1] * shift_frac[1] + b_frac[2] * shift_frac[2] + b_frac[3] * shift_frac[3]))
+        blk = ph .* @view(M[:, :, ib, ik])
+        F = svd(blk)
+        smax = isempty(F.S) ? 0.0 : F.S[1]
+        smax > max_raw_sv && (max_raw_sv = smax)
+        if smax > 1.0
+            n_clamped += 1
+            blk = F.U * Diagonal(min.(F.S, 1.0)) * F.Vt
+        end
+        M_fair[:, :, ib, ik] = blk
+        done[ib, ik] = true
+        for ib2 in 1:nbv
+            if !done[ib2, jk] && bvecs.kpb_k[ib2, jk] == ik && bvecs.kpb_b[:, ib2, jk] == -g
+                M_fair[:, :, ib2, jk] = Matrix(blk')
+                done[ib2, jk] = true
+                break
+            end
+        end
+    end
+    return M_fair, max_raw_sv, n_clamped
+end
+
+function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
+                               win=nothing, A_init=nothing, A_init_source::String="U_optimized")
     audit = Dict{String,Any}()
     lattice = Wannier.Mat3(2π * inv(d.B)')
     recip = Wannier.Mat3(Float64.(d.B))
     ks = data.ks
     nb, nw, nk = size(U)
+    is_spinful = hasproperty(d, :spinful) && Bool(d.spinful)
 
     # Read reference validation points for direct parity checks.
     ref_path = joinpath(out, "reference.json")
@@ -179,11 +228,15 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts)
     dir = mkpath(joinpath(out, "wannier90"))
     seed = joinpath(dir, "aw")
     frac, labels = _sites(d, lattice)
+    pass_kw = Dict{Symbol,Any}(
+        :num_wann => nw, :num_bands => nb, :unit_cell_cart => lattice,
+        :atom_labels => labels, :atoms_frac => frac, :mp_grid => mesh, :kpoints => ks,
+        :dis_num_iter => 0, :num_iter => 0, :write_hr => ".true.", :use_ws_distance => ".false.",
+        :write_u_matrices => ".true.",
+    )
+    is_spinful && (pass_kw[:spinors] = ".true.")
     _quiet() do
-        WannierIO.write_win(seed * ".win"; num_wann=nw, num_bands=nb, unit_cell_cart=lattice,
-            atom_labels=labels, atoms_frac=frac, mp_grid=mesh, kpoints=ks,
-            dis_num_iter=0, num_iter=0, write_hr=".true.", use_ws_distance=".false.",
-            write_u_matrices=".true.")
+        WannierIO.write_win(seed * ".win"; pass_kw...)
         WannierIO.write_eig(seed * ".eig", E)
         WannierIO.write_mmn(seed * ".mmn", M, bvecs.kpb_k, bvecs.kpb_b)
         WannierIO.write_amn(seed * ".amn", U)
@@ -282,28 +335,77 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts)
             "Omega_total" => isnothing(m) ? nothing : parse(Float64, m.captures[1]),
             "Omega_I" => (mi = match(r"Omega I\s*=\s*([-\d.Ee+]+)", wout); isnothing(mi) ? nothing : parse(Float64, mi.captures[1])),
         )
-        # Optional Wannier90 SMV + MLWF baseline (dis_num_iter > 0, num_iter > 0)
+        # Optional fair Wannier90 SMV + MLWF baseline (dis_num_iter > 0, num_iter > 0)
         if get(opts, "run_w90_smv", false)
             smv_seed = joinpath(dir, "aw_smv")
-            for ext in (".eig", ".mmn", ".amn")
-                cp(seed * ext, smv_seed * ext; force=true)
+            cp(seed * ".eig", smv_seed * ".eig"; force=true)
+            # 1) Rigid vacuum-axis centering + Cauchy-Schwarz contraction clamp (sigma <= 1)
+            shift_frac = Float64[mesh[a] == 1 ? (sum(@view(frac[a, :])) / size(frac, 2)) : 0.0 for a in 1:3]
+            frac_smv = frac .- shift_frac
+            M_smv, max_raw_sv, n_clamped = _fair_smv_overlaps(M, ks, bvecs, shift_frac)
+            # 2) Shared neutral initial projections (same A_init used by AutoWannier before optimization)
+            A_smv = isnothing(A_init) ? U : A_init
+            init_src = isnothing(A_init) ? "U_optimized_fallback" : A_init_source
+            _quiet() do
+                WannierIO.write_mmn(smv_seed * ".mmn", M_smv, bvecs.kpb_k, bvecs.kpb_b)
+                WannierIO.write_amn(smv_seed * ".amn", A_smv)
             end
-            # Determine frozen window bounds for Wannier90 SMV
+            # 3) Exact, physically fair outer and frozen windows
+            e_min_all = minimum(E)
+            e_max_all = maximum(E)
             froz_lo, froz_hi = nothing, nothing
-            if haskey(cfg, "scdm_frozen_bounds")
-                froz_lo = cfg["fermi_level"] + cfg["scdm_frozen_bounds"][1]
-                froz_hi = cfg["fermi_level"] + cfg["scdm_frozen_bounds"][2]
+            froz_mode = "none"
+            if !isnothing(win)
+                n_below_hi = maximum(e -> count(<=(win[2]), e), data.E)
+                if n_below_hi <= nw
+                    # Standard SMV practice for metals & cross-gap semiconductors: freeze all states up to win[2]
+                    froz_lo = min(Float64(win[1]), e_min_all - 0.1)
+                    froz_hi = Float64(win[2])
+                    froz_mode = "below_upper_target"
+                else
+                    froz_lo = Float64(win[1])
+                    froz_hi = Float64(win[2])
+                    froz_mode = "exact_target_window"
+                end
+            elseif haskey(cfg, "scdm_frozen_bounds")
+                wlo = Float64(cfg["fermi_level"]) + Float64(cfg["scdm_frozen_bounds"][1])
+                whi = Float64(cfg["fermi_level"]) + Float64(cfg["scdm_frozen_bounds"][2])
+                n_below_hi = maximum(e -> count(<=(whi), e), data.E)
+                froz_lo = n_below_hi <= nw ? min(wlo, e_min_all - 0.1) : wlo
+                froz_hi = whi
+                froz_mode = n_below_hi <= nw ? "below_upper_target" : "exact_scdm_bounds"
             elseif haskey(cfg, "target_local_ids")
                 vals = [data.E[ik][ib] for ik in 1:nk for ib in cfg["target_local_ids"][ik]]
-                froz_lo, froz_hi = minimum(vals) - 1e-4, maximum(vals) + 1e-4
+                cand_lo, cand_hi = minimum(vals) - 1e-4, maximum(vals) + 1e-4
+                max_in = maximum(e -> count(x -> cand_lo <= x <= cand_hi, e), data.E)
+                if max_in <= nw
+                    froz_lo, froz_hi = cand_lo, cand_hi
+                    froz_mode = "target_band_span"
+                else
+                    froz_mode = "skipped_exceeds_nw"
+                end
+            end
+            # Safety guard: never write a frozen window containing > nw states at any k-point
+            if !isnothing(froz_lo)
+                max_froz_k = maximum(e -> count(x -> froz_lo <= x <= froz_hi, e), data.E)
+                if max_froz_k > nw
+                    froz_lo, froz_hi = nothing, nothing
+                    froz_mode = "skipped_exceeds_nw"
+                end
             end
             win_kw = Dict{Symbol,Any}(
                 :num_wann => nw, :num_bands => nb, :unit_cell_cart => lattice,
-                :atom_labels => labels, :atoms_frac => frac, :mp_grid => mesh, :kpoints => ks,
-                :dis_num_iter => get(opts, "w90_dis_num_iter", 200),
-                :num_iter => get(opts, "w90_num_iter", 200),
+                :atom_labels => labels, :atoms_frac => frac_smv, :mp_grid => mesh, :kpoints => ks,
+                :dis_num_iter => get(opts, "w90_dis_num_iter", 1000),
+                :num_iter => get(opts, "w90_num_iter", 1000),
+                :dis_mix_ratio => 0.5,
+                :dis_conv_tol => 1e-9,
+                :conv_tol => 1e-9,
+                :dis_win_min => e_min_all - 0.1,
+                :dis_win_max => e_max_all + 0.1,
                 :write_hr => ".true.", :use_ws_distance => ".false.",
             )
+            is_spinful && (win_kw[:spinors] = ".true.")
             if !isnothing(froz_lo) && nb > nw
                 win_kw[:dis_froz_min] = froz_lo
                 win_kw[:dis_froz_max] = froz_hi
@@ -315,12 +417,22 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts)
                 smv_m = JSON.parsefile(joinpath(dir, "metrics.json"))
                 smv_wout = read(smv_seed * ".wout", String)
                 ms = match(r"Final Spread \(Ang\^2\)\s+Omega Total\s*=\s*([-\d.Ee+]+)", smv_wout)
+                mi_s = match(r"Spreads \(Ang\^2\)\s+Omega I\s*=\s*([-\d.Ee+]+)", smv_wout)
                 w90_info["smv_baseline"] = Dict(
                     "status" => "completed",
                     "seconds" => t_smv,
+                    "init_source" => init_src,
+                    "frozen_window_mode" => froz_mode,
+                    "dis_froz_eV" => isnothing(froz_lo) ? nothing : [froz_lo, froz_hi],
+                    "vacuum_shift_frac" => shift_frac,
+                    "raw_mmn_max_sv" => max_raw_sv,
+                    "mmn_blocks_clamped" => n_clamped,
+                    "spinors" => is_spinful,
                     "target_rms_meV" => smv_m["target_rms_meV"],
                     "target_max_meV" => smv_m["target_max_meV"],
-                    "ghosts" => something(smv_m["excess_window_states"], smv_m["unmatched_inside_target_span"], 0),
+                    "ghosts" => something(smv_m["ghosts_total"], smv_m["excess_window_states"], smv_m["unmatched_inside_target_span"], 0),
+                    "boundary_crossing_states" => get(smv_m, "boundary_crossing_states", 0),
+                    "Omega_I" => isnothing(mi_s) ? nothing : parse(Float64, mi_s.captures[1]),
                     "Omega_total" => isnothing(ms) ? nothing : parse(Float64, ms.captures[1]),
                 )
             end

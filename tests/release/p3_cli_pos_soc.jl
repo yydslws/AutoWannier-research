@@ -118,4 +118,32 @@
     @test any(s -> occursin("localized", s), diag)
     @test any(s -> occursin("tight", s), diag)
     @test !isempty(recs)
+
+    # 6. Auto target mode parsing & honest manual parameter accounting (target + solver + input overrides)
+    ca_def = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "auto"])
+    @test ca_def.auto_target == true && ca_def.overrides["auto_target_mode"] == "smart"
+    @test FewbandLib.target_spec(ca_def.overrides; auto_target=ca_def.auto_target).auto_mode == "smart"
+    ca_fermi = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "auto:fermi"])
+    @test FewbandLib.target_spec(ca_fermi.overrides; auto_target=ca_fermi.auto_target).auto_mode == "fermi"
+    ca_val = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "auto:valence"])
+    @test FewbandLib.target_spec(ca_val.overrides; auto_target=ca_val.auto_target).auto_mode == "valence"
+    # Zero manual params when using --target auto alone
+    _, _, sm0 = FewbandLib.resolve_parameters(ca_def.overrides, 100)
+    ma0 = FewbandLib.audit_manual_parameters(ca_def.overrides, sm0)
+    @test ma0.count == 0 && isempty(ma0.target) && isempty(ma0.solver) && isempty(ma0.input_overrides)
+    # Explicit --target window + --tolerance-meV MUST count BOTH (target + solver = 2, NOT 1!)
+    cw = FewbandLib.parse_cli(["./in", "-o", "./out", "--target", "window:-1.5,1.5", "--tolerance-meV", "5.0"])
+    _, _, smw = FewbandLib.resolve_parameters(cw.overrides, 100)
+    maw = FewbandLib.audit_manual_parameters(cw.overrides, smw)
+    @test maw.target == ["target_window_relative_eV"] && maw.target_count == 1
+    @test maw.solver == ["tolerance_meV"] && maw.solver_count == 1
+    @test maw.count == 2 && maw.all == ["target_window_relative_eV", "tolerance_meV"]
+    # Explicit num_wann + target_count + spin_channel MUST all be counted
+    opts_full = Dict{String,Any}("target_count" => 4, "num_wann" => 24, "kmesh" => [6,6,1], "spin_channel" => "dn", "tolerance_meV" => 5.0)
+    _, _, smf = FewbandLib.resolve_parameters(opts_full, 100)
+    maf = FewbandLib.audit_manual_parameters(opts_full, smf)
+    @test maf.target == ["target_count"]
+    @test maf.solver == ["kmesh", "num_wann", "tolerance_meV"]
+    @test maf.input_overrides == ["spin_channel"]
+    @test maf.count == 5
 end

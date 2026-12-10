@@ -115,6 +115,9 @@ class EndToEnd(unittest.TestCase):
         rc, report, proc = self.run_cli("loose", base + "tolerance_meV = 1e9\n")
         self.assertEqual(rc, 0, proc.stderr[-2000:])
         self.assertEqual(report["status"], "passed")
+        self.assertEqual(report["manual_target_parameters"], ["target_count"])
+        self.assertEqual(report["manual_target_parameter_count"], 1)
+        self.assertEqual(report["manual_parameter_count"], 3)
         # Second run on the same input: every eigenproblem and the overlaps come from cache.
         self.assertEqual(report["cache_stats"]["eigen_misses"], 0)
         self.assertEqual(report["cache_stats"]["neighbor_misses"], 0)
@@ -136,11 +139,16 @@ class EndToEnd(unittest.TestCase):
         if WANNIER90:
             w90 = ext["wannier90"]
             self.assertEqual(w90["status"], "completed")
-            self.assertAlmostEqual(w90["Omega_I"], ext["wannierjl"]["Omega_I"], places=6)
+            # aw.win formats kpoints/lattice to 8 decimals (1/12 rounding ~8e-7 in Omega_I)
+            self.assertAlmostEqual(w90["Omega_I"], ext["wannierjl"]["Omega_I"], places=5)
             self.assertAlmostEqual(w90["Omega_total"], ext["wannierjl"]["Omega_MV_initial"], places=5)
             self.assertAlmostEqual(w90["target_rms_meV"], report["target_rms_meV"], places=2)
         else:
             self.assertEqual(ext["wannier90"]["status"], "not_available")
+        # Manual parameter accounting: --auto-target must report 0 target overrides and count num_band + tolerance_meV
+        self.assertEqual(report["manual_target_parameter_count"], 0)
+        self.assertEqual(report["manual_parameter_count"], 2)
+        self.assertEqual(report["manual_parameters"], ["num_band", "tolerance_meV"])
 
     def test_collinear_channel(self):
         base = "num_band = 6\ntarget_count = 2\ntolerance_meV = 1e9\nexport_wannier90 = false\n"

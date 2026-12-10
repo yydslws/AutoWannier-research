@@ -430,7 +430,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   end
   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
   h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
-  h5open(joinpath(dir,"U_optimized.h5"),"w") do f;f["U_optimized"]=cat(Uf...;dims=3);end
+  h5open(joinpath(dir,"U_optimized.h5"),"w") do f
+   f["U_optimized"]=cat(Uf...;dims=3)
+   a_init = !isnothing(pd_A) ? pd_A : U_pre_sub
+   f["A_initial"]=cat(a_init...;dims=3)
+   f["A_initial_source"]=!isnothing(pd_A) ? "pdwf_ao_projection" : (method == "atomic_projection" ? "atomic_projection" : "scdm_initial_gauge")
+  end
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("endpoint_diagnostics")
   # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
   ef=config["fermi_level"];coverage=[sum(abs2,Uf[k];dims=2)[:] for k in 1:nk]
