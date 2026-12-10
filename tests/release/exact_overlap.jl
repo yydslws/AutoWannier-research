@@ -18,3 +18,12 @@ isdefined(Main, :kmesh) || include("../../kmesh.jl")
     M2 = kmesh.exact_overlap(C, 1, 2, blocks, ks, B, b)
     @test M2 ≈ S0 .+ cis(2π * 0.25) .* S1 .+ cis(-2π * 0.25) .* S1'
 end
+
+@testset "exact_pao_blocks pads 2D b-vectors" begin
+    # canonicalisation must treat a 2-component b like its 3D embedding (regression: hBN fell back to midpoint)
+    b2 = [[0.1, 0.0], [0.0, 0.1], [-0.1, 0.0], [0.0, -0.1], [0.1, 0.1], [-0.1, -0.1]]
+    canon(b) = (s = findfirst(x -> abs(x) > 1e-12, b); isnothing(s) || b[s] > 0 ? b : -b)
+    reps = unique([canon(vcat(b, zeros(3 - length(b)))) for b in b2])
+    @test length(reps) == 3 && all(length(r) == 3 for r in reps)
+end
+

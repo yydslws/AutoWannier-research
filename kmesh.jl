@@ -106,7 +106,8 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
     canon(b) = (s = findfirst(x -> abs(x) > 1e-12, b); isnothing(s) || b[s] > 0 ? (copy(b), 1) : (-b, -1))
     reps = Vector{Vector{Float64}}(); which = Tuple{Int,Int}[]
     for b in b_vectors
-        c, sgn = canon(Vector{Float64}(b))
+        b3 = zeros(3); b3[1:length(b)] .= b          # 1D / 2D stencils carry 1 / 2 components
+        c, sgn = canon(b3)
         r = findfirst(x -> norm(x - c) < 1e-10, reps)
         isnothing(r) && (push!(reps, c); r = length(reps))
         push!(which, (r, sgn))
