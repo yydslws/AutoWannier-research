@@ -1075,9 +1075,7 @@ function build(pre_in, out, cli, report, state)
         semicore_dropped = 0
         virtual_dropped = 0
         data_pre_virt = nothing
-        # With exact overlaps the high AO states no longer corrupt M(k,b), so keep them in the outer window
-        # (Fe_up 6.7 -> 1.7 meV, AgSc 3.7 -> 1.9 meV with the natural 18-function spd model).
-        virt_thr = Float64(get(opts, "virtual_norm2_threshold", get(cfg, "overlap_mode", "midpoint") == "exact_pao" ? 1.0e4 : 30.0))
+        virt_thr = Float64(get(opts, "virtual_norm2_threshold", 30.0))
         auto_sel = nothing
         if spec.auto
             d_with_dir = merge(d, (; dir=pre))
@@ -1445,73 +1443,85 @@ function build(pre_in, out, cli, report, state)
 
                 # Phase 2a: Complete-shell S-orthogonal PDWF (small/medium non-spinful cells: metals & cross-gap semiconductors)
                 if d.n <= 512 && !isspinful
-                    tgt_ids_k = !isnothing(win) ?
-                        [findall(x -> win[1] <= x <= win[2], e) for e in data.E] :
-                        cfg["target_local_ids"]
-                    n_below_pd = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
-                    pd_min_nw = max(nf, min(n_below_pd, nb_cur - 2))
-                    pd_max_nw = min(nb_cur, max(n_below_pd + 8, 2 * nf + 6, 18))
-                    pdwf_sets = select_pdwf_projector_sets(
-                        pre, d.counts, data.E, data.C, data.S, tgt_ids_k;
-                        min_nw=pd_min_nw, max_nw=pd_max_nw, max_sets=4)
-                    if !isempty(pdwf_sets)
-                        push!(phases_run, "recovery_pdwf")
-                        for proj_ids in pdwf_sets
-                            nw_p = length(proj_ids)
-                            cfg_pd = deepcopy(cfg)
-                            cfg_pd["init_method"] = "pdwf"
-                            cfg_pd["scdm_frozen"] = false
-                            cfg_pd["pdwf_projector_ids"] = proj_ids
-                            # Freeze all bands <= win[2] whenever nw_p > n_below_pd and valence bands lie below win[1]
-                            # (prevents lower valence states from drifting up into the target window as ghosts on both
-                            # sparse-frozen oxides like CaO and near-Ef metal windows like Fe_up [-2,+2]).
-                            has_below_win = !isnothing(win) && (minimum(first.(data.E)) < win[1] - 0.5)
-                            froz_ids_pd = (!isnothing(win) && nw_p > n_below_pd && (sparse_frozen || has_below_win)) ?
-                                [findall(x -> x <= win[2], e) for e in data.E] : tgt_ids_k
-                            cfg_pd["pdwf_mandatory_frozen_ids"] = froz_ids_pd
-                            cfg_pd["pdwf_pmax"] = 0.90
-                            cfg_pd["pdwf_pmin"] = 0.01
-                            cfg_pd["pdwf_froz_max_eV"] = minimum(first.(data.E)) - 1.0
-                            cfg_pd["subspace_opt_mode"] = (nw_p < nb_cur) ? "damped_smv" : "none"
-                            cfg_pd["subspace_opt_alpha"] = 0.5
-                            cfg_pd["subspace_opt_lambda"] = 0.0
-                            cfg_pd["subspace_opt_prox"] = 0.0
-                            cfg_pd["subspace_opt_iters"] = 300
-                            cfg_pd["subspace_opt_seconds"] = 25.0
-                            cfg_pd["use_MLWF"] = true
-                            cfg_pd["mlwf_iterations"] = 400
-                            cfg_pd["mlwf_seconds"] = 25.0
-                            passed = _run_phase!("recovery_pdwf", cfg_pd, data, Int[nw_p], mesh, points, ref;
-                                                 auto_erfc=false, val_source=init_val_source)
-                            passed && break
+                  # With exact overlaps the full outer window (no ill-conditioned-virtual cut) is trustworthy and is what
+                  # transition metals need for an spd model (Fe_up 1.7 meV, nw = 18), while W prefers the cut window
+                  # (nw = 9: 3.8 meV cut vs 23.7 meV full). Run PDWF on both and let the selection set decide.
+                  pd_variants = Tuple{String,Any}[("", data)]
+                  if get(cfg, "overlap_mode", "midpoint") == "exact_pao" && !isnothing(data_pre_virt) &&
+                     length(data_pre_virt.E[1]) > length(data.E[1]) && get(opts, "pdwf_full_window", true) != false
+                      push!(pd_variants, ("_full", data_pre_virt))
+                  end
+                  for (vtag, data_v) in pd_variants
+                    nb_v = length(data_v.E[1])
+                        tgt_ids_k = !isnothing(win) ?
+                            [findall(x -> win[1] <= x <= win[2], e) for e in data_v.E] :
+                            cfg["target_local_ids"]
+                        n_below_pd = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_v.E)
+                        pd_min_nw = max(nf, min(n_below_pd, nb_v - 2))
+                        pd_max_nw = min(nb_v, max(n_below_pd + 8, 2 * nf + 6, 18))
+                        pdwf_sets = select_pdwf_projector_sets(
+                            pre, d.counts, data_v.E, data_v.C, data_v.S, tgt_ids_k;
+                            min_nw=pd_min_nw, max_nw=pd_max_nw, max_sets=4)
+                        if !isempty(pdwf_sets)
+                            push!(phases_run, "recovery_pdwf" * vtag)
+                            for proj_ids in pdwf_sets
+                                nw_p = length(proj_ids)
+                                cfg_pd = deepcopy(cfg)
+                                cfg_pd["init_method"] = "pdwf"
+                                cfg_pd["scdm_frozen"] = false
+                                cfg_pd["pdwf_projector_ids"] = proj_ids
+                                # Freeze all bands <= win[2] whenever nw_p > n_below_pd and valence bands lie below win[1]
+                                # (prevents lower valence states from drifting up into the target window as ghosts on both
+                                # sparse-frozen oxides like CaO and near-Ef metal windows like Fe_up [-2,+2]).
+                                has_below_win = !isnothing(win) && (minimum(first.(data_v.E)) < win[1] - 0.5)
+                                froz_ids_pd = (!isnothing(win) && nw_p > n_below_pd && (sparse_frozen || has_below_win)) ?
+                                    [findall(x -> x <= win[2], e) for e in data_v.E] : tgt_ids_k
+                                cfg_pd["pdwf_mandatory_frozen_ids"] = froz_ids_pd
+                                cfg_pd["pdwf_pmax"] = 0.90
+                                cfg_pd["pdwf_pmin"] = 0.01
+                                cfg_pd["pdwf_froz_max_eV"] = minimum(first.(data_v.E)) - 1.0
+                                cfg_pd["subspace_opt_mode"] = (nw_p < nb_v) ? "damped_smv" : "none"
+                                cfg_pd["subspace_opt_alpha"] = 0.5
+                                cfg_pd["subspace_opt_lambda"] = 0.0
+                                cfg_pd["subspace_opt_prox"] = 0.0
+                                cfg_pd["subspace_opt_iters"] = 300
+                                cfg_pd["subspace_opt_seconds"] = 25.0
+                                cfg_pd["use_MLWF"] = true
+                                cfg_pd["mlwf_iterations"] = 400
+                                cfg_pd["mlwf_seconds"] = 25.0
+                                passed = _run_phase!("recovery_pdwf" * vtag, cfg_pd, data_v, Int[nw_p], mesh, points, ref;
+                                                     auto_erfc=false, val_source=init_val_source)
+                                passed && break
+                            end
                         end
-                    end
 
-                    # Phase 2a-bis: PDWF-seeded joint manifold refinement on the best PDWF shell set
-                    # Skip if we already have a clean 0-ghost candidate within 2.5x tolerance (ready for Phase 3 k-mesh refine)
-                    best_2a = choose_candidate(results)
-                    strong_2a = !isnothing(best_2a) &&
-                        ghost_count(best_2a) == 0 &&
-                        something(get(best_2a, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
-                    if !passed && !strong_2a
-                        pd_only = [r for r in results if get(r, "phase", "") == "recovery_pdwf"]
-                        pd_win = choose_candidate(pd_only)
-                        if !isnothing(pd_win)
-                            pd_idx = something(findfirst(r -> r === pd_win, results), 1)
-                            cfg_pdj = deepcopy(cand_cfgs[pd_idx])
-                            cfg_pdj["init_method"] = "pdwf_seed"
-                            cfg_pdj["scdm_frozen"] = true
-                            cfg_pdj["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
-                            cfg_pdj["pre_joint_smv"] = true
-                            cfg_pdj["subspace_opt_iters"] = 300
-                            cfg_pdj["subspace_opt_seconds"] = 35.0
-                            cfg_pdj["subspace_opt_post_mlwf_iters"] = 250
-                            cfg_pdj["subspace_opt_post_mlwf_seconds"] = 25.0
-                            push!(phases_run, "recovery_pdwf_joint")
-                            passed = _run_phase!("recovery_pdwf_joint", cfg_pdj, data, Int[Int(pd_win["num_wann"])],
-                                                 mesh, points, ref; auto_erfc=false, val_source=init_val_source)
+                        # Phase 2a-bis: PDWF-seeded joint manifold refinement on the best PDWF shell set
+                        # Skip if we already have a clean 0-ghost candidate within 2.5x tolerance (ready for Phase 3 k-mesh refine)
+                        best_2a = choose_candidate(results)
+                        strong_2a = !isnothing(best_2a) &&
+                            ghost_count(best_2a) == 0 &&
+                            something(get(best_2a, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
+                        if !passed && !strong_2a
+                            pd_only = [r for r in results if get(r, "phase", "") == "recovery_pdwf" * vtag]
+                            pd_win = choose_candidate(pd_only)
+                            if !isnothing(pd_win)
+                                pd_idx = something(findfirst(r -> r === pd_win, results), 1)
+                                cfg_pdj = deepcopy(cand_cfgs[pd_idx])
+                                cfg_pdj["init_method"] = "pdwf_seed"
+                                cfg_pdj["scdm_frozen"] = true
+                                cfg_pdj["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+                                cfg_pdj["pre_joint_smv"] = true
+                                cfg_pdj["subspace_opt_iters"] = 300
+                                cfg_pdj["subspace_opt_seconds"] = 35.0
+                                cfg_pdj["subspace_opt_post_mlwf_iters"] = 250
+                                cfg_pdj["subspace_opt_post_mlwf_seconds"] = 25.0
+                                push!(phases_run, "recovery_pdwf_joint" * vtag)
+                                passed = _run_phase!("recovery_pdwf_joint" * vtag, cfg_pdj, data_v, Int[Int(pd_win["num_wann"])],
+                                                     mesh, points, ref; auto_erfc=false, val_source=init_val_source)
+                            end
                         end
-                    end
+                    passed && break
+                  end
                 end
 
                 # Pre-compute Phase 2d multi-cut candidates so we can skip redundant 2b/2c on poisoned primary cuts
