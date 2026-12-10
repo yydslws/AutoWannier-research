@@ -225,7 +225,8 @@ function _count_ill_conditioned_virtual(E::Vector{Vector{Float64}}, C::Vector{Ma
     for b in 1:nb
         bot_b = minimum(e -> e[b], E)
         max_n2 = maximum(c -> sum(abs2, @view(c[:, b])), C)
-        if bot_b > win_hi + min_margin_eV && max_n2 > norm2_thr
+        if (bot_b > win_hi + min_margin_eV && max_n2 > norm2_thr) ||
+           (bot_b > win_hi + 3.0 && max_n2 > 100.0)
             first_bad = b
             break
         end
@@ -892,7 +893,7 @@ function build(pre_in, out, cli, report, state)
                         cfg["target_local_ids"]
                     n_below_pd = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
                     pd_min_nw = max(nf, min(n_below_pd, nb_cur - 2))
-                    pd_max_nw = min(nb_cur - 1, max(n_below_pd + 8, 2 * nf + 6, 18))
+                    pd_max_nw = min(nb_cur, max(n_below_pd + 8, 2 * nf + 6, 18))
                     pdwf_sets = select_pdwf_projector_sets(
                         pre, d.counts, data.E, data.C, data.S, tgt_ids_k;
                         min_nw=pd_min_nw, max_nw=pd_max_nw, max_sets=4)
@@ -904,16 +905,20 @@ function build(pre_in, out, cli, report, state)
                             cfg_pd["init_method"] = "pdwf"
                             cfg_pd["scdm_frozen"] = false
                             cfg_pd["pdwf_projector_ids"] = proj_ids
-                            cfg_pd["pdwf_mandatory_frozen_ids"] = tgt_ids_k
+                            # For sparse-frozen cross-gap windows (e.g. CaO where O 2p sits below win[1]),
+                            # freeze all bands <= win[2] whenever nw_p > n_below_pd to prevent valence-conduction gap ghosts.
+                            froz_ids_pd = (!isnothing(win) && sparse_frozen && nw_p > n_below_pd) ?
+                                [findall(x -> x <= win[2], e) for e in data.E] : tgt_ids_k
+                            cfg_pd["pdwf_mandatory_frozen_ids"] = froz_ids_pd
                             cfg_pd["pdwf_pmax"] = 0.90
                             cfg_pd["pdwf_pmin"] = 0.01
                             cfg_pd["pdwf_froz_max_eV"] = minimum(first.(data.E)) - 1.0
-                            cfg_pd["subspace_opt_mode"] = "damped_smv"
+                            cfg_pd["subspace_opt_mode"] = (nw_p < nb_cur) ? "damped_smv" : "none"
                             cfg_pd["subspace_opt_alpha"] = 0.5
                             cfg_pd["subspace_opt_lambda"] = 0.0
                             cfg_pd["subspace_opt_prox"] = 0.0
-                            cfg_pd["subspace_opt_iters"] = 300
-                            cfg_pd["subspace_opt_seconds"] = 60.0
+                            cfg_pd["subspace_opt_iters"] = 600
+                            cfg_pd["subspace_opt_seconds"] = 90.0
                             cfg_pd["use_MLWF"] = true
                             cfg_pd["mlwf_iterations"] = 1500
                             cfg_pd["mlwf_seconds"] = 120.0
@@ -978,8 +983,8 @@ function build(pre_in, out, cli, report, state)
                         cfg_smv["subspace_opt_alpha"] = 0.5
                         cfg_smv["subspace_opt_lambda"] = 0.0
                         cfg_smv["subspace_opt_prox"] = 0.0
-                        cfg_smv["subspace_opt_iters"] = 300
-                        cfg_smv["subspace_opt_seconds"] = 60.0
+                        cfg_smv["subspace_opt_iters"] = 800
+                        cfg_smv["subspace_opt_seconds"] = 90.0
                         cfg_smv["use_MLWF"] = true
                         cfg_smv["mlwf_iterations"] = 1500
                         cfg_smv["mlwf_seconds"] = 120.0
@@ -999,6 +1004,7 @@ function build(pre_in, out, cli, report, state)
                         if d.n <= 512
                             cfg_jm["scdm_entanglement"] = "erfc"
                             cfg_jm["pre_joint_smv"] = true
+                            cfg_jm["subspace_opt_optimizer"] = "lbfgs"
                         else
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
                             cfg_jm["subspace_opt_iters"] = 1500
@@ -1045,13 +1051,16 @@ function build(pre_in, out, cli, report, state)
                         b_sel = cfg_ref["selection"]["bands"]
                         cfg_ref["target_local_ids"] = [collect(b_sel .- semicore_dropped) for _ in 1:size(data_ref.ks, 2)]
                     end
+                    nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
                     if get(cfg_ref, "init_method", "scdm") in ("pdwf", "pdwf_seed")
+                        n_below_ref = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_ref.E)
                         cfg_ref["pdwf_mandatory_frozen_ids"] = !isnothing(win) ?
-                            [findall(x -> win[1] <= x <= win[2], e) for e in data_ref.E] :
+                            ((sparse_frozen && nw_ref > n_below_ref) ?
+                                [findall(x -> x <= win[2], e) for e in data_ref.E] :
+                                [findall(x -> win[1] <= x <= win[2], e) for e in data_ref.E]) :
                             cfg_ref["target_local_ids"]
                         cfg_ref["pdwf_froz_max_eV"] = minimum(first.(data_ref.E)) - 1.0
                     end
-                    nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
                     ptag = step_i == 1 ? "refined_kmesh" : "refined_kmesh_$(step_i)"
                     push!(phases_run, ptag)
                     n_before = length(results)

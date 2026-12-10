@@ -93,11 +93,13 @@ function select_pdwf_projector_sets(pre::AbstractString, counts::AbstractVector{
     ks_use = active_ks[1:step:end]
 
     # Accumulate Lowdin-orthonormalized orbital weights |S(k)^{1/2} C(k)|^2 over all bands
-    # up through the target manifold (1..max_target_idx) so deep bonding s/p shells (e.g. P 3s,
-    # W 6s, B 2s) below a narrow Ef window retain their full bonding weight.
+    # up through the target manifold (1..max_target_idx) with 2x weight on target_ids[k]
+    # so deep bonding shells (P 3s, W 6s, B 2s) stay ranked while true target CBM shells
+    # (e.g. Ca 4s) outrank diffuse split-zeta valence tails (e.g. Ca 5s).
     orb_w = zeros(Float64, n_ao)
     for k in ks_use
         nb_k = size(C[k], 2)
+        tset = Set(target_ids[k])
         tids = isempty(target_ids[k]) ? collect(1:nb_k) : collect(1:maximum(target_ids[k]))
         Sk = Hermitian(0.5 .* (Matrix(S[k]) .+ Matrix(S[k])'))
         F = eigen(Sk)
@@ -106,8 +108,9 @@ function select_pdwf_projector_sets(pre::AbstractString, counts::AbstractVector{
         C_low = S_half * @view(C[k][:, tids])
         @inbounds for mu in 1:n_ao
             s = 0.0
-            for j in axes(C_low, 2)
-                s += abs2(C_low[mu, j])
+            for (j, b) in enumerate(tids)
+                wt = (b in tset) ? 2.0 : 1.0
+                s += wt * abs2(C_low[mu, j])
             end
             orb_w[mu] += s
         end
