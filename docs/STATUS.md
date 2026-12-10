@@ -23,6 +23,14 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
    - **`2028789` (`p9-auto-fm`)**：17 体系纯 `--target auto --tolerance-meV 5.0`（零手工能窗，`manual_target=0`），覆盖 4 金属 + 7 跨带隙半导体 + 2 SOC + 1D + 2 缺陷超胞 + `TBG76`。
    - **`2028790` (`p9-w90-a`) & `2028791` (`p9-w90-b`)**：15 体系同网格、同初值 `A_initial`、修复输入后的 AutoWannier vs Wannier90 v3.1.0 公平头对头对照（孤立价带 + 跨带隙 + 金属 + SOC + 1D）。
 
+## 口径说明（12-10 复核，详见 `docs/research/review-1210.md`）
+
+- 上面那些 5 meV 的数字，都是在作业跑完后统一按 5 meV 算的；作业本身的门槛是 1 meV。通宵那批 13 个难体系里，全部目标带 RMS ≤5 meV 的有 7 个。按"全部目标带 RMS 和 Ef±2 eV RMS 都 ≤5 meV"算，只有 5 个：O₂Pb₂ 的 Ef±2 RMS 是 30.3 meV，hBN 没有 Ef±2 值。
+- W 的 3.956 meV 在 P6 和 P8 各有一条记录，但通宵两次重跑都是 5.71 meV（Ef±2 6.13），这个结果还没稳定复现。InPd 在 W 用的 `norm2_thr=30` 下退到 36.4 meV，说明还没有一套两者都能用的默认参数。
+- CaO 的 3.341 meV（`p8-finalize-1210/cao-feup`）是 `f84fc4b` 之前跑的，用的是人工给的 `window:-2,2`，报告里的人工参数计数还是旧统计方式下的 1。
+- TBG11164 的 0.155 meV 目前只是候选结果（`tbg11164-warm/.../candidates`），作业 2028748 还没跑完，最终报告也还没写出来。
+- 2026907 那次和 Wannier90 的对照已经作废，原因是 `aw.mmn` 的奇异值超过 1，InP 是 1.33，CaO 是 16.1。以 p9 的新对照为准。
+
 ## 剩余诚实缺口
 
 1. **共线 `Fe_up`（`p8-caofe` 最新 `20.09 meV / 0 假带`，自动诊断指出迭代未收敛且局部带误差 313 meV）与多原子金属（`Cu4Sc2`/`AgSc`、`InPd` 在 `norm2_thr=30` 下回退至 `36.4 meV`）**：尚未进 5 meV。
