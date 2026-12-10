@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-10 14:10 更新，按统一 `dev-lws` 最新实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径；全部 Wannier90 对照以修复后的 `p9`（15/15 正 $\Omega_I$）为准。每轮汇总时更新。
+2026-12-11 05:30 更新，按统一 `dev-lws`（`69a32c3`）最新留出集实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径；全部 Wannier90 对照以修复后的 `p9`（15/15 正 $\Omega_I$）为准。每轮汇总时更新。
 标记：✅ 已验证（有独立点 `status=passed` 数字）｜🟡 已实现、验证不足或部分失败｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证或 `quality_failed` 的功能不标 ✅。**
 
@@ -15,8 +15,8 @@
 | 一维体系 | ✅ | `1D_chain` 零手工窗 `--target auto`（自动 `[16,1,1]`, `[-1.5,+1.5] eV`, `nw=8`）实测 **`0.007 meV / Max 0.010 meV / dEg 0.009 meV / 0 假带 PASSED`**（修复后 W90 公平对照 **`0.006 meV / 0 假带`**） |
 | 金属 | ✅ 开发集 W / InPd / Fe / AgSc / Cu4Sc2 全过；盲测 12 金属 18/18 | 12-10 精确 PAO 重叠矩阵后：Fe_up 1.71、AgSc 1.86、Cu4Sc2 3.80、InPd 3.11、W 3.87 meV；冻结盲测（Al、Nb、NiAl、Pd、Pt、Ti、Co、CoPt、Cr、FeCo、Ni、Ni3Al，磁性分上下自旋）18/18 通过，旧代码 9/18。详见 STATUS“12-10 晚” |
 | 普通超胞（~100 原子） | ✅（DFT & UMM 默认全过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 DFT `2.292 meV PASSED` / UMM `2.754 meV PASSED`（0 假带）**；**`MoS₂` 2D 纠缠 d 带默认 `0.136 meV / 0 假带 PASSED`**；TBG148 `2.117 meV PASSED` |
-| 千原子 | ✅（6² 默认过）/ 🟡（4² 纯默认 `5.24 meV`） | `TBG1084`（`mulliken` 暖缓存 `p8-tbglrg`）：`6×6` 自动 `nb=48/nw=8` **`4.521 meV / 0 假带 PASSED`**（3.3 min，峰值 RAM 7.17 GB）；纯默认 `4×4` `5.241 meV / 0 假带`（9.11 GB）；调参 `6×6 nw=32` `0.562 meV PASSED`；`TBG3676` `1.093 meV PASSED` |
-| 万原子 | ✅（暖缓存 `tbg-6.toml` 正式 `rc=0 PASSED`）/ 🟡（纯零参待收口） | `TBG11164`（11,164 原子 / 145,132 轨道，`p10-11164/out_tbg6/report.json`，`023875d` 原子 `mv` 修复后）：**`status=passed, rc=0`，Target RMS `0.067 meV` / Max `0.398 meV`（`< 2.2%` 平带带宽）/ `0` 假带 / 带隙差 `0.215 meV` / 72.4 min / 峰值内存 `72.34 GB`** |
+| 千原子 | ✅（`--target auto` 零参全过） | `TBG1084 --target auto`（`69a32c3`, `p14-overnight`, 自动 `4×4→6×6`）：**`1.986 meV` / Max `6.40 meV` / `0 假带 PASSED`**（`nw=24`, 26.6 min）；历史 `6×6 nw=32` `0.562 meV PASSED`；`TBG3676` `1.093 meV PASSED` |
+| 万原子 | ✅（`--target auto` 正式含留出集 `rc=0 PASSED`） | `TBG11164 --target auto`（11,164 原子 / 145,132 轨道，`69a32c3`, `p14-overnight/out/tbg11164_auto/report.json`, `manual_target=0`）：**`status=passed, rc=0`，`[3,3,1]` 留出集 `0.107 meV` / Max `0.508 meV`（1.4% 平带带宽）/ `0` 假带 / 带隙差 `0.172 meV`**（选择集 `0.579 meV`；`./autowannier check` 验证平带带宽 `35.85 meV`，`edge/origin=1.15e-4`）；`tbg-6.toml` 暖缓存亦 `0.067 meV PASSED` |
 | 缺陷超胞 | ✅ `MoS74` & `Si63` 双过！ | **`MoS74` 隙内 2 带 `0.012 meV / 0 假带 PASSED`**、`--target auto` **`0.041 meV / 0 假带 PASSED`**；**`Si63` 3 带 $t_2$ 空位态（`6³`, `nw=6`, `p8-5mev`）`0.922 meV` RMS / `3.041 meV` Max / `0` 假带 PASSED (`rc=0`)** |
 
 ## B. 能带与自旋类型
@@ -26,7 +26,7 @@
 | 孤立能带快速路径（不解纠缠） | ✅ | 0.3 eV 能隙判据与小原胞孤立前缀自动分支（`gaussian`/`erfc` 均支持）；12 个孤立 TMD 0.001–0.04 meV，3D `GaP`/`AsB`/`O2Pb2` 价带默认路径均 `PASSED` |
 | 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` + 2D WS 已在 TBG76（2.292 meV）、TBG1084（0.562 meV）、TBG3676（1.093 meV）通过；TBG11164 按带序重跑验证中 |
 | SOC 非磁 | ✅（零手工窗双过） | **2D 与 3D 零手工窗 `--target auto`（`manual_target=0`）双双过关（0 假带）**：**`Bi₂Se₃_SOC`** **`2.377 meV PASSED`**（W90 公平对照 `5.605 meV / 0g`，旧默认 `14²` 达 `0.646 meV`）；**`MoTe₂_SOC`** **`3.273 meV PASSED`**（W90 `110.95 meV / 23g`） |
-| 共线磁性 | ✅ Fe 上下自旋 + 盲测 Co / CoPt / Cr / FeCo / Ni / Ni3Al 上下自旋全过 | 精确重叠逐通道生效；Fe_up 1.71、Fe_dn 3.81 meV（nw=18 spd）；盲测 Ni_dn 83 → 3.05、Co_up 11.8 → 3.62 meV |
+| 共线磁性 | ✅ Fe 上下自旋 + 盲测 6 种铁磁/反铁磁全过 + 7/7 磁矩物性对账 | 精确重叠逐通道生效；`5 meV` 开发集 `Fe_up 1.71` / `Fe_dn 3.81`、`1 meV` 冲刺 **`Fe_up 0.865` / `Fe_dn 0.741 meV`** 双通道破 1 meV；`./autowannier check` 实测 7/7 磁矩全部吻合 DFT/实验：`Fe 2.265`、`Ni 0.615`、`Co 1.632`、`FeCo 2.295 μB/atom`、`CoPt 2.309`、`Ni₃Al 0.709 μB/f.u.`、反铁磁 `Cr 0.0002 μB/cell` |
 | 非共线磁性 | 🔴 | 无代码、无数据；现有 SOC 路径强制偶数/Kramers，对磁性是错的 |
 
 ## C. 输入
