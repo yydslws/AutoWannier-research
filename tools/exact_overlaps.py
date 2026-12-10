@@ -6,8 +6,9 @@ outer window reaches the 18 bands an spd model needs). This tool integrates the 
 products numerically (Gauss-Legendre lens quadrature around the bond, OpenMX four-point radial
 interpolation), adapted from the archived 2D exact_pao.py, for arbitrary 3D b-vectors.
 
-Input: a DeepH v0 directory (lat.dat, site_positions.dat, element.dat, orbital_types.dat,
-overlaps.h5) and the OpenMX input that produced it (species -> PAO file). The b = 0 limit must
+Input: a DeepH v0 directory (lat.dat, site_positions.dat, element.dat, orbital_types.dat, overlaps.h5)
+or a DeepH v1 directory (POSCAR, info.json, overlap.h5; dock orbital order) and the OpenMX input that
+produced it (species -> PAO file). Spinful inputs give the spatial (per-spin-channel) blocks. The b = 0 limit must
 reproduce overlaps.h5 (atol 2e-5 by default, rtol 1e-3) or the tool refuses to write a result.
 Coordinates: Angstrom in / out; radial grids are Bohr internally.
 
@@ -89,6 +90,60 @@ def species_pao(openmx_dat):
     return table
 
 
+def openmx_to_wiki(l):
+    """DeepH-dock BASIS_TRANS_OPENMX2WIKI: v1 orbital k of a shell is OpenMX orbital perm[k]."""
+    if l == 0:
+        return np.array([0])
+    if l == 1:
+        return np.array([1, 2, 0])
+    if l == 2:
+        return np.array([2, 4, 0, 3, 1])
+    return np.concatenate([np.arange(2 * l, -1, -2), np.arange(1, 2 * l, 2)])
+
+
+def read_v0(pre):
+    lat = np.loadtxt(pre / "lat.dat")
+    pos = np.loadtxt(pre / "site_positions.dat", ndmin=2).T
+    elements = [SYMBOLS[int(round(float(z)))] for z in np.atleast_1d(np.loadtxt(pre / "element.dat"))]
+    types = [list(map(int, line.split())) for line in (pre / "orbital_types.dat").read_text().splitlines() if line.strip()]
+    with h5py.File(pre / "overlaps.h5") as f:
+        refs = {tuple(ast.literal_eval(k)): f[k][:] for k in f}
+    return lat, pos, elements, types, refs, None
+
+
+def read_v1(pre):
+    lines = (pre / "POSCAR").read_text().splitlines()
+    scale = float(lines[1].split()[0])
+    lat_rows = np.array([[float(x) for x in lines[i].split()[:3]] for i in (2, 3, 4)])
+    if scale < 0:
+        scale = (-scale / abs(np.linalg.det(lat_rows))) ** (1 / 3)
+    lat = (lat_rows * scale).T
+    species, amounts = lines[5].split(), [int(x) for x in lines[6].split()]
+    mode = 8 if lines[7].strip().lower().startswith("s") else 7
+    n_at = sum(amounts)
+    coords = np.array([[float(x) for x in lines[mode + 1 + i].split()[:3]] for i in range(n_at)])
+    pos = (lat @ coords.T).T if lines[mode].strip().lower().startswith("d") else coords * scale  # (n_atoms, 3)
+    elements = [el for el, m in zip(species, amounts) for _ in range(m)]
+    info = json.loads((pre / "info.json").read_text())
+    types = [list(info["elements_orbital_map"][el]) for el in elements]
+    counts = [sum(2 * l + 1 for l in tt) for tt in types]
+    refs = {}
+    with h5py.File(pre / "overlap.h5") as f:
+        pairs, bounds, shapes, entries = f["atom_pairs"][:], f["chunk_boundaries"][:], f["chunk_shapes"][:], f["entries"][:]
+    for p, (a, b), (r0, r1) in zip(pairs, shapes, zip(bounds[:-1], bounds[1:])):
+        i, j = int(p[3]), int(p[4])
+        blk = np.asarray(entries[r0:r1]).reshape(int(a), int(b))
+        refs[(int(p[0]), int(p[1]), int(p[2]), i + 1, j + 1)] = blk[:counts[i], :counts[j]].real
+    perms = []
+    for tt in types:
+        off, idx = 0, []
+        for l in tt:
+            idx.extend(openmx_to_wiki(l) + off)
+            off += 2 * l + 1
+        perms.append(np.array(idx))
+    return lat, pos, elements, types, refs, perms
+
+
 G = {}  # worker globals
 
 
@@ -154,10 +209,8 @@ def main():
     ap.add_argument("--atol", type=float, default=2e-5, help="b=0 audit absolute tolerance (with rtol 1e-3)")
     a = ap.parse_args()
     pre = Path(a.deeph)
-    lat = np.loadtxt(pre / "lat.dat") / BOHR
-    pos = np.loadtxt(pre / "site_positions.dat", ndmin=2).T / BOHR
-    elements = [SYMBOLS[int(round(float(z)))] for z in np.atleast_1d(np.loadtxt(pre / "element.dat"))]
-    types = [list(map(int, line.split())) for line in (pre / "orbital_types.dat").read_text().splitlines() if line.strip()]
+    lat, pos, elements, types, refs, perms = read_v1(pre) if (pre / "POSCAR").exists() and (pre / "overlap.h5").exists() else read_v0(pre)
+    lat = lat / BOHR; pos = pos / BOHR
     paos = species_pao(a.openmx_dat)
     rad = [load_pao(paos[el], [tt.count(l) for l in range(max(tt) + 1)]) for el, tt in zip(elements, types)]
     cut = [max(g[-1] for _, g, _, _ in rr) for rr in rad]
@@ -165,13 +218,13 @@ def main():
     off = np.r_[0, np.cumsum(counts)]
     bs_ang = np.array(json.loads(Path(a.bvecs).read_text()), dtype=float).reshape(-1, 3)
     bs = bs_ang * BOHR
-    with h5py.File(pre / "overlaps.h5") as f:
-        refs = {tuple(ast.literal_eval(k)): f[k][:] for k in f}
     keys = sorted(refs)
     state = dict(pos=pos, lat=lat, bs=bs, rad=rad, cut=cut, counts=counts, quality=tuple(a.quality))
     t0 = time.time()
     with Pool(a.workers, initializer=init_worker, initargs=(state,)) as pool:
         results = dict(pool.map(block, keys, chunksize=max(1, len(keys) // (4 * a.workers))))
+    if perms is not None:  # DeepH v1 (dock "wiki") orbital order
+        results = {k: v[:, perms[k[3] - 1], :][:, :, perms[k[4] - 1]] for k, v in results.items()}
     worst = 0.0; worst_info = None
     for k in keys:
         s = refs[k]; diff = results[k][0].real - s

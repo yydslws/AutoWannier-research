@@ -112,7 +112,8 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
         push!(which, (r, sgn))
     end
     stamp = join([string(f, ":", filesize(joinpath(deeph_dir, f)), ":", mtime(joinpath(deeph_dir, f)))
-                  for f in ("overlaps.h5", "lat.dat", "site_positions.dat", "orbital_types.dat")], "|")
+                  for f in ("overlaps.h5", "lat.dat", "site_positions.dat", "orbital_types.dat", "overlap.h5", "POSCAR", "info.json")
+                  if isfile(joinpath(deeph_dir, f))], "|")
     key = bytes2hex(sha256(join((realpath(deeph_dir), stamp, realpath(openmx_dat), string(quality),
                                  join([join(round.(b; digits=10), ",") for b in reps], ";")), "#")))[1:24]
     dir = isnothing(cache_dir) ? mktempdir() : cache_dir
