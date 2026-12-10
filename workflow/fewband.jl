@@ -217,7 +217,7 @@ end
 non-orthogonal overlap ill-conditioning (max_k ||C_{:,b}||_2^2 > norm2_thr), which otherwise
 causes the midpoint overlap M(k,b) to exceed unitarity (sigma_max >> 1, Omega_I < 0)."""
 function _count_ill_conditioned_virtual(E::Vector{Vector{Float64}}, C::Vector{Matrix{ComplexF64}},
-                                        win_hi::Float64; norm2_thr::Float64=40.0,
+                                        win_hi::Float64; norm2_thr::Float64=30.0,
                                         min_margin_eV::Float64=10.0, spinful::Bool=false)
     isempty(E) && return 0
     nb = minimum(length, E)
@@ -525,8 +525,9 @@ function build(pre_in, out, cli, report, state)
         report["manual_parameters"] = manual
         report["manual_parameter_count"] = length(manual)
         mesh = params["kmesh"]
+        scdm_basis = String(get(opts, "scdm_basis", d.n > 4096 ? "mulliken" : "lowdin"))
         cfg = Dict{String,Any}("kmesh" => mesh, "num_band" => params["num_band"], "fermi_level" => eff_ef, "eigensolver" => backend,
-            "scdm_entanglement" => params["scdm_entanglement_kernel"], "scdm_basis" => "lowdin", "scdm_anchor" => "optimal",
+            "scdm_entanglement" => params["scdm_entanglement_kernel"], "scdm_basis" => scdm_basis, "scdm_anchor" => "optimal",
             "scdm_mu" => eff_ef, "scdm_sigma" => params["scdm_sigma"], "scdm_frozen" => true, "scdm_allow_rank_deficient_init" => (params["subspace_opt_mode"] != "none"),
             "target_policy" => "frozen_window", "scdm_frozen_policy" => "window",
             "subspace_opt_mode" => params["subspace_opt_mode"], "subspace_opt_optimizer" => params["subspace_opt_optimizer"], "subspace_opt_prox" => params["subspace_opt_prox"],
