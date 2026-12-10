@@ -203,6 +203,7 @@ isdefined(Main, :_propose_norm_cliff_cuts) || include(joinpath(@__DIR__, "..", "
     cut_nbs = [c[2] for c in cuts]
     @test 8 in cut_nbs   # stops right before the band-9 norm cliff (400)
     @test !(9 in cut_nbs) # must NOT jump over the cliff
+    @test allunique(cut_nbs)
 
     # Real-space H(R) decay audit
     mktempdir() do d

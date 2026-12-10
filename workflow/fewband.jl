@@ -458,6 +458,15 @@ function _propose_norm_cliff_cuts(E::Vector{Vector{Float64}}, C::Vector{Matrix{C
         push!(cuts, ("tight", nb_tight, true))
         push!(seen, nb_tight)
     end
+    # 1b. Relaxed cut (norm2 <= 200, >= 12 eV above the window): more disentanglement room without the far
+    # ill-conditioned virtuals. Cu4Sc2 needs it (relaxed nb=54: 3.80 meV vs cliff nb=56: 6.03, step2 nb=50: 13.8);
+    # the selection set decides between the cuts.
+    nd_relax = _count_ill_conditioned_virtual(E, C, win_hi; norm2_thr=200.0, min_margin_eV=12.0, spinful=spinful)
+    nb_relax = clamp(nb_full - nd_relax, min_keep, nb_full)
+    if !(nb_relax in seen) && nb_relax >= min_keep
+        push!(cuts, ("relaxed", nb_relax, true))
+        push!(seen, nb_relax)
+    end
     # 2. Natural norm-cliff cut above nb_cur: stop right before the first >2.5x norm jump or >260 cliff
     b_cliff = nb_full + 1
     for b in (nb_cur + 1):nb_full
