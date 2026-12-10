@@ -16,6 +16,9 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 - **冻结盲测集**（`docs/benchmark-protocol.md`，代码 `a1d0b59`，未据盲测调参）：**36/37 通过**（旧代码 25/37）。12 金属 18 个算例全部通过（旧 9/18）：Ni_dn 83 → 3.05、Pd 23.2 → 3.44、NiAl 30.1 → 2.84、Ni_up 13.2 → 2.75、Co 11.8 / 9.2 → 3.62 / 2.74、FeCo_up 9.9 → 2.90、Nb 6.7 → 3.32。3D 化合物 8/8（B2Hf 7.06 → 3.55），2D 6/6。1 meV 容差：CaO 1.97 → 0.47 通过，W 3.74 → 2.17 仍不过。
 - **变差但仍通过**：Cr 1.6–1.8 → 3.6–4.1、FeCo_dn 2.72 → 4.14、Ni3Al_up 3.80 → 4.66 meV（盲测，未调参）。
 - 数据：w003 `autowannier-data/algo-1210/`（开发集）、`blind-regress-1210/`（旧）、`blind-regress2-1210/`（新）。
+- **合并 Codex P0–P2 后复测（12-11）**：合并后 Cu4Sc2 退到 6.00 / 10.1 meV ✗（两次运行），原因是 Phase 2d 的 relaxed 外窗截断被 step2 / cliff 取代（单节点对照：合并前 3.95 ✓，合并后改回 cg 优化器 5.65 ✗）。`7a214d5` 把 relaxed 截断加回、与 norm-cliff 截断并存后，**开发集 15/15 通过，总耗时 7206 s**（Cu4Sc2 4.86，AgSc 1.86，Fe_up 1.86，其余与 H 组持平）。
+- **已知问题：墙钟时间截止导致结果随负载波动**。多个优化阶段按秒数截止，同一代码同一算例两次运行可差 6.0 vs 10.1 meV（Cu4Sc2）；Cu4Sc2 现在的 4.86 meV 也贴近阈值。下一步应改为以迭代步数为主、时间只作兜底。
+- **w003 上跑 `wannier90.x`（caihz 版）**需要 `LD_LIBRARY_PATH=/opt/intel/compilers_and_libraries_2020.1.217/linux/mkl/lib/intel64:$LD_LIBRARY_PATH FI_PROVIDER=tcp I_MPI_FABRICS=shm`，否则缺 MKL 库或 MPI 初始化失败，契约测试的外部交叉检查会报 `error`。
 
 ## 阶段进展总览（统一在 `dev-lws`，`1d2ceb3` + 本轮金属冻结/精化修复）
 
