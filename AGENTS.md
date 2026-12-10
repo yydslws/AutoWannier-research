@@ -5,7 +5,8 @@ Work on `dev-lws` in RJ-Xue/AutoWannier. Also push every `dev-lws` update to
 The user explicitly requested both destinations on 2026-11-19. Verify and report
 both outcomes separately; do not force-push or update either repository's main.
 This checkout configures origin with both push URLs; research is also available
-as a named remote. Fetch/pull continues from RJ-Xue/AutoWannier.
+as a named remote. Fetch/pull from yydslws/AutoWannier-research (origin's
+fetch URL since 2026-12-10): new commits land there first, and RJ-Xue may lag.
 After pushing, check that both repositories' `dev-lws` point to the same commit
 (`git ls-remote` on each). If one has fallen behind, fast-forward it and report;
 RJ-Xue had silently lagged 65 commits until 2026-12-10.
