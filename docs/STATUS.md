@@ -8,6 +8,15 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 
 - 架构：`docs/architecture.md`｜路线与验收：`docs/roadmap.md`｜能力现状：`docs/capability-matrix.md`｜外部基准：`docs/research/p2-external-benchmark.md`｜独立复核：`docs/research/review-1209.md`、`docs/research/review-1210.md`
 
+## 12-10 晚：上游算法改进（留出集口径，容差 5 meV）
+
+- **精确有限 b 重叠矩阵**（`overlap_mode = exact_pao`，`tools/exact_overlaps.py`）：用 OpenMX PAO 直接积分 ⟨φ|e^{−ib·r}|φ⟩，支持 v0 / v1、共线自旋通道、SOC 旋量基、1D / 2D / 3D；自检不过时先加密积分重试，仍不过才退回中点近似。中点近似在高能带上 M 的最大奇异值达 2.6–407，过渡金属因此建不出 spd 模型；用精确积分后 ≤ 1。无 `position_matrix.h5` 时同时给出 PAO 位置矩阵。
+- **选择与流程**：密集选择集（发现 hBN 在 Γ 附近的假带尖峰）；冻结窗外扩余量；第 3 阶段同时加密第二候选；PDWF 在切过的外窗与完整外窗上各跑一遍；3D 小原胞先跑 PDWF；外部 Wannier90 / Wannier.jl 交叉检查只在有 `wannier90.x` 时运行（原占总时长 40–50%）。
+- **开发集 15/15 通过**，总耗时 13136 s → 8049 s（−39%）：Fe_up 6.7–9.1 ✗ → **1.71**（nw=18 spd），Cu4Sc2 11.7 ✗ → **3.80**，AgSc 7.15 ✗ → **1.86**，hBN 2.67（3 条假带）✗ → **0.43**，CaO 4.84 → 1.54，InP 3.6 → 1.77，W 3.87，InPd 3.11，O₂Pb₂ 4.41，Fe_dn 3.81，AsB 3.85，Bi₂Se₃-SOC 1.88，MoTe₂-SOC 2.44，MoS₂ 0.086，1D 链 0.008 meV。
+- **冻结盲测集**（`docs/benchmark-protocol.md`，代码 `a1d0b59`，未据盲测调参）：**36/37 通过**（旧代码 25/37）。12 金属 18 个算例全部通过（旧 9/18）：Ni_dn 83 → 3.05、Pd 23.2 → 3.44、NiAl 30.1 → 2.84、Ni_up 13.2 → 2.75、Co 11.8 / 9.2 → 3.62 / 2.74、FeCo_up 9.9 → 2.90、Nb 6.7 → 3.32。3D 化合物 8/8（B2Hf 7.06 → 3.55），2D 6/6。1 meV 容差：CaO 1.97 → 0.47 通过，W 3.74 → 2.17 仍不过。
+- **变差但仍通过**：Cr 1.6–1.8 → 3.6–4.1、FeCo_dn 2.72 → 4.14、Ni3Al_up 3.80 → 4.66 meV（盲测，未调参）。
+- 数据：w003 `autowannier-data/algo-1210/`（开发集）、`blind-regress-1210/`（旧）、`blind-regress2-1210/`（新）。
+
 ## 阶段进展总览（统一在 `dev-lws`，`1d2ceb3` + 本轮金属冻结/精化修复）
 
 1. **三层自适应闭环架构与四项关键修复已落地并实测验证**：

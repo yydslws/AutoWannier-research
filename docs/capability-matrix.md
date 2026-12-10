@@ -13,7 +13,7 @@
 | 二维小原胞，非磁无 SOC | ✅ | 26 材料独立 1000 点，全部目标带 RMS 中位 0.043 meV，24/26 < 1 meV（L7）；2D WS 回归 hBN `0.0269 meV`、MoS₂ `0.1387 meV`（空缓存独立复跑 `2026779` 通过） |
 | 三维小原胞 | ✅ 孤立价带 5/5 + 零手工窗跨带隙 5/5 全过 | **零手工窗 `--target auto`（`manual_target=0`）跨带隙（价带+导带，全 `rc=0 PASSED`, 0 假带）**：`MoS₂` **`0.098`**、`hBN` **`2.685`**、`O₂Pb₂` **`3.783`**、`CaO` **`3.987`**、`InP` **`4.761 meV`**（同网格修复后 Wannier90 公平对照：`0.112` / `6.088` / `45.681` / `7.811` / `36.876 meV`，双侧全 0 假带、正 $\Omega_I$）；孤立价带 `--target auto:valence` 5/5 全部 `< 3 meV`（`GaP`/`AsB`/`O₂Pb₂` 与 W90 精确对齐） |
 | 一维体系 | ✅ | `1D_chain` 零手工窗 `--target auto`（自动 `[16,1,1]`, `[-1.5,+1.5] eV`, `nw=8`）实测 **`0.007 meV / Max 0.010 meV / dEg 0.009 meV / 0 假带 PASSED`**（修复后 W90 公平对照 **`0.006 meV / 0 假带`**） |
-| 金属 | ✅ 2D + 3D `W`/`InPd`/`Fe_dn`/`Fe_up` 四全过 / 🟡 `AgSc`(精化中)、`Cu4Sc2` | 2D NbSe₂（0.002 meV）通过；**3D 金属与共线磁性零手工窗 `--target auto`（`manual_target=0`, 全 `Ef±2 RMS ≤ 4.0 meV`, `0` 假带）**：**`W` `3.957 meV PASSED`**（W90 `6.686`）、**`InPd` `3.130 meV PASSED`**（与 `W` 同码双过！）、**`Fe_dn` `2.874–3.931 meV PASSED`**（W90 `89.22/49g`）、**`Fe_up` `2.414 meV PASSED`**（`p10-agent` 3 轮闭环，`12³`, `nb=20`, `nw=18`, W90 `45.48/7g`）；`AgSc` 新紧外窗 `nb=15` 粗网格已从 `117.6 (5g)` 骤降至 `21.39 meV / 0g` 精化中；`Cu4Sc2` 验证中 |
+| 金属 | ✅ 开发集 W / InPd / Fe / AgSc / Cu4Sc2 全过；盲测 12 金属 18/18 | 12-10 精确 PAO 重叠矩阵后：Fe_up 1.71、AgSc 1.86、Cu4Sc2 3.80、InPd 3.11、W 3.87 meV；冻结盲测（Al、Nb、NiAl、Pd、Pt、Ti、Co、CoPt、Cr、FeCo、Ni、Ni3Al，磁性分上下自旋）18/18 通过，旧代码 9/18。详见 STATUS“12-10 晚” |
 | 普通超胞（~100 原子） | ✅（DFT & UMM 默认全过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 DFT `2.292 meV PASSED` / UMM `2.754 meV PASSED`（0 假带）**；**`MoS₂` 2D 纠缠 d 带默认 `0.136 meV / 0 假带 PASSED`**；TBG148 `2.117 meV PASSED` |
 | 千原子 | ✅（6² 默认过）/ 🟡（4² 纯默认 `5.24 meV`） | `TBG1084`（`mulliken` 暖缓存 `p8-tbglrg`）：`6×6` 自动 `nb=48/nw=8` **`4.521 meV / 0 假带 PASSED`**（3.3 min，峰值 RAM 7.17 GB）；纯默认 `4×4` `5.241 meV / 0 假带`（9.11 GB）；调参 `6×6 nw=32` `0.562 meV PASSED`；`TBG3676` `1.093 meV PASSED` |
 | 万原子 | ✅（暖缓存 `tbg-6.toml` 正式 `rc=0 PASSED`）/ 🟡（纯零参待收口） | `TBG11164`（11,164 原子 / 145,132 轨道，`p10-11164/out_tbg6/report.json`，`023875d` 原子 `mv` 修复后）：**`status=passed, rc=0`，Target RMS `0.067 meV` / Max `0.398 meV`（`< 2.2%` 平带带宽）/ `0` 假带 / 带隙差 `0.215 meV` / 72.4 min / 峰值内存 `72.34 GB`** |
@@ -26,7 +26,7 @@
 | 孤立能带快速路径（不解纠缠） | ✅ | 0.3 eV 能隙判据与小原胞孤立前缀自动分支（`gaussian`/`erfc` 均支持）；12 个孤立 TMD 0.001–0.04 meV，3D `GaP`/`AsB`/`O2Pb2` 价带默认路径均 `PASSED` |
 | 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` + 2D WS 已在 TBG76（2.292 meV）、TBG1084（0.562 meV）、TBG3676（1.093 meV）通过；TBG11164 按带序重跑验证中 |
 | SOC 非磁 | ✅（零手工窗双过） | **2D 与 3D 零手工窗 `--target auto`（`manual_target=0`）双双过关（0 假带）**：**`Bi₂Se₃_SOC`** **`2.377 meV PASSED`**（W90 公平对照 `5.605 meV / 0g`，旧默认 `14²` 达 `0.646 meV`）；**`MoTe₂_SOC`** **`3.273 meV PASSED`**（W90 `110.95 meV / 23g`） |
-| 共线磁性 | ✅ `Fe_dn` & `Fe_up` 双通道全过（零手工窗！） | 自动自旋识别、`spin_channel="up"/"dn"` 拆通道（含 `R_pos` 切片）与缓存隔离全通（单测 9/9 + CLI 契约 8/8）；真实 bcc Fe（OpenMX→DeepH v1 + `position_matrix.h5`，`--target auto` 零手工窗 `[-2,+2] eV`）：**`dn` 通道 `2.874 meV / Ef±2 2.874 / 0 假带 PASSED`**（`10³`, `nw=13`），**`up` 通道 `2.414 meV / Ef±2 2.414 / Max 27.1 / 0 假带 PASSED`**（`p10-agent` `12³`, `nb=20`, `nw=18`） |
+| 共线磁性 | ✅ Fe 上下自旋 + 盲测 Co / CoPt / Cr / FeCo / Ni / Ni3Al 上下自旋全过 | 精确重叠逐通道生效；Fe_up 1.71、Fe_dn 3.81 meV（nw=18 spd）；盲测 Ni_dn 83 → 3.05、Co_up 11.8 → 3.62 meV |
 | 非共线磁性 | 🔴 | 无代码、无数据；现有 SOC 路径强制偶数/Kramers，对磁性是错的 |
 
 ## C. 输入
@@ -47,6 +47,7 @@
 | 稠密广义本征 | ✅ | 小原胞（`n≤256`）保留全带求解（含验证点），消除 `near_fermi` 截断导致跨 k 点带序错位 |
 | 稀疏移位求逆（Pardiso+Block Krylov-Schur / Arpack） | ✅ | 统一后端自动分层（`n≤512` 稠密，`n>512` 稀疏；`n≥4096 & nb≥16` 自动走 `jobs/block_krylov_schur.jl` 多右端块 Krylov-Schur），实测提速 **2.55×（TBG1084: 58.5 s）** / **2.40×（TBG11164: 10.8 min）**，逐带差 `<2.1e-9 meV` |
 | 多节点分布式求解 | ✅ | BSD-2 `workflow/petsc_slepc_solver.py` 真正多节点 MPI（`MPIAIJ` 行切片 + `MUMPS`），在 `w003` 双节点 32 进程（`node4+node6`）实测 `TBG1084`（`n=14,092, nb=40`）286.1 s，与单节点 Pardiso 最大差 **`6.339e-14 eV`** |
+| 重叠矩阵 M(k,b) | ✅ 精确 PAO 积分（小原胞，需 OpenMX 输入） | `overlap_mode = exact_pao`：v0 / v1、共线、SOC、1D / 2D / 3D；b=0 自检；无输入或 n > 256 时用中点近似。中点近似在高能带最大奇异值 2.6–407，精确积分 ≤ 1（`docs/research/overlap-m-check-1210.md`） |
 | 本征态/重叠缓存 | ✅ | `eigen_cache.jl` 支持双版本兼容、TRS 折叠、严格超集切片、惯性计数缓存、共线通道隔离、解耦邻点缓存（35/35 单测 + TBG1084/11164 实测） |
 | 费米能（电子数 + 惯性计数） | 🟡 | `inertia.jl` 可用；已在 `target_count` 路径加入 $E_F$ 距最近带 `< 10 meV` 时缺少 `n_valence` 的自动告警（防止 TBG11164 式误判） |
 | 目标空间：能窗 / N 条带 / 轨道 | ✅（实现完成，全类实测在跑） | 统一 CLI 支持 `window:a,b`、`abs-window:a,b`、`halfwidth:x`、`count:N`、`auto`、`auto:fermi`、`auto:valence`；`f84fc4b` 将 `--target auto` 升级为按体系自动选带（超胞孤立平带/隙内缺陷态、金属 `Ef±2.0 eV`、半导体/绝缘体跨带隙近费米能窗 `[min(Ef-1.5,VBM-0.5), max(Ef+1.5,CBM+0.5)]`），并修复 `manual_parameter_count` 完整计入目标参数与输入覆盖；17 体系零能窗实测正在 `p9-auto-fm` 运行 |
