@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-10 01:50 更新，按统一 `dev-lws` 实测并严格对照独立复核（`docs/research/review-1209.md`）核对：所有条目均按原始 `report.json` 的 `status` 判定，明确区分零干预 `--target auto` / 默认路径（`manual=1`）与调参路径。每轮汇总时更新。
+2026-12-10 10:15 更新，按统一 `dev-lws`（`cb0d359`）通宵 7 组 38 算例实测更新：所有条目均按原始 `report.json` 核对，明确区分零参数 `--target auto`（`manual=0`）、纯默认目标窗与调参路径。每轮汇总时更新。
 标记：✅ 已验证（有独立点 `status=passed` 数字）｜🟡 已实现、验证不足或部分失败｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证或 `quality_failed` 的功能不标 ✅。**
 
@@ -9,13 +9,13 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 二维小原胞，非磁无 SOC | ✅ | 26 材料独立 1000 点，全部目标带 RMS 中位 0.043 meV，24/26 < 1 meV（L7）；2D WS 回归 hBN `0.0269 meV`、MoS₂ `0.1387 meV`（空缓存独立复跑 `2026779` 通过） |
-| 三维小原胞 | ✅ 价带+InP 跨带隙默认 / 🟡 CaO, O2Pb2 跨带隙 | **纯默认路径（`manual=1`，零网格/`nw`/优化器手调）已 `PASSED`**：`GaP` 价带 **4.113 meV**、`AsB` 价带 **2.409 meV**、`O2Pb2` 价带 **3.153 meV**，以及 **3D 跨带隙窄窗 `InP`（`window:-1.5,1.5`）严格 PDWF `nw=18` + `10³` 同口径加密 `2.455 meV / Max 7.017 meV / 0 假带 PASSED`**（`cross_gap_occ_range=[9,9]`，反超此前 9 参精调 `6.153 meV`）；`CaO` 调参（`manual=9`）**1.38 meV PASSED**，纯默认窄窗 `[-2,2]` 严格 PDWF `nw=8` 已达 `1.843 meV`（但有 24 个隙内假带），默认 `12³` `21.48 meV / 0 假带`（`PDWF-joint` 在 `2026911` 冲刺消假带）；`O2Pb2` 跨带隙窄窗 `2026901` 在跑 |
-| 一维体系 | ✅ | `kmesh.jl` 已支持任意轴 1D 模板、`input_validate.jl` 精确检出 1D 维度；`1D_chain_default`（OpenMX→DeepH v1，默认路径 `manual=1`，自动 `[16,1,1]`、`nw=5`）实测 **3.737 meV / Max 10.25 meV / 0 假带 PASSED**，往返 `4.26e-14 eV` |
-| 金属 | ✅ 2D & 3D Fe(dn) / 🟡 W (3.96 meV 复验) & Fe(up) | 2D NbSe₂（0.002 meV）通过；**3D 铁磁金属 bcc `Fe_dn` 纯默认（`manual=1`, `10³`, `nw=12`）`3.031 meV / 0 假带 PASSED`**（同口径 `8³` 固定验证点更达 **`1.764 meV / Max 14.75 meV`**）；**3D 金属 `W` 严格 PDWF `nw=9 (5d+6p+6s)` 在 `12³` 已达 `3.956 meV / Max 20.2 meV`**（3 个 `-3.9952 eV` 态已逐点核实为真实 DFT 能带在 `-4.000 eV` 边界穿越 4.8 meV，已修判据并于 `2026911` 复验 `PASSED`）；`Fe_up` `21.43 meV / 0 假带`（根因为 `nb_cur=18` 挡住完整 `3d+4s+4p` `nw=18`） |
-| 普通超胞（~100 原子） | ✅（默认流程已过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 `2.292 meV / Max 6.695 meV / Ef±2eV 18.1 meV / 带隙差 0.50 meV / 0 假带 PASSED`（491.8 s）**；TBG148 `2.117 meV / 0 假带 PASSED` |
-| 千原子 | ✅ | TBG1084（14,092 AO，8 个人工参数）：**6×6 `nw=32` 0.562 meV / Max 2.44 meV / 0 假带 PASSED**（7246 s）；TBG3676（47,788 AO → 40 WF，4×4，16 验证点）：**1.093 meV / Max 2.31 meV / 0 假带 PASSED**，峰值 19.4 GiB |
-| 万原子 | 🟡 | TBG11164（145,132 AO，DeepH 18 Å halo）：单 k 点求解已靠 Block Krylov-Schur 提速至 **10.8 min**，但旧 `out-conv`（6×6 固定能窗 `[8.2881,8.3132]`、8 个人工参数）实为 **`quality_failed`（`nw=24` RMS `1.817 meV` / Max `12.95 meV` / 1 个多余态；`nw=32` 未收敛 2 个多余态）**，且固定窗切错近 Γ 平带、$E_F$ 偏低 24.1 meV；已由 `fix-tbg`（`2026792`，按带序+修正 $E_F$）与 `b11164cold`（`2026780`，冷启动计时）重跑验收中 |
-| 缺陷超胞 | 🟡 | **已测两类，分化明确**：`MoS74` 孤立 2 带硫空位缺陷态（`Ef+[0.0,0.8] eV, nw=2`，`2026791`）**0.0377 meV / Max 0.0781 meV / 0 假带 PASSED**；跨带隙同时含致密价带+缺陷态的 `MoS74`（`23.81–27.88 meV / 12–16 假带`）与 `Si63`（`86.76 meV / 74 假带`）均 **`quality_failed`**（已增 `#(E < Ef)` 守恒自动诊断定位根因） |
+| 三维小原胞 | ✅ 价带 7/7 + 跨带隙 InP/O2Pb2/AsB / 🟡 CaO 跨带隙 | **零参数 `--target auto`（`manual=0`）全 `< 1.0 meV PASSED`**：`CaO` **0.302**、`O₂Pb₂` **0.371**、`GaP` **0.687**、`InP` **0.702**、`AsB` **0.721 meV**（全 0 假带）；**纯默认跨带隙（价带+导带，全 0 假带）**：**`InP` `2.107 meV`**（`dEg=0.08 meV`）、**`O₂Pb₂` `2.736 meV`**（3 步加密 `6³→12³` 从 75.1 降至 2.74 meV）、**`AsB` `3.469 meV`**；`CaO` 跨带隙窗 `[-2,2]` 调参 `1.38 meV PASSED`，默认仍 `21.43 meV / 0 假带` |
+| 一维体系 | ✅ | `1D_chain` 纯默认（自动 `[16,1,1]`、`nw=8`）实测 **`0.987 meV / Max 1.74 meV / 0 假带 PASSED`**（`< 1.0 meV`），往返 `4.26e-14 eV` |
+| 金属 | ✅ 2D & 3D W/InPd/Fe(dn) / 🟡 Fe(up), Cu4Sc2, AgSc | 2D NbSe₂（0.002 meV）通过；**3D 金属纯默认（全 0 假带）**：**`W`（`12³ / nw=9`）`3.956 meV / Ef±2 3.950 PASSED`**、**`InPd`（`12³ / nw=13`）`2.976 meV`**、**`Fe_dn`（`10³ / nw=12`）`2.392 meV`**（同口径 `8³` 固定点 `1.764 meV`）；`Fe_up`（`20.71 meV`）、`Cu4Sc2`（`77.1`）、`AgSc`（`117.6`）仍待进一步攻关 |
+| 普通超胞（~100 原子） | ✅（DFT & UMM 默认全过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 DFT `2.292 meV` / UMM `2.754 meV`（0 假带，492–627 s）**；**`MoS₂` 2D 纠缠 d 带默认 `0.136 meV / 0 假带 PASSED`**；TBG148 `2.117 meV PASSED` |
+| 千原子 | ✅（调参）/ 🟡（默认在跑） | TBG1084 调参 `6×6 nw=32` **`0.562 meV / 0 假带 PASSED`**；TBG3676 **`1.093 meV / 0 假带 PASSED`**；`cb0d359` 修复 `n>4096` 自动切 `scdm_basis="mulliken"` 消除 Löwdin OOM，纯默认 `TBG1084` 正在 `2028737` 实测 |
+| 万原子 | 🟡 | `b11164cold`（`2026780`）已解完并缓存 40 个 `TBG11164` k 点本征态（暴露 `lowdin` >20k 崩溃，已在 `cb0d359` 根修）；复用该暖缓存的 `2028737` 与原 `2026792`（`fix-tbg`，14 h）正在冲刺验收 |
+| 缺陷超胞 | ✅ MoS74 / 🟡 Si63 (`6.49 meV`) | **`MoS74` 隙内 2 带 `0.012 meV / 0 假带 PASSED`**、**`MoS74 --target auto` `0.041 meV / 0 假带 PASSED`**；**`Si63` 3 带 $t_2$ 空位态（`window:-0.40,0.38`）从 `86.76 meV / 74 假带` 压至 `6.491 meV / 0 假带`**（`4³`，`6³` 正在 `2028738` 冲刺 `< 5 meV`） |
 
 ## B. 能带与自旋类型
 
@@ -23,7 +23,7 @@
 |---|---|---|
 | 孤立能带快速路径（不解纠缠） | ✅ | 0.3 eV 能隙判据与小原胞孤立前缀自动分支（`gaussian`/`erfc` 均支持）；12 个孤立 TMD 0.001–0.04 meV，3D `GaP`/`AsB`/`O2Pb2` 价带默认路径均 `PASSED` |
 | 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` + 2D WS 已在 TBG76（2.292 meV）、TBG1084（0.562 meV）、TBG3676（1.093 meV）通过；TBG11164 按带序重跑验证中 |
-| SOC 非磁 | ✅ | **2D 与 3D 默认路径（`manual=1`）双双实测 `PASSED`**（经 `DeepH-dock` 转 DeepH v1 spinful + 配对 QR SCDM + MLWF）：**`MoTe2_SOC_default`（自动 `[12,12,1]`、`drop=32`、`nw=24`：2.707 meV / 0 假带 / Kramers `3.01e-7 meV` / 离网 TRS `0.268 meV`；调参 `nw=26` 达 0.970 meV）** 与 **`Bi2Se3_SOC_v1_8x8x8`（4.275 meV / Max 15.6 meV / 0 假带 / Kramers `3.27e-7 meV` / 离网 TRS `0.0657 meV`）** |
+| SOC 非磁 | ✅ | **2D 与 3D 纯默认路径双双 `< 2 meV`**：**`Bi₂Se₃_SOC`（`14² / nw=34`）`0.646 meV / Ef±2 0.741 / dEg 0.024 / 0 假带 PASSED`**；**`MoTe₂_SOC`（`16² / nw=24`）`1.585 meV / Ef±2 1.613 / 0 假带`**（调参 `nw=26` 达 `0.970 meV`） |
 | 共线磁性 | 🟡（`dn` ✅ / `up` 🟡） | 自动自旋识别、`spin_channel="up"/"dn"` 拆通道（含 `R_pos` 切片）与缓存隔离全通（单测 9/9 + CLI 契约 8/8）；真实 bcc Fe（OpenMX→DeepH v1 + `position_matrix.h5`，`manual=1`）**`dn` 通道纯默认 `3.031 meV / 0 假带 PASSED`**（`10³`, `nw=12`），`up` 通道经 `recovery_smv` 压至 `21.43 meV / 0 假带`（待进一步收紧至双通道双过） |
 | 非共线磁性 | 🔴 | 无代码、无数据；现有 SOC 路径强制偶数/Kramers，对磁性是错的 |
 
@@ -34,7 +34,7 @@
 | DeepH v0（OpenMX 预处理格式） | ✅ | 全部历史实验 |
 | DeepH v1 无自旋 | ✅ | TBG76（2.292 meV）、TBG1084（0.562 meV）、1D 链（3.737 meV）、GaP（0.695 / 4.113 meV）等均经统一 `./autowannier` CLI 端到端通过 |
 | DeepH v1 spinful / `split_hkb` / 自旋分块序 | ✅ | 经 `dock convert deeph upgrade` 现场转 DeepH v1 spinful 在 `MoTe2_SOC`（与 v0 差 `0.00025 meV`）、`Bi2Se3_SOC`、`Fe` 实测闭环；`split_hkb` 显式报错 `[ERR_INPUT_FORMAT]` |
-| 真实 DeepH 网络预测 H | ✅（4/4 体系 UMM 全部 `PASSED`） | 真实 UMM 预测 $H$ 同口径实测：**`hBN_UMM --target auto` `0.512 meV PASSED`**（DFT 0.226）、**`MoS₂_UMM --target auto` `0.211 meV PASSED`**（DFT 0.202）、**`GaP_UMM --target auto` `4.679 meV` / 价带窗 `4.023 meV / 0 假带 PASSED`**（DFT 3.134 / 4.113）、**`TBG76_UMM` Stage 0 平带配置（`target_count=4, 6², nb=64, nw=40`）`2.847 meV / Max 11.05 meV PASSED`**。UMM 自身相对 DFT 误差（扣全局常数偏移+单报带隙差口径）：TBG76 ~8、GaP ~12、MoS₂ ~43、hBN 导带 732 meV / 带隙偏大 253 meV |
+| 真实 DeepH 网络预测 H | ✅（4/4 UMM 全部 `< 2.8 meV` + 双源分账闭环） | 真实 UMM 预测 $H$ 全口径实测（`--reference-dft` 同套固定点分账）：**`hBN_UMM` 拟合 `0.544 meV`**（UMM 对 DFT `97.66` / 带隙差 `+267 meV`）、**`MoS₂_UMM` `0.240 meV`**（`24.39` / `+2.3 meV`）、**`GaP_UMM` `0.604 meV`**（`10.55` / `+26.8 meV`）、**`TBG76_UMM` 默认 `2.754 meV`**（`9.83` / `+2.9 meV`，`0 假带`） |
 | 其他 DFT 软件转换 | ✅ | `w003` 隔离环境已装 `deeph-dock 0.1.0`（`deepx-dock 0.9.11`），经纯子进程 `workflow/dock_bridge.jl` 接入 `--from-dft`（MIT 核心零污染），已在 `MoTe2_SOC`、`Bi2Se3_SOC`、`GaP`、`1D 链`、`Fe` 实测 |
 | 输入校验（厄米、S 正定、单位、维度） | ✅ | `workflow/input_validate.jl` 接入主流程：厄米残差、`S(Gamma)` 正定性、**原点无关 Bloch 色散 1D/2D/3D 维度识别**（修复跨胞界 2D 层 `MoTe2_SOC` 误判 3D 的缺陷）；7/7 单测 + 1D/2D/3D 端到端实测 |
 
@@ -51,7 +51,7 @@
 | 自动选 nw（容量）+ 自动裁剪半芯/病态虚带 | ✅ 小（默认 6 体系通过） / 🟡 窄窗跨带隙与大体系 | 全局间接带隙半芯剔除 + 高能近零空间病态虚带裁剪（`_count_ill_conditioned_virtual`）+ 孤立前缀优先 + 紧 `nb` 候补；3D 窄窗跨带隙与 3D 金属仍待完善 |
 | 自动选外窗 | 🟡 | 方案 A 短跑筛选（5 材料回放）；PDWF 投影度方案在实验分支仍存缺陷（见 `review-1209.md` §5.1） |
 | 自动 k 网格选择与收敛 | ✅ 小体系多步受控收敛 | 基于维度与倒格矢长度 $|\mathbf{b}_i|$ 的物理默认 `recommend_kmesh` + 受控各向异性解析内存约束 **2 步多级加密收敛循环**（全阶段共用同一套 `fixed_irrational_offset` 固定验证点，0 重合，已在 `InP` `8³→10³` 压至 `2.455 meV PASSED`、`Fe_dn` `8³→10³` 压至 `1.764–3.031 meV PASSED`、`W` `10³→12³` 压至 `3.956 meV`） |
-| 失败诊断与自动恢复 | ✅ 全链路四阶段恢复 | 三态 `report.json`、退出码（0/1/3/4）、结构化 `error_code`、`#(E < Ef)` 守恒与简并劈裂告警；四阶段自动恢复控制器（默认 → 严格完整壳层 `PDWF` → `PDWF-joint` → `erfc+SMV/joint` → 同套固定点多步 `kmesh` 加密），任何候选失败绝不丢弃历史最优模型；支持 `--reference-dft` 双口径误差分离 |
+| 失败诊断与自动恢复 | ✅ 全链路四阶段恢复 + 根因诊断 | 三态 `report.json`、退出码（0/1/3/4）、结构化 `error_code`、**自动失败归因 `diagnosis` 与可执行建议 `recommendations`**（`6836cc7`）；四阶段自动恢复（默认 → 严格完整壳层 `PDWF` → `PDWF-joint` → `erfc+SMV/joint` → 3 步同套固定点 `kmesh` 收敛），不丢最优，支持 `--reference-dft` 双源误差分离 |
 
 ## E. 局域化与优化
 

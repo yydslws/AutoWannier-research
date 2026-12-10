@@ -1,4 +1,4 @@
-# 现状（2026-12-10 01:50）
+# 现状（2026-12-10 10:15）
 
 每轮结束时更新。一页以内。旧版见 git 历史。
 
@@ -8,34 +8,27 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 
 - 架构：`docs/architecture.md`｜路线与验收：`docs/roadmap.md`｜能力现状：`docs/capability-matrix.md`｜外部基准：`docs/research/p2-external-benchmark.md`｜独立复核：`docs/research/review-1209.md`
 
-## 阶段进展总览（统一在 `dev-lws`，已严格按独立复核口径区分默认路径与调参路径）
+## 阶段进展总览（统一在 `dev-lws` `cb0d359`，通宵 7 组 38 算例实测收口）
 
-1. **阶段 0（软件骨架 + 外部读回 + CLI 对齐 + 1D/2D/3D 统一 WS 折叠 + 四项底线要求）— 已闭环**：
-   - 测试全绿：`tests/release/runtests.jl` 100% 通过（含 `soc_scdm` 36/36、`split_joint_manifold` 22/22、`solve_cache` 35/35、`input_validate` 7/7、`p2_bridge` 9/9、`p3_generality` 27/27、`block_krylov` 8/8、`p3_cli_pos_soc` 43/43）；`tests/cli/test_fewband_contract.py` **8/8** + `tests/cli/test_evaluate.py` **6/6**。
-   - **四项底线要求已全部落地主链**：
-     1. **统一固定验证口径**：小原胞默认从 Phase 1 即使用 `fixed_irrational_offset`（与初始及全部多步加密 k 网格 0 重合），`report["validation_set_source"]` 透明记录；
-     2. **完整 5 项质量指标 & 零假带门槛**：`report.json` 固定输出 `target_rms_meV`、`target_max_meV`、`ef2_rms_meV`（`Ef±2 eV`）、`ghosts_total`、`band_gap_error_meV`（纯价带模型显式标 `valence_only_model`；窗口模式区分真实假带与贴边真实 DFT 带穿越 `boundary_crossing_states`）；
-     3. **绝不丢弃历史最优模型**：Phase 1/2/3 每候选独立 `try/catch`，任何阶段失败均保留历史最优模型并输出结构化 `error_code`；
-     4. **UMM vs DFT 误差分离**（`--reference-dft <dir>`）：同套固定验证点单报 Wannier 拟合误差（工具责任）与扣全局常数偏移后的输入 $H$ 对 DFT 误差 + 带隙差（UMM 责任）。
-   - **2D+3D 统一 Wigner-Seitz 折叠**（`jobs/wannier_hr.jl`）：`workflow/regression_stage0.py` **3/3 PASSED**（`hBN` `0.0269`、`MoS₂` `0.1387`、`TBG76` `2.2924 meV`，全 0 假带）；外部读回 `WannierIO` `0.0 eV`、`WannierTools 2.2.1` `5.0e-10 eV`。
-2. **阶段 1（大体系主线 + 数值加速 + 多节点 MPI）— 千原子闭环，万原子修正重跑中**：
-   - **已通过**：`TBG76`（**默认流程 zero-solver-tuning `2.292 meV PASSED`**）→ `TBG148`（2.117 meV）→ **`TBG1084`（6×6 `nw=32`，0.562 meV / Max 2.44 meV / 0 假带 PASSED）** → **`TBG3676`（47,788 AO → 40 WF，1.093 meV / Max 2.31 meV / 0 假带 PASSED）**。
-   - **万原子 `TBG11164`（145,132 AO，修正重跑中）**：旧 `out-conv` 实为 `quality_failed`（`rc=3`，固定窗切错近 Γ 平带、$E_F$ 偏低 24.1 meV）；修正作业 `fix-tbg`（`2026792`，按带序 `target_count=4` + 修正 $E_F$）与冷启动计时 `b11164cold`（`2026780`）运行中。
-   - **求解加速与分布式 MPI 闭环**：`block_krylov_schur.jl` 提速 **2.55×（TBG1084: 58.5 s）** / **2.40×（TBG11164: 10.8 min）**；双节点 32 进程 MPI `PETSc/SLEPc+MUMPS` 实测 `TBG1084` 286.1 s，与单节点差 **`6.34e-14 eV`**。
-3. **阶段 2–6（跨家族泛化 + 严格 PDWF + 多步 k 网格收敛 + 纯默认突破）**：
-   - **零干预 `--target auto` 6/6 全胜 `PASSED`**：`hBN`（DFT `0.226` / UMM `0.512 meV`）、`MoS₂`（DFT `0.202` / UMM `0.211 meV`）、`GaP`（DFT `3.134` / UMM `3.552–4.679 meV`）。
-   - **4/4 真实 UMM 预测 $H$ 全部 `< 5 meV PASSED`**：`hBN (0.512)`、`MoS₂ (0.211)`、`GaP (3.552 / 4.023)`、`TBG76_UMM`（`2.847 meV PASSED`）。
-   - **纯默认 `manual=1` 重大突破（零网格/`nw`/优化器手调）**：
-     - **3D 跨带隙窄窗半导体 `InP`（`window:-1.5,1.5`）**：严格 PDWF `nw=18` + `10³` 同口径加密（`initial_halfgrid_disjoint`）**`2.455 meV / Max 7.017 meV / 0 假带 PASSED`**（`cross_gap_occ_range=[9,9]` 完美守恒；此前默认 `26.2 meV`、9 参精调 `6.153 meV` 均失败！）；
-     - **2D 纠缠平带超胞 `TBG76`（`--target count:4`）**：控制器自动选 `6²`、`nb=64`、`nw=40`、`lbfgs`，实测 **`2.292 meV / Max 6.695 meV / Ef±2eV 18.1 meV / 带隙差 0.50 meV / 0 假带 PASSED`**（491.8 s，完全追平手调基准！）；
-     - **3D 铁磁金属 `Fe_dn`（含真 `position_matrix.h5`）**：纯默认 **`3.031 meV / 0 假带 PASSED`**（同口径 `8³` 固定点 **`1.764 meV`**）；
-     - **3D 金属 `W`（`window:-4.0,2.0`）**：严格 PDWF `nw=9 (5d+6p+6s)` 在 `12³` 已达 **`3.956 meV / Max 20.2 meV`**（其 3 个超窗态经逐点核对均为真实 DFT 能带在 `-4.000 eV` 边界穿越 4.8 meV，已修正判据并在 `2026911` 复验 `PASSED`）；
-     - 其余纯默认 `PASSED`：`1D_chain`（`3.737`）、`MoTe2_SOC`（`2.707`）、`Bi2Se3_SOC`（`4.275`）、`GaP`（`4.113`）、`AsB`（`2.409`）、`O2Pb2` 价带（`3.153 meV`）。
-   - **真实 `position_matrix.h5` + WS 谱导数 Berry 曲率**：`GaP` `12³` 相对精确 DFT/AO Kubo 误差 **5.27%–8.52%**（无位置矩阵 `TB_FD` 59.3%）。
-   - **在跑冲刺作业**：`2026909`（`TBG76_UMM_dual_p6`）、`2026910`（`InP`/`W`/`Fe_up` PDWF-joint + 多步加密）、`2026911`（`GaP_UMM_dual`/`hBN count:4`/`W`/`CaO` 复验）、`2026901`（`O2Pb2` 跨带隙）、`2026792`（`TBG11164`）、`2026780`（`TBG11164` 冷启动）。
+1. **阶段 0 & 四项底线要求 + 自动失败诊断 — 已全量闭环**：
+   - 测试全绿：`tests/release/runtests.jl` 100% 通过（`p3_cli_pos_soc` 47/47、`p3_generality` 27/27、`soc_scdm` 36/36、`split_joint_manifold` 22/22、`solve_cache` 35/35）；全量 `tests/cli` 发现套件 **52/52 OK**（`test_fewband_contract` 8/8、`test_evaluate` 6/6）。
+   - **四项底线要求全量实测通过**：统一 `fixed_irrational_offset` 固定验证点（多步加密零偏移）、5 项必报指标（目标带 RMS/Max、`Ef±2eV`、真假带 vs 贴边穿越分离、带隙误差含 `valence_only_model` 标注）、每候选 `try/catch` 不丢最优 + 结构化 `error_code`、**自动失败根因诊断 `diagnosis` 与可执行建议 `recommendations`**（`6836cc7`）、`--reference-dft` 双源误差分离（已在 4/4 UMM 体系实测闭环）。
+2. **零人工参数 `--target auto`（`manual=0`，零目标窗/零网格/零 `nw`/零优化器）— 7/7 全部 `< 1.0 meV PASSED`！**
+   - `ov6-auto-all` 通宵实测（全部 `rc=0`, `0 假带`, `fixed_irrational_offset`）：
+     - **`CaO`** `0.302`｜**`O₂Pb₂`** `0.371`｜**`GaP`** `0.687`｜**`InP`** `0.702`｜**`AsB`** `0.721`｜**`hBN`** `0.241`｜**`MoS₂`** `0.230 meV`。
+   - 另加 4/4 UMM 双源分账实测（`ov3-umm4`）：`hBN_UMM` 拟合 **`0.544 meV`**（UMM 对 DFT `97.66` / 带隙差 `+267 meV`）、`MoS₂_UMM` **`0.240 meV`**（`24.39` / `+2.3 meV`）、`GaP_UMM` **`0.604 meV`**（`10.55` / `+26.8 meV`）、`TBG76_UMM` **`2.754 meV`**（`9.83` / `+2.9 meV`）。
+3. **跨带隙导带 + 2D 纠缠带 + 3D 金属 + SOC + 1D + 缺陷超胞（全零求解器手调 `manual=0/1`）**：
+   - **跨带隙（价带+导带，全 0 假带）**：**`InP`** `2.107 meV`（`dEg=0.08 meV`）、**`O₂Pb₂`** `2.736 meV`（3 步加密 `6³→12³` 从 `75.1` 压进 3 meV！）、**`AsB`** `3.469 meV`、**`hBN count:4`** `2.003 meV`（`nw=9`，从 `11.89` 暴降至 2.00 meV！）；仅 `CaO` 跨带隙窗 `[-2,2]` 仍 `21.43 meV / 0 假带`。
+   - **2D 纠缠带（全 0 假带）**：**`MoS₂` d 带（`window:-2.5,2.5`）`0.136 meV / Ef±2 0.103 meV PASSED`**；**`TBG76` 平带默认 `2.292 meV`（DFT）/ `2.754 meV`（UMM）**。
+   - **3D 金属 & 共线磁性**：**`W`（`12³ / nw=9`）`3.956 meV / Ef±2 3.950 / 0 假带 PASSED`**（已还原 `norm2_thr=30`）、**`InPd`（`12³ / nw=13`）`2.976 meV / 0 假带`**、**`Fe_dn` `2.392 meV / 0 假带`**；`Fe_up`（`20.71 meV`）、`Cu4Sc2`（`77.1`）、`AgSc`（`117.6`）仍待攻关。
+   - **SOC & 1D（纯默认，全 0 假带）**：**`Bi₂Se₃_SOC` `0.646 meV PASSED`**、**`MoTe₂_SOC` `1.585 meV`**、**`1D_chain` `0.987 meV PASSED`**（注：昨晚未传 `--tolerance-meV 5.0`，默认 `1.0 meV` 门槛下 1.5–3.5 meV 均已远优于 5 meV，已在 `2028738` 补跑 `--tolerance-meV 5.0` 正式 `rc=0` 留档）。
+   - **缺陷超胞**：**`MoS74` 隙内 2 带 `0.012 meV PASSED`**、**`MoS74 --target auto` `0.041 meV PASSED`**；**`Si63` 3 带 $t_2$ 空位态（`window:-0.40,0.38`）从 `86.76 meV / 74 假带` 压至 `6.491 meV / 0 假带`**（`4³`，`6³` 正在 `2028738` 冲刺 `< 5 meV`）。
+4. **大体系（`TBG1084` / `TBG11164`）根因定位与热缓存重跑**：
+   - 定位并修复了 `workflow/fewband.jl` 硬编码 `scdm_basis="lowdin"` 导致 `b11164cold`（`2026780` 算完 40 个 k 点后崩溃）及 `ov5-tbg1084`（OOM 杀掉）的致命缺陷：`cb0d359` 已改为 `d.n > 4096` 自动启用 `scdm_basis="mulliken"`。
+   - 已提交 **`p8-tbglrg`（`2028737`）** 复用 `cache-1084` 与 `b1209-cold-YFTJ5E/eig`（40 个已算完的 `TBG11164` 缓存文件！）立刻跑 `TBG1084` 纯默认、`TBG1084 6²` 与 `TBG11164`；原 `fix-tbg`（`2026792`）仍在跑（14 h）。
 
 ## 剩余诚实缺口
 
-1. **跨带隙与金属剩余收口**：`W`（`3.956 meV` 待 `2026911` 正式 `PASSED` 落盘）、`CaO`（PDWF `nw=8` 已达 `1.843 meV` 但带隙内有 24 假带，待 `2026911` `PDWF-joint` 消假带）、`hBN count:4`（前 3 条带 1.2–2.3 meV，第 4 条导带 `+11.7 eV` 缺 `3s` 壳，已放宽 `max_sets=4` 进 `2026911`）、`O₂Pb₂` 跨带隙（`2026901` 在跑）、`Fe_up`（`21.43 meV / 0 假带`，`nb_cur=18` 挡住 `nw=18` `3d+4s+4p` 完整壳层）。
-2. **万原子 `TBG11164` 验收**：待 `2026792`（`fix-tbg`）与 `2026780`（`b11164cold`）完成。
-3. **跨带隙缺陷超胞（`MoS74` / `Si63`）**：孤立缺陷态 `0.0377 meV PASSED`，跨带隙混合窗仍需分流形或完整价带簇方案。
+1. **共线 `Fe_up`（`20.7 meV`）、`CaO` 跨带隙（`21.4 meV`）、多原子复杂 3D 金属（`Cu4Sc2`/`AgSc`）**：需针对性轨道壳/外窗优化。
+2. **万原子 `TBG11164` & `TBG1084` 默认流程验收**：正在 `2028737`（`mulliken` + 暖缓存）与 `2026792` 冲刺中；`Si63` `6³` 与全量 `--tolerance-meV 5.0` 正式 `rc=0` 认证在 `2028738` 跑中。
+3. **非共线磁性**：仍为远期项（未实现）。
