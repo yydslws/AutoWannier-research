@@ -188,6 +188,9 @@ end
     @test norm(sum(w_b[i] * b_vecs[i] * b_vecs[i]' for i in eachindex(b_vecs)) - I) < 1e-9
 end
 
+# These helpers live in workflow/fewband.jl, which no earlier test loads (the test failed on dev-lws too).
+isdefined(Main, :_propose_norm_cliff_cuts) || include(joinpath(@__DIR__, "..", "..", "workflow", "fewband.jl"))
+
 @testset "Norm-cliff cut detector, H(R) decay audit, & mlwf_optimizer audit" begin
     # Synthetic spectrum with norm2 cliff at band 9 (jumps from 60 -> 400)
     E_syn = [collect(Float64, range(-5.0, 25.0; length=12)) for _ in 1:4]
