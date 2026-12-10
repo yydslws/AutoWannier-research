@@ -152,3 +152,27 @@
     maov = FewbandLib.audit_manual_parameters(opts_ov, smov)
     @test maov.solver == ["contract_overlaps", "virtual_norm2_threshold"] && maov.count == 2
 end
+
+@testset "Ultra-large supercell defaults & ghost_count" begin
+    # n = 145_132 (TBG11164 scale) with zero solver overrides -> controller defaults, 0 manual solver params
+    opts0 = Dict{String,Any}()
+    p_big, src_big, man_big = FewbandLib.resolve_parameters(opts0, 145_132)
+    FewbandLib.recommend_large_supercell_defaults!(p_big, src_big, opts0, 145_132)
+    @test p_big["num_band"] == 60 && src_big["num_band"] == "controller"
+    @test p_big["subspace_opt_optimizer"] == "lbfgs" && src_big["subspace_opt_optimizer"] == "controller"
+    @test p_big["subspace_opt_iters"] == 8000 && src_big["subspace_opt_iters"] == "controller"
+    @test p_big["subspace_opt_seconds"] == 900.0 && src_big["subspace_opt_seconds"] == "controller"
+    @test FewbandLib.audit_manual_parameters(opts0, man_big).solver_count == 0
+    @test FewbandLib.num_wann_candidates(opts0, p_big, 4; auto_escalate=true, n_ao=145_132) == [24, 32]
+    # Explicit user overrides must be respected
+    opts_pin = Dict{String,Any}("num_band" => 48, "subspace_opt_optimizer" => "cg")
+    p_pin, src_pin, _ = FewbandLib.resolve_parameters(opts_pin, 145_132)
+    FewbandLib.recommend_large_supercell_defaults!(p_pin, src_pin, opts_pin, 145_132)
+    @test p_pin["num_band"] == 48 && src_pin["num_band"] == "config"
+    @test p_pin["subspace_opt_optimizer"] == "cg" && src_pin["subspace_opt_optimizer"] == "config"
+    # Smaller supercell (n = 14_092) should not trigger >50_000 overrides
+    p_med, src_med, _ = FewbandLib.resolve_parameters(opts0, 14_092)
+    FewbandLib.recommend_large_supercell_defaults!(p_med, src_med, opts0, 14_092)
+    @test p_med["subspace_opt_optimizer"] == "cg"
+    @test FewbandLib.ghost_count(Dict("excess_window_states" => 2, "unmatched_inside_target_span" => 3)) == 5
+end

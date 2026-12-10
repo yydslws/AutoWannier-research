@@ -428,8 +428,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   if get(config,"write_hr",get(config,"eigensolver","")=="sparse_interior")
    write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"]; lattice=2π*inv(B)')
   end
-  h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
-  h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
+  if !get(config,"screening_mode",false)
+   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
+   h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
+  end
   h5open(joinpath(dir,"U_optimized.h5"),"w") do f
    f["U_optimized"]=cat(Uf...;dims=3)
    a_init = !isnothing(pd_A) ? pd_A : U_pre_sub

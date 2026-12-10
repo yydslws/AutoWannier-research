@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, judge_quality, check_files
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -303,6 +303,29 @@ function resolve_parameters(opts, n; target_hint=nothing, spinful::Bool=false)
     return params, sources, manual
 end
 
+"""Apply controller-side solver defaults for ultra-large supercells (n > 50_000, e.g. TBG11164)
+without overriding any user-supplied option or inflating manual parameter counts."""
+function recommend_large_supercell_defaults!(params::Dict{String,Any}, sources::Dict{String,String}, opts::AbstractDict, n::Int)
+    n > 50_000 || return params
+    if !haskey(opts, "num_band")
+        params["num_band"] = min(n - 2, max(Int(params["num_band"]), 60))
+        sources["num_band"] = "controller"
+    end
+    if !haskey(opts, "subspace_opt_optimizer")
+        params["subspace_opt_optimizer"] = "lbfgs"
+        sources["subspace_opt_optimizer"] = "controller"
+    end
+    if !haskey(opts, "subspace_opt_iters")
+        params["subspace_opt_iters"] = max(Int(params["subspace_opt_iters"]), 8000)
+        sources["subspace_opt_iters"] = "controller"
+    end
+    if !haskey(opts, "subspace_opt_seconds")
+        params["subspace_opt_seconds"] = max(Float64(params["subspace_opt_seconds"]), 900.0)
+        sources["subspace_opt_seconds"] = "controller"
+    end
+    return params
+end
+
 """Choose a physics-based default k-mesh from detected periodic axes, reciprocal lengths |b_i| (1/A), and AO size n."""
 function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
     active = [Bool(periodic_axes[i]) for i in 1:3]
@@ -466,7 +489,7 @@ _round_even_up(x::Int, hi::Int) = iseven(x) ? x : (x + 1 <= hi ? x + 1 : max(2, 
 
 """Candidate Wannier counts for the controller: explicit num_wann wins, else a short scan."""
 function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinful::Bool=false,
-                             min_nw::Int=nf, isolated_nws::Vector{Int}=Int[])
+                             min_nw::Int=nf, isolated_nws::Vector{Int}=Int[], n_ao::Int=0)
     nb = params["num_band"]
     if haskey(opts, "num_wann")
         return [opts["num_wann"]]
@@ -481,6 +504,9 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
         w = min(2nf, nb)
         spinful && (w = _round_even_up(max(nf, w), nb))
         return [w]
+    end
+    if auto_escalate && n_ao > 50_000 && !spinful && min_nw <= nf && isempty(isolated_nws) && nf <= 8 && nb >= 8 * nf
+        return unique(Int[clamp(6 * nf, floor_nw, nb), clamp(8 * nf, floor_nw, nb)])
     end
     iso = filter(w -> floor_nw <= w <= nb && (!spinful || iseven(w)), isolated_nws)
     if min_nw > nf
