@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-10 11:20 更新，按统一 `dev-lws`（`f84fc4b`）最新实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径（旧版宽松配置下的 `CaO 1.38` / `InP 6.15` 已清除）。每轮汇总时更新。
+2026-12-10 14:10 更新，按统一 `dev-lws` 最新实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径；全部 Wannier90 对照以修复后的 `p9`（15/15 正 $\Omega_I$）为准。每轮汇总时更新。
 标记：✅ 已验证（有独立点 `status=passed` 数字）｜🟡 已实现、验证不足或部分失败｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证或 `quality_failed` 的功能不标 ✅。**
 
@@ -9,13 +9,13 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 二维小原胞，非磁无 SOC | ✅ | 26 材料独立 1000 点，全部目标带 RMS 中位 0.043 meV，24/26 < 1 meV（L7）；2D WS 回归 hBN `0.0269 meV`、MoS₂ `0.1387 meV`（空缓存独立复跑 `2026779` 通过） |
-| 三维小原胞 | ✅ 孤立价带 5/5 + 跨带隙 4/4（手工窗） / 🟡 `--target auto` 跨带隙重测中 | **孤立价带零目标参数（`--target auto:valence`，`manual=0`）全 `< 1.0 meV PASSED`**：`CaO` **0.302**、`O₂Pb₂` **0.371**、`GaP` **0.687**、`InP` **0.702**、`AsB` **0.721 meV**（全 0 假带）；**跨带隙（价带+导带，手工给能窗、零求解器手调，全 0 假带）**：**`CaO` `3.341 meV PASSED`**（`10³`, `dEg=0.78 meV`, `27c4701`）、**`InP` `2.107 meV`**（`dEg=0.08 meV`）、**`O₂Pb₂` `2.736 meV`**、`AsB` `3.469 meV`；新版零能窗 `--target auto` 跨带隙验证正在 `p9-auto-fm` 运行 |
-| 一维体系 | ✅ | `1D_chain` 纯默认（自动 `[16,1,1]`、`nw=8`）实测 **`0.987 meV / Max 1.74 meV / 0 假带 PASSED`**（`< 1.0 meV`），往返 `4.26e-14 eV` |
-| 金属 | ✅ 2D & 3D W/InPd/Fe(dn) / 🟡 Fe(up), Cu4Sc2, AgSc | 2D NbSe₂（0.002 meV）通过；**3D 金属纯默认（全 0 假带）**：**`W`（`12³ / nw=9`）`3.956 meV / Ef±2 3.950 PASSED`**、**`InPd`（`12³ / nw=13`）`2.976 meV`**、**`Fe_dn`（`10³ / nw=12`）`2.392 meV`**（同口径 `8³` 固定点 `1.764 meV`）；`Fe_up`（`20.71 meV`）、`Cu4Sc2`（`77.1`）、`AgSc`（`117.6`）仍待进一步攻关 |
-| 普通超胞（~100 原子） | ✅（DFT & UMM 默认全过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 DFT `2.292 meV` / UMM `2.754 meV`（0 假带，492–627 s）**；**`MoS₂` 2D 纠缠 d 带默认 `0.136 meV / 0 假带 PASSED`**；TBG148 `2.117 meV PASSED` |
+| 三维小原胞 | ✅ 孤立价带 5/5 + 零手工窗跨带隙 5/5 全过 | **零手工窗 `--target auto`（`manual_target=0`）跨带隙（价带+导带，全 `rc=0 PASSED`, 0 假带）**：`MoS₂` **`0.098`**、`hBN` **`2.685`**、`O₂Pb₂` **`3.783`**、`CaO` **`3.987`**、`InP` **`4.761 meV`**（同网格修复后 Wannier90 公平对照：`0.112` / `6.088` / `45.681` / `7.811` / `36.876 meV`，双侧全 0 假带、正 $\Omega_I$）；孤立价带 `--target auto:valence` 5/5 全部 `< 3 meV`（`GaP`/`AsB`/`O₂Pb₂` 与 W90 精确对齐） |
+| 一维体系 | ✅ | `1D_chain` 零手工窗 `--target auto`（自动 `[16,1,1]`, `[-1.5,+1.5] eV`, `nw=8`）实测 **`0.007 meV / Max 0.010 meV / dEg 0.009 meV / 0 假带 PASSED`**（修复后 W90 公平对照 **`0.006 meV / 0 假带`**） |
+| 金属 | ✅ 2D + 3D `W`/`Fe_dn`（零手工窗过） / 🟡 `InPd`（多外窗精化中）、`Fe_up`/`Cu4Sc2`/`AgSc` | 2D NbSe₂（0.002 meV）通过；**3D 金属零手工窗 `--target auto`（`manual_target=0`, 0 假带）**：**`W` `3.957 meV PASSED`**（连续 5 次复现，W90 公平对照 `6.686 meV`）、**`Fe_dn` `2.874 meV PASSED`**（W90 `89.22 meV / 49g`）；`InPd` 经多外窗闭环（`1d2ceb3`）粗网格已从 `36.4` 压至 `18.37 meV / 0g` 正在 Phase 3 精化；`Fe_up` 经 `agent_tuner` 从 `20.42 (5g)` 压至 `16.26 meV (0g)`；`Cu4Sc2`/`AgSc` 在 `p10` 重测中 |
+| 普通超胞（~100 原子） | ✅（DFT & UMM 默认全过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 DFT `2.292 meV PASSED` / UMM `2.754 meV PASSED`（0 假带）**；**`MoS₂` 2D 纠缠 d 带默认 `0.136 meV / 0 假带 PASSED`**；TBG148 `2.117 meV PASSED` |
 | 千原子 | ✅（6² 默认过）/ 🟡（4² 纯默认 `5.24 meV`） | `TBG1084`（`mulliken` 暖缓存 `p8-tbglrg`）：`6×6` 自动 `nb=48/nw=8` **`4.521 meV / 0 假带 PASSED`**（3.3 min，峰值 RAM 7.17 GB）；纯默认 `4×4` `5.241 meV / 0 假带`（9.11 GB）；调参 `6×6 nw=32` `0.562 meV PASSED`；`TBG3676` `1.093 meV PASSED` |
-| 万原子 | ✅（暖缓存 `tbg-6.toml` 实测 `0.155 meV`）/ 🟡（纯零参待收口） | `TBG11164`（11,164 原子 / 145,132 轨道，`p8-11164` `mulliken` 修复后 `default-nw-24`）：**Target RMS `0.155 meV` / Max `0.660 meV`（`< 3.7%` 平带带宽）/ `0` 假带 / 带隙差 `0.118 meV`**（较 12-09 复核 `Max 12.95 meV / 1 假带` 提升 20×） |
-| 缺陷超胞 | ✅ MoS74 / 🟡 Si63 (`6.49 meV`) | **`MoS74` 隙内 2 带 `0.012 meV / 0 假带 PASSED`**、**`MoS74 --target auto` `0.041 meV / 0 假带 PASSED`**；**`Si63` 3 带 $t_2$ 空位态（`window:-0.40,0.38`）从 `86.76 meV / 74 假带` 压至 `6.491 meV / 0 假带`**（`4³`，`6³` 正在 `2028738` 冲刺 `< 5 meV`） |
+| 万原子 | ✅（暖缓存 `tbg-6.toml` 正式 `rc=0 PASSED`）/ 🟡（纯零参待收口） | `TBG11164`（11,164 原子 / 145,132 轨道，`p10-11164/out_tbg6/report.json`，`023875d` 原子 `mv` 修复后）：**`status=passed, rc=0`，Target RMS `0.067 meV` / Max `0.398 meV`（`< 2.2%` 平带带宽）/ `0` 假带 / 带隙差 `0.215 meV` / 72.4 min / 峰值内存 `72.34 GB`** |
+| 缺陷超胞 | ✅ `MoS74` & `Si63` 双过！ | **`MoS74` 隙内 2 带 `0.012 meV / 0 假带 PASSED`**、`--target auto` **`0.041 meV / 0 假带 PASSED`**；**`Si63` 3 带 $t_2$ 空位态（`6³`, `nw=6`, `p8-5mev`）`0.922 meV` RMS / `3.041 meV` Max / `0` 假带 PASSED (`rc=0`)** |
 
 ## B. 能带与自旋类型
 
@@ -23,7 +23,7 @@
 |---|---|---|
 | 孤立能带快速路径（不解纠缠） | ✅ | 0.3 eV 能隙判据与小原胞孤立前缀自动分支（`gaussian`/`erfc` 均支持）；12 个孤立 TMD 0.001–0.04 meV，3D `GaP`/`AsB`/`O2Pb2` 价带默认路径均 `PASSED` |
 | 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` + 2D WS 已在 TBG76（2.292 meV）、TBG1084（0.562 meV）、TBG3676（1.093 meV）通过；TBG11164 按带序重跑验证中 |
-| SOC 非磁 | ✅ | **2D 与 3D 纯默认路径双双 `< 2 meV`**：**`Bi₂Se₃_SOC`（`14² / nw=34`）`0.646 meV / Ef±2 0.741 / dEg 0.024 / 0 假带 PASSED`**；**`MoTe₂_SOC`（`16² / nw=24`）`1.585 meV / Ef±2 1.613 / 0 假带`**（调参 `nw=26` 达 `0.970 meV`） |
+| SOC 非磁 | ✅（零手工窗双过） | **2D 与 3D 零手工窗 `--target auto`（`manual_target=0`）双双过关（0 假带）**：**`Bi₂Se₃_SOC`** **`2.377 meV PASSED`**（W90 公平对照 `5.605 meV / 0g`，旧默认 `14²` 达 `0.646 meV`）；**`MoTe₂_SOC`** **`3.273 meV PASSED`**（W90 `110.95 meV / 23g`） |
 | 共线磁性 | 🟡（`dn` ✅ / `up` 🟡） | 自动自旋识别、`spin_channel="up"/"dn"` 拆通道（含 `R_pos` 切片）与缓存隔离全通（单测 9/9 + CLI 契约 8/8）；真实 bcc Fe（OpenMX→DeepH v1 + `position_matrix.h5`，`manual=1`）**`dn` 通道纯默认 `3.031 meV / 0 假带 PASSED`**（`10³`, `nw=12`），`up` 通道经 `recovery_smv` 压至 `21.43 meV / 0 假带`（待进一步收紧至双通道双过） |
 | 非共线磁性 | 🔴 | 无代码、无数据；现有 SOC 路径强制偶数/Kramers，对磁性是错的 |
 

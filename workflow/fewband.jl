@@ -311,12 +311,13 @@ function _worst_band_ao_character(pre::AbstractString, d, worst_states; isspinfu
         isempty(shells) && return nothing
         l_names = Dict(0 => "s", 1 => "p", 2 => "d", 3 => "f", 4 => "g")
         ranked = map(shells) do sh
-            wt = sum(w_orb[sh.orbitals])
+            wt = sum(w_orb[sh.orbs])
             Dict{String,Any}(
-                "atom_idx" => sh.atom_idx,
+                "atom_idx" => sh.atom,
+                "species" => sh.species,
                 "l" => sh.l,
                 "shell" => get(l_names, sh.l, "l=$(sh.l)"),
-                "n_orbitals" => length(sh.orbitals),
+                "n_orbitals" => length(sh.orbs),
                 "weight" => round(wt; digits=4),
             )
         end
@@ -1264,9 +1265,11 @@ function build(pre_in, out, cli, report, state)
                             cfg_pd["init_method"] = "pdwf"
                             cfg_pd["scdm_frozen"] = false
                             cfg_pd["pdwf_projector_ids"] = proj_ids
-                            # For sparse-frozen cross-gap windows (e.g. CaO where O 2p sits below win[1]),
-                            # freeze all bands <= win[2] whenever nw_p > n_below_pd to prevent valence-conduction gap ghosts.
-                            froz_ids_pd = (!isnothing(win) && sparse_frozen && nw_p > n_below_pd) ?
+                            # Freeze all bands <= win[2] whenever nw_p > n_below_pd and valence bands lie below win[1]
+                            # (prevents lower valence states from drifting up into the target window as ghosts on both
+                            # sparse-frozen oxides like CaO and near-Ef metal windows like Fe_up [-2,+2]).
+                            has_below_win = !isnothing(win) && (minimum(first.(data.E)) < win[1] - 0.5)
+                            froz_ids_pd = (!isnothing(win) && nw_p > n_below_pd && (sparse_frozen || has_below_win)) ?
                                 [findall(x -> x <= win[2], e) for e in data.E] : tgt_ids_k
                             cfg_pd["pdwf_mandatory_frozen_ids"] = froz_ids_pd
                             cfg_pd["pdwf_pmax"] = 0.90
@@ -1391,9 +1394,10 @@ function build(pre_in, out, cli, report, state)
                     nb_full_pv = length(data_pre_virt.E[1])
                     win_hi_pv = !isnothing(win) ? win[2] : maximum(maximum(e[v]) for (e, v) in zip(data_pre_virt.E, cfg["target_local_ids"]))
                     min_keep_pv = max(nf + 2, 6)
-                    # Propose tight (strips steep virtual cliffs like AgSc b=23) and relaxed (expands disentanglement room like InPd/Fe_up) cuts
+                    # Propose tight (strips steep virtual cliffs like AgSc b=23 & Fe_up b=25 while keeping clean nb=16)
+                    # and relaxed (expands disentanglement room like InPd nb=25 & Fe_up nb=20) cuts
                     nd_tight = _count_ill_conditioned_virtual(data_pre_virt.E, data_pre_virt.C, win_hi_pv;
-                                                              norm2_thr=16.0, min_margin_eV=3.5, spinful=isspinful)
+                                                              norm2_thr=18.0, min_margin_eV=3.5, spinful=isspinful)
                     nb_tight = clamp(nb_full_pv - nd_tight, min_keep_pv, nb_full_pv)
                     nd_relax = _count_ill_conditioned_virtual(data_pre_virt.E, data_pre_virt.C, win_hi_pv;
                                                               norm2_thr=90.0, min_margin_eV=12.0, spinful=isspinful)
@@ -1432,7 +1436,8 @@ function build(pre_in, out, cli, report, state)
                             cfg_a["init_method"] = "pdwf"
                             cfg_a["scdm_frozen"] = false
                             cfg_a["pdwf_projector_ids"] = proj_ids
-                            froz_a = (!isnothing(win) && sparse_frozen && nw_a > n_below_alt) ?
+                            has_below_alt = !isnothing(win) && (minimum(first.(d_alt.E)) < win[1] - 0.5)
+                            froz_a = (!isnothing(win) && nw_a > n_below_alt && (sparse_frozen || has_below_alt)) ?
                                 [findall(x -> x <= win[2], e) for e in d_alt.E] : tgt_alt
                             cfg_a["pdwf_mandatory_frozen_ids"] = froz_a
                             cfg_a["pdwf_pmax"] = 0.90
@@ -1483,7 +1488,7 @@ function build(pre_in, out, cli, report, state)
         best_ghosts = isnothing(best_pre_ref) ? 999 : something(get(best_pre_ref, "ghosts_total", 0), 0)
         best_nb_keep = cand_nb_keep[best_pre_idx]
         best_contract_ref = cand_contract[best_pre_idx]
-        if !passed && auto_esc && !haskey(opts, "kmesh") && !haskey(opts, "validation_points_file") && d.n <= 256 && best_ghosts <= 2
+        if !passed && auto_esc && !haskey(opts, "kmesh") && d.n <= 256 && best_ghosts <= 2
             try
                 p_axes = report["input_validation"]["periodic_axes"]
                 cur_mesh = copy(mesh)
@@ -1491,6 +1496,8 @@ function build(pre_in, out, cli, report, state)
                 for step_i in 1:3
                     next_mesh = refine_kmesh(cur_mesh, p_axes, d.B, d.n, best_nb_keep)
                     isnothing(next_mesh) && break
+                    # Ensure validation points stay strictly disjoint from next_mesh (safe for both fixed_irrational_offset and pinned custom files)
+                    points_disjoint_from_mesh(vec(points), next_mesh) || break
                     cfg_ref = deepcopy(cand_cfgs[best_pre_idx])
                     cfg_ref["kmesh"] = copy(next_mesh)
                     cfg_ref["num_band"] = d.n
@@ -1512,8 +1519,9 @@ function build(pre_in, out, cli, report, state)
                     nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
                     if get(cfg_ref, "init_method", "scdm") in ("pdwf", "pdwf_seed")
                         n_below_ref = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_ref.E)
+                        has_below_ref = !isnothing(win) && (minimum(first.(data_ref.E)) < win[1] - 0.5)
                         cfg_ref["pdwf_mandatory_frozen_ids"] = !isnothing(win) ?
-                            ((sparse_frozen && nw_ref > n_below_ref) ?
+                            ((nw_ref > n_below_ref && (sparse_frozen || has_below_ref)) ?
                                 [findall(x -> x <= win[2], e) for e in data_ref.E] :
                                 [findall(x -> win[1] <= x <= win[2], e) for e in data_ref.E]) :
                             cfg_ref["target_local_ids"]
