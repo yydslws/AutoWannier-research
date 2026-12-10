@@ -503,11 +503,17 @@ end
 """Anisotropically refine a small-cell k-mesh by one step while enforcing an analytic memory budget.
 Returns `nothing` if the mesh is already at cap or refining would exceed `max_bytes`."""
 function refine_kmesh(mesh::AbstractVector{<:Integer}, periodic_axes, B::AbstractMatrix{<:Real},
-                      n::Int, nb::Int; max_bytes::Int=4 * 1024^3)
+                      n::Int, nb::Int; max_bytes::Int=4 * 1024^3, tol_meV::Float64=5.0)
     active = [Bool(periodic_axes[i]) for i in 1:3]
     ndim = count(active)
     ndim == 0 && return nothing
-    cap = ndim == 1 ? 24 : (ndim == 2 ? 16 : 12)
+    cap = if ndim == 1
+        24
+    elseif ndim == 2
+        tol_meV <= 1.5 ? 20 : 16
+    else
+        n <= 64 ? (tol_meV <= 1.5 ? 16 : 14) : 12
+    end
     b_norms = [sqrt(sum(abs2, @view(B[:, i]))) for i in 1:3]
     # Current coarsest dk across periodic axes; scale down by 0.80 while guaranteeing >= +2 on active axes
     dks = [active[i] ? b_norms[i] / max(Int(mesh[i]), 1) : 0.0 for i in 1:3]

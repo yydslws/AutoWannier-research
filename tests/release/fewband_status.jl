@@ -116,3 +116,18 @@ end
     @test prod(holdout_mesh_for([8, 8, 10], 72)) >= 4000
 end
 
+@testset "tolerance-aware refine_kmesh caps" begin
+    B3 = Matrix{Float64}(I, 3, 3)
+    # Tiny 3D cells (n<=64) unlock 14^3 at 5 meV and 16^3 at <=1.5 meV
+    @test refine_kmesh([12, 12, 12], [true, true, true], B3, 32, 16; tol_meV=5.0) == [14, 14, 14]
+    @test refine_kmesh([14, 14, 14], [true, true, true], B3, 32, 16; tol_meV=5.0) === nothing
+    @test refine_kmesh([14, 14, 14], [true, true, true], B3, 32, 16; tol_meV=1.0) == [16, 16, 16]
+    @test refine_kmesh([16, 16, 16], [true, true, true], B3, 32, 16; tol_meV=1.0) === nothing
+    # Larger 3D cells (n>64) stay capped at 12^3
+    @test refine_kmesh([12, 12, 12], [true, true, true], B3, 84, 48; tol_meV=1.0) === nothing
+    # 2D cells unlock up to 20x20 at <=1.5 meV
+    @test refine_kmesh([16, 16, 1], [true, true, false], B3, 26, 12; tol_meV=5.0) === nothing
+    @test refine_kmesh([16, 16, 1], [true, true, false], B3, 26, 12; tol_meV=1.0) == [18, 18, 1]
+end
+
+
