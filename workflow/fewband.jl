@@ -1501,16 +1501,22 @@ function build(pre_in, out, cli, report, state)
                    get(opts, "parallel_candidates", true) != false)
             built = Dict{Int,Any}()
             if par
-                tasks = [(nw_try, Threads.@spawn(try
-                              (construct(joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)"), pre, d, cfg_p, data_p,
-                                         nw_try, mesh_p, pts_p, ref_p, eff_ef, hw; win, isspinful, opts,
-                                         auto_erfc_mu=auto_erfc, true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
-                                         screening=true), nothing)
-                          catch err
-                              (nothing, err)
-                          end)) for nw_try in nws]
-                for (nw_try, t) in tasks
-                    built[nw_try] = fetch(t)
+                prev_blas_threads = BLAS.get_num_threads()
+                BLAS.set_num_threads(1)
+                try
+                    tasks = [(nw_try, Threads.@spawn(try
+                                  (construct(joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)"), pre, d, cfg_p, data_p,
+                                             nw_try, mesh_p, pts_p, ref_p, eff_ef, hw; win, isspinful, opts,
+                                             auto_erfc_mu=auto_erfc, true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
+                                             screening=true), nothing)
+                              catch err
+                                  (nothing, err)
+                              end)) for nw_try in nws]
+                    for (nw_try, t) in tasks
+                        built[nw_try] = fetch(t)
+                    end
+                finally
+                    BLAS.set_num_threads(prev_blas_threads)
                 end
             end
             for nw_try in nws
@@ -1570,15 +1576,21 @@ function build(pre_in, out, cli, report, state)
             built = Vector{Any}(undef, length(cfg_nws))
             dirs = [joinpath(out, "candidates", "$(phase_tag)-s$(idx)-nw-$(nw_i)") for (idx, (_, nw_i)) in enumerate(cfg_nws)]
             if par
-                tasks = [Threads.@spawn(try
-                             (construct(dirs[idx], pre, d, cfg_i, data_p, nw_i, mesh_p, pts_p, ref_p, eff_ef, hw;
-                                        win, isspinful, opts, auto_erfc_mu=auto_erfc, true_ef=ef,
-                                        ref_ef2=ref_ef2_p, ref_full=ref_full_p, screening=true), nothing)
-                         catch err
-                             (nothing, err)
-                         end) for (idx, (cfg_i, nw_i)) in enumerate(cfg_nws)]
-                for idx in eachindex(tasks)
-                    built[idx] = fetch(tasks[idx])
+                prev_blas_threads = BLAS.get_num_threads()
+                BLAS.set_num_threads(1)
+                try
+                    tasks = [Threads.@spawn(try
+                                 (construct(dirs[idx], pre, d, cfg_i, data_p, nw_i, mesh_p, pts_p, ref_p, eff_ef, hw;
+                                            win, isspinful, opts, auto_erfc_mu=auto_erfc, true_ef=ef,
+                                            ref_ef2=ref_ef2_p, ref_full=ref_full_p, screening=true), nothing)
+                             catch err
+                                 (nothing, err)
+                             end) for (idx, (cfg_i, nw_i)) in enumerate(cfg_nws)]
+                    for idx in eachindex(tasks)
+                        built[idx] = fetch(tasks[idx])
+                    end
+                finally
+                    BLAS.set_num_threads(prev_blas_threads)
                 end
             end
             for (idx, (cfg_i, nw_i)) in enumerate(cfg_nws)
