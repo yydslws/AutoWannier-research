@@ -1734,15 +1734,33 @@ function build(pre_in, out, cli, report, state)
 
         # Phase 3: bounded multi-step anisotropic k-mesh refinement to convergence on the EXACT SAME fixed validation set
         # Also supports 1-step 2D supercell refinement (4x4x1 -> 6x6x1) for 256 < d.n <= 200_000 (e.g. TBG1084/11164).
-        best_nb_keep = cand_nb_keep[best_pre_idx]
-        best_contract_ref = cand_contract[best_pre_idx]
         p_axes_ref = report["input_validation"]["periodic_axes"]
         is_2d_supercell_ref = (256 < d.n <= 200_000 && count(p_axes_ref) == 2 && mesh == [4, 4, 1])
-        if !passed && auto_esc && !haskey(opts, "kmesh") && (d.n <= 256 || is_2d_supercell_ref) && best_ghosts <= 2
+        # Refinement seeds: the controller's winner, plus (small cells) the clearly lowest-RMS candidate with
+        # at most 2 ghost states. Coarse-mesh ghosts are often interpolation artefacts that disappear on the
+        # refined mesh (InPd: nw=13 / 18 meV / 2 ghosts refines to ~3 meV, the 0-ghost nw=9 / 27 meV winner to 12).
+        refine_seeds = Int[]
+        best_ghosts <= 2 && push!(refine_seeds, best_pre_idx)
+        if d.n <= 256 && get(opts, "multi_seed_refine", true) != false
+            pool = [i for i in eachindex(results) if ghost_count(results[i]) <= 2 && !isnothing(get(results[i], "target_rms_meV", nothing)) &&
+                    results[i]["kmesh"] == mesh &&
+                    !(results[i]["num_wann"] == results[best_pre_idx]["num_wann"] && cand_nb_keep[i] == cand_nb_keep[best_pre_idx])]
+            if !isempty(pool)
+                alt = pool[argmin([results[i]["target_rms_meV"] for i in pool])]
+                results[alt]["target_rms_meV"] <= 0.8 * prev_rms_pre && !(alt in refine_seeds) && push!(refine_seeds, alt)
+            end
+        end
+        report["refine_seeds"] = [Dict("phase" => results[i]["phase"], "num_wann" => results[i]["num_wann"],
+                                       "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
+        if !passed && auto_esc && !haskey(opts, "kmesh") && (d.n <= 256 || is_2d_supercell_ref) && !isempty(refine_seeds)
+          for seed_idx in refine_seeds
+            seed_ref = results[seed_idx]
+            best_nb_keep = cand_nb_keep[seed_idx]
+            best_contract_ref = cand_contract[seed_idx]
             try
                 p_axes = p_axes_ref
                 cur_mesh = copy(mesh)
-                prev_rms = something(get(best_pre_ref, "target_rms_meV", Inf), Inf)
+                prev_rms = something(get(seed_ref, "target_rms_meV", Inf), Inf)
                 max_ref_steps = is_2d_supercell_ref ? 1 : 3
                 for step_i in 1:max_ref_steps
                     next_mesh = is_2d_supercell_ref ?
@@ -1751,7 +1769,7 @@ function build(pre_in, out, cli, report, state)
                     isnothing(next_mesh) && break
                     # Ensure validation points stay strictly disjoint from next_mesh (safe for both fixed_irrational_offset and pinned custom files)
                     points_disjoint_from_mesh(vec(points), next_mesh) || break
-                    cfg_ref = _restore_full_budget!(deepcopy(cand_cfgs[best_pre_idx]), opts)
+                    cfg_ref = _restore_full_budget!(deepcopy(cand_cfgs[seed_idx]), opts)
                     cfg_ref["kmesh"] = copy(next_mesh)
                     cfg_ref["num_band"] = is_2d_supercell_ref ? best_nb_keep : d.n
                     data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
@@ -1777,7 +1795,7 @@ function build(pre_in, out, cli, report, state)
                             cfg_ref["target_local_ids"] = [collect(b_sel .- semicore_dropped) for _ in 1:size(data_ref.ks, 2)]
                         end
                     end
-                    nw_ref = clamp(Int(best_pre_ref["num_wann"]), nf, cfg_ref["num_band"])
+                    nw_ref = clamp(Int(seed_ref["num_wann"]), nf, cfg_ref["num_band"])
                     if get(cfg_ref, "init_method", "scdm") in ("pdwf", "pdwf_seed")
                         n_below_ref = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_ref.E)
                         has_below_ref = !isnothing(win) && (minimum(first.(data_ref.E)) < win[1] - 0.5)
@@ -1788,11 +1806,11 @@ function build(pre_in, out, cli, report, state)
                             cfg_ref["target_local_ids"]
                         cfg_ref["pdwf_froz_max_eV"] = minimum(first.(data_ref.E)) - 1.0
                     end
-                    ptag = step_i == 1 ? "refined_kmesh" : "refined_kmesh_$(step_i)"
+                    ptag = (step_i == 1 ? "refined_kmesh" : "refined_kmesh_$(step_i)") * (seed_idx == first(refine_seeds) ? "" : "_alt")
                     push!(phases_run, ptag)
                     n_before = length(results)
                     passed = _run_phase!(ptag, cfg_ref, data_ref, Int[nw_ref], next_mesh, points, ref;
-                                         auto_erfc=cand_auto_erfc[best_pre_idx], val_source=init_val_source,
+                                         auto_erfc=cand_auto_erfc[seed_idx], val_source=init_val_source,
                                          contracted=best_contract_ref)
                     length(results) > n_before || break
                     ref_res = results[end]
@@ -1809,6 +1827,8 @@ function build(pre_in, out, cli, report, state)
             catch err
                 push!(get!(report, "warnings", String[]), "Auto-recovery Phase 3 (kmesh refine) skipped due to error: $(sprint(showerror, err))")
             end
+            passed && break
+          end
         end
 
         # Optional --reference-dft <dir>: separate input H vs DFT error (constant-shift aligned + band gap diff)
