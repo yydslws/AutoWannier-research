@@ -1382,7 +1382,12 @@ function build(pre_in, out, cli, report, state)
                     end
 
                     # Phase 2a-bis: PDWF-seeded joint manifold refinement on the best PDWF shell set
-                    if !passed
+                    # Skip if we already have a clean 0-ghost candidate within 2.5x tolerance (ready for Phase 3 k-mesh refine)
+                    best_2a = choose_candidate(results)
+                    strong_2a = !isnothing(best_2a) &&
+                        ghost_count(best_2a) == 0 &&
+                        something(get(best_2a, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
+                    if !passed && !strong_2a
                         pd_only = [r for r in results if get(r, "phase", "") == "recovery_pdwf"]
                         pd_win = choose_candidate(pd_only)
                         if !isnothing(pd_win)
@@ -1431,13 +1436,15 @@ function build(pre_in, out, cli, report, state)
                 end
 
                 # Phase 2b/2c: Vitale erfc SCDM + SMV / joint manifold
-                # Skip if PDWF already near-passing, OR if primary cut failed badly (>15 meV or >2 ghosts) and Phase 2d multicut is available.
+                # Skip if default/PDWF already near-passing (0 ghosts <= 2.5x tol, or PDWF <= 2 ghosts <= 2.5x tol),
+                # OR if primary cut failed badly (>15 meV or >2 ghosts) and Phase 2d multicut is available.
                 pd_best = choose_candidate(results)
                 pd_ghosts = isnothing(pd_best) ? 999 : ghost_count(pd_best)
                 pd_rms = isnothing(pd_best) ? Inf : something(get(pd_best, "target_rms_meV", Inf), Inf)
-                pd_strong = !isnothing(pd_best) &&
-                    get(pd_best, "phase", "") in ("recovery_pdwf", "recovery_pdwf_joint") &&
-                    pd_ghosts <= 2 && pd_rms <= 2.5 * params["tolerance_meV"]
+                pd_strong = !isnothing(pd_best) && (
+                    (pd_ghosts == 0 && pd_rms <= 2.5 * params["tolerance_meV"]) ||
+                    (get(pd_best, "phase", "") in ("recovery_pdwf", "recovery_pdwf_joint") &&
+                     pd_ghosts <= 2 && pd_rms <= 2.5 * params["tolerance_meV"]))
                 skip_bad_primary = (d.n <= 512 && !isempty(alt_cuts) && (pd_ghosts > 2 || pd_rms > 15.0))
                 if !passed && !pd_strong && !skip_bad_primary
                     n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
@@ -1513,7 +1520,7 @@ function build(pre_in, out, cli, report, state)
                 cur_best_2 = choose_candidate(results)
                 cur_strong_2 = !isnothing(cur_best_2) &&
                     ghost_count(cur_best_2) == 0 &&
-                    something(get(cur_best_2, "target_rms_meV", Inf), Inf) <= 2.2 * params["tolerance_meV"]
+                    something(get(cur_best_2, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
                 if !passed && !cur_strong_2 && !isempty(alt_cuts)
                     for (cut_label, nb_alt, do_contract) in alt_cuts
                         passed && break
