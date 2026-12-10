@@ -42,6 +42,7 @@ const EXTRA_SOLVER_MANUAL_KEYS = (
     "mlwf_iterations",
     "mlwf_seconds",
     "mlwf_g_tol",
+    "mlwf_optimizer",
     "fixed_orbital_columns",
     "soc_degeneracy_tol_eV",
     "eigensolver_backend",
@@ -461,9 +462,14 @@ end
 
 """Hold-out mesh: for small cells (n_ao <= 256, cheap dense solves) scale the periodic axes of `mesh`
 until it has at least `min_points` points, because metal RMS estimated from ~10^3 points varies by
-tens of percent between point sets; large cells keep `mesh`."""
+tens of percent between point sets; medium supercells keep `mesh`; ultra-large supercells
+(n_ao > 50_000, e.g. TBG11164) cap periodic axes to <= 3 so independent hold-out scoring stays
+within ~10-15 min instead of exceeding the build runtime itself."""
 function holdout_mesh_for(mesh::AbstractVector{<:Integer}, n_ao::Integer; min_points::Integer=4000)
     m = Int.(collect(mesh))
+    if n_ao > 50_000
+        return [m[ax] > 1 ? min(m[ax], 3) : 1 for ax in 1:3]
+    end
     n_ao > 256 && return m
     per = findall(>(1), m)
     isempty(per) && return m

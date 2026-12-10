@@ -7,6 +7,7 @@ usage() {
 Usage:
   autowannier <deeph_dir> -o <out_dir> [options]
   autowannier <deeph_dir> --target <spec> [--tolerance-meV <val>] -o <out_dir> [options]
+  autowannier check <out_dir> [--spin-down <dn_dir>] [--kgrid N] [--out <json>]
 
 Options:
   -o, --output <dir>         Output directory (required, must be empty or absent)
@@ -24,6 +25,11 @@ USAGE
     exit 2
 }
 
-[ "$#" -ge 3 ] || usage
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ "${1:-}" = "check" ]; then
+    shift
+    [ "$#" -ge 1 ] || usage
+    exec "${AW_PYTHON:-python3}" "$root/tools/physics_check.py" "$@"
+fi
+[ "$#" -ge 3 ] || usage
 exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$@"

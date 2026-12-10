@@ -111,6 +111,8 @@ end
     @test holdout_mesh_for([20, 20, 20], 18) == [20, 20, 20]
     @test holdout_mesh_for([16, 1, 1], 8) == [4000, 1, 1]
     @test holdout_mesh_for([4, 4, 1], 14092) == [4, 4, 1]
+    @test holdout_mesh_for([6, 6, 1], 145132) == [3, 3, 1]
+    @test holdout_mesh_for([6, 6, 6], 100000) == [3, 3, 3]
     @test prod(holdout_mesh_for([8, 8, 10], 72)) >= 4000
 end
 

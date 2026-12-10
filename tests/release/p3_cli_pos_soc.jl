@@ -176,3 +176,53 @@ end
     @test p_med["subspace_opt_optimizer"] == "cg"
     @test FewbandLib.ghost_count(Dict("excess_window_states" => 2, "unmatched_inside_target_span" => 3)) == 5
 end
+
+@testset "Skewed 3D bct stencil (AlRe2) & moire flat-band auto-select" begin
+    # Exact bct AlRe2 lattice (c/a = 3.21) that previously failed [-1,1]^3 stencil search
+    lat_alre2 = [-1.49996359  1.49996359  1.49996359;
+                  1.49996359 -1.49996359  1.49996359;
+                  4.81749425  4.81749425 -4.81749425]
+    B_alre2 = 2π * inv(lat_alre2)'
+    b_vecs, w_b = kmesh.get_w_b([8, 8, 8], B_alre2, "non_orthogonal")
+    @test !isempty(b_vecs) && all(>(0.0), w_b)
+    @test norm(sum(w_b[i] * b_vecs[i] * b_vecs[i]' for i in eachindex(b_vecs)) - I) < 1e-9
+end
+
+@testset "Norm-cliff cut detector, H(R) decay audit, & mlwf_optimizer audit" begin
+    # Synthetic spectrum with norm2 cliff at band 9 (jumps from 60 -> 400)
+    E_syn = [collect(Float64, range(-5.0, 25.0; length=12)) for _ in 1:4]
+    C_syn = [zeros(ComplexF64, 12, 12) for _ in 1:4]
+    n2_vals = [1.0, 1.0, 2.0, 4.0, 8.0, 12.0, 45.0, 60.0, 400.0, 600.0, 800.0, 1000.0]
+    for k in 1:4, b in 1:12
+        C_syn[k][b, b] = sqrt(n2_vals[b])
+    end
+    cuts = _propose_norm_cliff_cuts(E_syn, C_syn, 2.0, 6, 4)
+    cut_nbs = [c[2] for c in cuts]
+    @test 8 in cut_nbs   # stops right before the band-9 norm cliff (400)
+    @test !(9 in cut_nbs) # must NOT jump over the cliff
+
+    # Real-space H(R) decay audit
+    mktempdir() do d
+        hr_p = joinpath(d, "wannier90_hr.dat")
+        open(hr_p, "w") do io
+            println(io, "test")
+            println(io, "1")
+            println(io, "2")
+            println(io, "1 1")
+            println(io, "0 0 0 1 1 2.0 0.0")
+            println(io, "3 0 0 1 1 0.02 0.0")
+        end
+        dec = _audit_hr_decay(hr_p, Diagonal([3.0, 3.0, 3.0]))
+        @test dec["num_R"] == 2
+        @test isapprox(dec["max_R_angstrom"], 9.0; atol=1e-6)
+        @test isapprox(dec["max_H0_eV"], 2.0; atol=1e-6)
+        @test isapprox(dec["max_H_edge_eV"], 0.02; atol=1e-6)
+        @test isapprox(dec["edge_to_origin_ratio"], 0.01; atol=1e-6)
+    end
+
+    # mlwf_optimizer counted as manual solver param when explicitly provided
+    opts_opt = Dict{String,Any}("mlwf_optimizer" => "lbfgs")
+    _, _, sm_opt = FewbandLib.resolve_parameters(opts_opt, 100)
+    ma_opt = FewbandLib.audit_manual_parameters(opts_opt, sm_opt)
+    @test "mlwf_optimizer" in ma_opt.solver
+end
