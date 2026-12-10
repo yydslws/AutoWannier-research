@@ -1032,12 +1032,15 @@ function build(pre_in, out, cli, report, state)
         # value 2.6 at the 18 bands an spd model needs, CaO: 157 at +36 eV), which forces tight outer
         # windows; the exact integrals keep it <= 1 for every band.
         ox = _openmx_input_for(pre)
-        if !isnothing(ox) && !isspinful && d.n <= 256 &&
+        if !isnothing(ox) && d.n <= 256 &&
            get(opts, "overlap_mode", "auto") in ("auto", "exact_pao")
             ex_cache = isnothing(directory) ? joinpath(out, "exact_pao") : directory
             try
                 # Integrate (and audit against S(R)) once up front; on failure fall back to midpoint overlaps.
-                _, X_pao = kmesh.exact_pao_blocks(pre, ox, kmesh.stencil(Int.(mesh), d.B)[1]; cache_dir=ex_cache, position=true)
+                spin_counts = isspinful ? d.counts .÷ 2 : nothing     # SOC: spinor basis, atom-local [up; dn]
+                _, X_pao = kmesh.exact_pao_blocks(pre, ox, kmesh.stencil(Int.(mesh), d.B)[1]; cache_dir=ex_cache, position=true,
+                                                  spin_counts)
+                isnothing(spin_counts) || (cfg["exact_pao_spin_counts"] = spin_counts)
                 # No position_matrix.h5 (DeepH v0): use the PAO position matrix for wannier90_tb.dat instead of the
                 # finite-difference connection, which gave 25-43 % errors in the hBN valley Berry curvature.
                 if !hasproperty(d, :R_pos) || isnothing(d.R_pos)

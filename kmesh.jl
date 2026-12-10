@@ -102,7 +102,8 @@ Only the half of the b-vectors with a positive leading component is integrated; 
 for real orbitals. Results are cached on disk under `cache_dir`, keyed by the input files, the
 OpenMX input, the b-vectors and the quadrature."""
 function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
-                          quality=(100, 60, 32), python=get(ENV, "AW_PYTHON", "python3"), position::Bool=false)
+                          quality=(100, 60, 32), python=get(ENV, "AW_PYTHON", "python3"), position::Bool=false,
+                          spin_counts=nothing)
     canon(b) = (s = findfirst(x -> abs(x) > 1e-12, b); isnothing(s) || b[s] > 0 ? (copy(b), 1) : (-b, -1))
     reps = Vector{Vector{Float64}}(); which = Tuple{Int,Int}[]
     for b in b_vectors
@@ -139,7 +140,26 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
     blocks = [Dict{Vector{Int},Matrix{ComplexF64}}(Vector{Int}(Rs[:, r]) => Matrix(transpose(complex.(Ire[:, :, r, q], Iim[:, :, r, q])))
                                                 for r in 1:size(Rs, 2)) for q in 1:length(reps)]
     out = [sgn > 0 ? blocks[r] : Dict(R => conj.(M) for (R, M) in blocks[r]) for (r, sgn) in which]
-    return position ? (out, _read_exact_position(h5)) : out
+    if !isnothing(spin_counts)   # spinor (SOC) basis: spin-diagonal, atom-local [up; dn] blocks as in solver_inputs
+        out = [Dict(R => _spin_lift(M, spin_counts) for (R, M) in blk) for blk in out]
+    end
+    position || return out
+    X = _read_exact_position(h5)
+    isnothing(spin_counts) || (X = Tuple(Dict(R => sparse(_spin_lift(Matrix(M), spin_counts)) for (R, M) in Xa) for Xa in X))
+    return out, X
+end
+
+"""Spatial n x n AO matrix -> 2n x 2n spinor matrix with atom-local [up; dn] blocks (spin-diagonal)."""
+function _spin_lift(M::AbstractMatrix, sc)
+    off = cumsum(vcat(0, sc)); n = off[end]
+    out = zeros(eltype(M), 2n, 2n)
+    for i in eachindex(sc), j in eachindex(sc)
+        blk = M[off[i]+1:off[i+1], off[j]+1:off[j+1]]
+        oi, oj, ni, nj = 2off[i], 2off[j], sc[i], sc[j]
+        out[oi+1:oi+ni, oj+1:oj+nj] .= blk
+        out[oi+ni+1:oi+2ni, oj+nj+1:oj+2nj] .= blk
+    end
+    return out
 end
 
 """PAO position matrix X_a(R) = <phi_mu,0| r_a |phi_nu,R> (absolute r, Angstrom) from an exact_pao cache file,
@@ -248,7 +268,7 @@ function get_kpoints(
     ov_mat = Matrix{Matrix{ComplexF64}}(undef, nkpts, nn)
     I_exact = mode == "exact_pao" ?
         exact_pao_blocks(deeph_dir, config["exact_pao_openmx"], b_vectors;
-                         cache_dir=get(config, "exact_pao_cache", nothing),
+                         cache_dir=get(config, "exact_pao_cache", nothing), spin_counts=get(config, "exact_pao_spin_counts", nothing),
                          quality=Tuple(get(config, "exact_pao_quality", [100, 60, 32]))) : nothing
     foreach_k(length(tasks)) do t, _
         ik, j, jk, oj = tasks[t]
