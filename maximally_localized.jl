@@ -78,7 +78,8 @@ end
 
 function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
     iterations=500, g_tol=1e-5, f_tol=1e-5, seconds=Inf, spread_form="standard",
-    optimizer="cg", lbfgs_m=10, anchor_ref=nothing, anchor_gamma::Float64=0.0, show_trace::Bool=true)
+    optimizer="cg", lbfgs_m=10, anchor_ref=nothing, anchor_gamma::Float64=0.0, show_trace::Bool=true,
+    disable_early_stop::Bool=false)
     spread_functional.validate_spread_form(spread_form)
     optimizer in ("cg", "lbfgs", "lbfgs_hz") ||
         throw(ArgumentError("mlwf_optimizer must be cg, lbfgs, or lbfgs_hz, got $(repr(optimizer))"))
@@ -128,16 +129,33 @@ function native_optimize(kpoints::KPoints, U_vec_0::Vector{Matrix{ComplexF64}};
         Optim.LBFGS(manifold = manifold, linesearch = Optim.HagerZhang(), m = lbfgs_m)
     end
 
-    options = Optim.Options(
-        iterations = iterations,
-        time_limit = seconds,
-        g_tol = g_tol,
-        f_tol = f_tol,
-        show_trace = show_trace,
-        show_every = 100,
-        extended_trace = false,
-        allow_f_increases = true
-    )
+    options = if disable_early_stop
+        Optim.Options(
+            iterations = iterations,
+            time_limit = seconds,
+            g_abstol = -1.0,
+            g_reltol = -1.0,
+            f_abstol = -1.0,
+            f_reltol = -1.0,
+            x_abstol = -1.0,
+            x_reltol = -1.0,
+            show_trace = show_trace,
+            show_every = 100,
+            extended_trace = false,
+            allow_f_increases = true
+        )
+    else
+        Optim.Options(
+            iterations = iterations,
+            time_limit = seconds,
+            g_tol = g_tol,
+            f_tol = f_tol,
+            show_trace = show_trace,
+            show_every = 100,
+            extended_trace = false,
+            allow_f_increases = true
+        )
+    end
 
     result = Optim.optimize(Optim.only_fg!(fg!), x0, method, options)
 

@@ -622,6 +622,28 @@ function _openmx_input_for(pre)
     return nothing
 end
 
+"""Calibration-only switch: pin every optimization stage to `N` fixed iterations,
+infinite wall-clock limit, and disable convergence early stopping."""
+function _apply_calibration_fixed_iters!(c::Dict{String,Any}, opts::AbstractDict)
+    cal = get(opts, "calibration_fixed_iters", get(c, "calibration_fixed_iters", nothing))
+    (isnothing(cal) || cal === false) && return false
+    n = Int(cal)
+    n > 0 || throw(ArgumentError("calibration_fixed_iters must be a positive integer, got $cal"))
+    c["subspace_opt_iters"] = n
+    c["subspace_opt_seconds"] = Inf
+    c["subspace_opt_warmstart_iters"] = n
+    c["subspace_opt_warmstart_seconds"] = Inf
+    c["pre_joint_smv_iters"] = n
+    c["pre_joint_smv_seconds"] = Inf
+    c["mlwf_iterations"] = n
+    c["mlwf_seconds"] = Inf
+    c["subspace_opt_post_mlwf_iters"] = n
+    c["subspace_opt_post_mlwf_seconds"] = Inf
+    c["calibration_disable_early_stop"] = true
+    c["calibration_fixed_iters"] = n
+    return true
+end
+
 """Run one Wannier construction with nw functions into dir and score it."""
 function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
                    win=nothing, isspinful::Bool=false, opts::Dict{String,Any}=Dict{String,Any}(),
@@ -710,6 +732,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         end
         fm > 0 && (c["scdm_frozen_bounds"] = [win[1] - fm - ef, win[2] + fm - ef])
     end
+    _apply_calibration_fixed_iters!(c, opts)
     args = Dict("deeph_dir" => pre, "scdm_dir" => dir)
     stats = job.run(c, args, d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful; prepared=use_data)
     mv(joinpath(dir, "wannier_hr.dat"), joinpath(dir, "wannier90_hr.dat"))
@@ -726,6 +749,9 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
     metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
     metrics["num_wann"] = nw
+    metrics["effective_nb"] = length(use_data.E[1])
+    metrics["nk"] = length(use_data.E)
+    metrics["nbvec"] = use_data.K[1].n_neighbors
     metrics["frozen_margin_eV"] = fm
     metrics["convergence_stages"] = stats["convergence_stages"]
     metrics["Omega"] = stats["Omega"]
@@ -1139,7 +1165,7 @@ function build(pre_in, out, cli, report, state)
             cfg["scdm_fixed_columns"] = cols
             cfg["scdm_fixed_anchor_index"] = 1
         end
-        for key in ("mlwf_g_tol", "mlwf_optimizer", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes")
+        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes")
             haskey(opts, key) && (cfg[key] = opts[key])
         end
         channel = spin == "collinear" ? opts["spin_channel"] : nothing

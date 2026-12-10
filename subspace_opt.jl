@@ -227,7 +227,8 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                              outer_pad_eV::Float64=20.0,
                              lambda::Float64=10.0, prox::Float64=0.5, alpha::Float64=0.2,
                              iters::Int=50, seconds::Float64=1200.0,
-                             outer_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
+                             outer_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
+                             disable_early_stop::Bool=false)
     lambda >= 0.0 && prox >= 0.0 && 0.0 < alpha <= 1.0 || throw(ArgumentError("Invalid damped_smv hyperparameters"))
     K, cstats = contract_kpoints(K, frozen_ids, target_ids; U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV, outer_ids=outer_ids)
     nk = length(K); nb, nw = size(U_init[1])
@@ -283,7 +284,7 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
             V = build_V(nb, nw, frozen_ids[k], unfrozen_ids[k], Q[k])
             P_full[k] = V * V'
         end
-        max_step < 1e-6 && break
+        !disable_early_stop && max_step < 1e-6 && break
     end
 
     U_out = Vector{Matrix{ComplexF64}}(undef, nk)
@@ -301,7 +302,7 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         end
     end
     elapsed_smv = time() - t0
-    smv_conv = (max_step < 1e-6)
+    smv_conv = (!disable_early_stop && max_step < 1e-6)
     smv_stop = smv_conv ? "step_tolerance" : (elapsed_smv >= seconds ? "time_limit" : "iteration_limit")
     audit = Dict(
         "mode" => "damped_smv",
@@ -698,7 +699,8 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  extra_weight=0.0, probe=nothing, check_extra=false,
                                  use_grassmann::Bool=true,
                                  allow_freeze_fallback::Bool=true,
-                                 fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
+                                 fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
+                                 disable_early_stop::Bool=false)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
@@ -902,8 +904,15 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         end
         false
     end
-    opts = Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
-                         allow_f_increases=true, callback=isnothing(checkpoint) ? nothing : record)
+    opts = if disable_early_stop
+        Optim.Options(iterations=iters, time_limit=seconds,
+                      g_abstol=-1.0, g_reltol=-1.0, f_abstol=-1.0, f_reltol=-1.0,
+                      x_abstol=-1.0, x_reltol=-1.0,
+                      allow_f_increases=true, callback=isnothing(checkpoint) ? nothing : record)
+    else
+        Optim.Options(iterations=iters, time_limit=seconds, g_tol=g_tol, f_tol=0.0,
+                      allow_f_increases=true, callback=isnothing(checkpoint) ? nothing : record)
+    end
     fg = Optim.only_fg!(fg!)
     if isnothing(checkpoint)
         res = Optim.optimize(fg, x0, method, opts)
@@ -942,13 +951,18 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     end
 
     jm_iters = Optim.iterations(res)
-    jm_conv = (grad_inf <= g_tol)
+    jm_f_calls = Optim.f_calls(res)
+    jm_g_calls = Optim.g_calls(res)
+    jm_conv = (!disable_early_stop && grad_inf <= g_tol)
     jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
     audit = Dict(
         "mode" => "joint_manifold",
         "optimizer" => optimizer,
         "manifold" => use_grassmann ? "grassmann_x_unitary" : "stiefel_x_unitary",
         "iterations" => jm_iters,
+        "f_calls" => jm_f_calls,
+        "g_calls" => jm_g_calls,
+        "n_f_g_calls" => jm_f_calls + jm_g_calls,
         "converged" => jm_conv,
         "projected_gradient_inf" => grad_inf,
         "projected_gradient_Q_inf" => grad_q,
@@ -1143,9 +1157,11 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
                                        iters::Int=1500, seconds::Float64=180.0, g_tol::Float64=1e-6,
                                        optimizer::String="cg", lbfgs_m::Int=20,
                                        warmstart_iters::Int=50,
+                                       warmstart_seconds::Float64=min(seconds * 0.25, 30.0),
                                        extra_weight=0.0, probe=nothing, check_extra=false,
                                        allow_freeze_fallback::Bool=true,
-                                       fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
+                                       fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
+                                       disable_early_stop::Bool=false)
     validate_spread_form(spread_form)
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid split_joint_manifold optimizer: $optimizer"))
     if isnothing(energies)
@@ -1154,7 +1170,8 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
             lambda=lambda, prox=prox, iters=iters, seconds=seconds, g_tol=g_tol,
             optimizer=optimizer, lbfgs_m=lbfgs_m, extra_weight=extra_weight,
             probe=probe, check_extra=check_extra,
-            allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids)
+            allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids,
+            disable_early_stop=disable_early_stop)
     end
     nk = length(K); nb_orig, nw = size(U_init[1])
     K_c, U_c, frz_c, tgt_c, act_union, cstats = compress_active_problem(
@@ -1168,7 +1185,8 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
             lambda=lambda, prox=prox, iters=iters, seconds=seconds, g_tol=g_tol,
             optimizer=optimizer, lbfgs_m=lbfgs_m, extra_weight=extra_weight,
             probe=probe, check_extra=check_extra,
-            allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids)
+            allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids,
+            disable_early_stop=disable_early_stop)
     end
     v_ids, c_ids, nrv, nrc = part
     nb_c = length(act_union)
@@ -1273,19 +1291,35 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
     fg_std = make_fg("standard")
     x_start = fg_std(1.0, nothing, x_id) < fg_std(1.0, nothing, x0) ? x_id : copy(x0)
     warm_iters_actual = 0
+    warm_f_calls = 0
+    warm_g_calls = 0
     if spread_form == "log" && warmstart_iters > 0
-        res_w = Optim.optimize(Optim.only_fg!(fg_std), x_start, method,
-            Optim.Options(iterations=warmstart_iters, time_limit=min(seconds * 0.25, 30.0),
-                          g_tol=1e-4, f_tol=0.0, allow_f_increases=true))
+        w_opts = if disable_early_stop
+            Optim.Options(iterations=warmstart_iters, time_limit=warmstart_seconds,
+                          g_abstol=-1.0, g_reltol=-1.0, f_abstol=-1.0, f_reltol=-1.0,
+                          x_abstol=-1.0, x_reltol=-1.0, allow_f_increases=true)
+        else
+            Optim.Options(iterations=warmstart_iters, time_limit=warmstart_seconds,
+                          g_tol=1e-4, f_tol=0.0, allow_f_increases=true)
+        end
+        res_w = Optim.optimize(Optim.only_fg!(fg_std), x_start, method, w_opts)
         x_start = copy(Optim.minimizer(res_w))
         warm_iters_actual = Optim.iterations(res_w)
+        warm_f_calls = Optim.f_calls(res_w)
+        warm_g_calls = Optim.g_calls(res_w)
     end
 
     fg_main = make_fg(spread_form)
     init_obj = fg_main(1.0, nothing, x_start)
-    rem_sec = max(1.0, seconds - (time() - t0))
-    res = Optim.optimize(Optim.only_fg!(fg_main), x_start, method,
-        Optim.Options(iterations=iters, time_limit=rem_sec, g_tol=g_tol, f_tol=0.0, allow_f_increases=true))
+    rem_sec = isinf(seconds) ? Inf : max(1.0, seconds - (time() - t0))
+    main_opts = if disable_early_stop
+        Optim.Options(iterations=iters, time_limit=rem_sec,
+                      g_abstol=-1.0, g_reltol=-1.0, f_abstol=-1.0, f_reltol=-1.0,
+                      x_abstol=-1.0, x_reltol=-1.0, allow_f_increases=true)
+    else
+        Optim.Options(iterations=iters, time_limit=rem_sec, g_tol=g_tol, f_tol=0.0, allow_f_increases=true)
+    end
+    res = Optim.optimize(Optim.only_fg!(fg_main), x_start, method, main_opts)
     elapsed = time() - t0
     xmin = Optim.minimizer(res)
     final_obj = fg_main(1.0, nothing, xmin)
@@ -1308,7 +1342,9 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
     end
 
     jm_iters = Optim.iterations(res)
-    jm_conv = (grad_inf <= g_tol)
+    jm_f_calls = warm_f_calls + Optim.f_calls(res)
+    jm_g_calls = warm_g_calls + Optim.g_calls(res)
+    jm_conv = (!disable_early_stop && grad_inf <= g_tol)
     jm_stop = jm_conv ? "optimizer_criterion" : (elapsed >= seconds ? "time_limit" : (jm_iters >= iters ? "iteration_limit" : "early_stop"))
     audit = Dict(
         "mode" => "split_joint_manifold",
@@ -1319,7 +1355,12 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
         "nrc_min" => minimum(nrc),
         "nrc_max" => maximum(nrc),
         "warmstart_iterations" => warm_iters_actual,
+        "warmstart_f_calls" => warm_f_calls,
+        "warmstart_g_calls" => warm_g_calls,
         "iterations" => jm_iters,
+        "f_calls" => jm_f_calls,
+        "g_calls" => jm_g_calls,
+        "n_f_g_calls" => jm_f_calls + jm_g_calls,
         "converged" => jm_conv,
         "projected_gradient_inf" => grad_inf,
         "projected_gradient_Q_inf" => grad_q,

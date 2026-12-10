@@ -286,6 +286,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sub_optimizer in ("cg","lbfgs") || throw(ArgumentError("Invalid subspace_opt_optimizer: $sub_optimizer"))
  sub_iters=Int(get(config,"subspace_opt_iters",sub_mode_run=="damped_smv" ? 50 : 6000))
  sub_seconds=Float64(get(config,"subspace_opt_seconds",5400.0))
+ cal_no_early_stop=Bool(get(config,"calibration_disable_early_stop",false))
  sub_outer_pad=Float64(get(config,"subspace_opt_outer_pad_eV",25.0))
  sub_min_oi_per_w=Float64(get(config,"subspace_opt_min_omega_i_per_wann",0.0))
  sub_require_extra=Bool(get(config,"subspace_opt_require_extra_capacity",false))
@@ -313,8 +314,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]
  end for k in 1:nk]
 
+ pre_smv_audit_run=nothing
  if get(config,"pre_joint_smv",false)
-  U,audit["pre_joint_smv"]=subspace_opt.optimize_damped_smv(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=0.,prox=0.,alpha=0.5,iters=sub_iters,seconds=sub_seconds)
+  pre_smv_iters=Int(get(config,"pre_joint_smv_iters",sub_iters))
+  pre_smv_seconds=Float64(get(config,"pre_joint_smv_seconds",sub_seconds))
+  U,pre_smv_audit_run=subspace_opt.optimize_damped_smv(K,U,frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=0.,prox=0.,alpha=0.5,iters=pre_smv_iters,seconds=pre_smv_seconds,disable_early_stop=cal_no_early_stop)
+  audit["pre_joint_smv"]=pre_smv_audit_run
  end
  U_pre_sub=deepcopy(U)
  omega_I_initial=spread_functional.get_Omega_I(K,U)
@@ -330,7 +335,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  if sub_mode_run=="damped_smv" && sub_performed_run
   omega_before_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
-  U,sub_audit_run=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds,outer_ids=pd_outer)
+  U,sub_audit_run=subspace_opt.optimize_damped_smv(K,U,sub_frozen_ids_vec,target_ids_vec;energies=E,outer_pad_eV=sub_outer_pad,lambda=sub_lambda,prox=sub_prox,alpha=sub_alpha,iters=sub_iters,seconds=sub_seconds,outer_ids=pd_outer,disable_early_stop=cal_no_early_stop)
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   omega_after_sub_run=spread_functional.get_Omega(K,U;spread_form=sform)
  end
@@ -343,6 +348,8 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  initial=deepcopy(U);pre_mlwf_gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=sform)
  backend_audit=Any[]
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
+ mlwf_f_calls=nothing;mlwf_g_calls=nothing;mlwf_n_f_g_calls=nothing
+ mlwf_optimizer_used=mlwf ? String(get(config,"mlwf_optimizer","cg")) : nothing
  if mlwf
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf_setup")
   # Square rotations preserve the SCDM subspace; rectangular MLWF would change it.
@@ -367,6 +374,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   mlwf_seconds=time()-t
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
+  if mlwf_result isa Optim.OptimizationResults
+   mlwf_f_calls=Optim.f_calls(mlwf_result)
+   mlwf_g_calls=Optim.g_calls(mlwf_result)
+   mlwf_n_f_g_calls=mlwf_f_calls+mlwf_g_calls
+  end
   mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
   G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=sform)
   pre_mlwf_gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
@@ -375,6 +387,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  pre_mlwf_converged=mlwf ? (pre_mlwf_gradient<=g_tol) : nothing
  post_mlwf_performed_run=false; post_mlwf_gradient_run=nothing; post_mlwf_converged_run=nothing
  post_mlwf_iterations_run=nothing; post_mlwf_seconds_run=nothing; post_mlwf_stop_reason_run=nothing
+ post_mlwf_f_calls_run=nothing; post_mlwf_g_calls_run=nothing; post_mlwf_n_f_g_calls_run=nothing; post_mlwf_optimizer_run=nothing
  # Endpoint writer shared by the final endpoint and the optional pre-joint (L6) snapshot.
  # as_l6=true reports the state exactly as a run without subspace optimisation would (same checks,
  # same files); it is called before joint optimisation starts, so it sees the pre-joint U.
@@ -391,6 +404,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   local post_mlwf_iterations=as_l6 ? nothing : post_mlwf_iterations_run
   local post_mlwf_seconds=as_l6 ? nothing : post_mlwf_seconds_run
   local post_mlwf_stop_reason=as_l6 ? nothing : post_mlwf_stop_reason_run
+  local post_mlwf_f_calls=as_l6 ? nothing : post_mlwf_f_calls_run
+  local post_mlwf_g_calls=as_l6 ? nothing : post_mlwf_g_calls_run
+  local post_mlwf_n_f_g_calls=as_l6 ? nothing : post_mlwf_n_f_g_calls_run
+  local post_mlwf_optimizer=as_l6 ? nothing : post_mlwf_optimizer_run
+  local pre_smv_audit=pre_smv_audit_run
+  local pre_smv_performed=(pre_smv_audit !== nothing)
   local omega_before_sub=as_l6 ? nothing : omega_before_sub_run
   local omega_after_sub=as_l6 ? nothing : omega_after_sub_run
   mkpath(dir)
@@ -399,6 +418,12 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   sub_opt_iterations=sub_performed ? Int(sub_audit["iterations"]) : 0
   sub_opt_seconds=sub_performed ? Float64(sub_audit["seconds"]) : 0.0
   sub_opt_stop_reason=sub_performed ? String(sub_audit["stop_reason"]) : (sub_skipped ? "skipped_by_gate" : nothing)
+  local sub_opt_warmstart_iterations=(sub_performed && haskey(sub_audit,"warmstart_iterations")) ? Int(sub_audit["warmstart_iterations"]) : 0
+  local sub_opt_f_calls=(sub_performed && haskey(sub_audit,"f_calls")) ? Int(sub_audit["f_calls"]) : nothing
+  local sub_opt_g_calls=(sub_performed && haskey(sub_audit,"g_calls")) ? Int(sub_audit["g_calls"]) : nothing
+  local sub_opt_n_f_g_calls=(sub_performed && haskey(sub_audit,"n_f_g_calls")) ? Int(sub_audit["n_f_g_calls"]) : nothing
+  local sub_opt_actual_mode=(sub_performed && haskey(sub_audit,"mode")) ? String(sub_audit["mode"]) : sub_mode
+  local sub_opt_optimizer_used=(sub_performed && haskey(sub_audit,"optimizer")) ? String(sub_audit["optimizer"]) : nothing
   if sub_performed && sub_mode in ("joint_manifold","split_joint_manifold")
    gradient=post_mlwf_performed ? max(sub_opt_gradient,post_mlwf_gradient) : sub_opt_gradient
    overall_converged=post_mlwf_performed ? (sub_opt_converged && post_mlwf_converged) : sub_opt_converged
@@ -447,11 +472,13 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   near=[coverage[k][i] for k in 1:nk for i in (pdwf ? (first_target:first_target+target_count-1) : target_ids_vec[k]) if abs(E[k][i]-ef)<=2]
   soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
   convergence_stages = Dict(
-   "pre_mlwf" => Dict("performed"=>mlwf,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason),
-   "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
-   "post_mlwf" => Dict("performed"=>post_mlwf_performed,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason),
+   "pre_joint_smv" => Dict("performed"=>pre_smv_performed,"converged"=>pre_smv_performed ? Bool(pre_smv_audit["converged"]) : nothing,"iterations"=>pre_smv_performed ? Int(pre_smv_audit["iterations"]) : 0,"seconds"=>pre_smv_performed ? Float64(pre_smv_audit["seconds"]) : 0.0,"stop_reason"=>pre_smv_performed ? String(pre_smv_audit["stop_reason"]) : nothing,"n_f_g_calls"=>nothing),
+   "pre_mlwf" => Dict("performed"=>mlwf,"optimizer"=>mlwf_optimizer_used,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason,"f_calls"=>mlwf_f_calls,"g_calls"=>mlwf_g_calls,"n_f_g_calls"=>mlwf_n_f_g_calls),
+   "subspace_opt" => Dict("mode"=>sub_mode,"actual_mode"=>sub_opt_actual_mode,"optimizer"=>sub_opt_optimizer_used,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"warmstart_iterations"=>sub_opt_warmstart_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason,"f_calls"=>sub_opt_f_calls,"g_calls"=>sub_opt_g_calls,"n_f_g_calls"=>sub_opt_n_f_g_calls),
+   "post_mlwf" => Dict("performed"=>post_mlwf_performed,"optimizer"=>post_mlwf_optimizer,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason,"f_calls"=>post_mlwf_f_calls,"g_calls"=>post_mlwf_g_calls,"n_f_g_calls"=>post_mlwf_n_f_g_calls),
   )
   report=Dict("scdm_seconds"=>scdm_seconds,"AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf,"init_method"=>method,
+   "nk"=>nk,"nb"=>length(E[1]),"nw"=>nw,"nbvec"=>K[1].n_neighbors,
    "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
    "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,
    "MLWF_seconds"=>mlwf_seconds,"MLWF_iterations_actual"=>mlwf_iterations_actual,"MLWF_stop_reason"=>mlwf_stop_reason,
@@ -522,9 +549,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    nothing
   end
   if sub_mode_run=="split_joint_manifold"
-   U,sub_audit_run=subspace_opt.optimize_split_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+   sub_warmstart_iters=Int(get(config,"subspace_opt_warmstart_iters",50))
+   sub_warmstart_seconds=Float64(get(config,"subspace_opt_warmstart_seconds",min(sub_seconds*0.25,30.0)))
+   U,sub_audit_run=subspace_opt.optimize_split_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,warmstart_iters=sub_warmstart_iters,warmstart_seconds=sub_warmstart_seconds,disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
   else
-   U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+   U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
   end
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   save_checkpoints && write_checkpoint("joint",sub_audit_run["seconds"],sub_audit_run["projected_gradient_inf"],U)
@@ -543,7 +572,13 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    G_post=spread_functional.get_d_Omega_matrix(KK_post,gauge_post;spread_form=sform)
    post_mlwf_gradient_run=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G_post,gauge_post))
    post_mlwf_iterations_run=Optim.iterations(post_res)
-   post_mlwf_converged_run=(post_mlwf_gradient_run<=g_tol)
+   post_mlwf_optimizer_run=String(get(post_cfg,"mlwf_optimizer","cg"))
+   if post_res isa Optim.OptimizationResults
+    post_mlwf_f_calls_run=Optim.f_calls(post_res)
+    post_mlwf_g_calls_run=Optim.g_calls(post_res)
+    post_mlwf_n_f_g_calls_run=post_mlwf_f_calls_run+post_mlwf_g_calls_run
+   end
+   post_mlwf_converged_run=(!cal_no_early_stop && post_mlwf_gradient_run<=g_tol)
    post_mlwf_stop_reason_run=post_mlwf_converged_run ? "optimizer_criterion" : (post_mlwf_seconds_run>=post_cfg["mlwf_seconds"] ? "time_limit" : (post_mlwf_iterations_run>=post_cfg["mlwf_iterations"] ? "iteration_limit" : "early_stop"))
    sub_audit_run["post_mlwf_performed"]=true
    sub_audit_run["post_mlwf_iterations"]=post_mlwf_iterations_run
