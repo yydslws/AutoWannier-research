@@ -45,6 +45,8 @@ const EXTRA_SOLVER_MANUAL_KEYS = (
     "fixed_orbital_columns",
     "soc_degeneracy_tol_eV",
     "eigensolver_backend",
+    "virtual_norm2_threshold",
+    "contract_overlaps",
 )
 
 const INPUT_OVERRIDE_KEYS = (

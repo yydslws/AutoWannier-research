@@ -236,6 +236,104 @@ function _count_ill_conditioned_virtual(E::Vector{Vector{Float64}}, C::Vector{Ma
     return nb - n_keep
 end
 
+"""Audit (and optionally enforce) the physical Cauchy-Schwarz contraction bound ||M(k,b)||_2 <= 1
+on neighbor overlaps in `data.K` while preserving exact reciprocity M(k+b,-b) = M(k,b)'."""
+function _contract_overlaps(data; apply::Bool=false)
+    K = data.K
+    nk = length(K)
+    smax_all = 0.0
+    n_viol = 0
+    if !apply
+        for ik in 1:nk
+            for nb in K[ik].neighbors
+                s0 = opnorm(nb.overlap, 2)
+                s0 > smax_all && (smax_all = s0)
+                s0 > 1.0 + 1e-9 && (n_viol += 1)
+            end
+        end
+        return data, smax_all, 0, n_viol
+    end
+    new_K = Vector{kmesh.KPoint}(undef, nk)
+    for ik in 1:nk
+        new_K[ik] = kmesh.KPoint(K[ik].k_index, K[ik].n_neighbors,
+            [kmesh.Neighbor(nb.k_index, nb.b_vector, nb.weight, copy(nb.overlap)) for nb in K[ik].neighbors])
+    end
+    done = Set{Tuple{Int,Int}}()
+    n_clamped = 0
+    for ik in 1:nk
+        for (j, nb) in enumerate(new_K[ik].neighbors)
+            (ik, j) in done && continue
+            jk = nb.k_index
+            F = svd(nb.overlap)
+            s0 = isempty(F.S) ? 0.0 : F.S[1]
+            s0 > smax_all && (smax_all = s0)
+            if s0 > 1.0 + 1e-9
+                n_viol += 1
+                n_clamped += 1
+                M_c = F.U * Diagonal(min.(F.S, 1.0)) * F.Vt
+                new_K[ik].neighbors[j] = kmesh.Neighbor(nb.k_index, nb.b_vector, nb.weight, M_c)
+                for (j2, nb2) in enumerate(new_K[jk].neighbors)
+                    if nb2.k_index == ik && norm(nb2.b_vector + nb.b_vector) < 1e-8
+                        new_K[jk].neighbors[j2] = kmesh.Neighbor(nb2.k_index, nb2.b_vector, nb2.weight, Matrix(M_c'))
+                        push!(done, (jk, j2))
+                        break
+                    end
+                end
+            end
+            push!(done, (ik, j))
+        end
+    end
+    return merge(data, (; K=new_K)), smax_all, n_clamped, n_viol
+end
+
+"""Compute dominant atomic-orbital shell character (Lowdin |S^{1/2} c|^2) of the worst-error
+validation target state so automated diagnostic/agent tuners know which shell is missing."""
+function _worst_band_ao_character(pre::AbstractString, d, worst_states; isspinful::Bool=false)
+    (isempty(worst_states) || d.n > 512) && return nothing
+    try
+        ws = first(worst_states)
+        k = Float64.(ws["k_frac"])
+        e_ref = Float64(ws["ref_eV"])
+        Hk = Matrix(job.bloch_sparse(d.H, k))
+        Sk = Matrix(job.bloch_sparse(d.S, k))
+        Hk = 0.5 .* (Hk .+ Hk')
+        Sk = 0.5 .* (Sk .+ Sk')
+        F = eigen(Hermitian(Hk), Hermitian(Sk))
+        b_idx = argmin(abs.(F.values .- e_ref))
+        c = F.vectors[:, b_idx]
+        Fs = eigen(Hermitian(Sk))
+        S_half = Fs.vectors * Diagonal(sqrt.(max.(Fs.values, 0.0))) * Fs.vectors'
+        v = S_half * c
+        w_orb = abs2.(v)
+        tot = sum(w_orb)
+        tot > 1e-12 && (w_orb ./= tot)
+        shells = parse_orbital_shells(pre, d.counts; spinful=isspinful)
+        isempty(shells) && return nothing
+        l_names = Dict(0 => "s", 1 => "p", 2 => "d", 3 => "f", 4 => "g")
+        ranked = map(shells) do sh
+            wt = sum(w_orb[sh.orbitals])
+            Dict{String,Any}(
+                "atom_idx" => sh.atom_idx,
+                "l" => sh.l,
+                "shell" => get(l_names, sh.l, "l=$(sh.l)"),
+                "n_orbitals" => length(sh.orbitals),
+                "weight" => round(wt; digits=4),
+            )
+        end
+        sort!(ranked; by=x -> x["weight"], rev=true)
+        return Dict{String,Any}(
+            "k_frac" => k,
+            "ref_eV" => e_ref,
+            "err_meV" => ws["err_meV"],
+            "band_index_1based" => b_idx,
+            "norm2" => round(sum(abs2, c); digits=3),
+            "top_shells" => ranked[1:min(5, length(ranked))],
+        )
+    catch
+        return nothing
+    end
+end
+
 """Drop `n_drop` lowest bands consistently across data.E, data.full_E, data.C, and data.K neighbor overlaps."""
 function _slice_prepared_drop_low(data, n_drop::Int)
     n_drop <= 0 && return data
@@ -839,6 +937,8 @@ function build(pre_in, out, cli, report, state)
         inertia_seconds = 0.0
         semicore_dropped = 0
         virtual_dropped = 0
+        data_pre_virt = nothing
+        virt_thr = Float64(get(opts, "virtual_norm2_threshold", 30.0))
         auto_sel = nothing
         if spec.auto
             d_with_dir = merge(d, (; dir=pre))
@@ -953,7 +1053,8 @@ function build(pre_in, out, cli, report, state)
                     semicore_dropped = n_drop
                 end
                 max_t_idx = maximum(last, ids)
-                n_drop_hi = min(_count_ill_conditioned_virtual(data.E, data.C, t_e_hi; spinful=isspinful),
+                data_pre_virt = data
+                n_drop_hi = min(_count_ill_conditioned_virtual(data.E, data.C, t_e_hi; norm2_thr=virt_thr, spinful=isspinful),
                                 length(data.E[1]) - max(max_t_idx, nf + (isspinful ? 4 : 2)))
                 if n_drop_hi > 0 && length(data.E[1]) - n_drop_hi >= max(nf + (isspinful ? 4 : 2), isspinful ? 8 : 6)
                     data = _slice_prepared_take_first(data, length(data.E[1]) - n_drop_hi)
@@ -989,7 +1090,8 @@ function build(pre_in, out, cli, report, state)
                     params["num_band"] = length(data.E[1])
                     semicore_dropped = n_drop
                 end
-                n_drop_hi = _count_ill_conditioned_virtual(data.E, data.C, win[2]; spinful=isspinful)
+                data_pre_virt = data
+                n_drop_hi = _count_ill_conditioned_virtual(data.E, data.C, win[2]; norm2_thr=virt_thr, spinful=isspinful)
                 min_keep_hi = max(nf + (isspinful ? 4 : 2), isspinful ? 8 : 6)
                 if n_drop_hi > 0 && length(data.E[1]) - n_drop_hi >= min_keep_hi
                     data = _slice_prepared_take_first(data, length(data.E[1]) - n_drop_hi)
@@ -1007,6 +1109,11 @@ function build(pre_in, out, cli, report, state)
         end
         report["semicore_excluded_bands"] = semicore_dropped
         report["ill_conditioned_virtual_excluded_bands"] = virtual_dropped
+        base_contract = Bool(get(opts, "contract_overlaps", false))
+        data, ov_max_sv, ov_clamped, ov_viol = _contract_overlaps(data; apply=base_contract)
+        report["overlap_max_sv"] = ov_max_sv
+        report["overlap_blocks_exceeding_1"] = ov_viol
+        report["overlap_blocks_contracted"] = ov_clamped
         # Detect sparse-frozen window (empty frozen states at some k-points, typical of 3D wide-band
         # semiconductors/oxides/metals under narrow Ef windows). Unanchored joint_manifold drifts at
         # empty-frozen k-points, so switch to smooth erfc SCDM + MLWF unless user explicitly pinned mode.
@@ -1078,12 +1185,15 @@ function build(pre_in, out, cli, report, state)
         cand_cfgs = Dict{String,Any}[]
         cand_meshes = Vector{Int}[]
         cand_auto_erfc = Bool[]
+        cand_nb_keep = Int[]
+        cand_contract = Bool[]
         phases_run = String["default"]
         can_auto_recover = auto_esc && !isspinful && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
 
         function _run_phase!(phase_tag::String, cfg_p::Dict{String,Any}, data_p, nws::Vector{Int},
                              mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false,
-                             val_source::String=init_val_source, ref_ef2_p=ref_ef2, ref_full_p=ref_full)
+                             val_source::String=init_val_source, ref_ef2_p=ref_ef2, ref_full_p=ref_full,
+                             contracted::Bool=base_contract)
             passed_any = false
             last_err = nothing
             for nw_try in nws
@@ -1095,6 +1205,8 @@ function build(pre_in, out, cli, report, state)
                                                       true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p)
                     metrics["phase"] = phase_tag
                     metrics["kmesh"] = copy(mesh_p)
+                    metrics["outer_nb"] = length(data_p.E[1])
+                    metrics["contracted_overlaps"] = contracted
                     metrics["validation_set_source"] = val_source
                     push!(results, metrics)
                     push!(cand_dirs, dir_try)
@@ -1102,6 +1214,8 @@ function build(pre_in, out, cli, report, state)
                     push!(cand_cfgs, cfg_p)
                     push!(cand_meshes, copy(mesh_p))
                     push!(cand_auto_erfc, auto_erfc)
+                    push!(cand_nb_keep, length(data_p.E[1]))
+                    push!(cand_contract, contracted)
                     if auto_esc && judge_quality(metrics, params)[1] == "passed"
                         passed_any = true
                         break
@@ -1166,7 +1280,7 @@ function build(pre_in, out, cli, report, state)
                             cfg_pd["subspace_opt_seconds"] = 90.0
                             cfg_pd["use_MLWF"] = true
                             cfg_pd["mlwf_iterations"] = 1500
-                            cfg_pd["mlwf_seconds"] = 120.0
+                            cfg_pd["mlwf_seconds"] = nw_p >= 24 ? 240.0 : 120.0
                             passed = _run_phase!("recovery_pdwf", cfg_pd, data, Int[nw_p], mesh, points, ref;
                                                  auto_erfc=false, val_source=init_val_source)
                             passed && break
@@ -1264,6 +1378,100 @@ function build(pre_in, out, cli, report, state)
                                              auto_erfc=(d.n <= 512), val_source=init_val_source)
                     end
                 end
+
+                # Phase 2d: Multi-fidelity closed-loop outer-window cut search with Cauchy-Schwarz overlap contraction
+                # Eliminates brittle single-threshold norm2_thr conflicts (e.g. W needing tight nb=12 vs InPd needing relaxed nb=20,
+                # or AgSc/Cu4Sc2 needing tight cuts to strip steep max||C||^2 cliffs) on the exact same fixed validation set.
+                cur_best_2 = choose_candidate(results)
+                cur_strong_2 = !isnothing(cur_best_2) &&
+                    something(get(cur_best_2, "ghosts_total", 0), 0) == 0 &&
+                    something(get(cur_best_2, "target_rms_meV", Inf), Inf) <= 2.2 * params["tolerance_meV"]
+                if !passed && !cur_strong_2 && !isnothing(data_pre_virt) && d.n <= 512 && !isspinful &&
+                   !haskey(opts, "num_band") && !haskey(opts, "virtual_norm2_threshold")
+                    nb_full_pv = length(data_pre_virt.E[1])
+                    win_hi_pv = !isnothing(win) ? win[2] : maximum(maximum(e[v]) for (e, v) in zip(data_pre_virt.E, cfg["target_local_ids"]))
+                    min_keep_pv = max(nf + 2, 6)
+                    # Propose tight (strips steep virtual cliffs like AgSc b=23) and relaxed (expands disentanglement room like InPd/Fe_up) cuts
+                    nd_tight = _count_ill_conditioned_virtual(data_pre_virt.E, data_pre_virt.C, win_hi_pv;
+                                                              norm2_thr=16.0, min_margin_eV=3.5, spinful=isspinful)
+                    nb_tight = clamp(nb_full_pv - nd_tight, min_keep_pv, nb_full_pv)
+                    nd_relax = _count_ill_conditioned_virtual(data_pre_virt.E, data_pre_virt.C, win_hi_pv;
+                                                              norm2_thr=90.0, min_margin_eV=12.0, spinful=isspinful)
+                    nb_relax = clamp(nb_full_pv - nd_relax, min_keep_pv, nb_full_pv)
+                    alt_cuts = Tuple{String,Int,Bool}[]
+                    if nb_tight != nb_cur && nb_tight >= min_keep_pv
+                        push!(alt_cuts, ("tight", nb_tight, true))
+                    end
+                    if nb_relax != nb_cur && nb_relax != nb_tight && nb_relax >= min_keep_pv
+                        push!(alt_cuts, ("relaxed", nb_relax, true))
+                    end
+                    # Also test contracted overlaps on the primary cut itself if raw overlaps exceeded sigma=1.05
+                    if ov_max_sv > 1.05 && !base_contract
+                        push!(alt_cuts, ("contracted", nb_cur, true))
+                    end
+                    for (cut_label, nb_alt, do_contract) in alt_cuts
+                        passed && break
+                        d_alt = _slice_prepared_take_first(data_pre_virt, nb_alt)
+                        d_alt, _, _, _ = _contract_overlaps(d_alt; apply=do_contract)
+                        tgt_alt = !isnothing(win) ?
+                            [findall(x -> win[1] <= x <= win[2], e) for e in d_alt.E] :
+                            cfg["target_local_ids"]
+                        n_below_alt = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), d_alt.E)
+                        pd_min_a = max(nf, min(n_below_alt, nb_alt - 2))
+                        pd_max_a = min(nb_alt - 1, max(n_below_alt + 12, 2 * nf + 6, 18))
+                        pd_sets_a = select_pdwf_projector_sets(
+                            pre, d.counts, d_alt.E, d_alt.C, d_alt.S, tgt_alt;
+                            min_nw=pd_min_a, max_nw=max(pd_min_a, pd_max_a), max_sets=3)
+                        ptag_a = "recovery_multicut_$(cut_label)_nb$(nb_alt)"
+                        push!(phases_run, ptag_a)
+                        for proj_ids in pd_sets_a
+                            nw_a = length(proj_ids)
+                            nw_a <= nb_alt || continue
+                            cfg_a = deepcopy(cfg)
+                            cfg_a["num_band"] = nb_alt
+                            cfg_a["init_method"] = "pdwf"
+                            cfg_a["scdm_frozen"] = false
+                            cfg_a["pdwf_projector_ids"] = proj_ids
+                            froz_a = (!isnothing(win) && sparse_frozen && nw_a > n_below_alt) ?
+                                [findall(x -> x <= win[2], e) for e in d_alt.E] : tgt_alt
+                            cfg_a["pdwf_mandatory_frozen_ids"] = froz_a
+                            cfg_a["pdwf_pmax"] = 0.90
+                            cfg_a["pdwf_pmin"] = 0.01
+                            cfg_a["pdwf_froz_max_eV"] = minimum(first.(d_alt.E)) - 1.0
+                            cfg_a["subspace_opt_mode"] = (nw_a < nb_alt) ? "damped_smv" : "none"
+                            cfg_a["subspace_opt_alpha"] = 0.5
+                            cfg_a["subspace_opt_lambda"] = 0.0
+                            cfg_a["subspace_opt_prox"] = 0.0
+                            cfg_a["subspace_opt_iters"] = 800
+                            cfg_a["subspace_opt_seconds"] = 120.0
+                            cfg_a["use_MLWF"] = true
+                            cfg_a["mlwf_iterations"] = 2000
+                            cfg_a["mlwf_seconds"] = nw_a >= 24 ? 240.0 : 120.0
+                            passed = _run_phase!(ptag_a, cfg_a, d_alt, Int[nw_a], mesh, points, ref;
+                                                 auto_erfc=false, val_source=init_val_source, contracted=do_contract)
+                            passed && break
+                        end
+                        # Also test 1 Vitale erfc-SMV candidate at the best nw for this cut (e.g. Fe_up nw=14)
+                        if !passed && nb_alt > max(nf, n_below_alt)
+                            nw_smv_a = clamp(max(n_below_alt + 2, best_nw_1), nf, nb_alt - 1)
+                            cfg_sa = deepcopy(cfg)
+                            cfg_sa["num_band"] = nb_alt
+                            cfg_sa["scdm_entanglement"] = "erfc"
+                            cfg_sa["scdm_allow_rank_deficient_init"] = true
+                            cfg_sa["subspace_opt_mode"] = "damped_smv"
+                            cfg_sa["subspace_opt_alpha"] = 0.5
+                            cfg_sa["subspace_opt_lambda"] = 0.0
+                            cfg_sa["subspace_opt_prox"] = 0.0
+                            cfg_sa["subspace_opt_iters"] = 1000
+                            cfg_sa["subspace_opt_seconds"] = 120.0
+                            cfg_sa["use_MLWF"] = true
+                            cfg_sa["mlwf_iterations"] = 2000
+                            cfg_sa["mlwf_seconds"] = nw_smv_a >= 24 ? 240.0 : 120.0
+                            passed = _run_phase!(ptag_a * "_smv", cfg_sa, d_alt, Int[nw_smv_a], mesh, points, ref;
+                                                 auto_erfc=true, val_source=init_val_source, contracted=do_contract)
+                        end
+                    end
+                end
             catch err
                 push!(get!(report, "warnings", String[]), "Auto-recovery Phase 2 skipped due to error: $(sprint(showerror, err))")
             end
@@ -1273,13 +1481,15 @@ function build(pre_in, out, cli, report, state)
         best_pre_ref = choose_candidate(results)
         best_pre_idx = isnothing(best_pre_ref) ? 1 : something(findfirst(r -> r === best_pre_ref, results), 1)
         best_ghosts = isnothing(best_pre_ref) ? 999 : something(get(best_pre_ref, "ghosts_total", 0), 0)
+        best_nb_keep = cand_nb_keep[best_pre_idx]
+        best_contract_ref = cand_contract[best_pre_idx]
         if !passed && auto_esc && !haskey(opts, "kmesh") && !haskey(opts, "validation_points_file") && d.n <= 256 && best_ghosts <= 2
             try
                 p_axes = report["input_validation"]["periodic_axes"]
                 cur_mesh = copy(mesh)
                 prev_rms = something(get(best_pre_ref, "target_rms_meV", Inf), Inf)
                 for step_i in 1:3
-                    next_mesh = refine_kmesh(cur_mesh, p_axes, d.B, d.n, length(data.E[1]))
+                    next_mesh = refine_kmesh(cur_mesh, p_axes, d.B, d.n, best_nb_keep)
                     isnothing(next_mesh) && break
                     cfg_ref = deepcopy(cand_cfgs[best_pre_idx])
                     cfg_ref["kmesh"] = copy(next_mesh)
@@ -1288,8 +1498,11 @@ function build(pre_in, out, cli, report, state)
                     if semicore_dropped > 0
                         data_ref = _slice_prepared_drop_low(data_ref, semicore_dropped)
                     end
-                    if virtual_dropped > 0
-                        data_ref = _slice_prepared_take_first(data_ref, length(data_ref.E[1]) - virtual_dropped)
+                    if best_nb_keep < length(data_ref.E[1])
+                        data_ref = _slice_prepared_take_first(data_ref, best_nb_keep)
+                    end
+                    if best_contract_ref
+                        data_ref, _, _, _ = _contract_overlaps(data_ref; apply=true)
                     end
                     cfg_ref["num_band"] = length(data_ref.E[1])
                     if isnothing(hw) && haskey(cfg_ref, "selection")
@@ -1310,7 +1523,8 @@ function build(pre_in, out, cli, report, state)
                     push!(phases_run, ptag)
                     n_before = length(results)
                     passed = _run_phase!(ptag, cfg_ref, data_ref, Int[nw_ref], next_mesh, points, ref;
-                                         auto_erfc=cand_auto_erfc[best_pre_idx], val_source=init_val_source)
+                                         auto_erfc=cand_auto_erfc[best_pre_idx], val_source=init_val_source,
+                                         contracted=best_contract_ref)
                     length(results) > n_before || break
                     ref_res = results[end]
                     ref_res["same_validation_set_comparison"] = true
@@ -1371,6 +1585,10 @@ function build(pre_in, out, cli, report, state)
             mesh = chosen_mesh
         end
         merge!(report, chosen)
+        if judge_quality(chosen, params)[1] != "passed" && haskey(chosen, "worst_target_states")
+            wao = _worst_band_ao_character(pre, d, chosen["worst_target_states"]; isspinful=isspinful)
+            isnothing(wao) || (report["worst_band_ao_character"] = wao)
+        end
         if haskey(report, "input_vs_dft")
             report["input_vs_dft"]["wannier_fit_rms_meV"] = get(chosen, "target_rms_meV", nothing)
         end

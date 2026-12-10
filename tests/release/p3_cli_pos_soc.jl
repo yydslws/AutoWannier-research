@@ -146,4 +146,9 @@
     @test maf.solver == ["kmesh", "num_wann", "tolerance_meV"]
     @test maf.input_overrides == ["spin_channel"]
     @test maf.count == 5
+    # New solver tuning knobs (virtual_norm2_threshold, contract_overlaps) must also be counted
+    opts_ov = Dict{String,Any}("virtual_norm2_threshold" => 80.0, "contract_overlaps" => true)
+    _, _, smov = FewbandLib.resolve_parameters(opts_ov, 100)
+    maov = FewbandLib.audit_manual_parameters(opts_ov, smov)
+    @test maov.solver == ["contract_overlaps", "virtual_norm2_threshold"] && maov.count == 2
 end

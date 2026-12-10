@@ -26,6 +26,8 @@ ref_ef2_list = data.get("ref_ef2")
 ref_full_list = data.get("ref_full")
 
 errors = []
+error_records = []
+ghost_records = []
 ef2_errors = []
 ghosts = missing = index_ghosts = boundary_crossings = 0
 ref_vbm, ref_cbm = -np.inf, np.inf
@@ -41,7 +43,10 @@ for idx, (k, target) in enumerate(zip(data["points"], data["ref"])):
     wann_all.append(energies)
     diff = np.subtract.outer(target, energies)
     i, j = linear_sum_assignment(np.abs(diff))
-    errors.extend(diff[i, j] * 1000.0)
+    for ii, jj in zip(i, j):
+        err_meV = float(diff[ii, jj] * 1000.0)
+        errors.append(err_meV)
+        error_records.append((abs(err_meV), idx, k, float(target[ii]), float(energies[jj]), err_meV))
     missing += len(target) - len(i)
 
     # Track reference VBM / CBM around true_ef for fundamental band gap
@@ -86,6 +91,7 @@ for idx, (k, target) in enumerate(zip(data["points"], data["ref"])):
                     matched_boundary = True
             if not matched_boundary:
                 ghosts += 1
+                ghost_records.append((idx, k, float(e)))
 
 ref_gap = None
 wann_gap = None
@@ -138,12 +144,46 @@ else:
         elif has_wann_above:
             gap_note = "conduction_only_model"
 
+abs_err = np.abs(errors) if errors else np.array([])
+error_records.sort(key=lambda t: t[0], reverse=True)
+worst_states = [
+    dict(
+        k_index=int(r[1]),
+        k_frac=[round(float(x), 6) for x in r[2]],
+        ref_eV=round(r[3], 6),
+        wann_eV=round(r[4], 6),
+        err_meV=round(r[5], 3),
+    )
+    for r in error_records[:5]
+]
+worst_ghosts = [
+    dict(
+        k_index=int(g[0]),
+        k_frac=[round(float(x), 6) for x in g[1]],
+        wann_eV=round(g[2], 6),
+    )
+    for g in ghost_records[:5]
+]
+pcts = (
+    dict(
+        p50=round(float(np.percentile(abs_err, 50)), 3),
+        p90=round(float(np.percentile(abs_err, 90)), 3),
+        p95=round(float(np.percentile(abs_err, 95)), 3),
+        p99=round(float(np.percentile(abs_err, 99)), 3),
+    )
+    if len(abs_err) > 0
+    else None
+)
+
 metrics = dict(
     validation_points=len(data["points"]),
     matched_targets=len(errors),
     unmatched_targets=missing,
     target_rms_meV=float(np.sqrt(np.mean(np.square(errors)))) if errors and not missing else None,
-    target_max_meV=float(np.max(np.abs(errors))) if errors and not missing else None,
+    target_max_meV=float(np.max(abs_err)) if errors and not missing else None,
+    error_percentiles_meV=pcts,
+    worst_target_states=worst_states,
+    worst_ghost_states=worst_ghosts,
     ef2_rms_meV=float(np.sqrt(np.mean(np.square(ef2_errors)))) if ef2_errors else None,
     ef2_max_meV=float(np.max(np.abs(ef2_errors))) if ef2_errors else None,
     ef2_matched_targets=len(ef2_errors) if (ref_ef2_list is not None and ef2_note is None) else None,
