@@ -1271,14 +1271,39 @@ function build(pre_in, out, cli, report, state)
                              contracted::Bool=base_contract)
             passed_any = false
             last_err = nothing
+            single_direct = (phase_tag == "default" && length(candidates) == 1 && !can_auto_recover)
+            # Small cells: build all nw candidates of a phase concurrently (each writes its own directory;
+            # k-loops inside keep their own threading). Every candidate is evaluated, so the winner is the
+            # best of the phase rather than the first one under tolerance.
+            par = (length(nws) > 1 && !single_direct && d.n <= 256 && Threads.nthreads() > 1 &&
+                   get(opts, "parallel_candidates", true) != false)
+            built = Dict{Int,Any}()
+            if par
+                tasks = [(nw_try, Threads.@spawn(try
+                              (construct(joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)"), pre, d, cfg_p, data_p,
+                                         nw_try, mesh_p, pts_p, ref_p, eff_ef, hw; win, isspinful, opts,
+                                         auto_erfc_mu=auto_erfc, true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
+                                         screening=true), nothing)
+                          catch err
+                              (nothing, err)
+                          end)) for nw_try in nws]
+                for (nw_try, t) in tasks
+                    built[nw_try] = fetch(t)
+                end
+            end
             for nw_try in nws
-                single_direct = (phase_tag == "default" && length(candidates) == 1 && !can_auto_recover)
                 dir_try = single_direct ? out : joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)")
                 try
-                    metrics, _, used_data = construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_p, ref_p, eff_ef, hw;
-                                                      win, isspinful, opts, auto_erfc_mu=auto_erfc,
-                                                      true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
-                                                      screening=!single_direct)
+                    metrics, _, used_data = if par
+                        res, err_p = built[nw_try]
+                        isnothing(err_p) || throw(err_p)
+                        res
+                    else
+                        construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_p, ref_p, eff_ef, hw;
+                                  win, isspinful, opts, auto_erfc_mu=auto_erfc,
+                                  true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
+                                  screening=!single_direct)
+                    end
                     metrics["phase"] = phase_tag
                     metrics["kmesh"] = copy(mesh_p)
                     metrics["outer_nb"] = length(data_p.E[1])
@@ -1294,7 +1319,7 @@ function build(pre_in, out, cli, report, state)
                     push!(cand_contract, contracted)
                     if auto_esc && judge_quality(metrics, params)[1] == "passed"
                         passed_any = true
-                        break
+                        par || break
                     end
                 catch err
                     last_err = err
@@ -1775,7 +1800,8 @@ function build(pre_in, out, cli, report, state)
             hpts = holdout_points(holdout_mesh)
             points_disjoint_from_mesh(hpts, chosen_mesh) ||
                 push!(get!(report, "warnings", String[]), "Hold-out points coincide with the chosen k-mesh $(chosen_mesh)")
-            ho_seconds = @elapsed (ho_ref, ho_ef2, ho_full) = reference_spectra(d, hpts, eff_ef, hw, cfg, directory;
+            ho_seconds = @elapsed (ho_ref, ho_ef2, ho_full) = reference_spectra(d, hpts, eff_ef, hw, cfg,
+                                                                                (d.n <= 256 ? nothing : directory);
                                                                                 trs, dense=dense_backend, win, true_ef=ef)
             for (f, g) in (("reference.json", "reference_selection.json"), ("metrics.json", "metrics_selection.json"))
                 isfile(joinpath(out, f)) && mv(joinpath(out, f), joinpath(out, g); force=true)
