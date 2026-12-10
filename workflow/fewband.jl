@@ -1904,7 +1904,9 @@ function build(pre_in, out, cli, report, state)
             mesh = chosen_mesh
         end
         merge!(report, chosen)
-        _materialize_winner_deliverables!(out, d, chosen_data, chosen_mesh, report)
+        tail_timing = Dict{String,Any}()
+        tail_timing["materialize_seconds"] = @elapsed _materialize_winner_deliverables!(out, d, chosen_data, chosen_mesh, report)
+        tail_t0 = time()
         # Hold-out scoring: every candidate choice, early stop and k-mesh refinement above used the
         # selection points. The reported metrics and the pass/fail status come from a disjoint set
         # that is solved and read only here, once, for the chosen model.
@@ -1944,7 +1946,16 @@ function build(pre_in, out, cli, report, state)
             report["input_vs_dft"]["wannier_fit_rms_meV"] = get(report, "target_rms_meV", nothing)
         end
         haskey(cfg, "selection") && merge!(report, cfg["selection"])
-        if get(opts, "export_wannier90", true)
+        tail_timing["holdout_and_diagnostics_seconds"] = time() - tail_t0
+        # External Wannier90/Wannier.jl export and cross-check: diagnostic only (not a deliverable) and 40-50 % of
+        # the wall time on wide outer windows (text .mmn of nb^2 x nk x nb_vec entries plus a Wannier.jl MLWF).
+        # Default: only when a wannier90.x binary is available; export_wannier90 = true/false overrides.
+        w90_bin = get(ENV, "AW_WANNIER90", "")
+        w90_avail = (!isempty(w90_bin) && isfile(w90_bin)) || !isnothing(Sys.which("wannier90.x"))
+        do_export = get(opts, "export_wannier90", w90_avail) == true
+        report["external_export"] = do_export ? "run" : "skipped (no wannier90.x; set export_wannier90 = true to force)"
+        tail_t1 = time()
+        if do_export
             report["external"] = try
                 u_h5_path = joinpath(out, "U_optimized.h5")
                 U_opt, A_init, A_src = h5open(u_h5_path, "r") do f
@@ -1959,6 +1970,8 @@ function build(pre_in, out, cli, report, state)
                 Dict("status" => "error", "reason" => sprint(showerror, err))
             end
         end
+        tail_timing["external_seconds"] = time() - tail_t1
+        report["tail_timing"] = tail_timing
         has_exact_pos = hasproperty(d, :R_pos) && !isnothing(d.R_pos)
         pos_op = has_exact_pos ? "exact_ao_position_matrix" : "finite-difference overlap connection"
         pos_qual = has_exact_pos ? "exact" : "finite_difference_approx_only"

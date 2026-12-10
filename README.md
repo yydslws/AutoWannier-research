@@ -17,7 +17,7 @@
 - 验收：`tolerance_meV`（默认 1）限制独立点目标带 RMS，`max_ghost_states`（默认 0）限制假带数。验证点分两套：**选择集**（训练网格半格点，小原胞再加 √2/100 偏移）用于候选挑选、早停和 k 网格加密；**留出集**（半格点加 (√5−1)/100 偏移，与选择集和任何有理网格都不重合；小原胞 n ≤ 256 加密到 ≥ 4000 点，因为金属 RMS 用 10³ 个点估计时不同点集之间可差几十个百分点）只在选定模型后算一次，`report.json` 顶层指标与 `status` 都来自留出集，选择集数值在 `selection_metrics`（文件 `metrics_selection.json`、`reference_selection.json`）。`holdout_validation = false` 可关闭，此时报告标注结果偏乐观。
 - 参数控制器：`num_band` 不给时自动定（≥32，随目标数增大）；`kmesh`、`scdm_entanglement_kernel`（gaussian/erfc）、优化预算可配；`num_wann_candidates = [..]` 在同一份缓存上扫描 nw，按“假带/缺失最少 → RMS 最低 → nw 最小”选。报告列出每个参数的来源和人工参数个数。
 - 缓存：`AW_EIGEN_CACHE=<dir>` 后，训练网格本征态、邻点重叠 M(k,b)、验证点参考谱都进同一缓存；输入文件指纹按 (路径, 大小, mtime) 记忆，只在第一次算 SHA-256。坏条目自动重算。`julia --project=. workflow/cache_check.jl INPUT CACHE [config.toml]` 一次性列出缺失/损坏的 k 点。
-- 外部模块：每次都用 WannierIO.jl 写 `wannier90/aw.{win,eig,mmn,amn}`（Wannier.jl 生成 Wannier90 兼容 b 矢量），用 Wannier.jl 计算 MV spread 并在同一子空间做 `max_localize`；有 `wannier90.x`（`AW_WANNIER90` 或 PATH）时实际运行它并对其 `_hr.dat` 用同一参考谱评分。外部复核失败只记录，不改变退出码。`export_wannier90 = false` 关闭。
+- 外部模块：每次都用 WannierIO.jl 写 `wannier90/aw.{win,eig,mmn,amn}`（Wannier.jl 生成 Wannier90 兼容 b 矢量），用 Wannier.jl 计算 MV spread 并在同一子空间做 `max_localize`；有 `wannier90.x`（`AW_WANNIER90` 或 PATH）时实际运行它并对其 `_hr.dat` 用同一参考谱评分。外部复核失败只记录，不改变退出码。这一步只做诊断、不产出交付文件，默认只在装有 `wannier90.x` 时运行；`export_wannier90 = true` 强制运行，`= false` 关闭。
 - 自旋：自动识别 spinless / collinear / noncollinear。共线磁性按通道运行（`--spin-channel up|dn`，每通道各跑一次）；用 `count:N` 这类按带序号的目标时还需给出该通道电子数 `n_valence`。SOC 非磁按旋量路径运行（Kramers 配对初值，未加严格 TRS 约束）；非共线磁性尚未实现，见 [已知限制](docs/KNOWN-LIMITATIONS.md)。
 
 `report.json` 分开记录三种状态，退出码对应：

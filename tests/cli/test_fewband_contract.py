@@ -123,7 +123,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(report["cache_stats"]["neighbor_misses"], 0)
 
     def test_auto_target_and_external_export(self):
-        rc, report, proc = self.run_cli("auto", "num_band = 6\ntolerance_meV = 1e9\n", "--auto-target")
+        rc, report, proc = self.run_cli("auto", "num_band = 6\ntolerance_meV = 1e9\nexport_wannier90 = true\n", "--auto-target")
         self.assertEqual(rc, 0, proc.stderr[-2000:])
         self.assertTrue(report["target_source"].startswith("auto"))
         ext = report["external"]
