@@ -297,7 +297,7 @@ function three_dimensional_stencil_range(mesh, B, r::Int)
     vectors = [B * (Float64.(t) ./ mesh) for t in int_steps]
     lens = [norm(v) for v in vectors]
     perm = sortperm(lens)
-    if max_step > 1 && length(perm) > 64
+    if r > 1 && length(perm) > 64
         perm = perm[1:64]
     end
     int_steps = int_steps[perm]; vectors = vectors[perm]; lens = lens[perm]
