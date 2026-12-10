@@ -277,10 +277,22 @@ function nonnegative_stencil(A, c; tol=1e-12)
     return x
 end
 
-function three_dimensional_stencil(mesh, B)
+# Skewed reciprocal cells (e.g. AlRe2) or anisotropic meshes need b-vectors beyond the 26 nearest
+# grid steps for a complete nonnegative stencil, as in Wannier90's shell search. Widen the step range
+# until a complete, connected stencil is found.
+function three_dimensional_stencil(mesh, B; max_range::Int=3)
+    for r in 1:max_range
+        res = three_dimensional_stencil_range(mesh, B, r)
+        isnothing(res) || return res
+    end
+    error("No complete connected nonnegative 3D stencil within $(max_range) grid steps; use a less skewed reciprocal cell")
+end
+
+function three_dimensional_stencil_range(mesh, B, r::Int)
     c = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
-    int_steps = [collect(t) for t in Iterators.product(-1:1, -1:1, -1:1)
-                 if any(!iszero, t) && first(filter(!iszero, collect(t))) > 0]
+    int_steps = [collect(t) for t in Iterators.product(-r:r, -r:r, -r:r)
+                 if any(!iszero, t) && first(filter(!iszero, collect(t))) > 0 &&
+                    (r == 1 || all(abs(t[ax]) <= max(1, (Int(mesh[ax]) - 1) ÷ 2) for ax in 1:3))]
     vectors = [B * (Float64.(t) ./ mesh) for t in int_steps]
     lens = [norm(v) for v in vectors]
     perm = sortperm(lens)
@@ -337,7 +349,7 @@ function three_dimensional_stencil(mesh, B)
             end
         end
     end
-    error("No complete connected nonnegative 3D stencil; use a less skewed reciprocal cell")
+    return nothing
 end
 
 function get_w_b(nkmesh::Array{Int64,1}, rlat::Array{Float64,2}, type::String)
