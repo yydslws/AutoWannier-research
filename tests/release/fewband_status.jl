@@ -127,7 +127,8 @@ end
     @test refine_kmesh([12, 12, 12], [true, true, true], B3, 84, 48; tol_meV=1.0) === nothing
     # 2D cells unlock up to 20x20 at <=1.5 meV
     @test refine_kmesh([16, 16, 1], [true, true, false], B3, 26, 12; tol_meV=5.0) === nothing
-    @test refine_kmesh([16, 16, 1], [true, true, false], B3, 26, 12; tol_meV=1.0) == [18, 18, 1]
+    @test refine_kmesh([16, 16, 1], [true, true, false], B3, 26, 12; tol_meV=1.0) == [20, 20, 1]
+    @test refine_kmesh([20, 20, 1], [true, true, false], B3, 26, 12; tol_meV=1.0) === nothing
 end
 
 
