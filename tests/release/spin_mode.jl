@@ -19,7 +19,8 @@ end
     @test detect_spin_mode((; spinful=false))[1] == "spinless"
     @test detect_spin_mode(toy())[1] == "collinear"
     mode, c = detect_spin_mode(toy(coupling=0.01im))
-    @test mode == "noncollinear" && c ≈ 0.01
+    # up/dn on-site energies differ (exchange splitting), so TRS is broken: noncollinear_magnetic since ade1d54
+    @test mode == "noncollinear_magnetic" && c ≈ 0.01
     d = channel_inputs(toy(), "dn")
     @test !d.spinful && d.n == 3 && d.counts == [2, 1]
     @test real(diag(Matrix(d.H[[0,0,0]]))) == [1.5, 2.5, 3.5]
