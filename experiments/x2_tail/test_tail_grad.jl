@@ -87,8 +87,8 @@ results = Dict{String, Any}()
     )
     @test dft_rel_err < 1e-13
 
-    # 2. Direct Euclidean gradient check dL_tail/dU(k)
-    h_fd = 1e-6
+    # 2. Direct Euclidean gradient check dL_tail/dU(k) (optimal central-FD step h = 1e-5 ~ eps^(1/3))
+    h_fd = 1e-5
     u_errs = Float64[]
     for trial in 1:5
         D = randn(sys.rng, ComplexF64, sys.nb, sys.nw, sys.nk)
