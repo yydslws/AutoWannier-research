@@ -20,6 +20,7 @@ function parse_bench_args(args)
     v_out_dir = ""
     out_dir = ""
     only_cases = Set{String}()
+    resume = false
     i = 1
     while i <= length(args)
         a = args[i]
@@ -35,13 +36,15 @@ function parse_bench_args(args)
                 !isempty(st) && push!(only_cases, st)
             end
             i += 2
+        elseif a == "--resume"
+            resume = true; i += 1
         else
             error("Unknown argument: $a")
         end
     end
     (!isempty(cases_json) && !isempty(v_out_dir) && !isempty(out_dir)) ||
         error("Required: --cases-json, --v-out-dir, --out-dir")
-    return (; cases_json, v_out_dir, out_dir, only_cases)
+    return (; cases_json, v_out_dir, out_dir, only_cases, resume)
 end
 
 function extract_spin_channel(case_args)
@@ -167,7 +170,7 @@ print(json.dumps(summary))
     return JSON.parse(raw)
 end
 
-function run_one_case(case_def::Dict{String,Any}, v_out_dir::AbstractString, out_dir::AbstractString)
+function run_one_case(case_def::Dict{String,Any}, v_out_dir::AbstractString, out_dir::AbstractString; resume::Bool=false)
     v_name = String(case_def["name"])
     case_name = replace(v_name, r"_V$" => "")
     pre = String(case_def["input"])
@@ -333,6 +336,17 @@ function run_one_case(case_def::Dict{String,Any}, v_out_dir::AbstractString, out
             vdir = joinpath(case_out, vtag)
             mkpath(vdir)
             dedup_key = (sc.ids, do_mlwf)
+
+            if resume && isfile(joinpath(vdir, "report.json"))
+                prev = JSON.parsefile(joinpath(vdir, "report.json"))
+                if get(prev, "status", "") in ("passed", "failed")
+                    seen_runs[dedup_key] = prev
+                    push!(variant_records, prev)
+                    println("  [resume] $vtag nw=$nw | ho_rms=$(prev["holdout_rms_meV"]) max=$(prev["holdout_max_meV"]) g=$(prev["holdout_ghosts"])")
+                    flush(stdout)
+                    continue
+                end
+            end
 
             if haskey(seen_runs, dedup_key)
                 orig = seen_runs[dedup_key]
@@ -517,7 +531,7 @@ function main()
         if !isempty(opts.only_cases) && !(cname in opts.only_cases)
             continue
         end
-        s = run_one_case(c, opts.v_out_dir, opts.out_dir)
+        s = run_one_case(c, opts.v_out_dir, opts.out_dir; resume=opts.resume)
         push!(summaries, s)
     end
 
