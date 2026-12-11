@@ -539,17 +539,17 @@ function _restore_full_budget!(cfg_f::Dict{String,Any}, opts::AbstractDict)
     haskey(opts, "mlwf_optimizer") || (cfg_f["mlwf_optimizer"] = "lbfgs")
     if mode == "damped_smv"
         haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 150.0))
+        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 600.0))
         haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 2000))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 240.0))
+        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 600.0))
     elseif mode in ("joint_manifold", "split_joint_manifold")
         haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 150.0))
+        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 600.0))
         haskey(opts, "subspace_opt_post_mlwf_iters") || (cfg_f["subspace_opt_post_mlwf_iters"] = max(Int(get(cfg_f, "subspace_opt_post_mlwf_iters", 0)), 600))
-        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 90.0))
+        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 600.0))
     else
         haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 1500))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 180.0))
+        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 600.0))
     end
     return cfg_f
 end
@@ -1682,11 +1682,11 @@ function build(pre_in, out, cli, report, state)
                             cfg_pd["subspace_opt_lambda"] = 0.0
                             cfg_pd["subspace_opt_prox"] = 0.0
                             cfg_pd["subspace_opt_iters"] = 300
-                            cfg_pd["subspace_opt_seconds"] = 25.0
+                            cfg_pd["subspace_opt_seconds"] = 300.0
                             cfg_pd["use_MLWF"] = true
                             cfg_pd["mlwf_optimizer"] = get(opts, "mlwf_optimizer", "lbfgs")
                             cfg_pd["mlwf_iterations"] = 400
-                            cfg_pd["mlwf_seconds"] = 25.0
+                            cfg_pd["mlwf_seconds"] = 300.0
                             push!(pd_batch, (cfg_pd, nw_p))
                         end
                         passed = _run_phase_batch!("recovery_pdwf" * vtag, pd_batch, data_v, mesh, points, ref;
@@ -1710,9 +1710,9 @@ function build(pre_in, out, cli, report, state)
                             cfg_pdj["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
                             cfg_pdj["pre_joint_smv"] = true
                             cfg_pdj["subspace_opt_iters"] = 300
-                            cfg_pdj["subspace_opt_seconds"] = 35.0
+                            cfg_pdj["subspace_opt_seconds"] = 300.0
                             cfg_pdj["subspace_opt_post_mlwf_iters"] = 250
-                            cfg_pdj["subspace_opt_post_mlwf_seconds"] = 25.0
+                            cfg_pdj["subspace_opt_post_mlwf_seconds"] = 300.0
                             push!(phases_run, "recovery_pdwf_joint" * vtag)
                             passed = _run_phase!("recovery_pdwf_joint" * vtag, cfg_pdj, data_v, Int[Int(pd_win["num_wann"])],
                                                  mesh, points, ref; auto_erfc=false, val_source=init_val_source)
@@ -1748,12 +1748,12 @@ function build(pre_in, out, cli, report, state)
         if use_fast_screen && length(candidates) > 1
             cfg_p1 = deepcopy(cfg)
             cfg_p1["subspace_opt_iters"] = min(Int(get(cfg_p1, "subspace_opt_iters", 300)), 300)
-            cfg_p1["subspace_opt_seconds"] = min(Float64(get(cfg_p1, "subspace_opt_seconds", 30.0)), 30.0)
+            cfg_p1["subspace_opt_seconds"] = max(Float64(get(cfg_p1, "subspace_opt_seconds", 300.0)), 300.0)
             cfg_p1["subspace_opt_post_mlwf_iters"] = min(Int(get(cfg_p1, "subspace_opt_post_mlwf_iters", 250)), 250)
-            cfg_p1["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_p1, "subspace_opt_post_mlwf_seconds", 20.0)), 20.0)
+            cfg_p1["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_p1, "subspace_opt_post_mlwf_seconds", 300.0)), 300.0)
             if get(cfg_p1, "use_MLWF", false)
                 cfg_p1["mlwf_iterations"] = min(Int(get(cfg_p1, "mlwf_iterations", 400)), 400)
-                cfg_p1["mlwf_seconds"] = min(Float64(get(cfg_p1, "mlwf_seconds", 25.0)), 25.0)
+                cfg_p1["mlwf_seconds"] = max(Float64(get(cfg_p1, "mlwf_seconds", 300.0)), 300.0)
             end
         end
         if passed
@@ -1829,10 +1829,10 @@ function build(pre_in, out, cli, report, state)
                         cfg_smv["subspace_opt_lambda"] = 0.0
                         cfg_smv["subspace_opt_prox"] = 0.0
                         cfg_smv["subspace_opt_iters"] = 300
-                        cfg_smv["subspace_opt_seconds"] = 30.0
+                        cfg_smv["subspace_opt_seconds"] = 300.0
                         cfg_smv["use_MLWF"] = true
                         cfg_smv["mlwf_iterations"] = 400
-                        cfg_smv["mlwf_seconds"] = 25.0
+                        cfg_smv["mlwf_seconds"] = 300.0
                         push!(phases_run, "recovery_smv")
                         passed = _run_phase!("recovery_smv", cfg_smv, data, rec_nws, mesh, points, ref;
                                              auto_erfc=true, val_source=init_val_source)
@@ -1851,9 +1851,9 @@ function build(pre_in, out, cli, report, state)
                             cfg_jm["pre_joint_smv"] = true
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
                             cfg_jm["subspace_opt_iters"] = 300
-                            cfg_jm["subspace_opt_seconds"] = 35.0
+                            cfg_jm["subspace_opt_seconds"] = 300.0
                             cfg_jm["subspace_opt_post_mlwf_iters"] = 250
-                            cfg_jm["subspace_opt_post_mlwf_seconds"] = 25.0
+                            cfg_jm["subspace_opt_post_mlwf_seconds"] = 300.0
                         else
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
                             cfg_jm["subspace_opt_iters"] = 1500
@@ -1913,11 +1913,11 @@ function build(pre_in, out, cli, report, state)
                             cfg_a["subspace_opt_lambda"] = 0.0
                             cfg_a["subspace_opt_prox"] = 0.0
                             cfg_a["subspace_opt_iters"] = 300
-                            cfg_a["subspace_opt_seconds"] = 25.0
+                            cfg_a["subspace_opt_seconds"] = 300.0
                             cfg_a["use_MLWF"] = true
                             cfg_a["mlwf_optimizer"] = get(opts, "mlwf_optimizer", "lbfgs")
                             cfg_a["mlwf_iterations"] = 400
-                            cfg_a["mlwf_seconds"] = 25.0
+                            cfg_a["mlwf_seconds"] = 300.0
                             push!(mc_batch, (cfg_a, nw_a))
                         end
                         passed = _run_phase_batch!(ptag_a, mc_batch, d_alt, mesh, points, ref;
@@ -1944,9 +1944,9 @@ function build(pre_in, out, cli, report, state)
                                 cfg_pj["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
                                 cfg_pj["pre_joint_smv"] = true
                                 cfg_pj["subspace_opt_iters"] = 350
-                                cfg_pj["subspace_opt_seconds"] = 35.0
+                                cfg_pj["subspace_opt_seconds"] = 300.0
                                 cfg_pj["subspace_opt_post_mlwf_iters"] = 250
-                                cfg_pj["subspace_opt_post_mlwf_seconds"] = 25.0
+                                cfg_pj["subspace_opt_post_mlwf_seconds"] = 300.0
                                 pj_tag = ptag_a * "_joint"
                                 pj_tag in phases_run || push!(phases_run, pj_tag)
                                 passed = _run_phase!(pj_tag, cfg_pj, d_alt, Int[Int(pd_t["num_wann"])],
@@ -1965,10 +1965,10 @@ function build(pre_in, out, cli, report, state)
                             cfg_sa["subspace_opt_lambda"] = 0.0
                             cfg_sa["subspace_opt_prox"] = 0.0
                             cfg_sa["subspace_opt_iters"] = 350
-                            cfg_sa["subspace_opt_seconds"] = 30.0
+                            cfg_sa["subspace_opt_seconds"] = 300.0
                             cfg_sa["use_MLWF"] = true
                             cfg_sa["mlwf_iterations"] = 400
-                            cfg_sa["mlwf_seconds"] = 25.0
+                            cfg_sa["mlwf_seconds"] = 300.0
                             passed = _run_phase!(ptag_a * "_smv", cfg_sa, d_alt, Int[nw_smv_a], mesh, points, ref;
                                                  auto_erfc=true, val_source=init_val_source, contracted=do_contract)
                         end
@@ -2026,11 +2026,11 @@ function build(pre_in, out, cli, report, state)
                                 cfg_fb["pdwf_mandatory_frozen_ids"] = froz_fb
                                 cfg_fb["subspace_opt_mode"] = "damped_smv"
                                 cfg_fb["subspace_opt_iters"] = 350
-                                cfg_fb["subspace_opt_seconds"] = 30.0
+                                cfg_fb["subspace_opt_seconds"] = 300.0
                                 cfg_fb["use_MLWF"] = true
                                 cfg_fb["mlwf_optimizer"] = get(opts, "mlwf_optimizer", "lbfgs")
                                 cfg_fb["mlwf_iterations"] = 500
-                                cfg_fb["mlwf_seconds"] = 30.0
+                                cfg_fb["mlwf_seconds"] = 300.0
                                 push!(phases_run, "recovery_ao_feedback")
                                 passed = _run_phase!("recovery_ao_feedback", cfg_fb, data_2e, Int[nw_fb], mesh, points, ref;
                                                      auto_erfc=false, val_source=init_val_source, contracted=cand_contract[b2e_idx])
@@ -2041,9 +2041,9 @@ function build(pre_in, out, cli, report, state)
                                     cfg_fbj["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
                                     cfg_fbj["pre_joint_smv"] = true
                                     cfg_fbj["subspace_opt_iters"] = 400
-                                    cfg_fbj["subspace_opt_seconds"] = 40.0
+                                    cfg_fbj["subspace_opt_seconds"] = 300.0
                                     cfg_fbj["subspace_opt_post_mlwf_iters"] = 300
-                                    cfg_fbj["subspace_opt_post_mlwf_seconds"] = 30.0
+                                    cfg_fbj["subspace_opt_post_mlwf_seconds"] = 300.0
                                     push!(phases_run, "recovery_ao_feedback_joint")
                                     passed = _run_phase!("recovery_ao_feedback_joint", cfg_fbj, data_2e, Int[nw_fb], mesh, points, ref;
                                                          auto_erfc=false, val_source=init_val_source, contracted=cand_contract[b2e_idx])
@@ -2109,11 +2109,12 @@ function build(pre_in, out, cli, report, state)
                 p_axes = p_axes_ref
                 cur_mesh = copy(mesh)
                 prev_rms = something(get(seed_ref, "target_rms_meV", Inf), Inf)
-                max_ref_steps = is_2d_supercell_ref ? 1 : 3
+                tol_ref = Float64(params["tolerance_meV"])
+                max_ref_steps = is_2d_supercell_ref ? 1 : (tol_ref <= 1.5 ? 4 : 3)
                 for step_i in 1:max_ref_steps
                     next_mesh = is_2d_supercell_ref ?
                         [Bool(p_axes[ax]) ? 6 : 1 for ax in 1:3] :
-                        refine_kmesh(cur_mesh, p_axes, d.B, d.n, best_nb_keep)
+                        refine_kmesh(cur_mesh, p_axes, d.B, d.n, best_nb_keep; tol_meV=tol_ref)
                     isnothing(next_mesh) && break
                     # Ensure validation points stay strictly disjoint from next_mesh (safe for both fixed_irrational_offset and pinned custom files)
                     points_disjoint_from_mesh(vec(points), next_mesh) || break
@@ -2165,8 +2166,9 @@ function build(pre_in, out, cli, report, state)
                     ref_res["same_validation_set_comparison"] = true
                     cur_rms = something(get(ref_res, "target_rms_meV", Inf), Inf)
                     passed && break
-                    # Stop only if relative improvement <= 5% AND absolute improvement <= 0.5 meV, or diverging
-                    if ((prev_rms - cur_rms) <= 0.05 * prev_rms && (prev_rms - cur_rms) <= 0.5) || cur_rms > prev_rms * 1.05
+                    # Stop only if relative improvement <= 5% AND absolute improvement <= min(0.5, 0.25*tol), or diverging
+                    abs_stall = min(0.5, 0.25 * tol_ref)
+                    if ((prev_rms - cur_rms) <= 0.05 * prev_rms && (prev_rms - cur_rms) <= abs_stall) || cur_rms > prev_rms * 1.05
                         break
                     end
                     prev_rms = cur_rms

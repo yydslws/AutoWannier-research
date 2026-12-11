@@ -56,7 +56,9 @@
     @test FewbandLib.recommend_sigma(11.0) == 5.5
     @test FewbandLib.recommend_sigma(20.0) == 6.0
     @test FewbandLib.refine_kmesh([8, 8, 8], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18) == [10, 10, 10]
-    @test isnothing(FewbandLib.refine_kmesh([12, 12, 12], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18))
+    @test FewbandLib.refine_kmesh([12, 12, 12], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18) == [14, 14, 14]
+    @test isnothing(FewbandLib.refine_kmesh([14, 14, 14], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18))
+    @test isnothing(FewbandLib.refine_kmesh([12, 12, 12], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 84, 36))
     @test isnothing(FewbandLib.refine_kmesh([8, 8, 8], [true, true, true], Diagonal([2.0, 2.0, 2.0]), 36, 18; max_bytes=1024))
     pts_8 = [[(i - 0.5) / 8, (j - 0.5) / 8, (l - 0.5) / 8] for i in 1:8, j in 1:8, l in 1:8]
     @test FewbandLib.points_disjoint_from_mesh(vec(pts_8), [10, 10, 10])
