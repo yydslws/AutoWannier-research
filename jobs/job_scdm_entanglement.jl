@@ -131,6 +131,179 @@ function prepare(config,H_R,S_R,B,pos,deeph; build_neighbors=true)
  return (;E,C,S,K,ks,offset,full_E)
 end
 
+"""Split spinful per-atom [up; dn] AO indices."""
+function _spin_up_dn(site_norbits)
+ up = Int[]; dn = Int[]; off = 0
+ for c in site_norbits
+  h = Int(c) ÷ 2
+  append!(up, (off + 1):(off + h))
+  append!(dn, (off + h + 1):(off + 2h))
+  off += Int(c)
+ end
+ return up, dn
+end
+
+"""Apply fermionic time-reversal Theta = (-i sigma_y) K to spinor AO columns X."""
+function _apply_trs_ao(X::AbstractMatrix{ComplexF64}, up::Vector{Int}, dn::Vector{Int})
+ Y = Matrix{ComplexF64}(undef, size(X))
+ @inbounds for j in 1:size(X, 2), i in eachindex(up)
+  Y[up[i], j] = -conj(X[dn[i], j])
+  Y[dn[i], j] =  conj(X[up[i], j])
+ end
+ return Y
+end
+
+"""Build exact (k, -k) partner table on a regular Monkhorst-Pack mesh."""
+function _k_partner_map(ks::Matrix{Float64}, mesh::Vector{Int})
+ nk = size(ks, 2)
+ k_map = Dict{NTuple{3,Int}, Int}()
+ for k in 1:nk
+  key = (mod(round(Int, ks[1, k] * mesh[1]), mesh[1]),
+         mod(round(Int, ks[2, k] * mesh[2]), mesh[2]),
+         mod(round(Int, ks[3, k] * mesh[3]), mesh[3]))
+  k_map[key] = k
+ end
+ partners = Vector{Int}(undef, nk)
+ for k in 1:nk
+  i1 = mod(round(Int, ks[1, k] * mesh[1]), mesh[1])
+  i2 = mod(round(Int, ks[2, k] * mesh[2]), mesh[2])
+  i3 = mod(round(Int, ks[3, k] * mesh[3]), mesh[3])
+  p = get(k_map, (mod(-i1, mesh[1]), mod(-i2, mesh[2]), mod(-i3, mesh[3])), 0)
+  p == 0 && return nothing
+  partners[k] = p
+ end
+ return partners
+end
+
+"""Symmetrize a non-magnetic SOC subspace U across (k, -k) pairs (preserving frozen states)
+and construct the exact Kramers TRS-constrained symplectic manifold for MLWF."""
+function _build_trs_mlwf_manifold!(U::Vector{Matrix{ComplexF64}}, C, S, ks::Matrix{Float64},
+                                   mesh::Vector{Int}, site_norbits, frozen_ids_vec;
+                                   has_frozen::Bool=false)
+ nk = length(U); nw = size(U[1], 2)
+ (iseven(nw) && !isnothing(site_norbits)) || return nothing, nothing
+ partners = _k_partner_map(ks, mesh)
+ isnothing(partners) && return nothing, nothing
+ up, dn = _spin_up_dn(site_norbits)
+ length(up) + length(dn) == size(C[1], 1) || return nothing, nothing
+ JT = Matrix{ComplexF64}(-maximally_localized.kramers_J(nw))
+
+ # Step 1: Symmetrize U across (k, -k) pairs via the exact Bloch sewing matrix B_bloch(k) = C(-k)' S(-k) Theta C(k)
+ # whenever B_bloch is unitary on the outer manifold and keeps frozen states exact.
+ SC = [S[k] * C[k] for k in 1:nk]
+ for ik in 1:nk
+  ip = partners[ik]
+  if ik < ip
+   TC = _apply_trs_ao(C[ik], up, dn)
+   B_bl = SC[ip]' * TC
+   if norm(B_bl' * B_bl - I) < 1e-4
+    U_pair = maximally_localized._polar_unitary(B_bl * conj(U[ik]) * JT)
+    ok_froz = true
+    if has_frozen && !isempty(frozen_ids_vec[ip])
+     ids = frozen_ids_vec[ip]
+     F = Matrix{ComplexF64}(I, size(U_pair, 1), size(U_pair, 1))[:, ids]
+     ok_froz = norm(F - U_pair * (U_pair' * F)) < 1e-7
+    end
+    ok_froz && (U[ip] = U_pair)
+   end
+  elseif ik == ip
+   # At a TRIM (k == -k), symmetrize the projector P = U U' if slightly asymmetric while preserving frozen states
+   TC = _apply_trs_ao(C[ik], up, dn)
+   B_bl = SC[ik]' * TC
+   if norm(B_bl' * B_bl - I) < 1e-4
+    W0 = C[ik] * U[ik]
+    B_sub = (S[ik] * W0)' * _apply_trs_ao(W0, up, dn)
+    if norm(B_sub' * B_sub - I) > 1e-5
+     P = U[ik] * U[ik]'
+     P_sym = 0.5 .* (P .+ B_bl * conj(P) * B_bl')
+     P_sym = 0.5 .* (P_sym .+ P_sym')
+     if has_frozen && !isempty(frozen_ids_vec[ik])
+      ids = frozen_ids_vec[ik]
+      nf_k = length(ids)
+      rem = nw - nf_k
+      F = Matrix{ComplexF64}(I, size(U[ik], 1), size(U[ik], 1))[:, ids]
+      if rem == 0
+       U[ik] = F
+      else
+       Q_perp = Matrix{ComplexF64}(I, size(U[ik], 1), size(U[ik], 1))[:, setdiff(1:size(U[ik], 1), ids)]
+       Fp = eigen(Hermitian(Q_perp' * P_sym * Q_perp))
+       V_extra = Q_perp * Fp.vectors[:, (end - rem + 1):end]
+       U_cand = hcat(F, V_extra)
+       # Re-align close to incoming U[ik]
+       f_al = svd(U_cand' * U[ik])
+       U[ik] = U_cand * (f_al.U * f_al.Vt)
+      end
+     else
+      Fp = eigen(Hermitian(P_sym))
+      U_cand = Fp.vectors[:, (end - nw + 1):end]
+      f_al = svd(U_cand' * U[ik])
+      U[ik] = U_cand * (f_al.U * f_al.Vt)
+     end
+    end
+   end
+  end
+ end
+
+ # Step 2: Compute exact subspace sewing matrices B_trs[k] = W0(-k)' S(-k) Theta W0(k)
+ W0 = [C[k] * U[k] for k in 1:nk]
+ SW0 = [S[k] * W0[k] for k in 1:nk]
+ B_raw = [SW0[partners[k]]' * _apply_trs_ao(W0[k], up, dn) for k in 1:nk]
+ defect = maximum(norm(b' * b - I) for b in B_raw)
+ defect < 1e-2 || return nothing, defect
+
+ # Enforce exact skew-symmetry B(-k) = -B(k)^T and exact unitarity
+ B_trs = Vector{Matrix{ComplexF64}}(undef, nk)
+ for ik in 1:nk
+  ip = partners[ik]
+  if ik < ip
+   Bk = maximally_localized._polar_unitary(0.5 .* (B_raw[ik] .- transpose(B_raw[ip])))
+   B_trs[ik] = Bk
+   B_trs[ip] = -Matrix(transpose(Bk))
+  elseif ik == ip
+   # Skew-symmetric part + polar factor preserves skew-symmetry B^T = -B exactly!
+   Bs = 0.5 .* (B_raw[ik] .- transpose(B_raw[ik]))
+   Bk = maximally_localized._polar_unitary(Bs)
+   Bk = 0.5 .* (Bk .- transpose(Bk))
+   B_trs[ik] = maximally_localized._polar_unitary(Bk)
+  end
+ end
+ return maximally_localized.FastTRSSymplecticPowerManifold(nw, partners, B_trs), defect
+end
+
+"""Compute occupied spin expectation vector <sigma_x, sigma_y, sigma_z> (muB/cell) from spinor Wannier H(k) and W_AO(k)."""
+function _spin_moment_audit(C, S, E, Uf, site_norbits, ef::Float64)
+ isnothing(site_norbits) && return nothing
+ up, dn = _spin_up_dn(site_norbits)
+ length(up) + length(dn) == size(C[1], 1) || return nothing
+ nk = length(Uf)
+ mx = 0.0; my = 0.0; mz = 0.0; n_occ = 0.0
+ for k in 1:nk
+  Hk = Uf[k]' * Diagonal(E[k]) * Uf[k]
+  F = eigen(Hermitian(0.5 .* (Hk .+ Hk')))
+  occ = findall(x -> x <= ef, F.values)
+  isempty(occ) && continue
+  n_occ += length(occ)
+  Psi = C[k] * (Uf[k] * F.vectors[:, occ])
+  SPsi = S[k] * Psi
+  # <psi|sigma_a|psi> using symmetric S-metric: Re(Tr(Psi_u' SPsi_d + Psi_d' SPsi_u)), etc.
+  # More strictly: sigma_a acts on spin blocks, S is spin-diagonal (I_2 ⊗ S_orb), so S commutes with sigma_a!
+  Pu = @view Psi[up, :]; Pd = @view Psi[dn, :]
+  SPu = @view SPsi[up, :]; SPd = @view SPsi[dn, :]
+  mx += real(sum(conj.(Pu) .* SPd) + sum(conj.(Pd) .* SPu))
+  my += real(-im * sum(conj.(Pu) .* SPd) + im * sum(conj.(Pd) .* SPu))
+  mz += real(sum(conj.(Pu) .* SPu) - sum(conj.(Pd) .* SPd))
+ end
+ mx /= nk; my /= nk; mz /= nk; n_occ /= nk
+ mag = sqrt(mx^2 + my^2 + mz^2)
+ return Dict{String,Any}(
+  "mx_muB_per_cell" => round(mx; digits=4),
+  "my_muB_per_cell" => round(my; digits=4),
+  "mz_muB_per_cell" => round(mz; digits=4),
+  "magnitude_muB_per_cell" => round(mag; digits=4),
+  "n_occ_in_model" => round(n_occ; digits=4),
+ )
+end
+
 function _soc_trs_audit(H::Array{ComplexF64,3}, ks::Matrix{Float64}, mesh::Vector{Int}, target_count::Int; n_offgrid::Int=64, seed::Int=2026112901)
  nk = size(H, 3); nw = size(H, 1)
  nt = min(target_count, nw)
@@ -226,10 +399,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
  (;E,C,S,K,ks,offset)=data
  resolve_frozen_bounds!(config,data.full_E)
+ kramers_trs = spinful && Bool(get(config, "soc_kramers_trs", true))
  if get(config,"scdm_frozen",false) && !get(config,"scdm_frozen_clip_to_manifold",false)
   lastband=get(config,"scdm_last_band",length(data.full_E[1]))
   for k in eachindex(E)
-   ids=spinful ? first(scdm_entanglement.frozen_indices_soc(data.full_E[k],config;k=k,offset=0)) : scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0,k=k)
+   ids=kramers_trs ? first(scdm_entanglement.frozen_indices_soc(data.full_E[k],config;k=k,offset=0)) : scdm_entanglement.frozen_indices(data.full_E[k],config;offset=0,k=k)
    all(offset .< ids .<=lastband) || error("Frozen states excluded from input manifold at k=$k")
   end
  end
@@ -239,7 +413,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  pdwf=(method=="pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing
  scdm_start=time()
  if method in ("pdwf","pdwf_seed")
-  spinful && error("PDWF baseline supports non-SOC inputs only")
+  kramers_trs && error("PDWF baseline supports non-Kramers-TRS inputs only")
   pdwf && get(config,"scdm_frozen",false) && error("PDWF uses its own frozen states; scdm_frozen must be off")
   U,audit,pd_frozen,pd_outer,pd_A=pdwf_init(E,C,S,config)
   if method=="pdwf_seed"
@@ -293,7 +467,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
- frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
+ frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),kramers_trs ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
  if method in ("pdwf_seed","atomic_projection")
   for k in eachindex(U)
    ids=frozen_ids_vec[k]
@@ -340,6 +514,13 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
 
  g_tol=Float64(get(config,"mlwf_g_tol",1e-6))
+ trs_manifold = nothing
+ trs_subspace_defect = nothing
+ if kramers_trs && Bool(get(config, "soc_trs_enforce", true)) && get(config, "use_MLWF", false)
+  trs_manifold, trs_subspace_defect = _build_trs_mlwf_manifold!(U, C, S, ks, Int.(config["kmesh"]), site_norbits, frozen_ids_vec;
+                                                                has_frozen=(get(config,"scdm_frozen",false) || pdwf))
+ end
+ trs_enforced = !isnothing(trs_manifold)
  initial=deepcopy(U);pre_mlwf_gradient=nothing;omega_initial=spread_functional.get_Omega(K,U;spread_form=sform)
  backend_audit=Any[]
  mlwf=get(config,"use_MLWF",false);mlwf_seconds=0.;mlwf_iterations_actual=nothing;mlwf_stop_reason=nothing
@@ -350,26 +531,26 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   gauge=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
   if haskey(config,"mlwf_initial_global_seed")
    rng_s = MersenneTwister(config["mlwf_initial_global_seed"])
-   if spinful
-    # Symplectic unitary initial guess R in Sp(nw/2) (note: subsequent MLWF runs on unconstrained U(nw), so TRS is audited a posteriori)
+   if kramers_trs
     np = nw ÷ 2
     A_s = randn(rng_s, ComplexF64, np, np); B_s = randn(rng_s, ComplexF64, np, np)
     M_sp = vcat(hcat(A_s, -conj(B_s)), hcat(B_s, conj(A_s)))
-    # Interleave to match (up, down) paired column order
     perm = reduce(vcat, [[i, np + i] for i in 1:np])
     f = svd(M_sp[perm, perm]); gauge = [copy(f.U * f.Vt) for _ in 1:nk]
    else
     f=svd(randn(rng_s,ComplexF64,nw,nw));gauge=[copy(f.U*f.Vt) for _ in 1:nk]
    end
   end
+  if trs_enforced
+   gauge = maximally_localized.trs_project_initial_gauge(trs_manifold, gauge)
+  end
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("mlwf")
-  t=time();gauge,mlwf_result=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;maximally_localized.configuration(config;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
+  t=time();gauge,mlwf_result=maximally_localized.optimize_U_on_stiefel_manifold(KK,gauge;maximally_localized.configuration(config;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks,custom_manifold=trs_manifold)
   mlwf_seconds=time()-t
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("postprocessing")
   mlwf_iterations_actual=Optim.iterations(mlwf_result)
   mlwf_stop_reason=Optim.converged(mlwf_result) ? "optimizer_criterion" : (mlwf_seconds>=get(config,"mlwf_seconds",Inf) ? "time_limit" : (mlwf_iterations_actual>=get(config,"mlwf_iterations",12000) ? "iteration_limit" : "early_stop"))
-  G=spread_functional.get_d_Omega_matrix(KK,gauge;spread_form=sform)
-  pre_mlwf_gradient=maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,gauge))
+  pre_mlwf_gradient=maximally_localized.projected_gradient(KK,gauge;spread_form=sform,custom_manifold=trs_manifold)
   U=[initial[k]*gauge[k] for k in 1:nk]
  end
  pre_mlwf_converged=mlwf ? (pre_mlwf_gradient<=g_tol) : nothing
@@ -446,6 +627,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
   near=[coverage[k][i] for k in 1:nk for i in (pdwf ? (first_target:first_target+target_count-1) : target_ids_vec[k]) if abs(E[k][i]-ef)<=2]
   soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
+  spin_moment = (spinful && !get(config,"screening_mode",false)) ? _spin_moment_audit(C, S, E, Uf, site_norbits, Float64(ef)) : nothing
   convergence_stages = Dict(
    "pre_mlwf" => Dict("performed"=>mlwf,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason),
    "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
@@ -463,8 +645,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    "near_Ef_training_projection_mean"=>isempty(near) ? nothing : sum(near)/length(near),
    "orthonormality_error"=>maximum(norm(u'*u-I) for u in Uf),
    "spinful"=>spinful,
-   "soc_scdm_mode"=>spinful ? get(config,"soc_scdm_mode","paired_qr") : nothing,
-   "trs_optimization_constrained"=>spinful ? false : nothing,
+   "soc_scdm_mode"=>kramers_trs ? get(config,"soc_scdm_mode","paired_qr") : (spinful ? "general_spinor_qr" : nothing),
+   "trs_optimization_constrained"=>kramers_trs ? trs_enforced : (spinful ? false : nothing),
+   "trs_subspace_defect"=>trs_subspace_defect,
+   "spin_moment_vector_muB"=>spin_moment,
    "frozen_counts_all_even"=>get(audit,"frozen_counts_all_even",true),
    "frozen_multiplet_protected_count"=>get(audit,"frozen_multiplet_protected_count",0),
    "kramers_trim_max_splitting_meV"=>soc_trs===nothing ? nothing : soc_trs["kramers_trim_max_splitting_meV"],

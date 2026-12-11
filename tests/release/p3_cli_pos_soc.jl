@@ -236,3 +236,84 @@ using ._FewbandCLI: _propose_norm_cliff_cuts, _audit_hr_decay
     ma_opt = _FewbandCLI.FewbandLib.audit_manual_parameters(opts_opt, sm_opt)
     @test "mlwf_optimizer" in ma_opt.solver
 end
+
+@testset "Strict TRS-SOC symplectic manifold & non-collinear magnetic detection" begin
+    # 1. detect_spin_mode cleanly separates TRS-preserving SOC vs broken-TRS noncollinear magnetism
+    # Per-atom [up; dn] basis with 1 atom, 2 orbitals per spin -> 4x4 spinful block
+    H_soc = ComplexF64[
+         1.0      0.2+0.1im   0.0       0.05-0.08im;
+         0.2-0.1im -0.5      -0.05+0.08im  0.0;
+         0.0     -0.05-0.08im 1.0       0.2-0.1im;
+         0.05+0.08im 0.0      0.2+0.1im -0.5
+    ]
+    # Verify H_soc is Hermitian and TRS-invariant: H_uu = conj(H_dd), H_ud = -conj(H_du)
+    H_soc = 0.5 .* (H_soc .+ H_soc')
+    S_id = sparse(Matrix{ComplexF64}(I, 4, 4))
+    d_soc = (; spinful=true, counts=[4], H=Dict([0,0,0] => sparse(H_soc)), S=Dict([0,0,0] => S_id))
+    mode_soc, c_soc = _FewbandCLI.detect_spin_mode(d_soc)
+    @test mode_soc == "noncollinear"
+    @test c_soc > 1e-2
+    @test _FewbandCLI.trs_breaking_norm(d_soc) < 1e-12
+
+    # Add non-collinear Zeeman/exchange field B = (0.3, 0.4, 0.8) eV -> breaks TRS!
+    H_mag = copy(H_soc)
+    H_mag[1:2, 1:2] .+= 0.8 .* I(2)
+    H_mag[3:4, 3:4] .-= 0.8 .* I(2)
+    H_mag[1:2, 3:4] .+= (0.3 - 0.4im) .* I(2)
+    H_mag[3:4, 1:2] .+= (0.3 + 0.4im) .* I(2)
+    d_mag = (; spinful=true, counts=[4], H=Dict([0,0,0] => sparse(H_mag)), S=Dict([0,0,0] => S_id))
+    mode_mag, c_mag = _FewbandCLI.detect_spin_mode(d_mag)
+    @test mode_mag == "noncollinear_magnetic"
+    @test _FewbandCLI.trs_breaking_norm(d_mag) > 0.5
+
+    # 2. Spinful orbital shell parsing (per-atom [up; dn] layout)
+    mktempdir() do d_sh
+        write(joinpath(d_sh, "orbital_types.dat"), "0 1 2\n") # 1+3+5 = 9 per spin -> 18 spinful
+        write(joinpath(d_sh, "element.dat"), "Fe\n")
+        shs = _FewbandCLI.parse_orbital_shells(d_sh, [18]; spinful=true)
+        @test length(shs) == 6
+        @test sum(length(s.orbs) for s in shs) == 18
+        @test sort!(reduce(vcat, [collect(s.orbs) for s in shs])) == collect(1:18)
+    end
+
+    # 3. FastTRSSymplecticPowerManifold preserves G(-k) == B_trs[k] * conj(G[k]) * J^T to machine precision
+    ML = _FewbandCLI.maximally_localized
+    nw_t = 4; nk_t = 4
+    # 1D 4-point mesh: k=1 (0, TRIM), k=2 (1/4), k=3 (1/2, TRIM), k=4 (3/4, partner of 2)
+    k_part = [1, 4, 3, 2]
+    # Construct valid skew-symmetric unitary B_trs at TRIMs and paired B(-k) = -B(k)^T
+    J4 = ML.kramers_J(nw_t)
+    JT4 = -J4
+    rng_t = Random.MersenneTwister(42)
+    Q1 = svd(randn(rng_t, ComplexF64, nw_t, nw_t)); U1 = Q1.U * Q1.Vt
+    Q3 = svd(randn(rng_t, ComplexF64, nw_t, nw_t)); U3 = Q3.U * Q3.Vt
+    B1 = U1 * J4 * transpose(U1)   # skew-symmetric unitary!
+    B3 = U3 * J4 * transpose(U3)
+    Q2 = svd(randn(rng_t, ComplexF64, nw_t, nw_t)); B2 = Q2.U * Q2.Vt
+    B4 = -Matrix(transpose(B2))
+    M_trs = ML.FastTRSSymplecticPowerManifold(nw_t, k_part, [B1, B2, B3, B4])
+    G_raw = [Matrix(svd(randn(rng_t, ComplexF64, nw_t, nw_t)).U) for _ in 1:nk_t]
+    G_proj = ML.trs_project_initial_gauge(M_trs, G_raw)
+    for ik in 1:nk_t
+        ip = k_part[ik]
+        @test norm(G_proj[ik]' * G_proj[ik] - I) < 1e-12
+        @test norm(G_proj[ip] .- M_trs.B_trs[ik] * conj(G_proj[ik]) * JT4) < 1e-12
+    end
+    # Test project_tangent! and retract! preserve TRS to machine precision
+    X3 = cat(G_proj...; dims=3)
+    G3 = randn(rng_t, ComplexF64, nw_t, nw_t, nk_t)
+    _FewbandCLI.Optim.project_tangent!(M_trs, G3, X3)
+    for ik in 1:nk_t
+        ip = k_part[ik]
+        # Tangent is skew-Hermitian in gauge coordinates and TRS-equivariant
+        @test norm(X3[:, :, ik]' * G3[:, :, ik] + G3[:, :, ik]' * X3[:, :, ik]) < 1e-12
+        @test norm(G3[:, :, ip] .- M_trs.B_trs[ik] * conj(G3[:, :, ik]) * JT4) < 1e-12
+    end
+    X_step = X3 .+ 0.25 .* G3
+    _FewbandCLI.Optim.retract!(M_trs, X_step)
+    for ik in 1:nk_t
+        ip = k_part[ik]
+        @test norm(X_step[:, :, ik]' * X_step[:, :, ik] - I) < 1e-12
+        @test norm(X_step[:, :, ip] .- M_trs.B_trs[ik] * conj(X_step[:, :, ik]) * JT4) < 1e-12
+    end
+end
