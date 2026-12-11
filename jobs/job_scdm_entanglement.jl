@@ -627,7 +627,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
   near=[coverage[k][i] for k in 1:nk for i in (pdwf ? (first_target:first_target+target_count-1) : target_ids_vec[k]) if abs(E[k][i]-ef)<=2]
   soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
-  spin_moment = (spinful && !get(config,"screening_mode",false)) ? _spin_moment_audit(C, S, E, Uf, site_norbits, Float64(ef)) : nothing
+  spin_moment = (spinful && !kramers_trs && size(C[1], 1) <= 1024) ? _spin_moment_audit(C, S, E, Uf, site_norbits, Float64(ef)) : nothing
   convergence_stages = Dict(
    "pre_mlwf" => Dict("performed"=>mlwf,"converged"=>pre_mlwf_converged,"projected_gradient_inf"=>pre_mlwf_gradient,"iterations"=>mlwf_iterations_actual,"seconds"=>mlwf_seconds,"stop_reason"=>mlwf_stop_reason),
    "subspace_opt" => Dict("mode"=>sub_mode,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason),
