@@ -1,20 +1,18 @@
 # 已知限制（`./autowannier` 主线）
 
-2026-12-10 按 `dev-lws` 现状重写；逐项证据见 [capability-matrix](capability-matrix.md)，现状见 [STATUS](STATUS.md)。
+2026-12-11 按 `dev-lws`（`c333eb7`）现状更新；逐项证据见 [capability-matrix](capability-matrix.md)，现状见 [STATUS](STATUS.md)。
 11-30 版（路线 A 二维流程的限制）归档在 [archive/route-a](archive/route-a/KNOWN-LIMITATIONS-route-a.md)。
 
 ## 未实现
 
-- **非共线磁性**：无代码、无数据。输入被识别为 `noncollinear` 时按 SOC 非磁路径处理（偶数 nw、Kramers 配对），对磁性体系是错的。
-- **严格 TRS 约束的 SOC 优化**：只做 Kramers 配对初值，在普通幺正流形上优化；强 SOC 体系（如 Bi₂Se₃）离网 $(k,-k)$ TRS 误差可达约 0.4 meV。检查 `report.json` 中的离网 TRS 指标。
-- **对称性适配 Wannier 函数（SAWF）**、**自旋算符**、`band.h5` 输出。
+- **对称性适配 Wannier 函数（SAWF）**、**完整矩阵自旋算符导出（`wannier90.spn`）**、`band.h5` 输出（注：非共线磁性的占据态矢量自旋磁矩 `<σ_x, σ_y, σ_z>` 审计已实现并实测通过）。
 - **HopTB 导出**的位置矩阵与中心被置零，只能算能带 / DOS。
 
 ## 已实现、验证不足
 
-- **精确重叠矩阵的适用范围**：需要 AO 目录旁边有生成它的 OpenMX 输入（PAO 文件路径），且 n_ao ≤ 256；DeepH 网络预测的 H 若没有配套 OpenMX 输入，以及大超胞，仍用中点近似（高能带 M 不准，外窗只能切紧）。
-- **1 meV 容差**：`69a32c3` 解锁 `14³/16³/20²` 加密后，已完成 16 体系 **13/16 通过**（含 3D 金属 `Al 0.388`、`Pt 0.535`、`Fe_dn 0.741`、`InPd 0.819`、`Fe_up 0.865 meV` 与 SOC `MoTe₂ 0.616`、`Bi₂Se₃ 0.953 meV`）；`W`（`1.098 meV`, `nw=9`）、`AsB`（`1.707 meV`）、`Pd`（`3.142 meV`）仍触及基底壳层下限未过。
-- **大体系与 3D 缺陷超胞零参数流程**：`TBG1084 --target auto`（`1.986 meV`, `4×4→6×6`）与万原子 `TBG11164 --target auto`（`[3,3,1]` 留出集 `0.107 meV`, `--kmesh 6,6,1`）已正式含留出集通关；3D 中等超胞（如 `Si63_defect`, `n=819`）Phase 3 尚未解锁 `4³→6³` 自动加密（默认 `[4,4,4]` 为 `6.626 meV / 0g`）。
+- **精确重叠矩阵的适用范围**：需要 AO 目录旁边（含符号链接逻辑父目录）有生成它的 OpenMX 输入（PAO 文件路径），且 `n_ao ≤ 256`；DeepH 网络预测的 H 若没有配套 OpenMX 输入，以及大超胞，仍用中点近似（高能带 M 不准，外窗只能切紧；如 `MoTe₂_SOC` 在无 PAO `midpoint` 交叠 + 严格 TRS 辛流形下 `tol=1.0` 停在 `16×16` `1.729 meV`，而 `exact_pao` 的 `Bi₂Se₃_SOC` 正常达 `0.953 meV PASSED`）。
+- **1 meV 容差**：解锁 `14³/16³/20²` 加密及 `tol ≤ 1.5 meV` PDWF 壳层扩容后，已完成 17 体系 **13/17 通过**（含 3D 金属 `Al 0.388`、`Pt 0.535`、`Fe_dn 0.741`、`InPd 0.819`、`Fe_up 0.865 meV` 与严格 TRS-SOC `Bi₂Se₃ 0.953 meV`）；`W`（`1.098 meV`, `nw=9`）、`Nb`（`1.634 meV`）、`AsB`（`1.709 meV`）、`Pd`（`3.142 meV`）已证实属 `s+p+d` 原子壳层表示下界（`tol=5.0` 全过）。
+- **非共线磁性覆盖范围**：`spin_mode = noncollinear_magnetic` 已在两套真实 OpenMX 铁磁倾角 + SOC 金属（`Fe_NC_111` `3.840 meV / 0g`、`Co_NC_101` `3.400 meV / 0g`，矢量磁矩与倾角误差 `< 2%` / `< 0.003°`）零调参验证通过；非共线反铁磁（如 Mn₃Sn）与非共线绝缘体待补充实测。
 - **自动选外窗**、**SMV 解纠缠**：已进入恢复链，未做系统对照。
 - **费米能**：缺 `n_valence` 且 $E_F$ 距最近带 < 10 meV 时只告警，不自动修正。
 

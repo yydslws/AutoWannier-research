@@ -1,4 +1,4 @@
-# 现状（2026-12-11 05:30）
+# 现状（2026-12-11 13:40）
 
 每轮结束时更新。一页以内。旧版见 git 历史。
 
@@ -33,6 +33,15 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
   - **`1.0 meV` 极限高精度摸底（已完成 16 体系 13/16 = 81.3% 零调参通关，4096 点留出集）**：3D 金属 **5/7 通关**（`Al 0.388` [`16³`]、`Pt 0.535` [`14³`]、`Fe_dn 0.741` [`10³`]、`InPd 0.819` [`14³`]、`Fe_up 0.865 meV` [`10³`]；`W` `1.098` [`14³`] / `1.217` [`16³`] 触及 `nw=9` 表示下限、`Pd 3.142 meV`；`AgSc`/`Nb`/`B₂Hf` 并发触 3h 限时）；半导体/SOC/1D **8/9 通关**（`1D_chain 0.008`、`MoS₂ 0.086`、`CaO 0.167` [`14³`]、`hBN 0.425`、`InP 0.520` [`14³`]、`MoTe₂_SOC 0.616` [`20²`]、`O₂Pb₂ 0.894`、`Bi₂Se₃_SOC 0.953 meV` [`18²`]；`AsB 1.707 meV`）。
   - **无 PAO 中点回退全回归**：4 个真实 UMM 预测 $H$（`hBN 0.441`, `MoS₂ 0.104`, `GaP 3.525`, `TBG76 2.526`）+ `TBG76_DFT 2.057` + `MoS74 0.013 meV` 全过；`Si63_defect`（3D 超胞 `n=819`）在 `[4,4,4]` 为 `6.626 meV / 0g`（Phase 3 尚未解锁 3D 超胞 `4³→6³`）。
   - **全舰队下游物性自动体检（`./autowannier check`，40/40 = 100% `rc=0`）**：7/7 共线磁性金属/合金磁矩全部吻合 DFT/实验——`Fe 2.265`、`Ni 0.615`、`Co 1.632`、`FeCo 2.295 μB/atom`、`CoPt 2.309`、`Ni₃Al 0.709 μB/f.u.`、反铁磁 `Cr 0.0002 μB/cell`；全部 40 模型 `H(R)` 衰减 `edge/origin < 5e-3`。
+- **12-11 上午/中午 `p15` 三大前沿补齐与端到端实测（`c333eb7`，w003 `p15-verify-36b8264/` + 真实 OpenMX 非共线磁性 DFT `p15-nc-dft/`）**：
+  - **Pillar 1 — 3D 中等超胞 Phase 3 自动加密（`4³→6³`）彻底通关**：解锁 `256 < n ≤ 2048` 的 3D 超胞 1 步加密后，63 原子缺陷超胞 **`Si63_defect`**（`n=819`，零调参 `--target auto --tolerance-meV 5.0`）从 `[4,4,4]` 的 `6.626 meV` 暴降 **13 倍**至 **`0.507 meV` RMS / Max `1.62 meV` / `0` 假带 `PASSED`**（`nw=14`，`[6,6,6]`，19.9 min）。至此 5/5 超胞与缺陷体系（`TBG76 / MoS74 / Si63 / TBG1084 / TBG11164`）**100% 零调参过关**。
+  - **Pillar 2 — `tol ≤ 1.5 meV` PDWF 壳层扩容与 Phase 2e 满外窗实测（诚实定界）**：穷举完扩容后的完整壳层 + `recovery_ao_feedback` 满外窗后，确认 `W`（`1.098 meV / 0g`，`nw=9 @ 14³`）、`Nb`（`1.634 meV / 0g`，`nw=12 @ 10³`）、`AsB`（`1.709 meV / 0g`，`nw=13 @ 16³`）、`Pd`（`3.142 meV / 0g`，`nw=10 @ 10³`）在增加更高壳层时会引入高能自由电子态导致展宽与误差同步变差，表明 `1.1–3.1 meV` 为当前 `s+p+d` 原子壳层表示下的真实物理下界（`tol=5.0` 全过）；极限 `1.0 meV` 口径累计 **13/17 零调参通关**。
+  - **Pillar 3A — 严格 Kramers 时间反演辛流形 SOC MLWF 优化（`FastTRSSymplecticPowerManifold`）**：在 `maximally_localized.jl` 实现精确 TRS 辛流形投影切空间与极分解回缩（含 TRIM 点精确 Kramers 补全），并在 `jobs/job_scdm_entanglement.jl` 对子空间与初值规范做精确缝合。实测离网 `(k, -k)` TRS 误差压低 **4–6 个数量级**至 `wannier90_tb.dat` 六位小数输出极限：
+    - **`Bi₂Se₃_SOC`**（`exact_pao`）：`tol=5.0` **`1.877 meV / 0g PASSED`**（`trs_constrained=True`，缺陷 `2.61×10⁻¹³`，离网 TRS **`1.49×10⁻⁵ meV`**，TRIM Kramers `7.33×10⁻⁸ meV`）；`tol=1.0` **`0.953 meV / 0g PASSED`**（与无约束精度完全持平，离网 TRS **`1.46×10⁻⁵ meV`**）；
+    - **`MoTe₂_SOC`**（`midpoint`）：`tol=5.0` **`3.248 meV / 0g PASSED`**（缺陷 `2.97×10⁻¹³`，离网 TRS **`2.97×10⁻⁷ meV`**，较旧版 `0.627 meV` 下降 **210 万倍**，Berry 反对称误差 `3.0×10⁻⁹ Å²`）；`tol=1.0` 在 `16×16` 达 `1.729 meV / 0g`（`20×20` 因无 PAO 中点重叠 `max_sv=1.332` 下 TRS L-BFGS 收敛慢于无约束）。
+  - **Pillar 3B — 完整破缺 TRS 非共线磁性 + SOC 全链路（`spin_mode = noncollinear_magnetic`）2/2 真实 OpenMX 实测通关**：新增实空间 `trs_breaking_norm` 自动区分非磁 SOC 与非共线磁性，解耦一般复旋量 SCDM/PDWF（不再强行要求偶数 `nw` / Kramers 配对），打通符号链接 `exact_pao` 旋量重叠与占据态矢量自旋磁矩审计（`spin_moment_vector_muB` + `./autowannier check`）。在两套真实 OpenMX GGA-PBE+SOC+非共线 DFT 数据集上**零调参 `--target auto --tolerance-meV 5.0` 一次双过**：
+    - **`Fe_NC_111`**（磁矩沿 `[1,1,1]`）：**`3.840 meV / 0g PASSED`**（`nw=18`, `10³`, `exact_pao`, 11.8 min），矢量磁矩 **`[1.291, 1.291, 1.291] μB`**（倾角误差 **`0.000°`**，模长 **`2.236 μB/cell`** vs OpenMX `2.278 μB`，偏差 1.8%，价电子 `7.9995`，`ħωp=6.186 eV`）；
+    - **`Co_NC_101`**（双原子 hcp Co，磁矩倾角 `44.926°, 0.005°`）：**`3.400 meV / 0g PASSED`**（`nw=36`, `10×10×6`, `exact_pao`, 21.8 min），矢量磁矩 **`[2.2964, 0.0001, 2.3026] μB/cell`**（倾角 **`44.923°, 0.0025°`**，角度误差 **`0.003°`**！模长 **`3.252 μB/cell`** vs OpenMX `3.192 μB`，偏差 1.9%，价电子 `18.019`，`ħωp=6.083 eV`）。
 - **w003 上跑 `wannier90.x`（caihz 版）**需要 `LD_LIBRARY_PATH=/opt/intel/compilers_and_libraries_2020.1.217/linux/mkl/lib/intel64:$LD_LIBRARY_PATH FI_PROVIDER=tcp I_MPI_FABRICS=shm`，否则缺 MKL 库或 MPI 初始化失败，契约测试的外部交叉检查会报 `error`。
 
 ## 阶段进展总览（统一在 `dev-lws`，`1d2ceb3` + 本轮金属冻结/精化修复）
@@ -83,6 +92,6 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 
 ## 剩余诚实缺口
 
-1. **3D 中等超胞 Phase 3 自动加密**：`Si63_defect`（`n=819`）在默认 `[4,4,4]` 为 `6.626 meV / 0g`，需把 Phase 3 的 1 步超胞加密从 2D 扩展到 3D（`4³→6³`）。
-2. **`1.0 meV` 容差下的少数基底下限**：`W`（`1.098 meV`, `nw=9`）、`AsB`（`1.707 meV`）、`Pd`（`3.142 meV`）需在 `tol ≤ 1.5 meV` 时自动放宽 PDWF 候选 `nw` 上限。
-3. **非共线磁性 & 严格 TRS 约束 SOC 优化**：破缺时间反演的非共线磁性尚未实现；强 SOC 体系离网 `(k,-k)` TRS 误差（~`0.4 meV`）仍待流形投影约束。
+1. **`1.0 meV` 极限容差下的少数金属/半导体基组下限**：`W`（`1.098 meV`）、`Nb`（`1.634 meV`）、`AsB`（`1.709 meV`）、`Pd`（`3.142 meV`）已证实属 `s+p+d` 壳层表征下界（`tol=5.0` 全过）；无 PAO `midpoint` 下的 `MoTe₂_SOC` 在严格 TRS 辛流形上 `tol=1.0` 为 `1.729 meV`（`tol=5.0` 通过 `3.248 meV`）。
+2. **对称性适配 Wannier 函数（SAWF）与空间群对称性约束**、**完整矩阵自旋算符导出（`wannier90_spn`）**、**`band.h5` 输出**、**HopTB 位置矩阵**：仍为远期/未实现项。
+3. **复杂反铁磁/螺旋非共线超胞**：目前已在真实铁磁倾角非共线 + SOC 金属（`Fe_NC_111`、`Co_NC_101`）双通过，尚缺非共线反铁磁（如 Mn₃Sn）与非共线绝缘体实测。

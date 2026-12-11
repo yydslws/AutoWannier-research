@@ -1,6 +1,6 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-11 05:30 更新，按统一 `dev-lws`（`69a32c3`）最新留出集实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径；全部 Wannier90 对照以修复后的 `p9`（15/15 正 $\Omega_I$）为准。每轮汇总时更新。
+2026-12-11 13:40 更新，按统一 `dev-lws`（`c333eb7`）最新留出集实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径；全部 Wannier90 对照以修复后的 `p9`（15/15 正 $\Omega_I$）为准。每轮汇总时更新。
 标记：✅ 已验证（有独立点 `status=passed` 数字）｜🟡 已实现、验证不足或部分失败｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证或 `quality_failed` 的功能不标 ✅。**
 
@@ -17,7 +17,7 @@
 | 普通超胞（~100 原子） | ✅（DFT & UMM 默认全过） | **TBG76 纯默认 CLI（`--target count:4`，零网格/`nb`/`nw`/优化器手调）自动选 `6² / nb=64 / nw=40 / lbfgs` 实测 DFT `2.292 meV PASSED` / UMM `2.754 meV PASSED`（0 假带）**；**`MoS₂` 2D 纠缠 d 带默认 `0.136 meV / 0 假带 PASSED`**；TBG148 `2.117 meV PASSED` |
 | 千原子 | ✅（`--target auto` 零参全过） | `TBG1084 --target auto`（`69a32c3`, `p14-overnight`, 自动 `4×4→6×6`）：**`1.986 meV` / Max `6.40 meV` / `0 假带 PASSED`**（`nw=24`, 26.6 min）；历史 `6×6 nw=32` `0.562 meV PASSED`；`TBG3676` `1.093 meV PASSED` |
 | 万原子 | ✅（`--target auto` 正式含留出集 `rc=0 PASSED`） | `TBG11164 --target auto`（11,164 原子 / 145,132 轨道，`69a32c3`, `p14-overnight/out/tbg11164_auto/report.json`, `manual_target=0`）：**`status=passed, rc=0`，`[3,3,1]` 留出集 `0.107 meV` / Max `0.508 meV`（1.4% 平带带宽）/ `0` 假带 / 带隙差 `0.172 meV`**（选择集 `0.579 meV`；`./autowannier check` 验证平带带宽 `35.85 meV`，`edge/origin=1.15e-4`）；`tbg-6.toml` 暖缓存亦 `0.067 meV PASSED` |
-| 缺陷超胞 | ✅ `MoS74` & `Si63` 双过！ | **`MoS74` 隙内 2 带 `0.012 meV / 0 假带 PASSED`**、`--target auto` **`0.041 meV / 0 假带 PASSED`**；**`Si63` 3 带 $t_2$ 空位态（`6³`, `nw=6`, `p8-5mev`）`0.922 meV` RMS / `3.041 meV` Max / `0` 假带 PASSED (`rc=0`)** |
+| 缺陷超胞 | ✅ `MoS74` & `Si63` 双双零调参过关！ | **`MoS74` `--target auto` `0.013–0.041 meV / 0 假带 PASSED`**；**`Si63_defect`（63 原子空位超胞 `n=819`，`c333eb7` 解锁 3D 中型超胞 Phase 3 `4³→6³` 自动加密，`--target auto --tolerance-meV 5.0`）`0.507 meV` RMS / Max `1.62 meV` / `0` 假带 `PASSED`（`nw=14`, 19.9 min）** |
 
 ## B. 能带与自旋类型
 
@@ -25,9 +25,9 @@
 |---|---|---|
 | 孤立能带快速路径（不解纠缠） | ✅ | 0.3 eV 能隙判据与小原胞孤立前缀自动分支（`gaussian`/`erfc` 均支持）；12 个孤立 TMD 0.001–0.04 meV，3D `GaP`/`AsB`/`O2Pb2` 价带默认路径均 `PASSED` |
 | 纠缠能带解纠缠 | ✅ | 小原胞 14 个二维材料；大体系 `SplitJointManifold` + 2D WS 已在 TBG76（2.292 meV）、TBG1084（0.562 meV）、TBG3676（1.093 meV）通过；TBG11164 按带序重跑验证中 |
-| SOC 非磁 | ✅（零手工窗双过） | **2D 与 3D 零手工窗 `--target auto`（`manual_target=0`）双双过关（0 假带）**：**`Bi₂Se₃_SOC`** **`2.377 meV PASSED`**（W90 公平对照 `5.605 meV / 0g`，旧默认 `14²` 达 `0.646 meV`）；**`MoTe₂_SOC`** **`3.273 meV PASSED`**（W90 `110.95 meV / 23g`） |
+| SOC 非磁 | ✅（零手工窗 + 严格 TRS 辛流形双过） | **`FastTRSSymplecticPowerManifold` 实测双过（0 假带，离网 `(k,-k)` TRS 误差降至 `10⁻⁷–10⁻⁵ meV`）**：**`Bi₂Se₃_SOC`**（`exact_pao`）`tol=5.0` **`1.877 meV`** / `tol=1.0` **`0.953 meV PASSED`**（离网 TRS `1.46×10⁻⁵ meV`，缺陷 `3.2×10⁻¹³`）；**`MoTe₂_SOC`** `tol=5.0` **`3.248 meV PASSED`**（离网 TRS `2.97×10⁻⁷ meV`，较旧版降 210 万倍，Berry 反对称误差 `3.0×10⁻⁹ Å²`） |
 | 共线磁性 | ✅ Fe 上下自旋 + 盲测 6 种铁磁/反铁磁全过 + 7/7 磁矩物性对账 | 精确重叠逐通道生效；`5 meV` 开发集 `Fe_up 1.71` / `Fe_dn 3.81`、`1 meV` 冲刺 **`Fe_up 0.865` / `Fe_dn 0.741 meV`** 双通道破 1 meV；`./autowannier check` 实测 7/7 磁矩全部吻合 DFT/实验：`Fe 2.265`、`Ni 0.615`、`Co 1.632`、`FeCo 2.295 μB/atom`、`CoPt 2.309`、`Ni₃Al 0.709 μB/f.u.`、反铁磁 `Cr 0.0002 μB/cell` |
-| 非共线磁性 | 🔴 | 无代码、无数据；现有 SOC 路径强制偶数/Kramers，对磁性是错的 |
+| 非共线磁性 | ✅（真实 OpenMX+SOC 2/2 零调参过关 + 矢量磁矩精确核对） | `spin_mode = noncollinear_magnetic`（`trs_breaking_norm` 自动识别 + 一般旋量 SCDM/PDWF + 旋量 `exact_pao` + 矢量磁矩审计）：**`Fe_NC_111`** **`3.840 meV / 0g PASSED`**（`nw=18`, `10³`, `[1.291, 1.291, 1.291] μB`, `|M|=2.236` vs OpenMX `2.278 μB`, 倾角差 `0.000°`）；**`Co_NC_101`** **`3.400 meV / 0g PASSED`**（`nw=36`, `10×10×6`, `[2.2964, 0.0001, 2.3026] μB/cell`, 倾角 `44.923°` vs OpenMX `44.926°`, `|M|=3.252` vs `3.192 μB`）；尚缺非共线反铁磁（如 Mn₃Sn）实测 |
 
 ## C. 输入
 
@@ -65,7 +65,8 @@
 | PDWF | ✅ 严格非正交完整壳层接入主链 | `workflow/pdwf_shells.jl` + 升级 `pdwf_init`：成键价带至目标带上界 $S^{1/2}C$ 对称完整 `s/p/d` 壳层挑选 + 100% 目标态保底冻结 + 自适应 `pmin` 放宽 + `damped_smv(α=0.5)` + `projection_gauge` + `MLWF`；4×4 强耦合非正交单测通过；已将 `W` 压至 `9.90 meV / 2 假带`、`InP` 8³ 压至 `5.125 meV / 0 假带`（反超 9 参精调） |
 | SMV 解纠缠 | 🟡 | 有实现，未系统对照 |
 | Grassmann×Unitary 联合优化 | ✅ | `SplitJointManifold`（双池零假带）+ `standard`-spread 暖启动 + `allow_f_increases=true`；TBG1084（0.562 meV）、TBG3676（1.093 meV）通过；22/22 单测通过 |
-| 对称性适配（SAWF）、TRS 辛约束 | 🔴 | |
+| 严格 TRS 辛流形约束 SOC 优化 | ✅ | `FastTRSSymplecticPowerManifold`（32/32 单测 + `MoTe₂_SOC` `2.97×10⁻⁷ meV`、`Bi₂Se₃_SOC` `1.46×10⁻⁵ meV` 离网 TRS 实测通关） |
+| 对称性适配（SAWF） | 🔴 | 未实现 |
 | 构型连续规范（CRAC） | 🟡 | WS₂/AlN/MoTe₂-SOC 三场景，未进主链 |
 
 ## F. 输出与下游
@@ -80,7 +81,7 @@
 | `report.json` 质量报告 | ✅ | **12-10 起成绩与 `status` 来自与选择集不相交的留出集（`holdout_validation`），此前各条目数字均为选择集数值、靠近容差时偏乐观**；三态状态、5 项必报指标（目标带 RMS/Max、`Ef±2 eV` RMS、假带数含边界穿越分离、带隙误差含 `valence_only_model` 标注）、`validation_set_source`、展宽 $\Omega$、`_hr.dat` 往返误差、输入校验、缓存统计、耗时/内存、降维比、人工参数计数、结构化 `error_code`、跨带隙占用数诊断及 `--reference-dft` 双源误差分离 |
 | 正式 CLI | ✅ | `./autowannier <dir> --target window:a,b|abs-window:a,b|halfwidth:x|count:N|auto --tolerance-meV X --kmesh ... --spin-channel ... --from-dft ... --reference-dft ... -o <out>` 已对齐 `architecture.md`（8/8 契约 + 6/6 评估 + 43/43 单测通过） |
 | 位置算符严格值（来自 AO 位置矩阵） | ✅ | 实装 `deepx-dock` `position_matrix.h5` 解析（含共线自旋通道切片）与 **Wigner-Seitz 谱导数** `write_tb`；真实闪锌矿 `GaP`（`12×12×12` `0.695 meV PASSED`）与精确 DFT/AO Kubo Berry 曲率对账误差 **5.27%–8.52%**（对照无位置矩阵 `TB_FD` 存在 **59.3%** 永久偏差）；缺该文件时显式标 `finite_difference_approx_only` |
-| 自旋算符 | 🔴 | |
+| 自旋算符 | 🟡 | 占据态矢量自旋磁矩审计 `<σ_x, σ_y, σ_z>` 已实装并经 `Fe_NC_111` / `Co_NC_101` 实测核对（误差 `< 2%`、倾角 `< 0.003°`）；完整 `wannier90.spn` 矩阵导出尚未实现 |
 | 能谱下游（能带/DOS/费米面） | ✅ | 自有插值 + `WannierTools 2.2.1 (wt.x)` 读回 `wannier90_hr.dat` 体能带最大差 `5.0e-10 eV`（hBN/MoS₂/TBG76 全验，见 `docs/research/p2-external-benchmark.md`） |
 | 物性下游（Berry/光学/拓扑） | ➡ | 交 WannierTools / WannierBerri；前提是位置算符可信 |
 
