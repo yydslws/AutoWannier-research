@@ -302,7 +302,7 @@ end
     # Test project_tangent! and retract! preserve TRS to machine precision
     X3 = cat(G_proj...; dims=3)
     G3 = randn(rng_t, ComplexF64, nw_t, nw_t, nk_t)
-    _FewbandCLI.Optim.project_tangent!(M_trs, G3, X3)
+    ML.Optim.project_tangent!(M_trs, G3, X3)
     for ik in 1:nk_t
         ip = k_part[ik]
         # Tangent is skew-Hermitian in gauge coordinates and TRS-equivariant
@@ -310,7 +310,7 @@ end
         @test norm(G3[:, :, ip] .- M_trs.B_trs[ik] * conj(G3[:, :, ik]) * JT4) < 1e-12
     end
     X_step = X3 .+ 0.25 .* G3
-    _FewbandCLI.Optim.retract!(M_trs, X_step)
+    ML.Optim.retract!(M_trs, X_step)
     for ik in 1:nk_t
         ip = k_part[ik]
         @test norm(X_step[:, :, ik]' * X_step[:, :, ik] - I) < 1e-12
