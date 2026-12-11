@@ -111,6 +111,30 @@ function write_and_score_U(var_dir::AbstractString, U::Vector{Matrix{ComplexF64}
     return m_sel, m_ho
 end
 
+function slice_drop_low(data, n_drop::Int)
+    n_drop <= 0 && return data
+    new_E = [e[(n_drop + 1):end] for e in data.E]
+    new_full_E = [e[(n_drop + 1):end] for e in data.full_E]
+    new_C = [c[:, (n_drop + 1):end] for c in data.C]
+    new_K = map(data.K) do kp
+        new_nb = [kmesh.Neighbor(nb.k_index, nb.b_vector, nb.weight, nb.overlap[(n_drop + 1):end, (n_drop + 1):end]) for nb in kp.neighbors]
+        kmesh.KPoint(kp.k_index, kp.n_neighbors, new_nb)
+    end
+    return merge(data, (; E=new_E, full_E=new_full_E, C=new_C, K=new_K))
+end
+
+function slice_take_first(data, n_keep::Int)
+    n_keep >= length(data.E[1]) && return data
+    new_E = [e[1:n_keep] for e in data.E]
+    new_full_E = [e[1:n_keep] for e in data.full_E]
+    new_C = [c[:, 1:n_keep] for c in data.C]
+    new_K = map(data.K) do kp
+        new_nb = [kmesh.Neighbor(nb.k_index, nb.b_vector, nb.weight, nb.overlap[1:n_keep, 1:n_keep]) for nb in kp.neighbors]
+        kmesh.KPoint(kp.k_index, kp.n_neighbors, new_nb)
+    end
+    return merge(data, (; E=new_E, full_E=new_full_E, C=new_C, K=new_K))
+end
+
 function run_case(algo_dir::AbstractString, out_dir::AbstractString, case_name::AbstractString;
                   optimizer::String="lbfgs", iters::Int=2000, g_tol::Float64=1e-6,
                   seconds::Float64=1800.0, overwrite::Bool=false)
@@ -137,9 +161,15 @@ function run_case(algo_dir::AbstractString, out_dir::AbstractString, case_name::
     ref_sel_path = joinpath(v_dir, "reference_selection.json")
     ref_ho_path = joinpath(v_dir, "reference.json")
 
+    semicore_drop = Int(something(get(rep_v, "semicore_excluded_bands", 0), 0))
+    nb_keep = Int(cfg["num_band"])
     t_prep = @elapsed begin
         d = solver_inputs(input_dir)
-        data = job_scdm_entanglement.prepare(cfg, d.H, d.S, d.B, d.pos, input_dir)
+        cfg_prep = deepcopy(cfg)
+        cfg_prep["num_band"] = d.n
+        data = job_scdm_entanglement.prepare(cfg_prep, d.H, d.S, d.B, d.pos, input_dir)
+        semicore_drop > 0 && (data = slice_drop_low(data, semicore_drop))
+        nb_keep < length(data.E[1]) && (data = slice_take_first(data, nb_keep))
     end
     mesh = Int.(cfg["kmesh"])
     lattice = Matrix{Float64}(2π * inv(d.B)')
