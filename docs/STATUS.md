@@ -8,6 +8,16 @@ AutoWannier = 面向 DeepH 工作流的通用自动 Wannier 化工具包。成�
 
 - 架构：`docs/architecture.md`｜路线与验收：`docs/roadmap.md`｜能力现状：`docs/capability-matrix.md`｜外部基准：`docs/research/p2-external-benchmark.md`｜独立复核：`docs/research/review-1209.md`、`docs/research/review-1210.md`
 
+## 12-11：确定性迭代预算（结果可复现）
+
+- **问题**：小原胞流程里 67% 的候选是因为到了时间上限才停的，迭代步数随节点负载、并发数和线程数变化，同一输入两次运行能得到 6.0 和 10.1 meV（Cu4Sc2）。
+- **做法**（`1c55849`..`2695b27`）：n_ao ≤ 2048 时，各优化阶段的步数上限由确定性成本模型给出：原配置的秒数换算成"标定条件下能跑的步数"。原秒数的 4 倍只作兜底，命中时写 warning。成本模型在独占节点上用干净微基准标定，按算法分 5 个子模型，log 残差 p90 在 0.15–0.42。并行构造候选时 BLAS 单线程。开关 `deterministic_budget`；报告里有 `budget_mode`、每个候选的 `iteration_budget`。标定开关 `calibration_fixed_iters` 只供标定用。
+- **可复现性**：Cu4Sc2 在独占 8 线程、同节点 3 进程并发、独占 4 线程三种条件下都选中同一个候选，RMS 极差 0.0008 meV；没命中兜底的阶段，步数逐一相同。
+- **开发集**：15/15 通过，总耗时 7794 s（之前 7206 s）。没有算例变差；AsB、Cu4Sc2、Fe_up、InP 变好 0.1–0.27 meV。
+- **盲测集第 2 次使用**：35/37（a1d0b59 是 36/37），总耗时 −36%。新增不通过 Ni3Al_dn（4.05 → 6.62）：PDWF 在切过的外窗上先拿到 0 假带 6.58 meV，于是跳过了 PDWF+joint；随后加密 k 网格时出现 1 条假带，结果被否掉。变好的有 Au2Y、GaSe、WSe2、Cr、CoPt_dn、InSe、Na2Se 等。按协议不据此调参。
+- **开发集 1 meV 摸底**（`2c36b3b`）：9 个算例中 7 个达标。W（2.27）卡在 3D k 网格上限 12³；AgSc（1.27）加密网格后优化没有收敛。9 个里有 6 个的最大误差落在目标窗口上边缘。
+- **遗留**：串行阶段仍然是 Julia 8 线程叠加 BLAS 8 线程，慢节点上偶尔命中兜底。盲测集还剩 1 次使用。
+
 ## 12-10 晚：上游算法改进（留出集口径，容差 5 meV）
 
 - **精确有限 b 重叠矩阵**（`overlap_mode = exact_pao`，`tools/exact_overlaps.py`）：用 OpenMX PAO 直接积分 ⟨φ|e^{−ib·r}|φ⟩，支持 v0 / v1、共线自旋通道、SOC 旋量基、1D / 2D / 3D；自检不过时先加密积分重试，仍不过才退回中点近似。中点近似在高能带上 M 的最大奇异值达 2.6–407，过渡金属因此建不出 spd 模型；用精确积分后 ≤ 1。无 `position_matrix.h5` 时同时给出 PAO 位置矩阵。
