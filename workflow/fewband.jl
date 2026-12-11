@@ -607,14 +607,20 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
     end
 end
 
-"""OpenMX input that produced a DeepH v0 directory (needed for exact PAO overlaps), or nothing."""
+"""OpenMX input that produced a DeepH v0/v1 directory (needed for exact PAO overlaps), or nothing."""
 function _openmx_input_for(pre)
     v0 = all(f -> isfile(joinpath(pre, f)), ("overlaps.h5", "lat.dat", "site_positions.dat", "element.dat", "orbital_types.dat"))
     v1 = all(f -> isfile(joinpath(pre, f)), ("POSCAR", "info.json", "overlap.h5"))
     (v0 || v1) || return nothing
-    base = replace(basename(normpath(pre)), r"-deeph(-v1)?$" => "")
-    for c in (joinpath(pre, "..", "raw", "openmx.dat"), joinpath(pre, "openmx.dat"), joinpath(pre, "..", "openmx.dat"),
-              joinpath(pre, "..", "input.dat"), joinpath(pre, "input.dat"), joinpath(pre, "..", base, "input.dat"))
+    # Check logical parent first so symlinked `preprocessed -> dock_out/<name>` still finds `<calc>/input.dat`
+    logical_pre = normpath(rstrip(String(pre), '/'))
+    logical_parent = dirname(logical_pre)
+    base = replace(basename(logical_pre), r"-deeph(-v1)?$" => "")
+    for c in (joinpath(logical_parent, "raw", "openmx.dat"), joinpath(logical_pre, "openmx.dat"),
+              joinpath(logical_parent, "openmx.dat"), joinpath(logical_parent, "input.dat"),
+              joinpath(logical_pre, "input.dat"), joinpath(logical_parent, base, "input.dat"),
+              joinpath(pre, "..", "raw", "openmx.dat"), joinpath(pre, "..", "openmx.dat"),
+              joinpath(pre, "..", "input.dat"), joinpath(pre, "..", base, "input.dat"))
         if isfile(c) && occursin(r"Definition\.of\.Atomic\.Species"i, read(c, String))
             return normpath(c)
         end
@@ -1667,8 +1673,8 @@ function build(pre_in, out, cli, report, state)
                     tol_pd = Float64(params["tolerance_meV"])
                     pd_min_nw = max(nf, min(n_below_pd, nb_v - 2))
                     pd_max_nw = tol_pd <= 1.5 ?
-                        min(nb_v, max(n_below_pd + 16, 3 * nf + 10, 26)) :
-                        min(nb_v, max(n_below_pd + 8, 2 * nf + 6, 18))
+                        min(nb_v, max(n_below_pd + 16, 3 * nf + 10, isspinful ? 48 : 26)) :
+                        min(nb_v, max(n_below_pd + 8, 2 * nf + 6, isspinful ? 36 : 18))
                     pd_max_sets = tol_pd <= 1.5 ? 6 : 4
                     pdwf_sets = select_pdwf_projector_sets(
                         pre, d.counts, data_v.E, data_v.C, data_v.S, tgt_ids_k;
@@ -1903,8 +1909,8 @@ function build(pre_in, out, cli, report, state)
                         tol_alt = Float64(params["tolerance_meV"])
                         pd_min_a = max(nf, min(n_below_alt, nb_alt - 2))
                         pd_max_a = tol_alt <= 1.5 ?
-                            min(nb_alt - 1, max(n_below_alt + 18, 3 * nf + 10, 26)) :
-                            min(nb_alt - 1, max(n_below_alt + 12, 2 * nf + 6, 18))
+                            min(nb_alt - 1, max(n_below_alt + 18, 3 * nf + 10, isspinful ? 48 : 26)) :
+                            min(nb_alt - 1, max(n_below_alt + 12, 2 * nf + 6, isspinful ? 36 : 18))
                         pd_sets_a = select_pdwf_projector_sets(
                             pre, d.counts, d_alt.E, d_alt.C, d_alt.S, tgt_alt;
                             min_nw=pd_min_a, max_nw=max(pd_min_a, pd_max_a), max_sets=(tol_alt <= 1.5 ? 5 : 3), spinful=isspinful)
