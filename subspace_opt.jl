@@ -9,6 +9,7 @@ using ..kmesh: KPoints, k_chunks, foreach_k
 using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
 
 export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, optimize_split_joint_manifold, run_subspace_opt
+export TailWorkspace, build_tail_workspace, tail_value_direct, tail_and_grad!, get_L_tail, decompose_frozen_outer, try_decompose_split_outer, tail_joint_fg!, tail_split_fg!, optimize_tail_joint_manifold
 
 """Decompose U_init[k] (nb x nw) into exact frozen basis F_k and unfrozen complement Q0[k] (nu x nr),
 plus unitary gauge W0[k] (nw x nw) so that [F_k, E_u * Q0[k]] * W0[k] == U_init[k].
@@ -1392,5 +1393,7 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
     )
     return U_out, audit
 end
+
+include("tail_objective.jl")
 
 end # module subspace_opt
