@@ -93,6 +93,76 @@ function projection_gauge(U,A)
  return out,smin
 end
 
+"""Quasi-atomic orbital (QO / QUAMBO) subspace and Lowdin-projected gauge construction.
+At each k-point:
+  1. Freeze F(k) = frozen_ids_vec[k] (all eigenstates inside the target window).
+  2. Form raw PAO overlap A(k) = C(k)' * S(k) * Phi = ((S(k) * C(k))[ids, :])'
+     (or S_II^{-1/2}-orthonormalized if config["qo_projector_ortho"] == true).
+  3. Optimal complement: SVD of A(k)[free, :], taking top nw - dim F(k) left singular vectors.
+  4. Project Phi onto the nw-dim subspace Q(k) and Lowdin-orthonormalize: U(k) = Q(k) * polar(Q(k)' * A(k))."""
+function qo_init(E,C,S,frozen_ids_vec,config)
+ ids=Int.(config["qo_projector_ids"]);nw=Int(config["num_wann"])
+ length(ids)==nw && length(unique(ids))==nw || throw(ArgumentError("QO needs nw distinct atomic orbital projectors"))
+ ortho_proj=Bool(get(config,"qo_projector_ortho",false))
+ nk=length(E)
+ U=Vector{Matrix{ComplexF64}}(undef,nk)
+ A_all=Vector{Matrix{ComplexF64}}(undef,nk)
+ nf_max=0;nf_min=typemax(Int)
+ s_comp_min=Inf;s_gap_min=Inf;s_gauge_min=Inf;n_zero_comp=0
+ for k in 1:nk
+  nb_k=size(C[k],2)
+  nw<=nb_k || error("QO num_wann=$nw exceeds outer manifold nb=$nb_k at k=$k")
+  X=(S[k]*C[k])[ids,:]
+  if ortho_proj
+   SII=Hermitian((S[k][ids,ids]+S[k][ids,ids]')/2)
+   fe=eigen(Hermitian(Matrix(SII)))
+   minimum(fe.values)>1e-10 || error("QO projector overlap S_II is singular at k=$k")
+   isq=fe.vectors*Diagonal(1 ./ sqrt.(fe.values))*fe.vectors'
+   A=Matrix((isq*X)')
+  else
+   A=Matrix(X')
+  end
+  fr=sort!(unique(Int.(frozen_ids_vec[k])))
+  nf=length(fr)
+  nf<=nw || error("QO frozen states ($nf) exceed num_wann=$nw at k=$k")
+  free=setdiff(1:nb_k,fr)
+  nr=nw-nf
+  length(free)>=nr || error("QO outer manifold has fewer free states ($(length(free))) than needed ($nr) at k=$k")
+  Qk=zeros(ComplexF64,nb_k,nw)
+  for (j,b) in enumerate(fr)
+   Qk[b,j]=1.0
+  end
+  if nr>0
+   g=svd(A[free,:];full=true)
+   s_nr=nr<=length(g.S) ? g.S[nr] : 0.0
+   s_next=(nr+1)<=length(g.S) ? g.S[nr+1] : 0.0
+   s_comp_min=min(s_comp_min,s_nr)
+   s_gap_min=min(s_gap_min,s_nr-s_next)
+   s_nr<=1e-12 && (n_zero_comp+=1)
+   Qk[free,nf+1:nw]=g.U[:,1:nr]
+  end
+  B=Qk'*A
+  p=svd(B)
+  s_gauge_min=min(s_gauge_min,minimum(p.S))
+  Uk=Qk*(p.U*p.Vt)
+  U[k]=Uk
+  A_all[k]=A
+  nf_max=max(nf_max,nf);nf_min=min(nf_min,nf)
+ end
+ audit=Dict{String,Any}(
+  "method"=>"qo",
+  "projector_ids"=>ids,
+  "qo_projector_ortho"=>ortho_proj,
+  "frozen_min"=>nf_min,
+  "frozen_max"=>nf_max,
+  "min_complement_singular"=>isfinite(s_comp_min) ? s_comp_min : nothing,
+  "min_complement_gap"=>isfinite(s_gap_min) ? s_gap_min : nothing,
+  "min_gauge_singular"=>isfinite(s_gauge_min) ? s_gauge_min : nothing,
+  "kpoints_zero_complement_sv"=>n_zero_comp,
+ )
+ return U,audit,A_all
+end
+
 function resolve_frozen_bounds!(config, full_E)
  if get(config,"scdm_frozen",false) && !haskey(config,"scdm_frozen_bounds") && !haskey(config,"scdm_frozen_halfwidth")
   o=get(config,"common_target_offset",get(config,"scdm_exclude_bands",0))
@@ -235,8 +305,9 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
  method=get(config,"init_method","scdm")
- method in ("scdm","pdwf","pdwf_seed","atomic_projection") || error("Unknown init_method: $method")
+ method in ("scdm","pdwf","pdwf_seed","atomic_projection","qo") || error("Unknown init_method: $method")
  pdwf=(method=="pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing
+ qo_frozen=nothing
  scdm_start=time()
  if method in ("pdwf","pdwf_seed")
   spinful && error("PDWF baseline supports non-SOC inputs only")
@@ -246,6 +317,19 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    U,gs=projection_gauge(U,pd_A)
    audit["projection_gauge_min_singular"]=gs
    pd_outer=nothing
+  end
+ elseif method=="qo"
+  nk_qo=length(E)
+  qo_frozen=if haskey(config,"qo_frozen_ids")
+   [sort!(unique(Int.(v))) for v in config["qo_frozen_ids"]]
+  elseif get(config,"scdm_frozen",true)
+   [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk_qo]
+  else
+   [Int[] for _ in 1:nk_qo]
+  end
+  U,audit,pd_A=qo_init(E,C,S,qo_frozen,config)
+  if spinful
+   audit["frozen_counts_all_even"]=all(v->iseven(length(v)),qo_frozen)
   end
  elseif method=="atomic_projection"
   spinful && error("Atomic projector seed expects nonmagnetic inputs")
@@ -294,7 +378,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
- frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
+ frozen_ids_vec=pdwf ? pd_frozen : (method=="qo" ? qo_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),spinful ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk]))
  if method in ("pdwf_seed","atomic_projection")
   for k in eachindex(U)
    ids=frozen_ids_vec[k]
@@ -439,7 +523,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   omega_I_final=spread_functional.get_Omega_I(K,Uf)
   sub_drift_max=maximum(norm(Uf[k]*Uf[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
   final_frozen_error=0.
-  if get(config,"scdm_frozen",false) || pdwf
+  if get(config,"scdm_frozen",false) || pdwf || method=="qo"
    for k in 1:nk
     ids=frozen_ids_vec[k]
     F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
@@ -463,7 +547,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    f["U_optimized"]=cat(Uf...;dims=3)
    a_init = !isnothing(pd_A) ? pd_A : U_pre_sub
    f["A_initial"]=cat(a_init...;dims=3)
-   f["A_initial_source"]=!isnothing(pd_A) ? "pdwf_ao_projection" : (method == "atomic_projection" ? "atomic_projection" : "scdm_initial_gauge")
+   f["A_initial_source"]=method == "qo" ? "qo_ao_projection" : (!isnothing(pd_A) ? "pdwf_ao_projection" : (method == "atomic_projection" ? "atomic_projection" : "scdm_initial_gauge"))
   end
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("endpoint_diagnostics")
   # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
@@ -479,7 +563,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    "subspace_opt" => Dict("mode"=>sub_mode,"actual_mode"=>sub_opt_actual_mode,"optimizer"=>sub_opt_optimizer_used,"requested"=>sub_requested,"performed"=>sub_performed,"skipped"=>sub_skipped,"converged"=>sub_opt_converged,"projected_gradient_inf"=>sub_opt_gradient,"iterations"=>sub_opt_iterations,"warmstart_iterations"=>sub_opt_warmstart_iterations,"warmstart_seconds"=>sub_opt_warmstart_seconds,"warmstart_stop_reason"=>sub_opt_warmstart_stop_reason,"seconds"=>sub_opt_seconds,"stop_reason"=>sub_opt_stop_reason,"f_calls"=>sub_opt_f_calls,"g_calls"=>sub_opt_g_calls,"n_f_g_calls"=>sub_opt_n_f_g_calls),
    "post_mlwf" => Dict("performed"=>post_mlwf_performed,"optimizer"=>post_mlwf_optimizer,"converged"=>post_mlwf_converged,"projected_gradient_inf"=>post_mlwf_gradient,"iterations"=>post_mlwf_iterations,"seconds"=>post_mlwf_seconds,"stop_reason"=>post_mlwf_stop_reason,"f_calls"=>post_mlwf_f_calls,"g_calls"=>post_mlwf_g_calls,"n_f_g_calls"=>post_mlwf_n_f_g_calls),
   )
-  report=Dict("scdm_seconds"=>scdm_seconds,"AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf,"init_method"=>method,
+  report=Dict("scdm_seconds"=>scdm_seconds,"AO_seed"=>seed_audit,"method"=>"scdm_entanglement","spread_form"=>get(config,"spread_form","log"),"scdm"=>audit,"has_frozen_window"=>get(config,"scdm_frozen",false) || pdwf || method=="qo","init_method"=>method,
    "nk"=>nk,"nb"=>length(E[1]),"nw"=>nw,"nbvec"=>K[1].n_neighbors,
    "windows"=>Dict("semicore_bands"=>offset),"MLWF_performed"=>mlwf,"mlwf_backend"=>get(config,"mlwf_backend","native"),"backend_attempts"=>backend_audit,
    "MLWF_projected_gradient_inf"=>gradient,"MLWF_converged"=>overall_converged,

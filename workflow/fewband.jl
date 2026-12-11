@@ -635,7 +635,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     c["num_wann"] = nw
     screening && (c["screening_mode"] = true)
     use_data = data
-    if !(get(c, "init_method", "scdm") in ("pdwf", "pdwf_seed")) && !haskey(opts, "scdm_mu")
+    if !(get(c, "init_method", "scdm") in ("pdwf", "pdwf_seed", "qo")) && !haskey(opts, "scdm_mu")
         if !isnothing(win)
             # Fast exact path if bands 1..nw form a globally isolated manifold covering all window targets
             nb_cur = length(data.E[1])
