@@ -16,6 +16,13 @@ RJ-Xue had silently lagged 65 commits until 2026-12-10.
 Read `docs/workflow.md` (general rules: what needs the advisor's approval,
 research principles, repository layout) and `docs/STATUS.md`.
 
+## Parallel development (since 2026-12-11)
+
+Two agents currently commit to `dev-lws` in parallel (Claude for automation,
+agy-physics for physics capability). Before starting work, read
+`docs/multi-agent/parallel-dev.md` (who owns which files, branch and merge rules,
+benchmark rules) and `docs/multi-agent/board.md` (claim your task there).
+
 ## Multi-agent group mode (optional)
 
 Only when the advisor (李文盛) runs a MausBot group with Claude, Gemini and Codex
