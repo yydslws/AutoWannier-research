@@ -70,7 +70,7 @@
             @test rep["orthonormality_error"] < 1e-8
             @test rep["final_frozen_projector_error"] < 1e-8
             @test rep["kramers_trim_max_splitting_meV"] < 0.01
-            @test rep["trs_optimization_constrained"] == false
+            @test rep["trs_optimization_constrained"] == true   # soc_trs_enforce defaults to true since ade1d54
             @test rep["trs_offgrid_points"] == 64
             @test rep["trs_k_minus_k_ongrid_max_diff_meV"] < 0.01
             @test rep["trs_k_minus_k_offgrid_max_diff_meV"] < 1.0
