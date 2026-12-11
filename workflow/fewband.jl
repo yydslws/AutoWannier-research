@@ -760,7 +760,8 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     end
     if isspinful
         for k in ("kramers_trim_max_splitting_meV", "trs_k_minus_k_ongrid_max_diff_meV",
-                  "trs_k_minus_k_offgrid_max_diff_meV", "frozen_counts_all_even")
+                  "trs_k_minus_k_offgrid_max_diff_meV", "frozen_counts_all_even",
+                  "trs_optimization_constrained", "trs_subspace_defect", "spin_moment_vector_muB")
             haskey(stats, k) && (metrics[k] = stats[k])
         end
     end
@@ -829,7 +830,7 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
                 hi_ok = (hi_gap >= 0.015) || (d.n > 2048 && dir_hi >= 1e-4 && hi_gap >= -0.015)
                 hi_ok || continue
                 k_cnt = b2 - b1 + 1
-                isspinful && !iseven(k_cnt) && continue
+                (spin == "noncollinear") && !iseven(k_cnt) && continue
                 c_lo = band_lo[b1]
                 c_hi = band_hi[b2]
                 width = c_hi - c_lo
@@ -1054,7 +1055,10 @@ function build(pre_in, out, cli, report, state)
         spin, coupling = detect_spin_mode(d)
         report["spin_mode"] = spin
         report["spin_coupling_max_eV"] = coupling
-        isspinful = (spin == "noncollinear")
+        isspinful = (spin in ("noncollinear", "noncollinear_magnetic"))
+        is_soc_trs = (spin == "noncollinear")
+        is_nc_mag = (spin == "noncollinear_magnetic")
+        report["trs_breaking_max_eV"] = isspinful ? trs_breaking_norm(d) : 0.0
         spec = target_spec(opts; auto_target=cli.auto_target)
         if spin == "collinear"
             haskey(opts, "spin_channel") || error("Collinear magnetic input: set spin_channel = \"up\" or \"dn\" and run once per channel")
@@ -1077,7 +1081,7 @@ function build(pre_in, out, cli, report, state)
             hw = spec.halfwidth
             win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
         end
-        params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing), spinful=isspinful)
+        params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing), spinful=is_soc_trs)
         if !haskey(opts, "kmesh")
             params["kmesh"] = recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n)
             sources["kmesh"] = "controller"
@@ -1124,15 +1128,17 @@ function build(pre_in, out, cli, report, state)
             "spread_form" => "log", "subspace_opt_iters" => params["subspace_opt_iters"], "subspace_opt_seconds" => params["subspace_opt_seconds"],
             "subspace_opt_post_mlwf_iters" => params["subspace_opt_post_mlwf_iters"], "subspace_opt_post_mlwf_seconds" => params["subspace_opt_post_mlwf_seconds"],
             "methods" => Dict("scdm_entanglement" => true), "write_hr" => true)
-        if isspinful
+        if is_soc_trs
             cfg["soc_degeneracy_tol_eV"] = Float64(get(opts, "soc_degeneracy_tol_eV", 0.005))
+            cfg["soc_kramers_trs"] = true
+            cfg["soc_trs_enforce"] = Bool(get(opts, "soc_trs_enforce", true))
             # Non-magnetic SOC: unconstrained split_joint_manifold can break Kramers pairs and
-            # inflate spread; default to Kramers-safe paired-QR SCDM + MLWF unless user pinned mode.
+            # inflate spread; default to Kramers-safe paired-QR SCDM + strict TRS-constrained MLWF.
             if !haskey(opts, "subspace_opt_mode")
                 cfg["subspace_opt_mode"] = "none"
                 cfg["use_MLWF"] = true
                 cfg["mlwf_iterations"] = Int(get(opts, "mlwf_iterations", 1500))
-                cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 180.0))
+                cfg["mlwf_seconds"] = Float64(get(opts, "mlwf_seconds", 300.0))
                 cfg["scdm_allow_rank_deficient_init"] = true
             end
             if !haskey(opts, "scdm_entanglement_kernel")
@@ -1141,6 +1147,11 @@ function build(pre_in, out, cli, report, state)
             if !haskey(opts, "scdm_sigma")
                 cfg["scdm_sigma"] = 3.5
             end
+        elseif is_nc_mag
+            # Non-collinear magnetism (broken TRS + SOC): disable Kramers-even constraints so
+            # spin-split bands use general spinor SCDM / PDWF / SMV / joint disentanglement.
+            cfg["soc_kramers_trs"] = false
+            cfg["soc_trs_enforce"] = false
         end
         if cfg["subspace_opt_mode"] == "none" && !haskey(cfg, "use_MLWF")
             cfg["use_MLWF"] = true
@@ -1419,17 +1430,17 @@ function build(pre_in, out, cli, report, state)
                 if cfg["scdm_entanglement"] == "erfc"
                     min_nw_auto = max(nf, n_below_hi)
                 end
-                iso_cap = min(length(data.E[1]) - 1, max(4 * nf, n_below_hi + (isspinful ? 16 : 8)))
-                isolated_nws = _isolated_prefix_counts(data.E, max(nf, n_below_hi), iso_cap; spinful=isspinful)
+                iso_cap = min(length(data.E[1]) - 1, max(4 * nf, n_below_hi + (is_soc_trs ? 16 : 8)))
+                isolated_nws = _isolated_prefix_counts(data.E, max(nf, n_below_hi), iso_cap; spinful=is_soc_trs)
             end
         elseif haskey(cfg, "target_local_ids") && all(v -> !isempty(v) && first(v) == 1, cfg["target_local_ids"])
             max_id = maximum(last, cfg["target_local_ids"])
-            iso_cap = min(length(data.E[1]) - 1, max(4 * nf, max_id + (isspinful ? 16 : 8)))
-            isolated_nws = _isolated_prefix_counts(data.E, max(nf, max_id), iso_cap; spinful=isspinful)
+            iso_cap = min(length(data.E[1]) - 1, max(4 * nf, max_id + (is_soc_trs ? 16 : 8)))
+            isolated_nws = _isolated_prefix_counts(data.E, max(nf, max_id), iso_cap; spinful=is_soc_trs)
         end
         report["sparse_frozen_fallback"] = sparse_frozen
         auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates")
-        candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=isspinful,
+        candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=is_soc_trs,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
         holdout_mesh = holdout_mesh_for(mesh, d.n)
@@ -1485,7 +1496,7 @@ function build(pre_in, out, cli, report, state)
         cand_nb_keep = Int[]
         cand_contract = Bool[]
         phases_run = String["default"]
-        can_auto_recover = auto_esc && !isspinful && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
+        can_auto_recover = auto_esc && !is_soc_trs && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
 
         function _run_phase!(phase_tag::String, cfg_p::Dict{String,Any}, data_p, nws::Vector{Int},
                              mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false,
@@ -1637,8 +1648,8 @@ function build(pre_in, out, cli, report, state)
 
         # Phase 2a as a callable so 3D cells can run it before the default SCDM scan.
         function _phase2a_pdwf!()
-            # Phase 2a: Complete-shell S-orthogonal PDWF (small/medium non-spinful cells: metals & cross-gap semiconductors)
-            if d.n <= 512 && !isspinful
+            # Phase 2a: Complete-shell S-orthogonal PDWF (small/medium spinless, collinear, or non-collinear magnetic cells)
+            if d.n <= 512 && !is_soc_trs
               # With exact overlaps the full outer window (no ill-conditioned-virtual cut) is trustworthy and is what
               # transition metals need for an spd model (Fe_up 1.7 meV, nw = 18), while W prefers the cut window
               # (nw = 9: 3.8 meV cut vs 23.7 meV full). Run PDWF on both and let the selection set decide.
@@ -1653,11 +1664,15 @@ function build(pre_in, out, cli, report, state)
                         [findall(x -> win[1] <= x <= win[2], e) for e in data_v.E] :
                         cfg["target_local_ids"]
                     n_below_pd = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_v.E)
+                    tol_pd = Float64(params["tolerance_meV"])
                     pd_min_nw = max(nf, min(n_below_pd, nb_v - 2))
-                    pd_max_nw = min(nb_v, max(n_below_pd + 8, 2 * nf + 6, 18))
+                    pd_max_nw = tol_pd <= 1.5 ?
+                        min(nb_v, max(n_below_pd + 16, 3 * nf + 10, 26)) :
+                        min(nb_v, max(n_below_pd + 8, 2 * nf + 6, 18))
+                    pd_max_sets = tol_pd <= 1.5 ? 6 : 4
                     pdwf_sets = select_pdwf_projector_sets(
                         pre, d.counts, data_v.E, data_v.C, data_v.S, tgt_ids_k;
-                        min_nw=pd_min_nw, max_nw=pd_max_nw, max_sets=4)
+                        min_nw=pd_min_nw, max_nw=pd_max_nw, max_sets=pd_max_sets, spinful=isspinful)
                     if !isempty(pdwf_sets)
                         push!(phases_run, "recovery_pdwf" * vtag)
                         pd_batch = Tuple{Dict{String,Any},Int}[]   # shell sets run concurrently (upstream batch runner)
@@ -1730,7 +1745,7 @@ function build(pre_in, out, cli, report, state)
         p_axes_1 = report["input_validation"]["periodic_axes"]
         passed = false
         pdwf_done = false
-        if can_auto_recover && d.n <= 512 && !isspinful && count(p_axes_1) == 3 && get(opts, "pdwf_first", true) != false
+        if can_auto_recover && d.n <= 512 && !is_soc_trs && count(p_axes_1) == 3 && get(opts, "pdwf_first", true) != false
             try
                 passed = _phase2a_pdwf!()
             catch err
@@ -1742,7 +1757,7 @@ function build(pre_in, out, cli, report, state)
         # Phase 1: default automated strategy (use fast screening budgets on small-cell multi-candidate scans;
         # easy systems still converge well within 300 iters, while hard metals avoid wasting 10-15 min before recovery)
         cfg_p1 = cfg
-        use_fast_screen = (d.n <= 512 && !isspinful && can_auto_recover &&
+        use_fast_screen = (d.n <= 512 && !is_soc_trs && can_auto_recover &&
                            !haskey(opts, "subspace_opt_iters") && !haskey(opts, "subspace_opt_seconds") &&
                            !haskey(opts, "mlwf_iterations") && !haskey(opts, "mlwf_seconds"))
         if use_fast_screen && length(candidates) > 1
@@ -1779,12 +1794,12 @@ function build(pre_in, out, cli, report, state)
 
                 # Pre-compute Phase 2d multi-cut candidates via natural virtual-band norm-cliff detection
                 alt_cuts = Tuple{String,Int,Bool}[]
-                can_multicut = (!isnothing(data_pre_virt) && d.n <= 512 && !isspinful &&
+                can_multicut = (!isnothing(data_pre_virt) && d.n <= 512 && !is_soc_trs &&
                                 !haskey(opts, "num_band") && !haskey(opts, "virtual_norm2_threshold"))
                 if can_multicut
                     win_hi_pv = !isnothing(win) ? win[2] : maximum(maximum(e[v]) for (e, v) in zip(data_pre_virt.E, cfg["target_local_ids"]))
                     min_keep_pv = max(nf + 2, 6)
-                    append!(alt_cuts, _propose_norm_cliff_cuts(data_pre_virt.E, data_pre_virt.C, win_hi_pv, nb_cur, min_keep_pv; spinful=isspinful))
+                    append!(alt_cuts, _propose_norm_cliff_cuts(data_pre_virt.E, data_pre_virt.C, win_hi_pv, nb_cur, min_keep_pv; spinful=is_soc_trs))
                     if ov_max_sv > 1.05 && !base_contract
                         push!(alt_cuts, ("contracted", nb_cur, true))
                     end
@@ -1885,11 +1900,14 @@ function build(pre_in, out, cli, report, state)
                             [findall(x -> win[1] <= x <= win[2], e) for e in d_alt.E] :
                             cfg["target_local_ids"]
                         n_below_alt = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), d_alt.E)
+                        tol_alt = Float64(params["tolerance_meV"])
                         pd_min_a = max(nf, min(n_below_alt, nb_alt - 2))
-                        pd_max_a = min(nb_alt - 1, max(n_below_alt + 12, 2 * nf + 6, 18))
+                        pd_max_a = tol_alt <= 1.5 ?
+                            min(nb_alt - 1, max(n_below_alt + 18, 3 * nf + 10, 26)) :
+                            min(nb_alt - 1, max(n_below_alt + 12, 2 * nf + 6, 18))
                         pd_sets_a = select_pdwf_projector_sets(
                             pre, d.counts, d_alt.E, d_alt.C, d_alt.S, tgt_alt;
-                            min_nw=pd_min_a, max_nw=max(pd_min_a, pd_max_a), max_sets=3)
+                            min_nw=pd_min_a, max_nw=max(pd_min_a, pd_max_a), max_sets=(tol_alt <= 1.5 ? 5 : 3), spinful=isspinful)
                         ptag_a = "recovery_multicut_$(cut_label)_nb$(nb_alt)"
                         push!(phases_run, ptag_a)
                         has_below_alt = !isnothing(win) && (minimum(first.(d_alt.E)) < win[1] - 0.5)
@@ -1981,17 +1999,25 @@ function build(pre_in, out, cli, report, state)
                 best_2e = choose_candidate(results)
                 g_2e = isnothing(best_2e) ? 999 : ghost_count(best_2e)
                 rms_2e = isnothing(best_2e) ? Inf : something(get(best_2e, "target_rms_meV", Inf), Inf)
-                if !passed && d.n <= 512 && !isspinful && !isnothing(best_2e) &&
-                   (g_2e > 0 || rms_2e > 2.0 * params["tolerance_meV"]) && haskey(best_2e, "worst_target_states")
+                tol_2e = Float64(params["tolerance_meV"])
+                rms_2e_gate = tol_2e <= 1.5 ? tol_2e : 2.0 * tol_2e
+                if !passed && d.n <= 512 && !is_soc_trs && !isnothing(best_2e) &&
+                   (g_2e > 0 || rms_2e > rms_2e_gate) && haskey(best_2e, "worst_target_states")
                     try
-                        wao_2e = _worst_band_ao_character(pre, d, best_2e["worst_target_states"]; isspinful=false)
+                        wao_2e = _worst_band_ao_character(pre, d, best_2e["worst_target_states"]; isspinful=isspinful)
                         b2e_idx = something(findfirst(r -> r === best_2e, results), 1)
                         cfg_2e_base = cand_cfgs[b2e_idx]
                         data_2e = cand_datas[b2e_idx]
+                        # When exact_pao is active and the current cut is too tight to fit an extra shell,
+                        # promote to the full outer window data_pre_virt so higher-shell repair can run.
+                        if get(cfg, "overlap_mode", "midpoint") == "exact_pao" && !isnothing(data_pre_virt) &&
+                           length(data_pre_virt.E[1]) > length(data_2e.E[1]) && tol_2e <= 1.5
+                            data_2e = data_pre_virt
+                        end
                         nb_2e = length(data_2e.E[1])
                         if !isnothing(wao_2e) && haskey(cfg_2e_base, "pdwf_projector_ids")
                             cur_ids = Set{Int}(Int.(cfg_2e_base["pdwf_projector_ids"]))
-                            all_shells = parse_orbital_shells(pre, d.counts; spinful=false)
+                            all_shells = parse_orbital_shells(pre, d.counts; spinful=isspinful)
                             # Group equivalent shells across all atoms by (species, shell_in_atom, l)
                             groups = Dict{Tuple{String,Int,Int},Vector{Int}}()
                             for sh in all_shells
@@ -2064,7 +2090,7 @@ function build(pre_in, out, cli, report, state)
         best_pre_idx = isnothing(best_pre_ref) ? 1 : something(findfirst(r -> r === best_pre_ref, results), 1)
         best_ghosts = isnothing(best_pre_ref) ? 999 : ghost_count(best_pre_ref)
         prev_rms_pre = isnothing(best_pre_ref) ? Inf : something(get(best_pre_ref, "target_rms_meV", Inf), Inf)
-        if !passed && auto_esc && d.n <= 512 && !isspinful && best_ghosts == 0 && prev_rms_pre <= 1.5 * params["tolerance_meV"]
+        if !passed && auto_esc && d.n <= 512 && !is_soc_trs && best_ghosts == 0 && prev_rms_pre <= 1.5 * params["tolerance_meV"]
             try
                 cfg_pol = _restore_full_budget!(deepcopy(cand_cfgs[best_pre_idx]), opts)
                 push!(phases_run, "polished_winner")
@@ -2081,9 +2107,12 @@ function build(pre_in, out, cli, report, state)
         end
 
         # Phase 3: bounded multi-step anisotropic k-mesh refinement to convergence on the EXACT SAME fixed validation set
-        # Also supports 1-step 2D supercell refinement (4x4x1 -> 6x6x1) for 256 < d.n <= 200_000 (e.g. TBG1084/11164).
+        # Also supports 1-step supercell refinement: 2D (4x4x1 -> 6x6x1 for 256 < n <= 200_000) and
+        # medium 3D supercells (4x4x4 -> 6x6x6 for 256 < n <= 2048, e.g. Si63 defect supercell).
         p_axes_ref = report["input_validation"]["periodic_axes"]
         is_2d_supercell_ref = (256 < d.n <= 200_000 && count(p_axes_ref) == 2 && mesh == [4, 4, 1])
+        is_3d_supercell_ref = (256 < d.n <= 2048 && count(p_axes_ref) == 3 && mesh == [4, 4, 4])
+        is_supercell_ref = is_2d_supercell_ref || is_3d_supercell_ref
         # Refinement seeds: the controller's winner, plus (small cells) the clearly lowest-RMS candidate with
         # at most 2 ghost states. Coarse-mesh ghosts are often interpolation artefacts that disappear on the
         # refined mesh (InPd: nw=13 / 18 meV / 2 ghosts refines to ~3 meV, the 0-ghost nw=9 / 27 meV winner to 12).
@@ -2100,7 +2129,7 @@ function build(pre_in, out, cli, report, state)
         end
         report["refine_seeds"] = [Dict("phase" => results[i]["phase"], "num_wann" => results[i]["num_wann"],
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
-        if !passed && auto_esc && !haskey(opts, "kmesh") && (d.n <= 256 || is_2d_supercell_ref) && !isempty(refine_seeds)
+        if !passed && auto_esc && !haskey(opts, "kmesh") && (d.n <= 256 || is_supercell_ref) && !isempty(refine_seeds)
           for seed_idx in refine_seeds
             seed_ref = results[seed_idx]
             best_nb_keep = cand_nb_keep[seed_idx]
@@ -2110,9 +2139,9 @@ function build(pre_in, out, cli, report, state)
                 cur_mesh = copy(mesh)
                 prev_rms = something(get(seed_ref, "target_rms_meV", Inf), Inf)
                 tol_ref = Float64(params["tolerance_meV"])
-                max_ref_steps = is_2d_supercell_ref ? 1 : (tol_ref <= 1.5 ? 4 : 3)
+                max_ref_steps = is_supercell_ref ? 1 : (tol_ref <= 1.5 ? 4 : 3)
                 for step_i in 1:max_ref_steps
-                    next_mesh = is_2d_supercell_ref ?
+                    next_mesh = is_supercell_ref ?
                         [Bool(p_axes[ax]) ? 6 : 1 for ax in 1:3] :
                         refine_kmesh(cur_mesh, p_axes, d.B, d.n, best_nb_keep; tol_meV=tol_ref)
                     isnothing(next_mesh) && break
@@ -2120,9 +2149,9 @@ function build(pre_in, out, cli, report, state)
                     points_disjoint_from_mesh(vec(points), next_mesh) || break
                     cfg_ref = _restore_full_budget!(deepcopy(cand_cfgs[seed_idx]), opts)
                     cfg_ref["kmesh"] = copy(next_mesh)
-                    cfg_ref["num_band"] = is_2d_supercell_ref ? best_nb_keep : d.n
+                    cfg_ref["num_band"] = is_supercell_ref ? best_nb_keep : d.n
                     data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
-                    if !is_2d_supercell_ref && semicore_dropped > 0
+                    if !is_supercell_ref && semicore_dropped > 0
                         data_ref = _slice_prepared_drop_low(data_ref, semicore_dropped)
                     end
                     if best_nb_keep < length(data_ref.E[1])
@@ -2134,7 +2163,7 @@ function build(pre_in, out, cli, report, state)
                     cfg_ref["num_band"] = length(data_ref.E[1])
                     if isnothing(hw) && haskey(cfg_ref, "selection")
                         b_sel = cfg_ref["selection"]["bands"]
-                        if is_2d_supercell_ref
+                        if is_supercell_ref
                             below_ref = [job.cached_inertia(directory, data_ref.ks[:, ik], ef; trs) do
                                 occupied_below(job.bloch_sparse(d.H, data_ref.ks[:, ik]), data_ref.S[ik], ef)
                             end for ik in 1:size(data_ref.ks, 2)]

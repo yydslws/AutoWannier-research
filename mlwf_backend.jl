@@ -26,8 +26,16 @@ function configuration(config;disentangled=false)
    disable_early_stop=Bool(get(config,"calibration_disable_early_stop",false)))
 end
 
-function projected_gradient(K,U;spread_form="standard")
+function projected_gradient(K,U;spread_form="standard",custom_manifold=nothing)
  G=get_d_Omega_matrix(K,U;spread_form)
+ if !isnothing(custom_manifold)
+  nw=size(U[1],2); nk=length(U)
+  Ga=Array{ComplexF64,3}(undef,size(U[1],1),nw,nk)
+  Ua=Array{ComplexF64,3}(undef,size(U[1],1),nw,nk)
+  for k in 1:nk; Ga[:,:,k]=G[k]; Ua[:,:,k]=U[k]; end
+  Optim.project_tangent!(custom_manifold, Ga, Ua)
+  return maximum(abs, Ga)
+ end
  maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,U))
 end
 
@@ -79,14 +87,15 @@ All acceptance checks use the native projected gradient, including the 10x rule.
 function single_gauge_optimize(K::KPoints,U0::Vector{Matrix{ComplexF64}};
  iterations=500,g_tol=1e-5,f_tol=1e-5,seconds=Inf,backend="native",optimizer="cg",lbfgs_m=10,
  wannier_iterations=iterations,wannier_seconds=seconds,audit=Any[],reciprocal_lattice=nothing,kpoints=nothing,spread_form="standard",
- disable_early_stop::Bool=false)
+ disable_early_stop::Bool=false,custom_manifold=nothing)
  spread_functional.validate_spread_form(spread_form)
  backend in ("native","wannierjl","auto") || throw(ArgumentError("mlwf_backend must be native, wannierjl, or auto"))
+ !isnothing(custom_manifold) && (backend = "native")
  function attempt(which,start,label)
   ts=time()
-  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form,optimizer=optimizer,lbfgs_m=lbfgs_m,disable_early_stop=disable_early_stop) :
+  u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form,optimizer=optimizer,lbfgs_m=lbfgs_m,disable_early_stop=disable_early_stop,custom_manifold=custom_manifold) :
    wannierjl_optimize(K,start;iterations=wannier_iterations,g_tol=g_tol,f_tol=f_tol,seconds=wannier_seconds,reciprocal_lattice=reciprocal_lattice,kpoints=kpoints,spread_form=spread_form)
-  grad=projected_gradient(K,u;spread_form)
+  grad=projected_gradient(K,u;spread_form,custom_manifold)
   push!(audit,Dict("backend"=>which,"optimizer"=>which=="native" ? optimizer : "wannierjl_lbfgs","initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>get_Omega(K,u;spread_form),"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
   u,res
  end

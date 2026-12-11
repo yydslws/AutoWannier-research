@@ -12,9 +12,8 @@ struct OrbitalShell
 end
 
 """Parse per-atom angular-momentum shells from DeepH v1 (info.json + POSCAR) or DeepH v0 (orbital_types.dat + element.dat).
-Falls back to one shell per atom if metadata files are unavailable."""
+Supports both spinless and spinful (per-atom [up; dn] interleaved) AO layouts; falls back to one shell per atom."""
 function parse_orbital_shells(pre::AbstractString, counts::AbstractVector{<:Integer}; spinful::Bool=false)
-    spinful && return OrbitalShell[]
     nat = length(counts)
     species_per_atom = String[]
     ls_per_atom = Vector{Vector{Int}}()
@@ -53,13 +52,30 @@ function parse_orbital_shells(pre::AbstractString, counts::AbstractVector{<:Inte
     end
 
     shells = OrbitalShell[]
-    if length(ls_per_atom) == nat && all(a -> sum(l -> 2l + 1, ls_per_atom[a]) == counts[a], 1:nat)
+    mult = spinful ? 2 : 1
+    if length(ls_per_atom) == nat && all(a -> mult * sum(l -> 2l + 1, ls_per_atom[a]) == counts[a], 1:nat)
         pos = 1
         for a in 1:nat
-            for (si, l) in enumerate(ls_per_atom[a])
-                dim = 2l + 1
-                push!(shells, OrbitalShell(a, species_per_atom[a], l, si, pos:(pos + dim - 1)))
-                pos += dim
+            if spinful
+                # Spinful per-atom layout is [up_shells; dn_shells]; emit separate up/dn shells
+                # sharing (species, shell_in_atom, l) so spin-coupled complete shells stay paired
+                # in group selection while remaining individually addressable.
+                h_atom = counts[a] ÷ 2
+                for s_blk in 0:1
+                    p_loc = pos + s_blk * h_atom
+                    for (si, l) in enumerate(ls_per_atom[a])
+                        dim = 2l + 1
+                        push!(shells, OrbitalShell(a, species_per_atom[a], l, si, p_loc:(p_loc + dim - 1)))
+                        p_loc += dim
+                    end
+                end
+                pos += counts[a]
+            else
+                for (si, l) in enumerate(ls_per_atom[a])
+                    dim = 2l + 1
+                    push!(shells, OrbitalShell(a, species_per_atom[a], l, si, pos:(pos + dim - 1)))
+                    pos += dim
+                end
             end
         end
         return shells
@@ -82,8 +98,9 @@ before adding secondary split-zeta shells."""
 function select_pdwf_projector_sets(pre::AbstractString, counts::AbstractVector{<:Integer},
                                     E::Vector{Vector{Float64}}, C::Vector{Matrix{ComplexF64}},
                                     S::Vector, target_ids::Vector{Vector{Int}};
-                                    min_nw::Int, max_nw::Int, max_sets::Int=3, max_k_sample::Int=16)
-    shells = parse_orbital_shells(pre, counts; spinful=false)
+                                    min_nw::Int, max_nw::Int, max_sets::Int=3, max_k_sample::Int=16,
+                                    spinful::Bool=false)
+    shells = parse_orbital_shells(pre, counts; spinful=spinful)
     isempty(shells) && return Vector{Int}[]
     n_ao = sum(counts)
     nk = length(E)

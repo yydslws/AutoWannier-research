@@ -31,12 +31,35 @@ function _max_coupling(blocks, up, dn)
     return m
 end
 
-"""Classify the input as spinless, collinear or noncollinear. `tol` in eV."""
-function detect_spin_mode(d; tol=1e-8)
+"""Max real-space time-reversal symmetry breaking ||H(R) - (-i sigma_y) H^*(R) (i sigma_y)||_inf in eV.
+In the per-atom [up; dn] spinor basis, TRS requires H_uu(R) == conj(H_dd(R)) and H_ud(R) == -conj(H_du(R)).
+Non-magnetic SOC satisfies this to < 1e-6 eV; magnetic SOC (exchange/Zeeman splitting) breaks it by ~0.1-3 eV."""
+function trs_breaking_norm(d)
+    d.spinful || return 0.0
+    up, dn = spin_indices(d.counts)
+    m = 0.0
+    for v in values(d.H)
+        huu = v[up, up]
+        hdd = v[dn, dn]
+        hud = v[up, dn]
+        hdu = v[dn, up]
+        d1 = huu - conj(hdd)
+        d2 = hud + conj(hdu)
+        isempty(nonzeros(d1)) || (m = max(m, maximum(abs, nonzeros(d1))))
+        isempty(nonzeros(d2)) || (m = max(m, maximum(abs, nonzeros(d2))))
+    end
+    return m
+end
+
+"""Classify the input as spinless, collinear, noncollinear (TRS-preserving SOC), or
+noncollinear_magnetic (broken-TRS spinor magnetism + SOC). `tol` and `trs_tol` in eV."""
+function detect_spin_mode(d; tol=1e-8, trs_tol=1e-4)
     d.spinful || return "spinless", 0.0
     up, dn = spin_indices(d.counts)
     c = max(_max_coupling(d.H, up, dn), _max_coupling(d.S, up, dn))
-    return (c <= tol ? "collinear" : "noncollinear"), c
+    c <= tol && return "collinear", c
+    trs_err = trs_breaking_norm(d)
+    return (trs_err > trs_tol ? "noncollinear_magnetic" : "noncollinear"), c
 end
 
 """Restrict a collinear spinful input to one spin channel (a spinless problem)."""

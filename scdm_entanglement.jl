@@ -320,6 +320,8 @@ end
 
 function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=nothing)
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
+ # Distinguish non-magnetic SOC (Kramers TRS pairing) from non-collinear magnetic spinors (broken TRS)
+ kramers_trs = spinful && Bool(get(config, "soc_kramers_trs", true))
  allow_rank_deficient_alignment=get(config,"scdm_frozen_allow_rank_deficient_alignment",true)
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  kind=get(config,"scdm_entanglement","erfc")
@@ -341,7 +343,7 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
   all(c->c in pool,fixed_columns) || throw(ArgumentError("Fixed SCDM column outside column pool"))
   fixed_columns=[findfirst(==(c),pool) for c in fixed_columns]
  end
- if spinful
+ if kramers_trs
   iseven(nw) || throw(ArgumentError("Non-magnetic SOC requires even num_wann, got $nw"))
   site_norbits !== nothing || throw(ArgumentError("Spinful SCDM requires site_norbits"))
   pairs = paired_column_indices(Int.(pool), Int.(site_norbits))
@@ -379,7 +381,7 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
   frz_per_k = Vector{Vector{Int}}(undef, length(E))
   protected_total = 0
   for k in eachindex(E)
-   if spinful
+   if kramers_trs
     ids_k, prot_k = frozen_indices_soc(E[k], config)
     protected_total += prot_k
     frz_per_k[k] = ids_k
@@ -390,7 +392,7 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
   counts=[length(union(collect(1:prefix),frz_per_k[k])) for k in eachindex(E)]
   excessive=findall(counts.>nw)
   isempty(excessive) || error("Frozen count exceeds num_wann at k indices $(excessive), counts $(counts[excessive]), num_wann=$nw")
-  if spinful
+  if kramers_trs
    all(iseven, counts) || error("Non-magnetic SOC frozen counts must be even at all k, got $(counts)")
   end
   frozen_audit=Any[]

@@ -255,6 +255,7 @@ def run_check(out_dir, spin_down_dir=None, kgrid=None):
     per_axes = [i for i in range(3) if mesh[i] > 1]
     ndim = len(per_axes)
     is_soc = (rep.get("spin_mode") == "noncollinear")
+    is_nc_mag = (rep.get("spin_mode") == "noncollinear_magnetic")
     is_collinear = (rep.get("spin_mode") == "collinear")
     a_norms = [float(np.linalg.norm(A[i])) for i in range(3)]
     out = {
@@ -266,6 +267,20 @@ def run_check(out_dir, spin_down_dir=None, kgrid=None):
         "position_operator": rep.get("position_operator", "unknown"),
         "hr_realspace_decay": audit_hr_decay(R, H, A),
     }
+    if is_soc:
+        rng_trs = np.random.default_rng(20261211)
+        k_trs = np.zeros((64, 3))
+        for ax in per_axes:
+            k_trs[:, ax] = rng_trs.uniform(0.05, 0.45, size=64)
+        e_p = eval_H_batch(k_trs, R, deg, H)
+        e_m = eval_H_batch(-k_trs, R, deg, H)
+        out["trs_audit"] = {
+            "offgrid_k_minus_k_max_diff_meV": float("{:.3e}".format(float(np.max(np.abs(e_p - e_m))) * 1000.0)),
+            "trs_optimization_constrained": rep.get("trs_optimization_constrained"),
+            "trs_subspace_defect": rep.get("trs_subspace_defect"),
+        }
+    if is_nc_mag and isinstance(rep.get("spin_moment_vector_muB"), dict):
+        out["noncollinear_magnet"] = rep["spin_moment_vector_muB"]
 
     # Sample BZ grid
     if ndim == 1:
@@ -360,7 +375,7 @@ def run_check(out_dir, spin_down_dir=None, kgrid=None):
         for ax in per_axes:
             kmc[:, ax] = rng.random(n_mc)
         Em, vel = eval_E_vel_batch(kmc, R, deg, H, A)
-        spin_fac = 1.0 if (is_soc or is_collinear) else 2.0
+        spin_fac = 1.0 if (is_soc or is_collinear or is_nc_mag) else 2.0
         sigma = 0.08
         N_ef = float(spin_fac * np.mean(np.sum(np.exp(-0.5 * ((Em - ef) / sigma) ** 2) / (sigma * np.sqrt(2 * np.pi)), axis=1)))
         kT = 0.04
