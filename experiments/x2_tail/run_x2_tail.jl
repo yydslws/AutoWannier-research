@@ -120,7 +120,14 @@ function run_case(algo_dir::AbstractString, out_dir::AbstractString, case_name::
     flush(stdout)
 
     v_dir = joinpath(algo_dir, "out", case_name * "_V")
-    isdir(v_dir) || error("V output directory missing: $v_dir")
+    # If V-group job is still finalizing this case, wait up to 30 min for report.json + metrics.json + W_AO.h5
+    t_wait0 = time()
+    while !(isfile(joinpath(v_dir, "report.json")) && isfile(joinpath(v_dir, "metrics.json")) && isfile(joinpath(v_dir, "W_AO.h5")))
+        (time() - t_wait0) > 1800.0 && error("Timed out waiting for V output directory: $v_dir")
+        println("  waiting for $v_dir to finish ($(round(time() - t_wait0; digits=0))s)...")
+        flush(stdout)
+        sleep(30)
+    end
     input_dir = find_v_case_input(algo_dir, case_name)
     cfg = JSON.parsefile(joinpath(v_dir, "scdm_config.json"))
     dr_v = JSON.parsefile(joinpath(v_dir, "disentangle-report.json"))
