@@ -1,0 +1,448 @@
+{
+  "name": "blind-new-1211",
+  "frozen_at": "2026-12-11T02:55:58+00:00",
+  "seed": 20261211,
+  "fraction_target": 0.4,
+  "norb_limit": 2048,
+  "do_not_run": true,
+  "total": 16,
+  "counts_by_family": {
+    "2d": 12,
+    "semiconductor_or_insulator": 2,
+    "soc": 1,
+    "supercell_or_defect": 1
+  },
+  "systems": [
+    {
+      "name": "GaS",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/GaS",
+      "format": "v0",
+      "formula": "Ga2S2",
+      "elements": {
+        "Ga": 2,
+        "S": 2
+      },
+      "natoms": 4,
+      "norb": 62,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "cfdcd86a7b7a459ddbd398672a75ae7564fca97ae75a6528f4bb87cbf0ab1ca2",
+        "hamiltonians_pred.h5": "cde0f81057b1be05046f8b5ae0c31a266d84f99a90b13ceb6d231f113e7b3bca",
+        "info.json": "d2dd28f1e373be1dd76afac06c5de721a96d73a1ba237e939da6ffc327928720",
+        "input-receipt.json": "c8ba7831fbecb33163db68e18b262fa5fc0c1885502bed3b6ca00f1841c06642",
+        "lat.dat": "d956c50bfac92694a2006e1f20495b05d76cdb9dae17af138e8fe925a319e63b",
+        "orbital_types.dat": "72ca2936bcb9eefe290bfcd19c9b7061acd8a93329e0ed0aa7ca95f785f47ca3",
+        "overlaps.h5": "dbc5fa8cb72ff33a986f04908b2966017878d1e3ca7533285efdb7208b8bfc28",
+        "rlat.dat": "60c832ff79e85996596af80aa1867151c6e839f8b6c6f14debc3f954354ffa74",
+        "site_positions.dat": "2ab769ac1207a34c98238f61906f5d7c2a281130419f434fc64684f608bce322",
+        "sparse_matrix.jld": "164ba720839dfa0b1761db26a8704df5a54c5ad9b214d58dd114b51e71c9bd07"
+      }
+    },
+    {
+      "name": "GaTe",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/GaTe/preprocessed",
+      "format": "v0",
+      "formula": "Ga2Te2",
+      "elements": {
+        "Ga": 2,
+        "Te": 2
+      },
+      "natoms": 4,
+      "norb": 90,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "65a9b2395193851d1e14b8d900a30859a15bfac634c4edc503cc410b17935120",
+        "hamiltonians.h5": "00517d97ff942cd10e3d473c45e135cd0bab8848028901dcab1e6188eb85b26c",
+        "hamiltonians_pred.h5": "00517d97ff942cd10e3d473c45e135cd0bab8848028901dcab1e6188eb85b26c",
+        "info.json": "032d822e9ceca54d88fd2f1dca2e7c34e541bd612b8f9a38d86ffb1e6e852443",
+        "lat.dat": "e00e44fd58d6c37cec62143a854ebb3d8ca0929e595be8a05333dc3a847d5a26",
+        "orbital_types.dat": "4f6642b702294fbe785745ce168169de2d9acfa36aa5f2d00e91bc67959fdc38",
+        "overlaps.h5": "e18d0896da08eab4f50b5d0c295524f5e4b87e076c27487830f98280da582fd6",
+        "rlat.dat": "934cf03d699dce078345d04cb068a7846193612042a93fac0bc739c599a2f079",
+        "site_positions.dat": "adb90ae1e60f4acd3238b3c7f09d0a9dca277477a7d15ce1f901d7a1691e3301",
+        "sparse_matrix.jld": "8944e6caf24681780f069e4f95889bfd6393a7d937ad36cb69a5a3d4e2c2e319"
+      }
+    },
+    {
+      "name": "HfSe2",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/HfSe2/preprocessed",
+      "format": "v0",
+      "formula": "HfSe2",
+      "elements": {
+        "Hf": 1,
+        "Se": 2
+      },
+      "natoms": 3,
+      "norb": 64,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "9009f830132badacf3656f844549e33f9fd34c53658d8f5df440461f01ae5201",
+        "hamiltonians.h5": "abb501017c383451fea479b55c6743ed624b7de0cbd8dc7c74f04484eb8be340",
+        "hamiltonians_pred.h5": "abb501017c383451fea479b55c6743ed624b7de0cbd8dc7c74f04484eb8be340",
+        "info.json": "8671552502234c1862b5294a57bbf0b353c9367aa53ec1cf1507986b5c77d035",
+        "lat.dat": "4265b919d8b4afcfff1ca30cfa531b7cb08e94c6d44046063d839ea4f94be04d",
+        "orbital_types.dat": "567fe72b251a92340a72927504bd0d80877e9f70e30b612c763b188a892dd1e6",
+        "overlaps.h5": "21d2ce4f6d43940a574cdcc0a31fa454ce471458c920ba59f97f680c33a81645",
+        "rlat.dat": "512467d8605d131591e41714b9f9d7ed6bebd81bc23ed79ed8992e00c969fd3f",
+        "site_positions.dat": "da1eb4ce4e5b4723bc05baf98de424e4b0d28dbafc82b697c0c79bd2f95344eb"
+      }
+    },
+    {
+      "name": "InTe",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/InTe/preprocessed",
+      "format": "v0",
+      "formula": "In2Te2",
+      "elements": {
+        "In": 2,
+        "Te": 2
+      },
+      "natoms": 4,
+      "norb": 90,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "93e4b4dc73849599204a5bc8e58ed0fb1575fa4b8d5b7c6503e713fefee84c82",
+        "hamiltonians.h5": "b27207b837878fdbeb1ab396ca006430b6e0b75e4e7e9ed9c3c8733ca2cec4eb",
+        "hamiltonians_pred.h5": "b27207b837878fdbeb1ab396ca006430b6e0b75e4e7e9ed9c3c8733ca2cec4eb",
+        "info.json": "484d270f8db36bdd2ae5f2fc58fab45853dec2f9d897180d572ad7a1db6e88bf",
+        "lat.dat": "b9fdeea6deb555bc62c5bb8f68845b95ee0f8de342dcf5bee79cd4d4657bf4ee",
+        "orbital_types.dat": "4f6642b702294fbe785745ce168169de2d9acfa36aa5f2d00e91bc67959fdc38",
+        "overlaps.h5": "e0fff8a9f27ace7f4d204577a665e37a598d0a954567cbdc60547c827e8e2916",
+        "rlat.dat": "1a3c1f99a0e6166e0e90e28786738e5ffd9beb21347eaf49b848a3ced469fa75",
+        "site_positions.dat": "932ee9fbf7b110c63979c6462ff95971a533a8d143d57e9dfa12dd99d9fdc9d0",
+        "sparse_matrix.jld": "3ec726fb6f085d457e14e7abb44c7efae1acf5a8f1ca206fbf01be52f0214dde"
+      }
+    },
+    {
+      "name": "MoSe2",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/MoSe2/preprocessed",
+      "format": "v0",
+      "formula": "MoSe2",
+      "elements": {
+        "Mo": 1,
+        "Se": 2
+      },
+      "natoms": 3,
+      "norb": 57,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "88d3dc564c1878a16558a55b4d787e3f2847836e8f046997713dff262a909fe9",
+        "hamiltonians.h5": "bfe9d58c5d16706d9ea4a25515e4f82c383b28aa3cae195be2562aa0fa00c7a2",
+        "hamiltonians_pred.h5": "bfe9d58c5d16706d9ea4a25515e4f82c383b28aa3cae195be2562aa0fa00c7a2",
+        "info.json": "a5c050079505f357798a3a779b9dd177fa159f4c291236ec4839e4c366c67cb6",
+        "lat.dat": "4cac077c809204f24e2781f3c3865a1f81296528c05dbdc0eba8faad0251bd04",
+        "orbital_types.dat": "895edb29e46645590b5e67ec62c1f5803baab59824f285508cec74db6b2529a6",
+        "overlaps.h5": "7e3ae378a6a17ed2280b51571887103693d27694e65bddf6dc150fec8b45918c",
+        "rlat.dat": "2e162b97e523a82d085519570cb67dc245a1b5d6adaa5b0e033f793415f544b9",
+        "site_positions.dat": "ac4ac930a392357d520c2c28af9ea7db0acbda14615e5ebdf31bc6c8dad4d838"
+      }
+    },
+    {
+      "name": "Nb2CO2",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Nb2CO2/preprocessed",
+      "format": "v0",
+      "formula": "CNb2O2",
+      "elements": {
+        "C": 1,
+        "Nb": 2,
+        "O": 2
+      },
+      "natoms": 5,
+      "norb": 77,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "64ddb91fdd774d01f3fb94a2a39e2cb5f1542a12509f246445c09d124b75185a",
+        "hamiltonians.h5": "bea630841c9bb34c3234f97191702aeb313915662c7ab253c1cb32a95ea10748",
+        "hamiltonians_pred.h5": "bea630841c9bb34c3234f97191702aeb313915662c7ab253c1cb32a95ea10748",
+        "info.json": "ce5f8f18233f8f9a4dac4cd11d2f262b47c166b13e7bcc7a7b6d625a5274cd32",
+        "lat.dat": "11516a8db30a9acbf892754de9ca40ff201c6e4da11018a5afd851241660f6c1",
+        "orbital_types.dat": "3ca63a798d7642bdf25003644b0f0e4c9b27fc0d9a303094453d93d1ab73ee39",
+        "overlaps.h5": "aa3612fb5cd8b1d3446e846af202c81f269143fecbdc9850a5e00b693e03f603",
+        "rlat.dat": "2610da4dcc5a7df5b81695b035cbf623109d94a396b129947cf1da970401be16",
+        "site_positions.dat": "1913bcfec3ddb037c601a285bd91e7ba6fd164423ef724b3317e7a1022a51cc7"
+      }
+    },
+    {
+      "name": "PtS2_2D",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/PtS2/preprocessed",
+      "format": "v0",
+      "formula": "PtS2",
+      "elements": {
+        "Pt": 1,
+        "S": 2
+      },
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "c75bb724127fed9bf0e8eb5b5fea03a6d5dfdb491b04e3e483b6c75c6f651f39",
+        "hamiltonians.h5": "f49edcbaccf0d27eb558268678ae2285e08b9e38082e0a67ad2469eda5a216de",
+        "hamiltonians_pred.h5": "f49edcbaccf0d27eb558268678ae2285e08b9e38082e0a67ad2469eda5a216de",
+        "info.json": "130ae7073ba11808212fca843a6a8b5a51fedf91c6a5f867a3e5ac8c9d6b8ba7",
+        "lat.dat": "3d250f1f464af4e162e15eee9d5476934a65639dae91e43a920cc8d2841db005",
+        "orbital_types.dat": "6e0a38aa158b668e821262fc7e2985885170d97ff2330a0ab5f647ae322d8a2a",
+        "overlaps.h5": "247ec2052e0cf7db9116348ec9101de8db0fe97996104e853a4674c698f5cded",
+        "rlat.dat": "4f72caa615490b63d45ff267afbd8ce802fcd716cf7b9ec6bd3c08982dd404b8",
+        "site_positions.dat": "c3bf877f98adb2289b2e181516e7c05903d224efd50019b5fcd5bab6ad72fe63"
+      }
+    },
+    {
+      "name": "TaS2",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TaS2/preprocessed",
+      "format": "v0",
+      "formula": "S2Ta",
+      "elements": {
+        "S": 2,
+        "Ta": 1
+      },
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "c6fdd2d51f49af75d86dcca662396df3f084df82684f9172f683e21094de4094",
+        "hamiltonians.h5": "4166a8ad122de72d07f7025d7d5bd0a79ce0621cee4c82fc0fa63b471a51c431",
+        "hamiltonians_pred.h5": "4166a8ad122de72d07f7025d7d5bd0a79ce0621cee4c82fc0fa63b471a51c431",
+        "info.json": "3ed37d324c522d5c9ec8f1a753ac19d2c0e5c157de32c98fdda0305e7f993da7",
+        "lat.dat": "f9d97aac6e1595cca3db610625a6fbaea1675409238b623db85be32915be03d8",
+        "orbital_types.dat": "6e0a38aa158b668e821262fc7e2985885170d97ff2330a0ab5f647ae322d8a2a",
+        "overlaps.h5": "d5ce3a716f08e3731229947e6ea18c735f87a488fffa66275f69ee250f6eed29",
+        "rlat.dat": "96232505573a1217125b0f779fff078bb669e288adf12e7338ed9ccfd8117a17",
+        "site_positions.dat": "975415dbcd32354cbfe54763882b0c3d6e2846fe3adc6a061a4f0e854111b2fc"
+      }
+    },
+    {
+      "name": "TiSe2",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TiSe2/preprocessed",
+      "format": "v0",
+      "formula": "Se2Ti",
+      "elements": {
+        "Se": 2,
+        "Ti": 1
+      },
+      "natoms": 3,
+      "norb": 52,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "e396d7da965ea6887d60a33c0a03bc8b9d17b41e0713b65f55ea74e89cb51b46",
+        "hamiltonians.h5": "3368b85c819cc54b59561ece5032d869c26c10ad1885a873331f7a4f0b98122c",
+        "hamiltonians_pred.h5": "3368b85c819cc54b59561ece5032d869c26c10ad1885a873331f7a4f0b98122c",
+        "info.json": "5b8409664d2748f3108e74b925ec950823e7135cc135d1bac9e51f5795ee5b24",
+        "lat.dat": "dbc24e64cf022820d52c5f2c79effa219c9a1dd013222622454891524b638816",
+        "orbital_types.dat": "b0a7ab7ffa6c6dab7db90f88395a68092cca812053e9e03f0d49609f29d3129e",
+        "overlaps.h5": "d3b3db768dff8e6fb46c30ecf48dc89f8cfa02b68c5cd6572720822075cc6f08",
+        "rlat.dat": "68d68e7ab52d857c1ea5ab3142673c21da97706bdc1352872285d118beba3be1",
+        "site_positions.dat": "b8da0a54289101d7c098d897210db1c07d2881089d73ec180cf791be19b6b2ae"
+      }
+    },
+    {
+      "name": "ZnO",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnO/preprocessed",
+      "format": "v0",
+      "formula": "O2Zn2",
+      "elements": {
+        "O": 2,
+        "Zn": 2
+      },
+      "natoms": 4,
+      "norb": 54,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "2584bcfd1b0bd269a27e661a7efbddaf7683f4a52976513e598420fb979133c9",
+        "hamiltonians.h5": "780ddf7d7c5f0cb63c89c69a7e9ed70b23a2d996331d8ce7f35e43fcd0965f74",
+        "hamiltonians_pred.h5": "780ddf7d7c5f0cb63c89c69a7e9ed70b23a2d996331d8ce7f35e43fcd0965f74",
+        "info.json": "68ae489c8c6bfd9c2e1e2e036cd46750526273a2928a7308bc8de5c288faa842",
+        "lat.dat": "f3610d797a7ef72864378c17e74bea8b1635eccdc47924ca32faa54d38d3bb7c",
+        "orbital_types.dat": "ac94a6e7c91d46fef5db1377ab499172144c9308455403ce83f1c82a51ec2a28",
+        "overlaps.h5": "a76cb5f348ce35d3f44c5439ca90e21247c3769574333056800a9c99a9f09264",
+        "rlat.dat": "0da84f0e0af0a393f916be7316f480a6c1920b80812f84273fb1a7d3dab0775c",
+        "site_positions.dat": "9f444ce0180eb765be8ad3d0f089742116dc2a77343339258561d226022d475e"
+      }
+    },
+    {
+      "name": "ZrNCl",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZrNCl/preprocessed",
+      "format": "v0",
+      "formula": "Cl2N2Zr2",
+      "elements": {
+        "Cl": 2,
+        "N": 2,
+        "Zr": 2
+      },
+      "natoms": 6,
+      "norb": 104,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "29a80f333c0da6af4b9c477fb70aeaded4a76e769bdcf645ab8362656e52fa03",
+        "hamiltonians.h5": "160c32bea00c77dc650abed3423ff077778180f498e45a9169a50e6091867afa",
+        "hamiltonians_pred.h5": "160c32bea00c77dc650abed3423ff077778180f498e45a9169a50e6091867afa",
+        "info.json": "955bfdecb320b580931aa4dabae512c33991e88563d040764bf81efa9b5c4ca4",
+        "lat.dat": "7aea4374a89e1949a3be4b707cd0a1d8de1e4984822dd8c6ad9e55afc5f3ff62",
+        "orbital_types.dat": "8c4b7648a11ef6bd6051da885148380006ce5aa7b35218ca09dbca0782ff8a09",
+        "overlaps.h5": "dffe2afccc701c3848fcd3ad983b06ea42940a16085c2c86863f2c8f0e2a3726",
+        "rlat.dat": "afbba2b427bc4ec05de37eee3f9311d431cf3788065ad19ba653fa4b12d94cb2",
+        "site_positions.dat": "091c0f11f86d90e6400fbe7d197bcb9c704b2aaf3c8a6a54a25d7477fc7b6628"
+      }
+    },
+    {
+      "name": "ZrTe2",
+      "family": "2d",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/ZrTe2/preprocessed",
+      "format": "v0",
+      "formula": "Te2Zr",
+      "elements": {
+        "Te": 2,
+        "Zr": 1
+      },
+      "natoms": 3,
+      "norb": 71,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "98ac90c49dfe4a109b37efec8707e0426aceeae98f0b32fe07749c971398fa8a",
+        "hamiltonians.h5": "9028bd394fc4f4452ceeab58535dce1a6d050b5093d85d0f4af18679c6555c51",
+        "hamiltonians_pred.h5": "9028bd394fc4f4452ceeab58535dce1a6d050b5093d85d0f4af18679c6555c51",
+        "info.json": "38d8d40a2ff786a8f763f9f126fca66e92a3c0b4c44be9a2e792e04bc05efba6",
+        "lat.dat": "7138523c51f28d1161806d1698b0bb02779e286a57e5c4615b7b61ce5086b9c5",
+        "orbital_types.dat": "82795d9c363a3aa9c2dcde05de3676352d885c0c33c47d49fd92f4d9e414e3b4",
+        "overlaps.h5": "74eece80cbc0d13205f8b586f6b371af59230fa90b681595d5e4c2bf8c418593",
+        "rlat.dat": "bcde8c5ad029f24d545548a527bbffd129a40f750e62405a4188a8d803099723",
+        "site_positions.dat": "6b4a5e87deddea6ff4d638e1499537274aef02ff236988676ee546266e7d33a4"
+      }
+    },
+    {
+      "name": "HLi",
+      "family": "semiconductor_or_insulator",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/HLi/preprocessed",
+      "format": "v0",
+      "formula": "HLi",
+      "elements": {
+        "H": 1,
+        "Li": 1
+      },
+      "natoms": 2,
+      "norb": 14,
+      "dimension": 3,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "a4e80b45e6335963b93bfb520655322a4ad9980e3165c3cbe80234d784c2cef1",
+        "hamiltonians.h5": "22ec85caacc2ea0c752c20d07d5abd49b91dcfd2217ec832212bc8dfb95b8bc7",
+        "hamiltonians_pred.h5": "22ec85caacc2ea0c752c20d07d5abd49b91dcfd2217ec832212bc8dfb95b8bc7",
+        "info.json": "a311b9bfb3a822ccde6a0bae786832cbec998288ec25d4e292185b05b9faaa9d",
+        "lat.dat": "9a6ca8ad2aebd66b85b9391ca126ba81cbda52413e6d2b8c86ee4fbb4fddbd51",
+        "orbital_types.dat": "93e790e3650ba9eeb7be49c2ab0590b41782b3b7244fa10075b5f3e83357aeee",
+        "overlaps.h5": "8985e9301811cfe94d7561343c4df41df8525b057ac39b48ca60d4355e753d8f",
+        "rlat.dat": "e9fb16f255e115d8f4b76a5aaa85e055ab004e50d031ebdc05b208a60155be84",
+        "site_positions.dat": "62fc68a699aa36b77e33331c471dddbd52b06231a16effb77b35ee986eefc845"
+      }
+    },
+    {
+      "name": "MoS2_bulk",
+      "family": "semiconductor_or_insulator",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/MoS2_bulk/preprocessed",
+      "format": "v0",
+      "formula": "Mo2S4",
+      "elements": {
+        "Mo": 2,
+        "S": 4
+      },
+      "natoms": 6,
+      "norb": 90,
+      "dimension": 3,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "0b2f22b8a183dfa2b0d89616468aa139b5280a59bb86ec1840df36d6f2859c82",
+        "hamiltonians.h5": "19ff7ba0957c79e9e8038a9fd78096921b7f7ee4d795916ea26cacfe00fa36f2",
+        "hamiltonians_pred.h5": "19ff7ba0957c79e9e8038a9fd78096921b7f7ee4d795916ea26cacfe00fa36f2",
+        "info.json": "7f2982630d5babf60ccf96356264194dd95f768d3db8f6474a16766de8d4d52e",
+        "lat.dat": "0312fdd4c8bf50f6e9e5837d5b3772a97acac58b0ce5ef810966643bfda8fe5b",
+        "orbital_types.dat": "160fb2e3f1a348a858e2a95a9b908a9ccba41f8aa7119c953ce5cde9c4858ecb",
+        "overlaps.h5": "872567934c0d2db99434591a6d216c562633d144babe1a35929cbb89697fac15",
+        "rlat.dat": "c5a32979872de80d6502c21e46e146fb0c5f66067b46281920bd04e6a8607115",
+        "site_positions.dat": "b7fc3287a0a7c111d5b5d3f8144b5195fcf5c2b7ac6359c2d3f31b35203a434d"
+      }
+    },
+    {
+      "name": "Co_NC_101",
+      "family": "soc",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/p15-nc-dft/dock_out_co/Co_NC_101",
+      "format": "v1",
+      "formula": "Co2",
+      "elements": {
+        "Co": 2
+      },
+      "natoms": 2,
+      "norb": 72,
+      "dimension": 3,
+      "spin_mode": "noncollinear",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "POSCAR": "8f54cfc640d88c5518a63038a93929e5c6bfcba118bc607ab6f51ea8c14949a3",
+        "hamiltonian.h5": "98e709e942a41b1691bfe7d635473a297a8851b9fcb6375995d094101f52a14b",
+        "info.json": "258d8868eda01d9db03d9b21cec263aff55fd8dae9343a4b7863ad11b62fcdc8",
+        "overlap.h5": "bfec99af21b2514f1b092fb7ddb0d155fc698888346d5eb338a411d645388764",
+        "position_matrix.h5": "b7e34064233838af5aab878d66c885a79c6b7ab73fad8e98dccb54ddbf71517b"
+      }
+    },
+    {
+      "name": "W54",
+      "family": "supercell_or_defect",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/preprocessed",
+      "format": "v0",
+      "formula": "W54",
+      "elements": {
+        "W": 54
+      },
+      "natoms": 54,
+      "norb": 1404,
+      "dimension": 3,
+      "spin_mode": "spinless",
+      "frozen_at": "2026-12-11T02:55:58+00:00",
+      "files_sha256": {
+        "element.dat": "00e4803e48a8380a5bd55be88cae99d0b2998731c717eab8d4c834147aaa0fd8",
+        "hamiltonians.h5": "efd4d5391513c7f302c01036bf788241e358a7d25dcd05ac4542bf989cfd19c2",
+        "hamiltonians_pred.h5": "efd4d5391513c7f302c01036bf788241e358a7d25dcd05ac4542bf989cfd19c2",
+        "info.json": "8d3ba93f9fc49efb8b68375d938ff8447b88432c986cd9d8c08b06000cda613f",
+        "lat.dat": "a3c97f074ca693e8ce4f5ff5d4e4a9d7647f37c19a62fab4574ca552a728e75e",
+        "orbital_types.dat": "99e00ba50433d6176288225d500487cb63af9d85a276da84422d000f638266bb",
+        "overlaps.h5": "660a49a772cb96448011d6053bd152035d07edf917275d3ef5bbc6a652364832",
+        "rlat.dat": "f54ab544b821ad92004734b84e5cf970a81c6a20780fb40613bce0432fa2b6ec",
+        "site_positions.dat": "ae2ab2894b8fe46b7c1964ddd3c85bb18fd2df54f0ea76231b3dbecd5d5298cf"
+      }
+    }
+  ]
+}
