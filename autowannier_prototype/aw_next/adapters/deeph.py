@@ -743,16 +743,29 @@ def detect_dimensionality(ir: TightBindingIR, *, tol: float = 1e-4) -> tuple[int
             if r[ax] != 0:
                 periodic[ax] = True
     if 0 < ir.n_ao <= 512 and any(periodic):
-        h0 = ir.bloch_H(np.zeros(3))
-        s0 = ir.bloch_S(np.zeros(3))
-        e0 = la.eigvalsh(h0, s0)
+        bases = (
+            np.zeros(3, dtype=np.float64),
+            np.array([0.13, 0.17, 0.11], dtype=np.float64),
+        )
+        probes = (0.17, 0.25, 0.37, 0.5)
         for ax in range(3):
             if not periodic[ax]:
                 continue
-            k_half = np.zeros(3)
-            k_half[ax] = 0.5
-            eh = la.eigvalsh(ir.bloch_H(k_half), ir.bloch_S(k_half))
-            if float(np.max(np.abs(eh - e0))) <= tol:
+            max_disp = 0.0
+            for base in bases:
+                kb = base.copy()
+                kb[ax] = 0.0
+                eb = la.eigvalsh(ir.bloch_H(kb), ir.bloch_S(kb))
+                for kp in probes:
+                    kh = kb.copy()
+                    kh[ax] = kp
+                    eh = la.eigvalsh(ir.bloch_H(kh), ir.bloch_S(kh))
+                    max_disp = max(max_disp, float(np.max(np.abs(eh - eb))))
+                    if max_disp > tol:
+                        break
+                if max_disp > tol:
+                    break
+            if max_disp <= tol:
                 periodic[ax] = False
     axes = (periodic[0], periodic[1], periodic[2])
     return sum(periodic), axes

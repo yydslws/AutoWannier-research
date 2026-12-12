@@ -133,14 +133,29 @@ def detect_dimensionality(
             sk = 0.5 * (sk + sk.conj().T)
             return la.eigvalsh(hk, sk)
 
-        e0 = _eval_k(np.zeros(3, dtype=np.float64))
+        bases = (
+            np.zeros(3, dtype=np.float64),
+            np.array([0.13, 0.17, 0.11], dtype=np.float64),
+        )
+        probes = (0.17, 0.25, 0.37, 0.5)
         for ax in range(3):
             if not periodic[ax]:
                 continue
-            kh = np.zeros(3, dtype=np.float64)
-            kh[ax] = 0.5
-            eh = _eval_k(kh)
-            if float(np.max(np.abs(eh - e0))) <= tol:
+            max_disp = 0.0
+            for base in bases:
+                kb = base.copy()
+                kb[ax] = 0.0
+                eb = _eval_k(kb)
+                for kp in probes:
+                    kh = kb.copy()
+                    kh[ax] = kp
+                    eh = _eval_k(kh)
+                    max_disp = max(max_disp, float(np.max(np.abs(eh - eb))))
+                    if max_disp > tol:
+                        break
+                if max_disp > tol:
+                    break
+            if max_disp <= tol:
                 periodic[ax] = False
 
     axes_t = (bool(periodic[0]), bool(periodic[1]), bool(periodic[2]))
