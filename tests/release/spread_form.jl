@@ -48,3 +48,13 @@ end
   end
  end
 end
+
+@testset "Per-orbital standard spreads retain unequal widths" begin
+    frames = [Matrix{ComplexF64}(I, 2, 2)]
+    M = Matrix{ComplexF64}(Diagonal([1.0, 0.5]))
+    K = [kmesh.KPoint(1, 2, [kmesh.Neighbor(1, [b, 0.], 0.5, M) for b in (-1., 1.)])]
+    values = spread_functional.get_Omega(K, frames; per_orbital=true)
+    @test values ≈ [0., 0.75]
+    @test sum(values) ≈ spread_functional.get_Omega(K, frames)
+    @test maximum(values) > sum(values)/length(values)
+end

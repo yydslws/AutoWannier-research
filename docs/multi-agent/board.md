@@ -5,6 +5,7 @@
 ## 进行中 / 已认领
 | 日期 | 谁 | 内容 | 分支 | 状态 |
 |---|---|---|---|---|
+| 12-12 | Codex | 选定模型的六类评价指标 | `feat/six-metrics-1212` | 独立验证，未合入 |
 | 12-12 | Codex | w003 作业状态和实际代码核实 | — | 待恢复连接 |
 | 12-11 | Claude | 判别实验 X1：实空间准原子轨道构造 | `agy/qo-proto` | research 已保存 1071a11，作业状态待核 |
 | 12-11 | Claude | 判别实验 X2：H(R) 尾部目标代替 spread | `agy/tail-objective` | research 已保存 ca3fa73，作业状态待核 |
