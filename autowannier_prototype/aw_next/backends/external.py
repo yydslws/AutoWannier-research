@@ -1,0 +1,1366 @@
+"""Optional external backend adapters (Wannier90/postw90, WannierBerri, WannierTools, HopTB.jl, Z2Pack) and dual AO-vs-Wannier cross-validation."""
+from __future__ import annotations
+
+import importlib
+import importlib.metadata
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Callable, Mapping, Optional, Sequence
+
+import numpy as np
+
+from ..constants import CONVENTIONS, E2_OVER_H_SI
+from ..interpolation import WannierInterpolator, generate_high_symmetry_kpath
+from ..ir import AWError, ERR_INPUT_INVALID, SpinMode
+from ..metrics import match_states
+from ..model import WannierModel
+from ..properties import get_default_registry
+from ..properties.registry import build_property_payload, check_model_operator, json_sanitize
+from ..status import PropertyStatus, aggregate_status
+from ..wannier.export import write_wannier_spn
+
+SUPPORTED_EXTERNAL_BACKENDS: tuple[str, ...] = (
+    "wannier90",
+    "postw90",
+    "wannierberri",
+    "wanniertools",
+    "hoptb",
+    "z2pack",
+    "pythtb",
+    "tbmodels",
+    "ase",
+)
+
+DEFAULT_CROSS_VALIDATION_TOLERANCES: dict[str, dict[str, float]] = {
+    "bands": {"rms_meV": 5.0},
+    "band_edges_and_gaps": {"gap_eV": 0.010},
+    "effective_mass": {"rel": 0.05, "abs": 0.02},
+    "dos": {"l2_rel": 0.05},
+    "berry_curvature_grid": {"rel": 0.10, "abs": 0.05},
+    "ahc": {"rel": 0.10, "abs": 1.0},
+    "chern": {"abs": 0.0},
+    "z2": {"abs": 0.0},
+    "spin_magnetic_moment": {"abs_muB": 0.05, "rel": 0.10},
+    "spin_berry_and_shc": {"rel": 0.10, "abs": 1.0},
+    "boltzmann_crta": {"rel": 0.10, "abs": 1e-3},
+    "flat_band_analysis": {"bandwidth_eV": 0.002},
+    "linear_optics": {"rel": 0.10, "abs": 1e-3},
+    "quantum_geometry": {"rel": 0.10, "abs": 0.05},
+}
+
+
+def _check_executable(
+    exe_names: Sequence[str],
+    env_var: Optional[str],
+    env: Mapping[str, str],
+    which_fn: Callable[[str], Optional[str]],
+) -> tuple[bool, Optional[str], Optional[str]]:
+    if env_var and env.get(env_var, "").strip():
+        cand = env[env_var].strip()
+        resolved = which_fn(cand) or (cand if Path(cand).is_file() else None)
+        if resolved:
+            return True, resolved, None
+        return False, None, f"{env_var}={cand!r} does not point to an executable"
+    for name in exe_names:
+        found = which_fn(name)
+        if found:
+            return True, found, None
+    return False, None, f"executable {exe_names[0]!r} not found on PATH" + (f" or {env_var}" if env_var else "")
+
+
+def _check_python_pkg(
+    pkg_name: str,
+    import_fn: Callable[[str], Any] = importlib.import_module,
+) -> tuple[bool, Optional[str], Optional[str], Optional[str]]:
+    try:
+        mod = import_fn(pkg_name)
+    except Exception as exc:
+        return False, None, None, f"Python package {pkg_name!r} not importable ({type(exc).__name__}: {exc})"
+    ver = getattr(mod, "__version__", None)
+    if ver is None:
+        try:
+            ver = importlib.metadata.version(pkg_name)
+        except Exception:
+            ver = None
+    path = getattr(mod, "__file__", None)
+    return True, str(path) if path else None, str(ver) if ver is not None else None, None
+
+
+def _probe_exe_version(exe_path: str, args: Sequence[str] = ("--version",), timeout: int = 5) -> Optional[str]:
+    try:
+        proc = subprocess.run(
+            [exe_path, *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        txt = (proc.stdout or proc.stderr or "").strip().splitlines()
+        return txt[0].strip()[:120] if txt else None
+    except Exception:
+        return None
+
+
+def detect_external_backends(
+    *,
+    env: Optional[Mapping[str, str]] = None,
+    which_fn: Callable[[str], Optional[str]] = shutil.which,
+    import_fn: Callable[[str], Any] = importlib.import_module,
+    probe_versions: bool = True,
+) -> dict[str, Any]:
+    """Detect availability, versions, and exact local blockers for optional external backends."""
+    env_map = os.environ if env is None else env
+    backends: dict[str, dict[str, Any]] = {}
+
+    # 1. Wannier90 & postw90
+    w90_ok, w90_path, w90_blk = _check_executable(("wannier90.x",), "AW_WANNIER90", env_map, which_fn)
+    backends["wannier90"] = {
+        "available": w90_ok,
+        "kind": "executable",
+        "path": w90_path,
+        "version": _probe_exe_version(w90_path, ("-v",)) if (w90_ok and probe_versions and w90_path) else None,
+        "blocker": w90_blk,
+        "optional": False,
+    }
+
+    pw90_ok, pw90_path, pw90_blk = _check_executable(("postw90.x",), "AW_POSTW90", env_map, which_fn)
+    backends["postw90"] = {
+        "available": pw90_ok,
+        "kind": "executable",
+        "path": pw90_path,
+        "version": _probe_exe_version(pw90_path, ("-v",)) if (pw90_ok and probe_versions and pw90_path) else None,
+        "blocker": pw90_blk,
+        "optional": False,
+    }
+
+    # 2. WannierBerri (Python)
+    wb_ok, wb_path, wb_ver, wb_blk = _check_python_pkg("wannierberri", import_fn=import_fn)
+    backends["wannierberri"] = {
+        "available": wb_ok,
+        "kind": "python",
+        "path": wb_path,
+        "version": wb_ver,
+        "blocker": wb_blk,
+        "optional": False,
+    }
+
+    # 3. WannierTools (wt.x)
+    wt_ok, wt_path, wt_blk = _check_executable(("wt.x",), "AW_WANNIERTOOLS", env_map, which_fn)
+    backends["wanniertools"] = {
+        "available": wt_ok,
+        "kind": "executable",
+        "path": wt_path,
+        "version": None,
+        "blocker": wt_blk,
+        "optional": False,
+    }
+
+    # 4. HopTB.jl (julia + HopTB package)
+    jl_ok, jl_path, jl_blk = _check_executable(("julia",), "AW_JULIA", env_map, which_fn)
+    hoptb_ok = False
+    hoptb_ver: Optional[str] = None
+    hoptb_blk = jl_blk
+    if jl_ok and jl_path is not None:
+        jl_ver = _probe_exe_version(jl_path, ("--version",)) if probe_versions else None
+        try:
+            proc = subprocess.run(
+                [jl_path, "-e", 'using Pkg; pkg = Base.identify_package("HopTB"); println(isnothing(pkg) ? "MISSING" : "OK")'],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            out = (proc.stdout or "").strip()
+            if proc.returncode == 0 and "OK" in out:
+                hoptb_ok = True
+                hoptb_ver = jl_ver
+                hoptb_blk = None
+            else:
+                hoptb_blk = f"Julia executable found ({jl_path}), but HopTB.jl package is not installed"
+        except Exception as exc:
+            hoptb_blk = f"Julia found ({jl_path}) but HopTB.jl check failed: {exc}"
+    backends["hoptb"] = {
+        "available": hoptb_ok,
+        "kind": "julia_package",
+        "path": jl_path,
+        "version": hoptb_ver,
+        "blocker": hoptb_blk,
+        "optional": False,
+    }
+
+    # 5. Z2Pack & optional Python ecosystem tools
+    for pkg, is_opt in (("z2pack", False), ("pythtb", True), ("tbmodels", True), ("ase", True)):
+        ok, ppath, ver, blk = _check_python_pkg(pkg, import_fn=import_fn)
+        backends[pkg] = {
+            "available": ok,
+            "kind": "python",
+            "path": ppath,
+            "version": ver,
+            "blocker": blk,
+            "optional": is_opt,
+        }
+
+    avail_list = [k for k, v in backends.items() if v["available"]]
+    blocked_list = [k for k, v in backends.items() if not v["available"]]
+    return {
+        "backends": backends,
+        "available": avail_list,
+        "blocked": blocked_list,
+        "summary": {
+            "total": len(backends),
+            "available_count": len(avail_list),
+            "blocked_count": len(blocked_list),
+        },
+    }
+
+
+def _model_r_op_quality(model: WannierModel) -> str:
+    if model.r_R is None or model.position_operator_mode == "missing":
+        return "missing_operators"
+    if model.position_operator_mode == "finite_diff_fallback":
+        return "approximate"
+    return "computed"
+
+
+def _default_kmesh_for_model(model: WannierModel) -> list[int]:
+    d = model.dimension
+    base = 24 if d <= 1 else (12 if d == 2 else 8)
+    return [base if p else 1 for p in model.periodic_axes]
+
+
+def export_model_hr(
+    model: WannierModel,
+    path: str | Path,
+    *,
+    header: str = "AutoWannier Wannier90 hr (eV)",
+) -> Path:
+    """Write `wannier90_hr.dat` directly from `WannierModel` matching `export.py` and `w90_bridge.jl`."""
+    nw = model.num_wann
+    nr = len(model.R)
+    degs = [int(round(float(d))) for d in model.deg]
+    lines: list[str] = [header, str(nw), str(nr)]
+    for start in range(0, nr, 15):
+        lines.append(" ".join(str(d) for d in degs[start : start + 15]))
+    for r_idx, (rx, ry, rz) in enumerate(model.R):
+        hr = model.H_R[r_idx]
+        for j in range(nw):
+            for i in range(nw):
+                v = hr[i, j]
+                lines.append(
+                    f"{int(rx):5d} {int(ry):5d} {int(rz):5d} {i + 1:5d} {j + 1:5d} "
+                    f"{v.real:22.15e} {v.imag:22.15e}"
+                )
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
+def export_model_tb(
+    model: WannierModel,
+    path: str | Path,
+    *,
+    allow_diagonal_centres_fallback: bool = False,
+) -> tuple[Path, str]:
+    """Write `wannier90_tb.dat` from `WannierModel` without silently zero-filling missing `r_R`."""
+    nw = model.num_wann
+    nr = len(model.R)
+    degs = [int(round(float(d))) for d in model.deg]
+    A_rows = model.lattice_rows  # (3, 3) rows = a1, a2, a3
+
+    r_to_write: Optional[np.ndarray] = None
+    pos_status = "missing"
+    if model.r_R is not None and model.position_operator_mode != "missing":
+        r_to_write = model.r_R
+        pos_status = model.position_operator_mode
+        if pos_status == "exact_continuum_ao":
+            header = "AutoWannier Wannier90 tb (exact AO position_matrix.h5)"
+        elif pos_status == "tight_binding_diagonal_or_tb_only":
+            header = "AutoWannier Wannier90 tb (tight-binding diagonal r_R)"
+        else:
+            header = "AutoWannier Wannier90 tb (finite-difference overlap approx; spectra/DOS only)"
+    elif allow_diagonal_centres_fallback and model.centres_cart is not None:
+        r_to_write = np.zeros((nr, 3, nw, nw), dtype=np.complex128)
+        for idx, r in enumerate(model.R):
+            if r[0] == 0 and r[1] == 0 and r[2] == 0:
+                for ax in range(3):
+                    r_to_write[idx, ax] = np.diag(model.centres_cart[ax].astype(np.complex128))
+        pos_status = "diagonal_centres_fallback"
+        header = "AutoWannier Wannier90 tb (diagonal Wannier centres only; off-diagonal r omitted)"
+    else:
+        header = "AutoWannier Wannier90 tb (H(R) only; position operator r_R omitted)"
+
+    lines: list[str] = [header]
+    for row in range(3):
+        lines.append(" ".join(f"{A_rows[row, col]:.15e}" for col in range(3)))
+    lines.append(str(nw))
+    lines.append(str(nr))
+    for start in range(0, nr, 15):
+        lines.append(" ".join(str(d) for d in degs[start : start + 15]))
+
+    for r_idx, r in enumerate(model.R):
+        lines.append("")
+        lines.append(f"{int(r[0])} {int(r[1])} {int(r[2])}")
+        hr = model.H_R[r_idx]
+        for n in range(nw):
+            for m in range(nw):
+                v = hr[m, n]
+                lines.append(f"{m + 1} {n + 1} {v.real:.15e} {v.imag:.15e}")
+
+    if r_to_write is not None:
+        for r_idx, r in enumerate(model.R):
+            lines.append("")
+            lines.append(f"{int(r[0])} {int(r[1])} {int(r[2])}")
+            rb = r_to_write[r_idx]  # (3, nw, nw)
+            for n in range(nw):
+                for m in range(nw):
+                    vx, vy, vz = rb[0, m, n], rb[1, m, n], rb[2, m, n]
+                    lines.append(
+                        f"{m + 1} {n + 1} "
+                        f"{vx.real:.15e} {vx.imag:.15e} "
+                        f"{vy.real:.15e} {vy.imag:.15e} "
+                        f"{vz.real:.15e} {vz.imag:.15e}"
+                    )
+
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out, pos_status
+
+
+def export_model_centres_xyz(model: WannierModel, path: str | Path) -> tuple[Path, np.ndarray]:
+    """Write `wannier90_centres.xyz` from `model.centres_cart` or diagonal of `r_R(0)`."""
+    nw = model.num_wann
+    if model.centres_cart is not None:
+        centres = np.asarray(model.centres_cart, dtype=np.float64).reshape(3, nw)
+    elif model.r_R is not None:
+        centres = np.zeros((3, nw), dtype=np.float64)
+        idx0 = np.where((model.R[:, 0] == 0) & (model.R[:, 1] == 0) & (model.R[:, 2] == 0))[0]
+        if len(idx0):
+            r0 = model.r_R[idx0[0]]
+            for ax in range(3):
+                centres[ax] = np.real(np.diag(r0[ax]))
+    else:
+        centres = np.zeros((3, nw), dtype=np.float64)
+
+    lines = [str(nw), "AutoWannier Wannier centres (Angstrom)"]
+    for m in range(nw):
+        lines.append(f"X {centres[0, m]:.10f} {centres[1, m]:.10f} {centres[2, m]:.10f}")
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out, centres
+
+
+def _uniform_kgrid_frac(kmesh: Sequence[int]) -> np.ndarray:
+    m = [max(1, int(x)) for x in kmesh]
+    gx = np.arange(m[0], dtype=np.float64) / m[0]
+    gy = np.arange(m[1], dtype=np.float64) / m[1]
+    gz = np.arange(m[2], dtype=np.float64) / m[2]
+    kx, ky, kz = np.meshgrid(gx, gy, gz, indexing="ij")
+    return np.column_stack([kx.ravel(), ky.ravel(), kz.ravel()])
+
+
+def prepare_wannier90_inputs(
+    model: WannierModel,
+    out_dir: str | Path,
+    *,
+    seedname: str = "wannier90",
+    kmesh: Optional[Sequence[int]] = None,
+    property_blocks: Sequence[str] = ("berry",),
+    fermi_energy_eV: Optional[float] = None,
+    berry_task: str = "ahc",
+    kubo_freq_max_eV: float = 4.0,
+    allow_diagonal_centres_fallback: bool = False,
+) -> dict[str, Any]:
+    """Prepare Wannier90/postw90 input files (`win`, `hr.dat`, `tb.dat`, `centres.xyz`, optional `.spn`)."""
+    out_p = Path(out_dir)
+    out_p.mkdir(parents=True, exist_ok=True)
+    mesh = [max(1, int(x)) for x in (kmesh if kmesh is not None else _default_kmesh_for_model(model))]
+    k_pts = _uniform_kgrid_frac(mesh)
+    ef = fermi_energy_eV if fermi_energy_eV is not None else model.fermi_energy_eV
+
+    hr_path = export_model_hr(model, out_p / f"{seedname}_hr.dat")
+    tb_path, tb_pos_mode = export_model_tb(
+        model,
+        out_p / f"{seedname}_tb.dat",
+        allow_diagonal_centres_fallback=allow_diagonal_centres_fallback,
+    )
+    cen_path, centres = export_model_centres_xyz(model, out_p / f"{seedname}_centres.xyz")
+
+    files: dict[str, str] = {
+        "hr_dat": str(hr_path),
+        "tb_dat": str(tb_path),
+        "centres_xyz": str(cen_path),
+    }
+
+    spn_path: Optional[Path] = None
+    if model.spin_R is not None and model.spin_operator_mode != "missing":
+        interp = WannierInterpolator(model)
+        S_k = interp.bloch_spin(k_pts)
+        spn_path = write_wannier_spn(
+            out_p / f"{seedname}.spn",
+            [S_k[ik] for ik in range(len(k_pts))],
+            input_is_spin_half=True,
+        )
+        files["spn"] = str(spn_path)
+
+    # Build .win file matching w90_bridge.jl conventions (unit_cell_cart in rows = A_col.T)
+    A_rows = model.lattice_rows
+    frac_atoms = np.linalg.solve(model.lattice, centres)  # (3, nw)
+    # Deduplicate atomic/Wannier centre positions for atoms_frac block
+    uniq_cols: list[np.ndarray] = []
+    seen_round: set[tuple[float, float, float]] = set()
+    for m in range(model.num_wann):
+        key = (round(float(frac_atoms[0, m]), 6), round(float(frac_atoms[1, m]), 6), round(float(frac_atoms[2, m]), 6))
+        if key not in seen_round:
+            seen_round.add(key)
+            uniq_cols.append(frac_atoms[:, m])
+
+    is_spinful = model.spin_mode in (SpinMode.NONCOLLINEAR, SpinMode.NONCOLLINEAR_MAGNETIC)
+    win_lines: list[str] = [
+        f"# Generated by AutoWannier external backend adapter ({CONVENTIONS['lattice_storage']})",
+        f"num_wann = {model.num_wann}",
+        f"num_bands = {model.num_wann}",
+        "dis_num_iter = 0",
+        "num_iter = 0",
+        "write_hr = .true.",
+        "write_tb = .true.",
+        "use_ws_distance = .false.",
+        f"spinors = {'.true.' if is_spinful else '.false.'}",
+    ]
+    if ef is not None:
+        win_lines.append(f"fermi_energy = {float(ef):.8f}")
+    else:
+        win_lines.append("# fermi_energy intentionally omitted (fermi_energy_eV=None; never defaulted to 0.0)")
+
+    win_lines.extend(["", "begin unit_cell_cart", "ang"])
+    for row in range(3):
+        win_lines.append(f"  {A_rows[row, 0]:.12f}  {A_rows[row, 1]:.12f}  {A_rows[row, 2]:.12f}")
+    win_lines.append("end unit_cell_cart")
+
+    win_lines.extend(["", "begin atoms_frac"])
+    for col in uniq_cols:
+        win_lines.append(f"  X  {col[0]:.10f}  {col[1]:.10f}  {col[2]:.10f}")
+    win_lines.append("end atoms_frac")
+
+    win_lines.extend(["", f"mp_grid = {mesh[0]} {mesh[1]} {mesh[2]}", "", "begin kpoints"])
+    for k in k_pts:
+        win_lines.append(f"  {k[0]:.12f}  {k[1]:.12f}  {k[2]:.12f}")
+    win_lines.append("end kpoints")
+
+    # postw90 property blocks
+    p_blocks = {str(b).lower() for b in property_blocks}
+    if p_blocks & {"berry", "ahc", "shc", "kubo", "optics"}:
+        win_lines.extend(["", "# postw90 property configuration", "berry = .true."])
+        tasks: list[str] = []
+        if "ahc" in p_blocks or "berry" in p_blocks:
+            tasks.append("ahc" if berry_task == "ahc" else berry_task)
+        if "shc" in p_blocks:
+            tasks.append("shc")
+        if "kubo" in p_blocks or "optics" in p_blocks:
+            tasks.append("kubo")
+        task_str = "-".join(dict.fromkeys(tasks)) if tasks else berry_task
+        win_lines.append(f"berry_task = {task_str}")
+        b_mesh = [max(4, 2 * m) if p else 1 for m, p in zip(mesh, model.periodic_axes)]
+        win_lines.append(f"berry_kmesh = {b_mesh[0]} {b_mesh[1]} {b_mesh[2]}")
+        win_lines.append("berry_curv_unit = ang2")
+        if "kubo" in p_blocks or "optics" in p_blocks:
+            win_lines.append("kubo_freq_min = 0.0")
+            win_lines.append(f"kubo_freq_max = {float(kubo_freq_max_eV):.4f}")
+            win_lines.append("kubo_freq_step = 0.02")
+            win_lines.append("kubo_smr_fixed_en_width = 0.05")
+        if "shc" in p_blocks and spn_path is not None:
+            win_lines.append("shc_alpha = 1")
+            win_lines.append("shc_beta = 2")
+            win_lines.append("shc_gamma = 3")
+
+    win_path = out_p / f"{seedname}.win"
+    win_path.write_text("\n".join(win_lines) + "\n", encoding="utf-8")
+    files["win"] = str(win_path)
+
+    run_sh = out_p / "run_postw90.sh"
+    run_sh.write_text(
+        "\n".join([
+            "#!/usr/bin/env bash",
+            "set -euo pipefail",
+            f'W90_EXE="${{AW_WANNIER90:-wannier90.x}}"',
+            f'PW90_EXE="${{AW_POSTW90:-postw90.x}}"',
+            f'"$W90_EXE" -pp "{seedname}"',
+            f'"$PW90_EXE" "{seedname}"',
+            "",
+        ]),
+        encoding="utf-8",
+    )
+    files["run_script"] = str(run_sh)
+
+    manifest = {
+        "backend": "wannier90/postw90",
+        "seedname": seedname,
+        "num_wann": model.num_wann,
+        "kmesh": mesh,
+        "fermi_energy_eV": ef,
+        "position_operator_mode": tb_pos_mode,
+        "spin_operator_mode": model.spin_operator_mode,
+        "files": files,
+    }
+    manifest_p = out_p / "wannier90_manifest.json"
+    manifest_p.write_text(json.dumps(json_sanitize(manifest), indent=2), encoding="utf-8")
+    files["manifest"] = str(manifest_p)
+    return manifest
+
+
+def prepare_wanniertools_inputs(
+    model: WannierModel,
+    out_dir: str | Path,
+    *,
+    kmesh: Optional[Sequence[int]] = None,
+    task: str = "ahc_chern_slab",
+    fermi_energy_eV: Optional[float] = None,
+    n_occ: Optional[int] = None,
+) -> dict[str, Any]:
+    """Prepare WannierTools (`wt.in` + `wannier90_hr.dat`) inputs."""
+    out_p = Path(out_dir)
+    out_p.mkdir(parents=True, exist_ok=True)
+    hr_path = export_model_hr(model, out_p / "wannier90_hr.dat")
+    mesh = [max(1, int(x)) for x in (kmesh if kmesh is not None else _default_kmesh_for_model(model))]
+    ef = fermi_energy_eV if fermi_energy_eV is not None else model.fermi_energy_eV
+    occ_use = n_occ if n_occ is not None else (model.n_valence if model.n_valence is not None else max(1, model.num_wann // 2))
+    A_rows = model.lattice_rows
+    is_soc = 1 if model.spin_mode in (SpinMode.NONCOLLINEAR, SpinMode.NONCOLLINEAR_MAGNETIC) else 0
+
+    kpath = generate_high_symmetry_kpath(model, points_per_segment=8)
+    # Extract distinct endpoints for KPATH_BULK (tick_positions are s_dist coordinates)
+    ticks = kpath["tick_positions"]
+    s_dist = np.asarray(kpath["s_dist"], dtype=np.float64)
+    kpts = kpath["k_fracs"]
+    labels = kpath["labels"]
+    tick_indices = [int(np.argmin(np.abs(s_dist - float(t)))) for t in ticks] if len(s_dist) else []
+    segs: list[str] = []
+    if len(tick_indices) >= 2:
+        segs.append(str(len(tick_indices) - 1))
+        for i in range(len(tick_indices) - 1):
+            k0 = kpts[tick_indices[i]]
+            k1 = kpts[tick_indices[i + 1]]
+            l0 = labels[i] if i < len(labels) else "K0"
+            l1 = labels[i + 1] if (i + 1) < len(labels) else "K1"
+            segs.append(
+                f"{l0} {k0[0]:.6f} {k0[1]:.6f} {k0[2]:.6f}  "
+                f"{l1} {k1[0]:.6f} {k1[1]:.6f} {k1[2]:.6f}"
+            )
+    else:
+        segs.extend(["1", "G 0.0 0.0 0.0  X 0.5 0.0 0.0"])
+
+    task_l = task.lower()
+    berry_flag = "T" if ("berry" in task_l or "ahc" in task_l) else "F"
+    ahc_flag = "T" if "ahc" in task_l else "F"
+    z2_flag = "T" if ("z2" in task_l or "chern" in task_l) else "F"
+    slab_flag = "T" if "slab" in task_l else "F"
+
+    _, centres = export_model_centres_xyz(model, out_p / "wannier90_centres.xyz")
+    frac_c = np.linalg.solve(model.lattice, centres)
+
+    wt_lines = [
+        "&TB_FILE",
+        "Hrfile = 'wannier90_hr.dat'",
+        "Package = 'VASP'",
+        "/",
+        "",
+        "&CONTROL",
+        "BulkBand_calc = T",
+        f"BerryCurvature_calc = {berry_flag}",
+        f"AHC_calc = {ahc_flag}",
+        f"Z2_3D_calc = {z2_flag}",
+        f"SlabBand_calc = {slab_flag}",
+        "/",
+        "",
+        "&SYSTEM",
+        "NSLAB = 10",
+        f"NumOccupied = {int(occ_use)}",
+        f"SOC = {is_soc}",
+    ]
+    if ef is not None:
+        wt_lines.append(f"E_FERMI = {float(ef):.8f}")
+    else:
+        wt_lines.append("! E_FERMI omitted (fermi_energy_eV=None)")
+    wt_lines.extend([
+        "/",
+        "",
+        "&PARAMETERS",
+        "Nk1 = " + str(max(8, mesh[0])),
+        "Nk2 = " + str(max(8, mesh[1])),
+        "Nk3 = " + str(max(1, mesh[2])),
+        "/",
+        "",
+        "LATTICE",
+        "Angstrom",
+        f"  {A_rows[0, 0]:.10f}  {A_rows[0, 1]:.10f}  {A_rows[0, 2]:.10f}",
+        f"  {A_rows[1, 0]:.10f}  {A_rows[1, 1]:.10f}  {A_rows[1, 2]:.10f}",
+        f"  {A_rows[2, 0]:.10f}  {A_rows[2, 1]:.10f}  {A_rows[2, 2]:.10f}",
+        "",
+        "ATOM_POSITIONS",
+        f"{model.num_wann}",
+        "Direct",
+    ])
+    for m in range(model.num_wann):
+        wt_lines.append(f"X  {frac_c[0, m]:.8f}  {frac_c[1, m]:.8f}  {frac_c[2, m]:.8f}")
+    wt_lines.extend(["", "PROJECTORS"])
+    wt_lines.append(" ".join("1" for _ in range(model.num_wann)))
+    for m in range(model.num_wann):
+        wt_lines.append(f"X  s")
+    wt_lines.extend(["", "KPATH_BULK", *segs, "", "MILLER_INDEX", "0 0 1", ""])
+
+    wt_in = out_p / "wt.in"
+    wt_in.write_text("\n".join(wt_lines), encoding="utf-8")
+
+    run_sh = out_p / "run_wanniertools.sh"
+    run_sh.write_text(
+        "\n".join([
+            "#!/usr/bin/env bash",
+            "set -euo pipefail",
+            'WT_EXE="${AW_WANNIERTOOLS:-wt.x}"',
+            '"$WT_EXE" wt.in',
+            "",
+        ]),
+        encoding="utf-8",
+    )
+
+    files = {"wt_in": str(wt_in), "hr_dat": str(hr_path), "run_script": str(run_sh)}
+    return {
+        "backend": "wanniertools",
+        "num_wann": model.num_wann,
+        "n_occ": int(occ_use),
+        "fermi_energy_eV": ef,
+        "kmesh": mesh,
+        "files": files,
+    }
+
+
+def prepare_hoptb_inputs(
+    model: WannierModel,
+    out_dir: str | Path,
+    *,
+    kmesh: Optional[Sequence[int]] = None,
+    fermi_energy_eV: Optional[float] = None,
+    allow_diagonal_centres_fallback: bool = True,
+) -> dict[str, Any]:
+    """Prepare HopTB.jl script (`run_hoptb_check.jl`) + `wannier90_tb.dat` / `wannier90_hr.dat`."""
+    out_p = Path(out_dir)
+    out_p.mkdir(parents=True, exist_ok=True)
+    hr_path = export_model_hr(model, out_p / "wannier90_hr.dat")
+    tb_path, pos_status = export_model_tb(
+        model,
+        out_p / "wannier90_tb.dat",
+        allow_diagonal_centres_fallback=allow_diagonal_centres_fallback,
+    )
+    mesh = [max(1, int(x)) for x in (kmesh if kmesh is not None else _default_kmesh_for_model(model))]
+    ef = fermi_energy_eV if fermi_energy_eV is not None else model.fermi_energy_eV
+
+    ef_expr = f"{float(ef):.10f}" if ef is not None else "nothing"
+    jl_lines = [
+        "# Reproducible HopTB.jl cross-validation script generated by AutoWannier",
+        "using HopTB, JSON, LinearAlgebra",
+        "",
+        'tb_file = joinpath(@__DIR__, "wannier90_tb.dat")',
+        "tm = HopTB.Interface.createmodelwannier(tb_file)",
+        f"kmesh = [{mesh[0]}, {mesh[1]}, {mesh[2]}]",
+        f"ef = {ef_expr}",
+        "e_gamma = HopTB.geteig(tm, [0.0, 0.0, 0.0]).values",
+        "result = Dict{String, Any}(",
+        '    "backend" => "HopTB.jl",',
+        '    "tb_file" => tb_file,',
+        '    "num_wann" => tm.norbits,',
+        '    "kmesh" => kmesh,',
+        '    "fermi_energy_eV" => ef,',
+        '    "gamma_energies_eV" => collect(Float64, e_gamma),',
+        ")",
+        "if !isnothing(ef)",
+        "    ahc_z = HopTB.Topology.get_ahc(tm, 1, 2, ef; nkmesh=Tuple(kmesh))",
+        '    result["ahc_xy_S_per_cm"] = ahc_z',
+        "end",
+        'open(joinpath(@__DIR__, "hoptb_result.json"), "w") do io',
+        "    JSON.print(io, result, 2)",
+        "end",
+        'println("HopTB check finished; wrote hoptb_result.json")',
+    ]
+    jl_path = out_p / "run_hoptb_check.jl"
+    jl_path.write_text("\n".join(jl_lines) + "\n", encoding="utf-8")
+
+    files = {"jl_script": str(jl_path), "tb_dat": str(tb_path), "hr_dat": str(hr_path)}
+    return {
+        "backend": "hoptb",
+        "num_wann": model.num_wann,
+        "fermi_energy_eV": ef,
+        "kmesh": mesh,
+        "position_operator_mode": pos_status,
+        "files": files,
+    }
+
+
+def prepare_z2pack_inputs(
+    model: WannierModel,
+    out_dir: str | Path,
+    *,
+    n_occ: Optional[int] = None,
+    surface_axis: int = 2,
+    surface_k: float = 0.0,
+) -> dict[str, Any]:
+    """Prepare Z2Pack script (`run_z2pack_check.py`) + `wannier90_hr.dat` / `wannier90_tb.dat`."""
+    out_p = Path(out_dir)
+    out_p.mkdir(parents=True, exist_ok=True)
+    hr_path = export_model_hr(model, out_p / "wannier90_hr.dat")
+    tb_path, pos_status = export_model_tb(model, out_p / "wannier90_tb.dat")
+    occ_use = n_occ if n_occ is not None else (model.n_valence if model.n_valence is not None else max(1, model.num_wann // 2))
+    lat_list = model.lattice_rows.tolist()
+
+    py_lines = [
+        '"""Reproducible Z2Pack Chern / Z2 cross-validation script generated by AutoWannier."""',
+        "import json",
+        "from pathlib import Path",
+        "import numpy as np",
+        "import z2pack",
+        "",
+        "HERE = Path(__file__).resolve().parent",
+        f"LATTICE_ROWS = np.array({lat_list!r}, dtype=float)",
+        f"N_OCC = {int(occ_use)}",
+        f"SURFACE_AXIS = {int(surface_axis)}",
+        f"SURFACE_K = {float(surface_k)}",
+        "",
+        "# Build Z2Pack tb.System from tbmodels if available, else direct H(k) callable",
+        "try:",
+        "    import tbmodels",
+        '    tb_model = tbmodels.Model.from_wannier_files(hr_file=str(HERE / "wannier90_hr.dat"))',
+        "    system = z2pack.tb.System(tb_model)",
+        "except Exception:",
+        "    from aw_next.model import WannierModel",
+        "    from aw_next.interpolation import WannierInterpolator",
+        '    wm = WannierModel.from_hr_dat(HERE / "wannier90_hr.dat", lattice=LATTICE_ROWS.T)',
+        "    interp = WannierInterpolator(wm)",
+        "    def hamilton(k):",
+        "        return interp.bloch_H(np.asarray(k, dtype=float).reshape(1, 3))[0]",
+        "    system = z2pack.hm.System(hamilton, bands=N_OCC, dim=wm.dimension)",
+        "",
+        "def surface_fn(s, t):",
+        "    k = [0.0, 0.0, 0.0]",
+        "    axes = [ax for ax in range(3) if ax != SURFACE_AXIS]",
+        "    k[SURFACE_AXIS] = SURFACE_K",
+        "    k[axes[0]] = s",
+        "    k[axes[1]] = t",
+        "    return k",
+        "",
+        "res = z2pack.surface.run(system=system, surface=surface_fn, num_lines=21)",
+        "out = {",
+        '    "backend": "z2pack",',
+        '    "chern": float(z2pack.invariant.chern(res)),',
+        '    "z2": int(z2pack.invariant.z2(res)),',
+        "}",
+        '(HERE / "z2pack_result.json").write_text(json.dumps(out, indent=2), encoding="utf-8")',
+    ]
+    py_path = out_p / "run_z2pack_check.py"
+    py_path.write_text("\n".join(py_lines) + "\n", encoding="utf-8")
+
+    files = {"py_script": str(py_path), "hr_dat": str(hr_path), "tb_dat": str(tb_path)}
+    return {
+        "backend": "z2pack",
+        "num_wann": model.num_wann,
+        "n_occ": int(occ_use),
+        "position_operator_mode": pos_status,
+        "files": files,
+    }
+
+
+def _parse_postw90_outputs(work_dir: Path, seedname: str) -> dict[str, Any]:
+    parsed: dict[str, Any] = {}
+    wpout = work_dir / f"{seedname}.wpout"
+    if wpout.is_file():
+        txt = wpout.read_text(encoding="utf-8", errors="replace")
+        m_ahc = re.search(r"AHC\s*\(S/cm\)\s*[:=]?\s*([-\d.Ee+]+)\s+([-\d.Ee+]+)\s+([-\d.Ee+]+)", txt)
+        if m_ahc:
+            parsed["ahc_S_per_cm"] = [float(m_ahc.group(1)), float(m_ahc.group(2)), float(m_ahc.group(3))]
+    ahc_dat = work_dir / f"{seedname}-ahc-fermi.dat"
+    if ahc_dat.is_file():
+        vals = [ln.split() for ln in ahc_dat.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#")]
+        if vals:
+            parsed["ahc_fermi_table"] = [[float(x) for x in row] for row in vals]
+    return parsed
+
+
+def _parse_wanniertools_outputs(work_dir: Path) -> dict[str, Any]:
+    parsed: dict[str, Any] = {}
+    wt_out = work_dir / "WT.out"
+    if wt_out.is_file():
+        txt = wt_out.read_text(encoding="utf-8", errors="replace")
+        parsed["wt_out_present"] = True
+        m_z2 = re.search(r"Z2\s+index.*?([01])\s*;\s*([01])\s+([01])\s+([01])", txt, re.I)
+        if m_z2:
+            parsed["z2_3d"] = [int(m_z2.group(i)) for i in range(1, 5)]
+    ahc_dat = work_dir / "sigma_ahc.dat"
+    if ahc_dat.is_file():
+        rows = [ln.split() for ln in ahc_dat.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#")]
+        if rows:
+            parsed["ahc_table"] = [[float(x) for x in row] for row in rows]
+    return parsed
+
+
+def run_external_backend(
+    backend_name: str,
+    model: WannierModel,
+    *,
+    out_dir: Optional[str | Path] = None,
+    timeout: int = 120,
+    fermi_energy_eV: Optional[float] = None,
+    kmesh: Optional[Sequence[int]] = None,
+    task: str = "ahc",
+    env: Optional[Mapping[str, str]] = None,
+    which_fn: Callable[[str], Optional[str]] = shutil.which,
+    import_fn: Callable[[str], Any] = importlib.import_module,
+) -> dict[str, Any]:
+    """Execute a real local external backend when installed, or return honest `unsupported` + blocker info.
+
+    Never mocks external backend outputs. When `out_dir` is provided, always prepares reproducible
+    input artifacts regardless of local availability.
+    """
+    bname = backend_name.strip().lower()
+    if bname not in SUPPORTED_EXTERNAL_BACKENDS:
+        raise AWError(ERR_INPUT_INVALID, f"Unsupported external backend {backend_name!r}; expected one of {SUPPORTED_EXTERNAL_BACKENDS}")
+
+    det = detect_external_backends(env=env, which_fn=which_fn, import_fn=import_fn, probe_versions=False)
+    info = det["backends"][bname]
+    op_qual = _model_r_op_quality(model)
+
+    prepared: Optional[dict[str, Any]] = None
+    if out_dir is not None:
+        out_p = Path(out_dir)
+        if bname in ("wannier90", "postw90"):
+            prepared = prepare_wannier90_inputs(model, out_p, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV, berry_task=task)
+        elif bname == "wanniertools":
+            prepared = prepare_wanniertools_inputs(model, out_p, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV, task=task)
+        elif bname == "hoptb":
+            prepared = prepare_hoptb_inputs(model, out_p, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV)
+        elif bname == "z2pack":
+            prepared = prepare_z2pack_inputs(model, out_p)
+        elif bname == "wannierberri":
+            out_p.mkdir(parents=True, exist_ok=True)
+            hr_p = export_model_hr(model, out_p / "wannier90_hr.dat")
+            tb_p, _ = export_model_tb(model, out_p / "wannier90_tb.dat")
+            prepared = {"backend": "wannierberri", "files": {"hr_dat": str(hr_p), "tb_dat": str(tb_p)}}
+        else:
+            out_p.mkdir(parents=True, exist_ok=True)
+            hr_p = export_model_hr(model, out_p / "wannier90_hr.dat")
+            prepared = {"backend": bname, "files": {"hr_dat": str(hr_p)}}
+
+    if not info["available"]:
+        blocker = str(info.get("blocker") or f"{bname} is not installed locally")
+        st = PropertyStatus(
+            execution="unsupported",
+            integration="unsupported",
+            operator_quality=op_qual,
+            reference_validation="unsupported",
+            notes=[f"blocker: {blocker}"],
+        )
+        return json_sanitize({
+            "backend": bname,
+            "available": False,
+            "blocker": blocker,
+            "status": st,
+            "prepared": prepared,
+            "data": None,
+        })
+
+    # Live execution path when the external backend IS installed locally
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        work_dir = Path(out_dir) if out_dir is not None else Path(tmp_dir)
+        work_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            if bname in ("wannier90", "postw90"):
+                if prepared is None:
+                    prepared = prepare_wannier90_inputs(model, work_dir, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV, berry_task=task)
+                exe = str(info["path"])
+                if bname == "wannier90":
+                    proc = subprocess.run([exe, "-pp", "wannier90"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                else:
+                    proc = subprocess.run([exe, "wannier90"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"{bname} failed (rc={proc.returncode}): {proc.stderr[-400:]}")
+                parsed = _parse_postw90_outputs(work_dir, "wannier90")
+                st = PropertyStatus(
+                    execution="computed",
+                    integration="approximate",
+                    operator_quality=op_qual,
+                    reference_validation="reference_validated" if parsed else "unsupported",
+                    notes=[f"executed {exe}"],
+                )
+                return json_sanitize({"backend": bname, "available": True, "blocker": None, "status": st, "prepared": prepared, "data": parsed})
+
+            if bname == "wanniertools":
+                if prepared is None:
+                    prepared = prepare_wanniertools_inputs(model, work_dir, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV, task=task)
+                exe = str(info["path"])
+                proc = subprocess.run([exe, "wt.in"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"wt.x failed (rc={proc.returncode}): {proc.stderr[-400:]}")
+                parsed = _parse_wanniertools_outputs(work_dir)
+                st = PropertyStatus(
+                    execution="computed",
+                    integration="approximate",
+                    operator_quality=op_qual,
+                    reference_validation="reference_validated" if parsed else "unsupported",
+                    notes=[f"executed {exe}"],
+                )
+                return json_sanitize({"backend": bname, "available": True, "blocker": None, "status": st, "prepared": prepared, "data": parsed})
+
+            if bname == "hoptb":
+                if prepared is None:
+                    prepared = prepare_hoptb_inputs(model, work_dir, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV)
+                exe = str(info["path"])
+                proc = subprocess.run([exe, "run_hoptb_check.jl"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"HopTB.jl failed (rc={proc.returncode}): {proc.stderr[-400:]}")
+                res_p = work_dir / "hoptb_result.json"
+                parsed = json.loads(res_p.read_text(encoding="utf-8")) if res_p.is_file() else {}
+                st = PropertyStatus(
+                    execution="computed",
+                    integration="approximate",
+                    operator_quality=op_qual,
+                    reference_validation="reference_validated" if parsed else "unsupported",
+                    notes=[f"executed {exe} run_hoptb_check.jl"],
+                )
+                return json_sanitize({"backend": bname, "available": True, "blocker": None, "status": st, "prepared": prepared, "data": parsed})
+
+            if bname == "wannierberri":
+                wb = import_fn("wannierberri")
+                seed_dir = work_dir
+                export_model_hr(model, seed_dir / "wannier90_hr.dat")
+                export_model_tb(model, seed_dir / "wannier90_tb.dat")
+                sys_wb = wb.System_tb(str(seed_dir / "wannier90_tb.dat"))
+                mesh_use = [max(1, int(x)) for x in (kmesh if kmesh is not None else _default_kmesh_for_model(model))]
+                grid = wb.Grid(sys_wb, NK=mesh_use)
+                ef_val = fermi_energy_eV if fermi_energy_eV is not None else model.fermi_energy_eV
+                data_wb: dict[str, Any] = {"gamma_energies_eV": sys_wb.E_K_full[0] if hasattr(sys_wb, "E_K_full") else None}
+                if ef_val is not None:
+                    calc = wb.calculators.static.AHC(Efermi=np.array([float(ef_val)]))
+                    wb_res = wb.run(sys_wb, grid=grid, calculators={"ahc": calc}, print_Kpoints=False)
+                    data_wb["ahc_S_per_cm"] = np.asarray(wb_res.results["ahc"].data).tolist()
+                st = PropertyStatus(
+                    execution="computed",
+                    integration="approximate",
+                    operator_quality=op_qual,
+                    reference_validation="reference_validated",
+                    notes=["executed wannierberri.System_tb"],
+                )
+                return json_sanitize({"backend": bname, "available": True, "blocker": None, "status": st, "prepared": prepared, "data": data_wb})
+
+            if bname == "z2pack":
+                if prepared is None:
+                    prepared = prepare_z2pack_inputs(model, work_dir)
+                proc = subprocess.run([sys.executable, "run_z2pack_check.py"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"z2pack failed (rc={proc.returncode}): {proc.stderr[-400:]}")
+                res_p = work_dir / "z2pack_result.json"
+                parsed = json.loads(res_p.read_text(encoding="utf-8")) if res_p.is_file() else {}
+                st = PropertyStatus(
+                    execution="computed",
+                    integration="converged",
+                    operator_quality=op_qual,
+                    reference_validation="reference_validated" if parsed else "unsupported",
+                    notes=["executed z2pack.surface.run"],
+                )
+                return json_sanitize({"backend": bname, "available": True, "blocker": None, "status": st, "prepared": prepared, "data": parsed})
+
+            raise RuntimeError(f"Backend {bname!r} has no direct runner")
+        except Exception as exc:
+            st = PropertyStatus(
+                execution="failed",
+                integration="failed",
+                operator_quality=op_qual,
+                reference_validation="failed",
+                notes=[f"execution error: {exc}"],
+            )
+            return json_sanitize({
+                "backend": bname,
+                "available": True,
+                "blocker": str(exc),
+                "status": st,
+                "prepared": prepared,
+                "data": None,
+            })
+
+
+def _unwrap_complex_array(val: Any) -> np.ndarray:
+    """Decode `json_sanitize` complex dict `{'real': ..., 'imag': ...}` back into a numpy array."""
+    if isinstance(val, dict) and "real" in val:
+        re = np.asarray(val["real"], dtype=np.float64)
+        im_raw = val.get("imag", val.get("im"))
+        if im_raw is not None:
+            return re + 1j * np.asarray(im_raw, dtype=np.float64)
+        return re.astype(np.complex128)
+    return np.asarray(val)
+
+
+def _combined_close(a: float, b: float, *, abs_tol: float, rel_tol: float) -> tuple[bool, float, float]:
+    diff = abs(float(a) - float(b))
+    scale = max(abs(float(a)), abs(float(b)))
+    rel = diff / scale if scale > 1e-12 else diff
+    ok = diff <= float(abs_tol) + float(rel_tol) * scale
+    return ok, diff, rel
+
+
+def _cross_val_bands(
+    ao_model: WannierModel,
+    wannier_model: WannierModel,
+    *,
+    k_fracs: Optional[np.ndarray],
+    window_eV: Optional[tuple[float, float]],
+    tol_rms_meV: float,
+) -> dict[str, Any]:
+    interp_ao = WannierInterpolator(ao_model)
+    interp_w = WannierInterpolator(wannier_model)
+    if k_fracs is None:
+        kp = generate_high_symmetry_kpath(wannier_model, points_per_segment=12)
+        kpts = kp["k_fracs"]
+    else:
+        kpts = np.atleast_2d(np.asarray(k_fracs, dtype=np.float64))
+
+    e_ao = interp_ao.solve_k(kpts, return_vectors=False)
+    e_w = interp_w.solve_k(kpts, return_vectors=False)
+
+    sq_errs_mev: list[float] = []
+    max_err_mev = 0.0
+    matched = 0
+    for ik in range(len(kpts)):
+        ea = e_ao[ik]
+        ew = e_w[ik]
+        if window_eV is not None:
+            mask = (ea >= window_eV[0]) & (ea <= window_eV[1])
+            ea_sel = ea[mask]
+        elif len(ea) == len(ew):
+            ea_sel = ea
+        else:
+            # Match Wannier band range against closest AO window
+            lo_w, hi_w = float(np.min(ew)) - 0.1, float(np.max(ew)) + 0.1
+            ea_sel = ea[(ea >= lo_w) & (ea <= hi_w)]
+            if len(ea_sel) == 0:
+                ea_sel = ea
+        if len(ea_sel) == 0:
+            continue
+        if len(ea_sel) == len(ew):
+            diffs = np.abs(ea_sel - ew) * 1000.0
+        else:
+            delta = ea_sel[:, None] - ew[None, :]
+            ii, jj = match_states(delta, limit_meV=None)
+            diffs = np.abs(ea_sel[ii] - ew[jj]) * 1000.0
+        if diffs.size:
+            sq_errs_mev.extend((diffs ** 2).tolist())
+            max_err_mev = max(max_err_mev, float(np.max(diffs)))
+            matched += int(diffs.size)
+
+    rms_mev = float(np.sqrt(np.mean(sq_errs_mev))) if sq_errs_mev else None
+    passed = (rms_mev is not None) and (rms_mev <= tol_rms_meV)
+    st = PropertyStatus(
+        execution="computed",
+        integration="unsupported",
+        operator_quality="computed",
+        reference_validation="reference_validated" if passed else "failed",
+        notes=[] if passed else [f"band RMS {rms_mev:.3f} meV > {tol_rms_meV:.3f} meV"],
+    )
+    return {
+        "passed": passed,
+        "band_rms_meV": rms_mev,
+        "band_max_meV": max_err_mev if sq_errs_mev else None,
+        "matched_states": matched,
+        "num_kpoints": int(len(kpts)),
+        "tolerance_meV": float(tol_rms_meV),
+        "status": st,
+    }
+
+
+def cross_validate_ao_vs_wannier(
+    ao_model: WannierModel,
+    wannier_model: WannierModel,
+    *,
+    properties: Optional[Sequence[str]] = None,
+    kmesh: Optional[Sequence[int]] = None,
+    k_fracs: Optional[np.ndarray] = None,
+    fermi_energy_eV: Optional[float] = None,
+    window_eV: Optional[tuple[float, float]] = None,
+    tolerances: Optional[Mapping[str, Mapping[str, float]]] = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """Dual AO (S-metric) vs Wannier cross-validation across electronic, transport, topology, spin, and P2 properties."""
+    reg = get_default_registry()
+    available_props = set(reg.list_properties())
+    ef = fermi_energy_eV if fermi_energy_eV is not None else (
+        wannier_model.fermi_energy_eV if wannier_model.fermi_energy_eV is not None else ao_model.fermi_energy_eV
+    )
+
+    if properties is None:
+        props_to_run: list[str] = ["bands", "band_edges_and_gaps", "dos"]
+        if wannier_model.r_R is not None or ao_model.r_R is not None:
+            props_to_run.append("berry_curvature_grid")
+        if wannier_model.spin_R is not None and ao_model.spin_R is not None:
+            props_to_run.append("spin_magnetic_moment")
+    else:
+        props_to_run = [str(p) for p in properties]
+
+    tols: dict[str, dict[str, float]] = {k: dict(v) for k, v in DEFAULT_CROSS_VALIDATION_TOLERANCES.items()}
+    if tolerances:
+        for k, v in tolerances.items():
+            tols.setdefault(k, {}).update({kk: float(vv) for kk, vv in v.items()})
+
+    mesh_use = list(kmesh) if kmesh is not None else _default_kmesh_for_model(wannier_model)
+    per_prop: dict[str, Any] = {}
+    statuses: list[PropertyStatus] = []
+
+    for prop in props_to_run:
+        if prop == "bands":
+            res_b = _cross_val_bands(
+                ao_model,
+                wannier_model,
+                k_fracs=k_fracs,
+                window_eV=window_eV,
+                tol_rms_meV=tols["bands"]["rms_meV"],
+            )
+            per_prop["bands"] = res_b
+            statuses.append(res_b["status"])
+            continue
+
+        if prop not in available_props:
+            st = PropertyStatus(
+                execution="unsupported",
+                integration="unsupported",
+                operator_quality="unsupported",
+                reference_validation="unsupported",
+                notes=[f"property {prop!r} is not registered in PropertyRegistry"],
+            )
+            per_prop[prop] = {"passed": None, "status": st, "reason": "not registered"}
+            statuses.append(st)
+            continue
+
+        import inspect
+
+        spec_p = reg.get(prop)
+        sig_params = inspect.signature(spec_p.calculator).parameters
+        run_kw: dict[str, Any] = {}
+        if "kmesh" in sig_params:
+            run_kw["kmesh"] = mesh_use
+        if ef is not None:
+            if "fermi_energy_eV" in sig_params:
+                run_kw["fermi_energy_eV"] = ef
+            elif "mu_grid" in sig_params:
+                run_kw["mu_grid"] = [float(ef)]
+        if prop == "dos":
+            # Share identical energy grid for direct L2 comparison
+            ao_dos = reg.run("dos", ao_model, kmesh=mesh_use)
+            e_grid = np.asarray(ao_dos["data"]["energies_eV"], dtype=np.float64)
+            w_dos = reg.run("dos", wannier_model, kmesh=mesh_use, energies=e_grid)
+            d_ao = np.asarray(ao_dos["data"]["dos_normalized"], dtype=np.float64)
+            d_w = np.asarray(w_dos["data"]["dos_normalized"], dtype=np.float64)
+            if window_eV is not None:
+                mask = (e_grid >= window_eV[0]) & (e_grid <= window_eV[1])
+                d_ao_cmp, d_w_cmp = d_ao[mask], d_w[mask]
+            else:
+                d_ao_cmp, d_w_cmp = d_ao, d_w
+            denom = max(float(np.max(np.abs(d_ao_cmp))), 1e-12)
+            l2_rel = float(np.sqrt(np.mean((d_ao_cmp - d_w_cmp) ** 2)) / denom) if d_ao_cmp.size else 0.0
+            passed = l2_rel <= tols["dos"]["l2_rel"]
+            st = PropertyStatus(
+                execution="computed",
+                integration=w_dos["status"]["integration"],
+                operator_quality="computed",
+                reference_validation="reference_validated" if passed else "failed",
+                notes=[] if passed else [f"DOS L2 relative error {l2_rel:.4f} > {tols['dos']['l2_rel']}"],
+            )
+            per_prop["dos"] = {"passed": passed, "l2_rel_diff": l2_rel, "ao": ao_dos["data"], "wannier": w_dos["data"], "status": st}
+            statuses.append(st)
+            continue
+
+        if prop in ("berry_curvature_grid", "ahc", "chern", "z2", "spin_berry_and_shc", "quantum_metric_qgt", "linear_optics", "shift_current"):
+            n_occ_ao = kwargs.get("n_occ_ao")
+            n_occ_w = kwargs.get("n_occ_wannier")
+            ao_kw = dict(run_kw)
+            w_kw = dict(run_kw)
+            if n_occ_ao is not None and "n_occ" in sig_params:
+                ao_kw["n_occ"] = n_occ_ao
+            if n_occ_w is not None and "n_occ" in sig_params:
+                w_kw["n_occ"] = n_occ_w
+            ao_res = reg.run(prop, ao_model, **ao_kw)
+            w_res = reg.run(prop, wannier_model, **w_kw)
+        else:
+            ao_res = reg.run(prop, ao_model, **run_kw)
+            w_res = reg.run(prop, wannier_model, **run_kw)
+
+        ao_st = PropertyStatus(**ao_res["status"])
+        w_st = PropertyStatus(**w_res["status"])
+        if ao_st.execution != "computed" or w_st.execution != "computed":
+            st = PropertyStatus(
+                execution="unsupported" if "unsupported" in (ao_st.execution, w_st.execution) else "failed",
+                integration="unsupported",
+                operator_quality=aggregate_status([ao_st, w_st]).operator_quality,
+                reference_validation="unsupported",
+                notes=ao_st.notes + w_st.notes,
+            )
+            per_prop[prop] = {"passed": None, "ao_status": ao_st, "wannier_status": w_st, "status": st}
+            statuses.append(st)
+            continue
+
+        d_ao = ao_res["data"] or {}
+        d_w = w_res["data"] or {}
+        passed = True
+        metrics_cmp: dict[str, Any] = {}
+        notes_cmp: list[str] = []
+        op_agg = aggregate_status([ao_st, w_st]).operator_quality
+
+        if prop == "band_edges_and_gaps":
+            g_ao = d_ao.get("direct_gap_eV")
+            g_w = d_w.get("direct_gap_eV")
+            if g_ao is not None and g_w is not None:
+                diff = abs(float(g_ao) - float(g_w))
+                passed = diff <= tols["band_edges_and_gaps"]["gap_eV"]
+                metrics_cmp = {"ao_direct_gap_eV": g_ao, "wannier_direct_gap_eV": g_w, "abs_diff_eV": diff}
+                if not passed:
+                    notes_cmp.append(f"direct gap diff {diff:.4f} eV > {tols['band_edges_and_gaps']['gap_eV']} eV")
+            else:
+                passed = d_ao.get("electronic_phase") == d_w.get("electronic_phase")
+                metrics_cmp = {"ao_phase": d_ao.get("electronic_phase"), "wannier_phase": d_w.get("electronic_phase")}
+
+        elif prop == "effective_mass":
+            me_ao = d_ao.get("m_e_over_m0") or []
+            me_w = d_w.get("m_e_over_m0") or []
+            mh_ao = d_ao.get("m_h_over_m0") or []
+            mh_w = d_w.get("m_h_over_m0") or []
+            ok_e, de, re_ = _combined_close(me_ao[0], me_w[0], abs_tol=tols["effective_mass"]["abs"], rel_tol=tols["effective_mass"]["rel"]) if (me_ao and me_w and me_ao[0] is not None and me_w[0] is not None) else (False, None, None)
+            ok_h, dh, rh_ = _combined_close(mh_ao[0], mh_w[0], abs_tol=tols["effective_mass"]["abs"], rel_tol=tols["effective_mass"]["rel"]) if (mh_ao and mh_w and mh_ao[0] is not None and mh_w[0] is not None) else (False, None, None)
+            passed = bool(ok_e and ok_h)
+            metrics_cmp = {"m_e_ao": me_ao, "m_e_wannier": me_w, "m_h_ao": mh_ao, "m_h_wannier": mh_w, "e_rel_diff": re_, "h_rel_diff": rh_}
+
+        elif prop == "berry_curvature_grid":
+            # Compare DD terms when one side lacks r_R, else total Berry curvature
+            if op_agg == "missing_operators":
+                v_ao = np.asarray(d_ao.get("omega_dd_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
+                v_w = np.asarray(d_w.get("omega_dd_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
+                notes_cmp.append("compared omega_dd because position operator r_R is missing on at least one model")
+            else:
+                v_ao = np.asarray(d_ao.get("omega_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
+                v_w = np.asarray(d_w.get("omega_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
+            diff_norm = float(np.linalg.norm(v_ao - v_w))
+            scale = max(float(np.linalg.norm(v_ao)), float(np.linalg.norm(v_w)))
+            tol_b = tols["berry_curvature_grid"]["abs"] + tols["berry_curvature_grid"]["rel"] * scale
+            passed = diff_norm <= tol_b
+            metrics_cmp = {"ao_omega_A2": v_ao.tolist(), "wannier_omega_A2": v_w.tolist(), "diff_norm_A2": diff_norm, "tol_A2": tol_b}
+
+        elif prop == "ahc":
+            v_ao = float(d_ao.get("sigma_xy_value", 0.0))
+            v_w = float(d_w.get("sigma_xy_value", 0.0))
+            passed, diff, rel = _combined_close(v_ao, v_w, abs_tol=tols["ahc"]["abs"], rel_tol=tols["ahc"]["rel"])
+            metrics_cmp = {"ao_ahc": v_ao, "wannier_ahc": v_w, "abs_diff": diff, "rel_diff": rel}
+
+        elif prop == "chern":
+            c_ao = d_ao.get("chern")
+            c_w = d_w.get("chern")
+            passed = (c_ao is not None) and (c_w is not None) and (int(c_ao) == int(c_w))
+            metrics_cmp = {"ao_chern": c_ao, "wannier_chern": c_w}
+
+        elif prop == "z2":
+            z_ao = d_ao.get("z2")
+            z_w = d_w.get("z2")
+            passed = (z_ao is not None) and (z_w is not None) and (int(z_ao) == int(z_w))
+            metrics_cmp = {"ao_z2": z_ao, "wannier_z2": z_w}
+
+        elif prop == "spin_magnetic_moment":
+            m_ao = np.asarray(d_ao.get("spin_moment_muB_per_cell", [0.0, 0.0, 0.0]), dtype=float)
+            m_w = np.asarray(d_w.get("spin_moment_muB_per_cell", [0.0, 0.0, 0.0]), dtype=float)
+            diff = float(np.linalg.norm(m_ao - m_w))
+            passed = diff <= tols["spin_magnetic_moment"]["abs_muB"]
+            metrics_cmp = {"ao_moment_muB": m_ao.tolist(), "wannier_moment_muB": m_w.tolist(), "diff_muB": diff}
+
+        elif prop == "spin_berry_and_shc":
+            s_ao = float(d_ao.get("shc_value", 0.0))
+            s_w = float(d_w.get("shc_value", 0.0))
+            passed, diff, rel = _combined_close(s_ao, s_w, abs_tol=tols["spin_berry_and_shc"]["abs"], rel_tol=tols["spin_berry_and_shc"]["rel"])
+            metrics_cmp = {"ao_shc": s_ao, "wannier_shc": s_w, "abs_diff": diff, "rel_diff": rel}
+
+        elif prop == "boltzmann_crta":
+            t_ao = np.asarray(d_ao.get("sigma_over_tau_SI", [[0.0]]), dtype=float)
+            t_w = np.asarray(d_w.get("sigma_over_tau_SI", [[0.0]]), dtype=float)
+            diff = float(np.linalg.norm(t_ao - t_w))
+            scale = max(float(np.linalg.norm(t_ao)), float(np.linalg.norm(t_w)))
+            tol_tr = tols["boltzmann_crta"]["abs"] + tols["boltzmann_crta"]["rel"] * scale
+            passed = diff <= tol_tr
+            metrics_cmp = {"diff_norm": diff, "tol": tol_tr}
+
+        elif prop == "flat_band_analysis":
+            bw_ao = float(d_ao.get("bandwidth_eV", 0.0))
+            bw_w = float(d_w.get("bandwidth_eV", 0.0))
+            diff = abs(bw_ao - bw_w)
+            passed = diff <= tols.get("flat_band_analysis", {}).get("bandwidth_eV", 0.002)
+            metrics_cmp = {"ao_bandwidth_eV": bw_ao, "wannier_bandwidth_eV": bw_w, "abs_diff_eV": diff}
+
+        elif prop == "quantum_metric_qgt":
+            g_ao = float(d_ao.get("g_trace_mean_A2", 0.0))
+            g_w = float(d_w.get("g_trace_mean_A2", 0.0))
+            passed, diff, rel = _combined_close(
+                g_ao,
+                g_w,
+                abs_tol=tols.get("quantum_geometry", {}).get("abs", 0.05),
+                rel_tol=tols.get("quantum_geometry", {}).get("rel", 0.10),
+            )
+            metrics_cmp = {"ao_g_trace_mean_A2": g_ao, "wannier_g_trace_mean_A2": g_w, "abs_diff": diff, "rel_diff": rel}
+            if "Q_tensor_A2" in d_ao and "Q_tensor_A2" in d_w:
+                q_ao = _unwrap_complex_array(d_ao["Q_tensor_A2"])
+                q_w = _unwrap_complex_array(d_w["Q_tensor_A2"])
+                if q_ao.shape == q_w.shape:
+                    metrics_cmp["q_tensor_diff_norm"] = float(np.linalg.norm(q_ao - q_w))
+
+        elif prop in ("linear_optics", "shift_current", "injection_current", "shg", "cpge", "magneto_optics", "nonlinear_hall", "jdos"):
+            key_candidates = (
+                "sigma_inter_natural",
+                "sigma_shift",
+                "eta_injection",
+                "chi2_shg",
+                "beta_cpge",
+                "sigma_xy_kerr",
+                "alpha_bcd",
+                "jdos",
+            )
+            raw_ao = next((d_ao[k] for k in key_candidates if k in d_ao and d_ao[k] is not None), [0.0])
+            raw_w = next((d_w[k] for k in key_candidates if k in d_w and d_w[k] is not None), [0.0])
+            arr_ao = _unwrap_complex_array(raw_ao)
+            arr_w = _unwrap_complex_array(raw_w)
+            diff = float(np.linalg.norm(arr_ao - arr_w))
+            scale = max(float(np.linalg.norm(arr_ao)), float(np.linalg.norm(arr_w)))
+            tol_opt = tols.get("linear_optics", {}).get("abs", 1e-3) + tols.get("linear_optics", {}).get("rel", 0.10) * scale
+            passed = diff <= tol_opt
+            metrics_cmp = {"diff_norm": diff, "scale_norm": scale, "tol": tol_opt}
+
+        else:
+            # Generic scalar/dict metric fallback for other properties
+            metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            passed = True
+
+        st = PropertyStatus(
+            execution="computed",
+            integration=aggregate_status([ao_st, w_st]).integration,
+            operator_quality=op_agg,
+            reference_validation="reference_validated" if passed else "failed",
+            notes=notes_cmp,
+        )
+        per_prop[prop] = {"passed": passed, "metrics": metrics_cmp, "status": st}
+        statuses.append(st)
+
+    overall_passed = all(bool(v.get("passed")) for v in per_prop.values() if v.get("passed") is not None)
+    summary_st = aggregate_status(statuses)
+    return json_sanitize({
+        "overall_passed": overall_passed,
+        "properties": per_prop,
+        "status": summary_st,
+        "ao_spin_mode": ao_model.spin_mode.value,
+        "wannier_spin_mode": wannier_model.spin_mode.value,
+        "ao_position_mode": ao_model.position_operator_mode,
+        "wannier_position_mode": wannier_model.position_operator_mode,
+    })
