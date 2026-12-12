@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Optional
 
@@ -38,10 +39,12 @@ from .metrics import Evaluator, compute_orbital_character_overlap_error, run_phy
 from .search import (
     CandidateGenerator,
     SuccessiveHalvingScheduler,
+    build_evaluation_scope,
     holdout_points,
     points_disjoint_from_mesh,
     selection_points,
 )
+from .wannier.init import detect_semicore_exclusion
 from .wannier.export import (
     eval_hr_bloch,
     read_wannier_hr,
@@ -556,7 +559,10 @@ def build_command(
                 raise AWError(ERR_EMPTY_WINDOW, "Empty target window: no eigenstates inside target energy range")
 
             frozen_ids = [list(t) for t in target_ids]
+            active_ids, semicore_cutoff_eV, semicore_excluded = detect_semicore_exclusion(E_train, target_ids)
             report["target_window_eV"] = list(win) if win is not None else None
+            report["semicore_excluded_bands"] = semicore_excluded
+            report["semicore_cutoff_eV"] = semicore_cutoff_eV
 
             # Selection & Holdout sets (strictly separated unless Gamma-only [1, 1, 1])
             is_gamma_only = all(m == 1 for m in mesh)
@@ -588,7 +594,7 @@ def build_command(
                     refs_full.append([float(x) for x in e])
                 return refs_tgt, refs_ef2, refs_full
 
-            sel_refs, _, _ = _extract_refs(sel_pts)
+            sel_refs, sel_ef2, sel_full = _extract_refs(sel_pts)
             hold_refs, hold_ef2, hold_full = _extract_refs(hold_pts)
 
             # Build neighbor kpoints
@@ -619,6 +625,30 @@ def build_command(
             )
 
             out_p.mkdir(parents=True, exist_ok=True)
+            sel_scope = build_evaluation_scope(
+                sel_pts,
+                sel_refs,
+                ef=eff_ef,
+                true_ef=ef,
+                window=win,
+                hw=hw,
+                eval_cfg=cfg.evaluation,
+            )
+            sel_ref_obj = {
+                "points": sel_pts.tolist(),
+                "ef": eff_ef,
+                "true_ef": ef,
+                "window": list(win) if win is not None else None,
+                "hw": hw,
+                "ref": sel_refs,
+                "ref_ef2": sel_ef2,
+                "ref_full": sel_full,
+                "evaluation_set": "selection",
+                "evaluation": asdict(cfg.evaluation),
+                "evaluation_scope": sel_scope,
+            }
+            (out_p / "reference_selection.json").write_text(json.dumps(sel_ref_obj, indent=2), encoding="utf-8")
+
             scheduler = SuccessiveHalvingScheduler(
                 eta=2,
                 rung0_iters=min(30, int(cfg.params["subspace_opt_iters"])),
@@ -637,17 +667,24 @@ def build_command(
                 kpoints=kpoints,
                 frozen_ids=frozen_ids,
                 target_ids=target_ids,
+                active_ids=active_ids,
                 eff_ef=eff_ef,
+                true_ef=ef,
                 sel_points=sel_pts,
                 sel_ref_targets=sel_refs,
+                sel_ref_full=sel_full,
                 sel_window=win,
+                sel_hw=hw,
                 sel_evaluator=sel_eval,
+                tolerance_meV=tol_meV,
+                max_ghost_states=max_ghosts,
                 log_path=out_p / "search_log.jsonl",
             )
 
             report["num_wann"] = winner.spec.num_wann
             report["winner_candidate"] = winner.spec.candidate_id
             report["search_candidates_evaluated"] = len(all_records)
+            report["selection_metrics"] = winner.selection_metrics
 
             # Export REQUIRED_FILES
             cells, degs, H_R_wann = write_wannier_hr(
@@ -691,6 +728,16 @@ def build_command(
                 "ref_ef2": hold_ef2,
                 "ref_full": hold_full,
                 "evaluation_set": "gamma_only" if is_gamma_only else ("holdout" if use_holdout else "selection"),
+                "evaluation": asdict(cfg.evaluation),
+                "evaluation_scope": build_evaluation_scope(
+                    hold_pts,
+                    hold_refs,
+                    ef=eff_ef,
+                    true_ef=ef,
+                    window=win,
+                    hw=hw,
+                    eval_cfg=cfg.evaluation,
+                ),
             }
             (out_p / "reference.json").write_text(json.dumps(ref_obj, indent=2), encoding="utf-8")
 

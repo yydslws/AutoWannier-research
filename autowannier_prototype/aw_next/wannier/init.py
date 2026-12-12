@@ -107,6 +107,78 @@ def frozen_indices(
     return [int(i) for i in np.where((e >= fermi + lo) & (e <= fermi + hi))[0]]
 
 
+def detect_semicore_exclusion(
+    E_list: list[np.ndarray],
+    target_ids: list[list[int]],
+    *,
+    gap_threshold_eV: float = 6.0,
+) -> tuple[list[list[int]], Optional[float], int]:
+    """Identify isolated deep-semicore bands separated by a global gap >= gap_threshold_eV below target bands.
+
+    Returns (active_ids_per_k, semicore_cutoff_eV, n_excluded_bands).
+    """
+    nk = len(E_list)
+    if nk == 0:
+        return [], None, 0
+    all_tids = [b for tids in target_ids for b in tids]
+    if not all_tids:
+        return [list(range(len(e))) for e in E_list], None, 0
+
+    lengths = {len(e) for e in E_list}
+    if len(lengths) == 1:
+        nb = next(iter(lengths))
+        b_tgt_min = min(all_tids)
+        cut_band = -1
+        for b in range(b_tgt_min - 1, -1, -1):
+            e_top = max(float(e[b]) for e in E_list)
+            e_bot_next = min(float(e[b + 1]) for e in E_list)
+            if (e_bot_next - e_top) >= gap_threshold_eV:
+                cut_band = b
+                break
+        if cut_band >= 0:
+            cutoff_eV = 0.5 * (
+                max(float(e[cut_band]) for e in E_list)
+                + min(float(e[cut_band + 1]) for e in E_list)
+            )
+            active = [list(range(cut_band + 1, nb)) for _ in range(nk)]
+            return active, cutoff_eV, cut_band + 1
+    return [list(range(len(e))) for e in E_list], None, 0
+
+
+def detect_isolated_manifold(
+    E_list: list[np.ndarray],
+    target_ids: list[list[int]],
+    *,
+    min_direct_gap_eV: float = 0.25,
+    max_nw: int = 64,
+) -> Optional[tuple[int, int]]:
+    """Find the minimal contiguous band group [b_lo, b_hi] enclosing all target_ids separated by direct local gaps.
+
+    A band group separated by min_k (E_{b_lo}(k) - E_{b_lo-1}(k)) >= min_direct_gap_eV below and
+    min_k (E_{b_hi+1}(k) - E_{b_hi}(k)) >= min_direct_gap_eV above is an exact isolated composite
+    manifold on which pure unitary-gauge MLWF has zero disentanglement error and zero ghost states.
+    """
+    if not E_list:
+        return None
+    lengths = {len(e) for e in E_list}
+    if len(lengths) != 1:
+        return None
+    nb = next(iter(lengths))
+    all_tids = [b for tids in target_ids for b in tids]
+    if not all_tids:
+        return None
+    b_lo = min(all_tids)
+    b_hi = max(all_tids)
+    while b_lo > 0 and min(float(e[b_lo] - e[b_lo - 1]) for e in E_list) < min_direct_gap_eV:
+        b_lo -= 1
+    while b_hi < nb - 1 and min(float(e[b_hi + 1] - e[b_hi]) for e in E_list) < min_direct_gap_eV:
+        b_hi += 1
+    nw = b_hi - b_lo + 1
+    if nw <= 0 or nw >= nb or nw > max_nw:
+        return None
+    return (b_lo, b_hi)
+
+
 def frozen_complete(
     U0: np.ndarray,
     X: np.ndarray,
@@ -118,6 +190,7 @@ def frozen_complete(
     align: bool = True,
     bounds: Optional[tuple[float, float]] = None,
     indices: Optional[list[int]] = None,
+    active_indices: Optional[list[int]] = None,
     allow_rank_deficient_alignment: bool = True,
 ) -> tuple[np.ndarray, dict[str, Any]]:
     """Keep specified eigenstates exact (||(I - U U^H) F||_F <= 1e-8) and complete the remaining subspace."""
@@ -138,8 +211,12 @@ def frozen_complete(
         }
 
     F = np.eye(nb, dtype=np.complex128)[:, frozen]
-    unfrozen = [i for i in range(nb) if i not in frozen]
+    pool = sorted(set(active_indices) | set(frozen)) if active_indices is not None else list(range(nb))
+    unfrozen = [i for i in pool if i not in frozen]
     nr = nw - nf
+    if len(unfrozen) < nr:
+        # Fall back to full band pool if active subset is smaller than requested num_wann
+        unfrozen = [i for i in range(nb) if i not in frozen]
     if len(unfrozen) < nr:
         raise AWError(ERR_RUNTIME, f"Insufficient unfrozen bands ({len(unfrozen)} < {nr})")
 
@@ -216,16 +293,25 @@ def scdm_init(
     anchor: str = "optimal",
     frozen_ids: Optional[list[list[int]]] = None,
     frozen_bounds: Optional[tuple[float, float]] = None,
+    active_ids: Optional[list[list[int]]] = None,
     fermi: float = 0.0,
     allow_rank_deficient_init: bool = True,
     fixed_columns: Optional[list[int]] = None,
 ) -> tuple[list[np.ndarray], dict[str, Any]]:
     """Construct initial Wannier subspace frames U_init[k] (nb x nw) via SCDM-k."""
     nk = len(C_list)
-    X_list = [
-        weighted_adjoint(C_list[k], scdm_weights(E_list[k], kernel, mu, sigma), overlap=S_list[k], basis=basis)
-        for k in range(nk)
-    ]
+    weights_list: list[np.ndarray] = []
+    X_list: list[np.ndarray] = []
+    for k in range(nk):
+        w_k = scdm_weights(E_list[k], kernel, mu, sigma)
+        if active_ids is not None:
+            mask = np.zeros(len(E_list[k]), dtype=bool)
+            mask[active_ids[k]] = True
+            if frozen_ids is not None:
+                mask[frozen_ids[k]] = True
+            w_k = np.where(mask, w_k, 0.0)
+        weights_list.append(w_k)
+        X_list.append(weighted_adjoint(C_list[k], w_k, overlap=S_list[k], basis=basis))
     selected, candidates = select_columns(X_list, nw, anchor=anchor, fixed_columns=fixed_columns)
     cols = selected["columns"]
     U_list: list[np.ndarray] = []
@@ -243,8 +329,9 @@ def scdm_init(
     frozen_audit: list[dict[str, Any]] = []
     if frozen_ids is not None or frozen_bounds is not None:
         for k in range(nk):
-            w_k = scdm_weights(E_list[k], kernel, mu, sigma)
+            w_k = weights_list[k]
             ids_k = frozen_ids[k] if frozen_ids is not None else None
+            act_k = active_ids[k] if active_ids is not None else None
             U_k, aud = frozen_complete(
                 U_list[k],
                 X_list[k][:, cols],
@@ -255,6 +342,7 @@ def scdm_init(
                 align=True,
                 bounds=frozen_bounds,
                 indices=ids_k,
+                active_indices=act_k,
             )
             U_list[k] = U_k
             frozen_audit.append(aud)
@@ -298,14 +386,12 @@ def select_pdwf_projector_sets(
     orb_w = np.zeros(n_ao, dtype=np.float64)
     for k in ks_use:
         nb_k = C_list[k].shape[1]
-        tset = set(target_ids[k])
-        tids = list(range(max(target_ids[k]) + 1)) if target_ids[k] else list(range(nb_k))
+        tids = list(target_ids[k]) if target_ids[k] else list(range(nb_k))
         Sk = 0.5 * (S_list[k] + S_list[k].conj().T)
         vals, vecs = la.eigh(Sk)
         S_half = vecs @ (np.sqrt(np.maximum(vals, 0.0))[:, None] * vecs.conj().T)
         C_low = S_half @ C_list[k][:, tids]
-        weights = np.array([2.0 if b in tset else 1.0 for b in tids], dtype=np.float64)
-        orb_w += np.sum(weights[None, :] * (np.abs(C_low) ** 2), axis=1)
+        orb_w += np.sum(np.abs(C_low) ** 2, axis=1)
     orb_w /= max(1, len(ks_use))
 
     groups: dict[tuple[str, int, int], list[OrbitalShell]] = {}
@@ -354,11 +440,12 @@ def pdwf_init(
     projector_ids: list[int],
     *,
     mandatory_frozen_ids: Optional[list[list[int]]] = None,
+    active_ids: Optional[list[list[int]]] = None,
     pmax: float = 0.95,
     pmin: float = 0.05,
     froz_max_eV: Optional[float] = None,
 ) -> tuple[list[np.ndarray], list[list[int]], list[list[int]], dict[str, Any]]:
-    """PDWF initial subspace (Qiao, Pizzi & Marzari 2023) in non-orthogonal AO basis."""
+    """PDWF initial subspace (Qiao, Pizzi & Marzari 2023) in non-orthogonal AO basis with Lowdin gauge alignment."""
     ids = [int(i) for i in projector_ids]
     nw = len(ids)
     nk = len(E_list)
@@ -378,14 +465,23 @@ def pdwf_init(
             raise AWError(ERR_RUNTIME, f"PDWF projector overlap S_II is singular at k={k}")
         isq = vecs @ ((1.0 / np.sqrt(vals))[:, None] * vecs.conj().T)
         A = (isq @ X).conj().T  # shape (nb_k, nw)
-        p = np.sum(np.abs(A) ** 2, axis=1)
 
         must_k = sorted(set(mandatory_frozen_ids[k])) if mandatory_frozen_ids is not None else []
         if len(must_k) > nw:
             raise AWError(ERR_RUNTIME, f"PDWF mandatory frozen count {len(must_k)} exceeds num_wann={nw} at k={k}")
-        extra_mask = p >= pmax
+
+        active_set = set(active_ids[k]) | set(must_k) if active_ids is not None else set(range(nb_k))
+        if len(active_set) < nw:
+            active_set = set(range(nb_k))
+        active_mask = np.zeros(nb_k, dtype=bool)
+        active_mask[sorted(active_set)] = True
+
+        A_eff = np.where(active_mask[:, None], A, 0.0)
+        p = np.sum(np.abs(A_eff) ** 2, axis=1)
+
+        extra_mask = (p >= pmax) & active_mask
         if froz_max_eV is not None:
-            extra_mask = extra_mask | (E_list[k] <= froz_max_eV)
+            extra_mask = extra_mask | ((E_list[k] <= froz_max_eV) & active_mask)
         extra_fr = [int(b) for b in np.where(extra_mask)[0] if b not in must_k]
         if len(must_k) + len(extra_fr) > nw:
             keep_extra = nw - len(must_k)
@@ -395,12 +491,12 @@ def pdwf_init(
         else:
             fr = sorted(must_k + extra_fr)
 
-        ou = sorted(set(int(b) for b in np.where(p >= pmin)[0]) | set(fr))
+        ou = sorted(set(int(b) for b in np.where((p >= pmin) & active_mask)[0]) | set(fr))
         free = [b for b in ou if b not in fr]
         nr = nw - len(fr)
-        min_free = min(nb_k - len(fr), nr + 2 if nr > 0 else 0)
+        min_free = min(len(active_set) - len(fr), nr + 2 if nr > 0 else 0)
         if len(free) < min_free:
-            rem = [b for b in range(nb_k) if b not in ou]
+            rem = [b for b in sorted(active_set) if b not in ou]
             rem.sort(key=lambda b: float(p[b]), reverse=True)
             ou = sorted(ou + rem[: min_free - len(free)])
             free = [b for b in ou if b not in fr]
@@ -408,12 +504,16 @@ def pdwf_init(
         if len(free) < nr:
             raise AWError(ERR_RUNTIME, f"PDWF outer manifold has fewer free states than needed at k={k}")
 
-        Uk = np.zeros((nb_k, nw), dtype=np.complex128)
+        Qk = np.zeros((nb_k, nw), dtype=np.complex128)
         for j, b in enumerate(fr):
-            Uk[b, j] = 1.0
+            Qk[b, j] = 1.0
         if nr > 0:
-            u_f, _, _ = la.svd(A[free, :], full_matrices=True)
-            Uk[free, len(fr) :] = u_f[:, :nr]
+            u_f, _, _ = la.svd(A_eff[free, :], full_matrices=True)
+            Qk[free, len(fr) :] = u_f[:, :nr]
+        # Smooth Lowdin gauge alignment to the atomic trial orbitals A:
+        # C(k) @ Uk = C(k) @ Qk @ polar(Qk^H A) is covariant and independent of arbitrary Bloch phases.
+        u_p, _, vh_p = la.svd(Qk.conj().T @ A_eff, full_matrices=True)
+        Uk = Qk @ (u_p @ vh_p)
         U_list.append(Uk)
         frozen_all.append(fr)
         outer_all.append(ou)

@@ -78,9 +78,18 @@ def test_cli_build_and_check_end_to_end_exit_0_and_3(tmp_path: Path) -> None:
     assert (out_pass / "report.json").is_file()
     assert (out_pass / "report.md").is_file()
     assert (out_pass / "search_log.jsonl").is_file()
+    assert (out_pass / "reference_selection.json").is_file()
 
     report = json.loads((out_pass / "report.json").read_text(encoding="utf-8"))
     metrics = json.loads((out_pass / "metrics.json").read_text(encoding="utf-8"))
+    ref_sel = json.loads((out_pass / "reference_selection.json").read_text(encoding="utf-8"))
+    ref_hold = json.loads((out_pass / "reference.json").read_text(encoding="utf-8"))
+    assert ref_sel["evaluation_set"] == "selection"
+    assert ref_hold["evaluation_set"] == "holdout"
+    assert "evaluation" in ref_sel and "evaluation_scope" in ref_sel
+    assert "evaluation" in ref_hold and "evaluation_scope" in ref_hold
+    assert ref_sel["points"] != ref_hold["points"]
+    assert "selection_metrics" in report and report["selection_metrics"].get("evaluation_set") == "selection"
     assert report["status"] == "passed"
     assert report["exit_code"] == EXIT_PASSED
     assert metrics["ghosts_total"] == 0
@@ -91,12 +100,12 @@ def test_cli_build_and_check_end_to_end_exit_0_and_3(tmp_path: Path) -> None:
     assert metrics["orbital_character_overlap_error"] is not None
     assert metrics["position_operator_quality"] == "finite_diff_fallback"
 
-    # Downstream physics check -> exit 0
+    # Downstream physics check -> exit 0 (pure valence model must NOT be misclassified as metal)
     proc_chk = _run_cli("check", str(out_pass), "--kgrid", "16")
     assert proc_chk.returncode == EXIT_PASSED, proc_chk.stderr
     chk_data = json.loads((out_pass / "physics_check.json").read_text(encoding="utf-8"))
     assert "hr_realspace_decay" in chk_data
-    assert chk_data["electronic_phase"] in ("insulator_or_semiconductor", "metal")
+    assert chk_data["electronic_phase"] in ("insulator_or_semiconductor", "valence_only_model")
 
     # Strict impossible tolerance -> exit 3 (quality_failed)
     out_qfail = tmp_path / "out_qfail"

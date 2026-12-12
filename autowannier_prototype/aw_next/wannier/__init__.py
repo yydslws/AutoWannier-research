@@ -11,6 +11,8 @@ from .export import (
     write_wannier_tb,
 )
 from .init import (
+    detect_isolated_manifold,
+    detect_semicore_exclusion,
     frozen_complete,
     frozen_indices,
     pdwf_init,
@@ -51,6 +53,8 @@ __all__ = [
     "compute_spread_and_grad",
     "compute_ws_cells",
     "construct_kmesh",
+    "detect_isolated_manifold",
+    "detect_semicore_exclusion",
     "eval_hr_bloch",
     "frozen_complete",
     "frozen_indices",

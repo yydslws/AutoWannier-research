@@ -251,3 +251,94 @@ def test_pdwf_shells_tb_position_and_evaluator(tmp_path: Path) -> None:
     assert m["ghosts_total"] == 0
     assert m["edge_to_origin_ratio"] >= 0.0
     assert m["position_operator_quality"] == "exact"
+
+
+def test_squared_cost_breaks_absolute_tie_and_max_cardinality() -> None:
+    # From feat/six-metrics-1212: target=[0, 10 meV], wann=[20, 30 meV].
+    # Both (0->0, 1->1) and (0->1, 1->0) have equal L1 sum 40 meV,
+    # but squared cost strictly selects (0->0, 1->1) with max error 20 meV.
+    delta = np.subtract.outer(np.array([0.0, 0.01]), np.array([0.02, 0.03]))
+    for limit in (None, 100.0):
+        ii, jj = match_states(delta, limit)
+        assert list(ii) == [0, 1] and list(jj) == [0, 1]
+        assert np.isclose(np.max(np.abs(delta[ii, jj])) * 1000.0, 20.0)
+
+    # Maximum valid cardinality under tight cutoff 5 meV
+    delta_card = np.subtract.outer(np.array([0.0, 0.005]), np.array([0.004, 0.009]))
+    ii_c, jj_c = match_states(delta_card, 5.0)
+    assert len(ii_c) == 2
+
+
+def test_pdwf_gauge_alignment_invariance_and_semicore_exclusion(tmp_path: Path) -> None:
+    from aw_next.wannier.init import detect_semicore_exclusion
+    from aw_next.wannier.spread import per_orbital_spreads
+
+    d_v1 = write_deeph_v1(tmp_path / "v1_pdwf")
+    ir = DeepHAdapter.load(d_v1)
+    mesh = [4, 4, 1]
+    ks = construct_kmesh(mesh)
+    backend = DenseScipyBackend()
+    E_list, C_list, S_list = [], [], []
+    for k in ks:
+        Sk = ir.bloch_S(k)
+        res = backend.solve_k(ir.bloch_H(k), Sk, ir.fermi_energy_eV, ir.n_ao)
+        E_list.append(res.energies)
+        C_list.append(res.vectors)
+        S_list.append(Sk)
+
+    target_ids = [[0, 1, 2, 3] for _ in ks]
+    psets = select_pdwf_projector_sets(ir.shells, E_list, C_list, S_list, target_ids, min_nw=4, max_nw=8)
+    assert psets
+
+    # Apply independent random U(1) gauge phases to every Bloch eigenstate at every k-point
+    rng = np.random.default_rng(20261212)
+    C_rand = [C * np.exp(1j * rng.uniform(-np.pi, np.pi, size=C.shape[1]))[None, :] for C in C_list]
+
+    U_orig, _, _, _ = pdwf_init(E_list, C_list, S_list, psets[0], mandatory_frozen_ids=target_ids)
+    U_rand, _, _, _ = pdwf_init(E_list, C_rand, S_list, psets[0], mandatory_frozen_ids=target_ids)
+
+    kpts_orig = build_kpoints(mesh, ir.rlat, C_list, ir.S_R, ir.orbital_positions)
+    kpts_rand = build_kpoints(mesh, ir.rlat, C_rand, ir.S_R, ir.orbital_positions)
+    om_orig, _, _, _, sp_orig = per_orbital_spreads(kpts_orig, np.stack(U_orig, axis=2), spread_form="standard")
+    om_rand, _, _, _, sp_rand = per_orbital_spreads(kpts_rand, np.stack(U_rand, axis=2), spread_form="standard")
+
+    # Smooth Lowdin gauge alignment must make initial spread completely invariant to Bloch phases
+    assert abs(om_orig - om_rand) < 1e-10
+    assert float(np.mean(sp_rand)) < 5.0
+
+    # Deep semicore exclusion: 2 semicore bands at -40 eV separated by > 6 eV gap from target bands
+    E_semi = [np.array([-42.0, -40.0, -4.0, -2.0, -1.0, 1.0, 2.0, 3.0]) for _ in range(4)]
+    t_semi = [[3, 4, 5] for _ in range(4)]
+    act, cutoff, n_excl = detect_semicore_exclusion(E_semi, t_semi, gap_threshold_eV=6.0)
+    assert n_excl == 2
+    assert cutoff is not None and -40.0 < cutoff < -4.0
+    assert all(a == [2, 3, 4, 5, 6, 7] for a in act)
+
+
+def test_candidate_rank_key_rejects_stalled_exploded_models() -> None:
+    from aw_next.search import CandidateResult, CandidateSpec
+
+    def _mk(cid: str, nw: int, rms: float, ghosts: int, spread: float, stop: str, iters: int) -> CandidateResult:
+        return CandidateResult(
+            spec=CandidateSpec(candidate_id=cid, init_method="scdm", num_wann=nw),
+            rung=0,
+            budget_iters=30,
+            frames=[],
+            H_k_list=[],
+            selection_rms_meV=rms,
+            selection_unmatched=0,
+            selection_ghosts=ghosts,
+            spread_mean=spread,
+            spread_max=spread * 1.2,
+            omega_total=spread * nw,
+            omega_i=spread * nw * 0.5,
+            omega_tilde=spread * nw * 0.5,
+            orbital_char_err=0.0,
+            opt_stats={"stop_reason": stop, "iterations": iters},
+        )
+
+    exploded = _mk("bad_pdwf", 18, 774.0, 4, 112.0, "linesearch_stalled", 1)
+    healthy = _mk("good_scdm", 8, 21.0, 10, 5.2, "iteration_limit", 30)
+    passing = _mk("pass_model", 11, 3.5, 0, 2.1, "g_tol", 80)
+
+    assert passing.rank_key(5.0, 0) < healthy.rank_key(5.0, 0) < exploded.rank_key(5.0, 0)

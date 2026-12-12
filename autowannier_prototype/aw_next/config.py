@@ -26,12 +26,12 @@ DEFAULTS: dict[str, Any] = {
     "holdout_validation": True,
     "eigensolver_backend": "auto",
     "subspace_opt_mode": "joint_manifold",
-    "subspace_opt_optimizer": "cg",
+    "subspace_opt_optimizer": "lbfgs",
     "subspace_opt_prox": 0.0,
     "subspace_opt_iters": 400,
     "subspace_opt_seconds": 60.0,
     "mlwf_iterations": 300,
-    "mlwf_optimizer": "cg",
+    "mlwf_optimizer": "lbfgs",
 }
 
 TARGET_MANUAL_KEYS = (

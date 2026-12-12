@@ -10,16 +10,38 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
-from .ir import TightBindingIR
+from .ir import AWError, ERR_RUNTIME, EvaluationConfig, TightBindingIR
 from .metrics import Evaluator, compute_orbital_character_overlap_error
 from .wannier.export import write_wannier_hr
-from .wannier.init import pdwf_init, scdm_init, select_pdwf_projector_sets
-from .wannier.kmesh import KPoint, clamp_overlaps
+from .wannier.init import detect_isolated_manifold, pdwf_init, scdm_init, select_pdwf_projector_sets
+from .wannier.kmesh import KPoint, Neighbor, clamp_overlaps
 from .wannier.optimize import optimize_damped_smv, optimize_joint_manifold, optimize_mlwf
 from .wannier.spread import per_orbital_spreads
 
 HOLDOUT_SHIFT = (math.sqrt(5.0) - 1.0) / 100.0
 SELECTION_SHIFT = math.sqrt(2.0) / 100.0
+
+
+def build_evaluation_scope(
+    points: np.ndarray,
+    ref_targets: list[list[float]],
+    *,
+    ef: float,
+    true_ef: float,
+    window: Optional[tuple[float, float]],
+    hw: Optional[float],
+    eval_cfg: EvaluationConfig,
+) -> dict[str, Any]:
+    """Deterministic scope fingerprint guaranteeing identical apples-to-apples candidate ranking."""
+    return {
+        "points": [[round(float(x), 10) for x in p] for p in np.asarray(points, dtype=np.float64)],
+        "window": [round(float(window[0]), 10), round(float(window[1]), 10)] if window is not None else None,
+        "ef": round(float(ef), 10),
+        "true_ef": round(float(true_ef), 10),
+        "hw": round(float(hw), 10) if hw is not None else None,
+        "evaluation": asdict(eval_cfg),
+        "target_counts": [len(row) for row in ref_targets],
+    }
 
 
 def holdout_points(mesh: list[int] | tuple[int, int, int]) -> np.ndarray:
@@ -78,9 +100,10 @@ class CandidateSpec:
     kernel: str = "gaussian"
     sigma: float = 2.0
     basis: str = "lowdin"
-    opt_mode: str = "joint_manifold"  # "none" | "mlwf" | "damped_smv" | "joint_manifold"
+    opt_mode: str = "joint_manifold"  # "none" | "mlwf" | "isolated_mlwf" | "damped_smv" | "joint_manifold"
     spread_form: str = "log"
     projector_ids: Optional[list[int]] = None
+    band_range: Optional[tuple[int, int]] = None
 
 
 @dataclass
@@ -100,15 +123,32 @@ class CandidateResult:
     omega_tilde: float
     orbital_char_err: Optional[float]
     opt_stats: dict[str, Any] = field(default_factory=dict)
+    selection_metrics: dict[str, Any] = field(default_factory=dict)
 
-    def rank_key(self) -> tuple[int, float, float, int]:
-        rms = self.selection_rms_meV if self.selection_rms_meV is not None else 1e12
-        return (
-            self.selection_unmatched + self.selection_ghosts,
-            rms,
-            self.spread_mean,
-            self.spec.num_wann,
-        )
+    def _is_stalled_exploded(self) -> bool:
+        stalled = self.opt_stats.get("stop_reason") == "linesearch_stalled" and int(self.opt_stats.get("iterations", 0)) <= 2
+        return (not np.isfinite(self.spread_mean)) or (stalled and self.spread_mean > 30.0) or (self.spread_mean > 80.0)
+
+    def rank_key(
+        self,
+        tolerance_meV: float = 5.0,
+        max_ghost_states: int = 0,
+    ) -> tuple[int, float, float, float, int]:
+        rms = self.selection_rms_meV
+        sp = float(self.spread_mean) if np.isfinite(self.spread_mean) else 1e12
+        if self.selection_unmatched > 0 or rms is None or not np.isfinite(rms):
+            return (2, float(self.selection_unmatched), float(self.selection_ghosts), sp, int(self.spec.num_wann))
+        if (
+            self.selection_ghosts <= max_ghost_states
+            and rms <= tolerance_meV
+            and not self._is_stalled_exploded()
+        ):
+            return (0, float(rms), float(rms), sp, int(self.spec.num_wann))
+        excess_ghosts = max(0, self.selection_ghosts - max_ghost_states)
+        spread_pen = 5.0 * max(0.0, sp - 30.0)
+        stall_pen = 500.0 if self._is_stalled_exploded() else 0.0
+        composite = float(rms) + 15.0 * float(excess_ghosts) + spread_pen + stall_pen
+        return (1, composite, float(rms), sp, int(self.spec.num_wann))
 
     def to_log_dict(self) -> dict[str, Any]:
         return {
@@ -175,13 +215,14 @@ class CandidateGenerator:
 
         kernels = [scdm_kernel] if has_manual_kernel else list(dict.fromkeys([scdm_kernel, "erfc" if scdm_kernel == "gaussian" else "gaussian"]))
         rec_sig = recommend_sigma(target_span_eV)
-        sigmas = [scdm_sigma] if has_manual_sigma else list(dict.fromkeys([scdm_sigma, rec_sig]))
+        sigmas = [scdm_sigma] if has_manual_sigma else list(dict.fromkeys([rec_sig, scdm_sigma]))
 
         specs: list[CandidateSpec] = []
         cid = 0
-        for nw in nw_list:
-            for kern in kernels:
-                for sig in sigmas:
+        # Spread candidates evenly across all nw_list values first before adding extra sigmas
+        for sig in sigmas:
+            for nw in nw_list:
+                for kern in kernels:
                     cid += 1
                     eff_mode = "mlwf" if nw == nb else opt_mode
                     specs.append(
@@ -196,12 +237,15 @@ class CandidateGenerator:
                             spread_form="log" if eff_mode == "joint_manifold" else "standard",
                         )
                     )
-                    if len(specs) >= 6:
+                    if len(specs) >= 8:
                         break
-                if len(specs) >= 6:
+                if len(specs) >= 8:
                     break
+            if len(specs) >= 8:
+                break
 
         # Add complete-shell PDWF candidates when atomic shells match
+        pdwf_sets: list[list[int]] = []
         if ir.shells and explicit_nw is None:
             pdwf_sets = select_pdwf_projector_sets(
                 ir.shells,
@@ -211,7 +255,7 @@ class CandidateGenerator:
                 target_ids,
                 min_nw=min_nw,
                 max_nw=nb,
-                max_sets=2,
+                max_sets=3,
             )
             for pset in pdwf_sets:
                 cid += 1
@@ -227,6 +271,42 @@ class CandidateGenerator:
                         projector_ids=pset,
                     )
                 )
+
+        # Add direct-gap isolated composite manifold MLWF candidates when band theory identifies
+        # a cleanly gapped band group enclosing all target states (zero ghosts by construction).
+        max_iso_nw = min(nb - 1, max(32, 4 * nf_max))
+        iso_range = detect_isolated_manifold(E_list, target_ids, min_direct_gap_eV=0.25, max_nw=max_iso_nw)
+        if iso_range is not None:
+            nw_iso = iso_range[1] - iso_range[0] + 1
+            if explicit_nw is None or explicit_nw == nw_iso:
+                cid += 1
+                specs.append(
+                    CandidateSpec(
+                        candidate_id=f"cand_{cid:02d}_iso_scdm_nw{nw_iso}",
+                        init_method="scdm",
+                        num_wann=nw_iso,
+                        kernel="isolated",
+                        sigma=scdm_sigma,
+                        basis=scdm_basis,
+                        opt_mode="isolated_mlwf",
+                        spread_form="log",
+                        band_range=iso_range,
+                    )
+                )
+                matching_pdwf = next((ps for ps in pdwf_sets if len(ps) == nw_iso), None)
+                if matching_pdwf is not None:
+                    cid += 1
+                    specs.append(
+                        CandidateSpec(
+                            candidate_id=f"cand_{cid:02d}_iso_pdwf_nw{nw_iso}",
+                            init_method="pdwf",
+                            num_wann=nw_iso,
+                            opt_mode="isolated_mlwf",
+                            spread_form="log",
+                            projector_ids=matching_pdwf,
+                            band_range=iso_range,
+                        )
+                    )
         return specs
 
 
@@ -261,9 +341,11 @@ class SuccessiveHalvingScheduler:
         kpoints: list[KPoint],
         frozen_ids: list[list[int]],
         target_ids: list[list[int]],
+        active_ids: Optional[list[list[int]]] = None,
         eff_ef: float,
         sel_points: np.ndarray,
         sel_ref_targets: list[list[float]],
+        sel_ref_full: Optional[list[list[float]]] = None,
         sel_window: Optional[tuple[float, float]],
         sel_evaluator: Evaluator,
         warm_frames: Optional[list[np.ndarray]] = None,
@@ -272,70 +354,148 @@ class SuccessiveHalvingScheduler:
         nw = spec.num_wann
         eff_frozen = [f[:nw] if len(f) > nw else f for f in frozen_ids]
 
-        if warm_frames is not None:
-            U_init = [u.copy() for u in warm_frames]
-            cur_frozen = eff_frozen
-        elif spec.init_method == "pdwf" and spec.projector_ids is not None:
-            U_init, cur_frozen, _, _ = pdwf_init(
-                E_list,
-                C_list,
-                S_list,
-                spec.projector_ids,
-                mandatory_frozen_ids=eff_frozen,
-            )
-        else:
-            U_init, _ = scdm_init(
-                E_list,
-                C_list,
-                S_list,
-                nw,
-                kernel=spec.kernel,
-                mu=eff_ef,
-                sigma=spec.sigma,
-                basis=spec.basis,
-                frozen_ids=eff_frozen,
-                fermi=eff_ef,
-            )
-            cur_frozen = eff_frozen
+        if spec.opt_mode == "isolated_mlwf" and spec.band_range is not None:
+            b_lo, b_hi = spec.band_range
+            nw_iso = b_hi - b_lo + 1
+            E_sub = [e[b_lo : b_hi + 1] for e in E_list]
+            C_sub = [c[:, b_lo : b_hi + 1] for c in C_list]
+            kpts_sub = [
+                KPoint(
+                    k_index=kp.k_index,
+                    neighbors=[
+                        Neighbor(
+                            k_index=nb_item.k_index,
+                            b_vector=nb_item.b_vector.copy(),
+                            weight=nb_item.weight,
+                            overlap=nb_item.overlap[b_lo : b_hi + 1, b_lo : b_hi + 1].copy(),
+                        )
+                        for nb_item in kp.neighbors
+                    ],
+                )
+                for kp in kpoints
+            ]
+            kpts_sub_c, _, _ = clamp_overlaps(kpts_sub, apply=True)
+            if warm_frames is not None:
+                U_sub_init = [u[b_lo : b_hi + 1, :].copy() for u in warm_frames]
+            elif spec.init_method == "pdwf" and spec.projector_ids is not None:
+                import scipy.linalg as la
 
-        if spec.opt_mode == "none" or budget_iters <= 0:
-            frames = U_init
-            opt_stats: dict[str, Any] = {"mode": "none", "iterations": 0, "converged": True}
-        elif nw == nb or spec.opt_mode == "mlwf":
-            frames, opt_stats = optimize_mlwf(
-                kpoints,
-                U_init,
-                optimizer=self.optimizer,
-                spread_form=spec.spread_form,
-                iterations=budget_iters,
-            )
-        elif spec.opt_mode == "damped_smv":
-            frames, opt_stats = optimize_damped_smv(
-                kpoints,
-                U_init,
-                cur_frozen,
-                target_ids,
-                energies=E_list,
-                iterations=budget_iters,
-            )
+                ids = spec.projector_ids
+                U_sub_init = []
+                for k_idx in range(len(E_sub)):
+                    Sk = S_list[k_idx]
+                    X = (Sk @ C_sub[k_idx])[ids, :]
+                    S_II = 0.5 * (Sk[np.ix_(ids, ids)] + Sk[np.ix_(ids, ids)].conj().T)
+                    vals, vecs = la.eigh(S_II)
+                    isq = vecs @ ((1.0 / np.sqrt(np.maximum(vals, 1e-12)))[:, None] * vecs.conj().T)
+                    A_sub = (isq @ X).conj().T  # (nw_iso, nw_iso)
+                    u_p, _, vh_p = la.svd(A_sub, full_matrices=True)
+                    U_sub_init.append(u_p @ vh_p)
+            else:
+                U_sub_init, _ = scdm_init(
+                    E_sub,
+                    C_sub,
+                    S_list,
+                    nw_iso,
+                    kernel="isolated",
+                    mu=eff_ef,
+                    sigma=spec.sigma,
+                    basis=spec.basis,
+                )
+            if budget_iters <= 0:
+                U_sub_opt = U_sub_init
+                opt_stats = {"mode": "isolated_mlwf", "iterations": 0, "converged": True}
+            else:
+                U_sub_opt, opt_stats = optimize_mlwf(
+                    kpts_sub_c,
+                    U_sub_init,
+                    optimizer=self.optimizer,
+                    spread_form=spec.spread_form,
+                    iterations=budget_iters,
+                )
+                opt_stats["mode"] = "isolated_mlwf"
+            frames = []
+            for k_idx in range(len(E_list)):
+                Uk = np.zeros((nb, nw_iso), dtype=np.complex128)
+                Uk[b_lo : b_hi + 1, :] = U_sub_opt[k_idx]
+                frames.append(Uk)
+            spread_kpts = kpts_sub_c
+            spread_U_arr = np.stack(U_sub_opt, axis=2)
         else:
-            frames, opt_stats = optimize_joint_manifold(
-                kpoints,
-                U_init,
-                cur_frozen,
-                target_ids,
-                energies=E_list,
-                spread_form=spec.spread_form,
-                iterations=budget_iters,
-                optimizer=self.optimizer,
-            )
+            if warm_frames is not None:
+                U_init = [u.copy() for u in warm_frames]
+                cur_frozen = eff_frozen
+            elif spec.init_method == "pdwf" and spec.projector_ids is not None:
+                U_init, _, _, _ = pdwf_init(
+                    E_list,
+                    C_list,
+                    S_list,
+                    spec.projector_ids,
+                    mandatory_frozen_ids=eff_frozen,
+                    active_ids=active_ids,
+                )
+                # Keep only mandatory target states frozen during optimization so outer states can freely localize
+                cur_frozen = eff_frozen
+            else:
+                U_init, _ = scdm_init(
+                    E_list,
+                    C_list,
+                    S_list,
+                    nw,
+                    kernel=spec.kernel,
+                    mu=eff_ef,
+                    sigma=spec.sigma,
+                    basis=spec.basis,
+                    frozen_ids=eff_frozen,
+                    active_ids=active_ids,
+                    fermi=eff_ef,
+                )
+                cur_frozen = eff_frozen
+
+            if spec.opt_mode == "none" or budget_iters <= 0:
+                frames = U_init
+                opt_stats = {"mode": "none", "iterations": 0, "converged": True}
+            elif nw == nb or spec.opt_mode == "mlwf":
+                kpts_mlwf, _, _ = clamp_overlaps(kpoints, apply=True)
+                frames, opt_stats = optimize_mlwf(
+                    kpts_mlwf,
+                    U_init,
+                    optimizer=self.optimizer,
+                    spread_form=spec.spread_form,
+                    iterations=budget_iters,
+                )
+            elif spec.opt_mode == "damped_smv":
+                frames, opt_stats = optimize_damped_smv(
+                    kpoints,
+                    U_init,
+                    cur_frozen,
+                    target_ids,
+                    energies=E_list,
+                    active_ids=active_ids,
+                    outer_pad_eV=15.0,
+                    iterations=budget_iters,
+                )
+            else:
+                frames, opt_stats = optimize_joint_manifold(
+                    kpoints,
+                    U_init,
+                    cur_frozen,
+                    target_ids,
+                    energies=E_list,
+                    active_ids=active_ids,
+                    outer_pad_eV=15.0,
+                    spread_form=spec.spread_form,
+                    iterations=budget_iters,
+                    optimizer=self.optimizer,
+                )
+            spread_kpts = kpoints
+            spread_U_arr = np.stack(frames, axis=2)
 
         H_k_list = [
             0.5 * (frames[k].conj().T @ np.diag(E_list[k]) @ frames[k] + (frames[k].conj().T @ np.diag(E_list[k]) @ frames[k]).conj().T)
             for k in range(len(E_list))
         ]
-        U_arr = np.stack(frames, axis=2)
-        om_tot, om_i, om_tilde, _, omega_n = per_orbital_spreads(kpoints, U_arr, spread_form="standard")
+        om_tot, om_i, om_tilde, _, omega_n = per_orbital_spreads(spread_kpts, spread_U_arr, spread_form="standard")
         sp_mean = float(np.mean(omega_n)) if len(omega_n) else 0.0
         sp_max = float(np.max(omega_n)) if len(omega_n) else 0.0
 
@@ -353,7 +513,16 @@ class SuccessiveHalvingScheduler:
                 lattice_rows=ir.lattice_rows,
                 true_ef=eff_ef,
                 window=sel_window,
+                ref_full=sel_ref_full,
                 evaluation_set="selection",
+                spread_stats={
+                    "spread_mean": sp_mean,
+                    "spread_max": sp_max,
+                    "omega_total": om_tot,
+                    "omega_i": om_i,
+                    "omega_tilde": om_tilde,
+                },
+                orbital_char_err=orb_err,
             )
 
         return CandidateResult(
@@ -372,6 +541,7 @@ class SuccessiveHalvingScheduler:
             omega_tilde=om_tilde,
             orbital_char_err=orb_err,
             opt_stats=opt_stats,
+            selection_metrics=sel_metrics,
         )
 
     def run(
@@ -387,19 +557,49 @@ class SuccessiveHalvingScheduler:
         kpoints: list[KPoint],
         frozen_ids: list[list[int]],
         target_ids: list[list[int]],
+        active_ids: Optional[list[list[int]]] = None,
         eff_ef: float,
+        true_ef: Optional[float] = None,
         sel_points: np.ndarray,
         sel_ref_targets: list[list[float]],
+        sel_ref_full: Optional[list[list[float]]] = None,
         sel_window: Optional[tuple[float, float]],
+        sel_hw: Optional[float] = None,
         sel_evaluator: Evaluator,
+        tolerance_meV: float = 5.0,
+        max_ghost_states: int = 0,
         log_path: Optional[Path] = None,
     ) -> tuple[CandidateResult, list[CandidateResult]]:
-        kpts_clamped, _, _ = clamp_overlaps(kpoints, apply=True)
+        # IMPORTANT: Do NOT run full-AO clamp_overlaps(kpoints, apply=True) before contraction!
+        # Clamping the uncontracted full-AO matrix (which contains ill-conditioned high-energy virtual bands
+        # with sigma_max >> 1) corrupts the physical valence/conduction sub-block. Contraction and isolated
+        # sub-manifold slicing clamp only the clean physical active block.
         all_records: list[CandidateResult] = []
+        eff_true_ef = eff_ef if true_ef is None else float(true_ef)
+        pinned_scope = build_evaluation_scope(
+            sel_points,
+            sel_ref_targets,
+            ef=eff_ef,
+            true_ef=eff_true_ef,
+            window=sel_window,
+            hw=sel_hw,
+            eval_cfg=sel_evaluator.cfg,
+        )
 
         # Rung 0: coarse budget screening across all candidates
         rung0_results: list[CandidateResult] = []
         for spec in specs:
+            cur_scope = build_evaluation_scope(
+                sel_points,
+                sel_ref_targets,
+                ef=eff_ef,
+                true_ef=eff_true_ef,
+                window=sel_window,
+                hw=sel_hw,
+                eval_cfg=sel_evaluator.cfg,
+            )
+            if cur_scope != pinned_scope:
+                raise AWError(ERR_RUNTIME, "Candidate search attempted to mutate selection evaluation scope")
             res = self._run_candidate(
                 spec,
                 rung=0,
@@ -410,21 +610,52 @@ class SuccessiveHalvingScheduler:
                 E_list=E_list,
                 C_list=C_list,
                 S_list=S_list,
-                kpoints=kpts_clamped,
+                kpoints=kpoints,
                 frozen_ids=frozen_ids,
                 target_ids=target_ids,
+                active_ids=active_ids,
                 eff_ef=eff_ef,
                 sel_points=sel_points,
                 sel_ref_targets=sel_ref_targets,
+                sel_ref_full=sel_ref_full,
                 sel_window=sel_window,
                 sel_evaluator=sel_evaluator,
             )
             rung0_results.append(res)
             all_records.append(res)
 
-        rung0_results.sort(key=lambda r: r.rank_key())
         n_promote = max(1, math.ceil(len(rung0_results) / self.eta))
-        promoted = rung0_results[:n_promote]
+        by_rank = sorted(rung0_results, key=lambda r: r.rank_key(tolerance_meV, max_ghost_states))
+        by_rms = sorted(
+            rung0_results,
+            key=lambda r: (
+                1 if (r.selection_unmatched > 0 or r.selection_rms_meV is None) else 0,
+                1 if r._is_stalled_exploded() else 0,
+                r.selection_rms_meV if r.selection_rms_meV is not None else 1e12,
+                r.spread_mean,
+            ),
+        )
+        promoted: list[CandidateResult] = []
+        seen_ids: set[str] = set()
+        # Promote union of top balanced-rank and top pure-RMS candidates so unconverged Rung-0 ghosts
+        # never prematurely discard accurate models before Rung-1 refinement.
+        n_rank_quota = max(1, math.ceil(n_promote / 2))
+        for r in by_rank[:n_rank_quota]:
+            if r.spec.candidate_id not in seen_ids:
+                promoted.append(r)
+                seen_ids.add(r.spec.candidate_id)
+        for r in by_rms:
+            if len(promoted) >= n_promote:
+                break
+            if r.spec.candidate_id not in seen_ids:
+                promoted.append(r)
+                seen_ids.add(r.spec.candidate_id)
+        for r in by_rank:
+            if len(promoted) >= n_promote:
+                break
+            if r.spec.candidate_id not in seen_ids:
+                promoted.append(r)
+                seen_ids.add(r.spec.candidate_id)
 
         # Rung 1: full-budget refinement on promoted candidates (warm-started from Rung 0)
         rung1_results: list[CandidateResult] = []
@@ -439,12 +670,14 @@ class SuccessiveHalvingScheduler:
                 E_list=E_list,
                 C_list=C_list,
                 S_list=S_list,
-                kpoints=kpts_clamped,
+                kpoints=kpoints,
                 frozen_ids=frozen_ids,
                 target_ids=target_ids,
+                active_ids=active_ids,
                 eff_ef=eff_ef,
                 sel_points=sel_points,
                 sel_ref_targets=sel_ref_targets,
+                sel_ref_full=sel_ref_full,
                 sel_window=sel_window,
                 sel_evaluator=sel_evaluator,
                 warm_frames=prev.frames,
@@ -452,7 +685,7 @@ class SuccessiveHalvingScheduler:
             rung1_results.append(res1)
             all_records.append(res1)
 
-        rung1_results.sort(key=lambda r: r.rank_key())
+        rung1_results.sort(key=lambda r: r.rank_key(tolerance_meV, max_ghost_states))
         winner = rung1_results[0]
 
         if log_path is not None:

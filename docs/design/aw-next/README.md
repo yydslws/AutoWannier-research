@@ -41,6 +41,7 @@
 | [03_software_architecture_and_deeph.md](03_software_architecture_and_deeph.md) | 软件架构与 DeepH 生态 | `aw_next` 分层模块架构、`TightBindingIR` 与 DeepH v0/v1/`split_hkb`/`DeepH-dock`/xDeepH-UMM 适配、阶段迁移路线与契约对齐 |
 | [04_verification_checklist.md](04_verification_checklist.md) | 逐项对照检查与验证清单 | R1/R2/R3 及全部缺陷点 → 设计章节 → 原型/未来模块 → 可执行命令与通过判据的完整追踪表 |
 | [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) | 独立验证报告 | 原仓库基线校验、文档引证核验、原型自动化测试与黑盒 CLI 契约测试结果汇总 |
+| [REAL_MATERIAL_BENCHMARK.md](REAL_MATERIAL_BENCHMARK.md) | 真实材料本机实测对比 | `MoTe2` 与 `MoTe2_soc` 9 组算例修复前后对比、6 项实测缺陷定位修复、与 `openmx.Band` 对照及 `feat/six-metrics-1212` 融合记录 |
 
 ---
 

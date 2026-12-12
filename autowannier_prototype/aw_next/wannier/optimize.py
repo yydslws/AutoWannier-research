@@ -49,6 +49,8 @@ def _riemannian_optimize(
     stop_reason = "g_tol" if converged else "iteration_limit"
     actual_iters = 0
     f_prev = f_val
+    prev_alpha = 1.0
+    prev_slope = 0.0
 
     for it in range(1, iterations + 1):
         if converged:
@@ -62,7 +64,15 @@ def _riemannian_optimize(
             direction = -g
 
         slope = _real_inner(g, direction)
-        alpha = 1.0
+        dir_inf = float(np.max(np.abs(direction))) if direction.size else 0.0
+        if optimizer == "lbfgs" and s_hist:
+            alpha = 1.0 if dir_inf <= 10.0 else min(1.0, 2.0 / dir_inf)
+        elif it > 1 and prev_slope < 0.0 and slope < 0.0:
+            alpha = min(2.0, max(1e-3, prev_alpha * min(2.0, prev_slope / slope)))
+            if dir_inf > 2.0:
+                alpha = min(alpha, 1.0 / dir_inf)
+        else:
+            alpha = min(1.0, 0.5 / max(0.5, dir_inf))
         accepted = False
         x_trial = x
         f_trial = f_val
@@ -78,7 +88,8 @@ def _riemannian_optimize(
             # Fallback to steepest descent step
             direction = -g
             slope = _real_inner(g, direction)
-            alpha = 0.5
+            g_inf = float(np.max(np.abs(g))) if g.size else 0.0
+            alpha = min(0.5, 0.25 / max(0.25, g_inf))
             for _ in range(25):
                 x_trial = retract_fn(x + alpha * direction)
                 f_trial, _ = fg_fn(x_trial, False)
@@ -90,6 +101,8 @@ def _riemannian_optimize(
         if not accepted:
             stop_reason = "linesearch_stalled"
             break
+        prev_alpha = alpha
+        prev_slope = slope
 
         f_new, g_new_euc = fg_fn(x_trial, True)
         g_new = proj_fn(g_new_euc, x_trial)
@@ -271,6 +284,7 @@ def _contract_kpoints(
     *,
     U_init: Optional[list[np.ndarray]] = None,
     energies: Optional[list[np.ndarray]] = None,
+    active_ids: Optional[list[list[int]]] = None,
     outer_pad_eV: float = 25.0,
 ) -> tuple[list[KPoint], dict[str, Any]]:
     nk = len(kpoints)
@@ -283,43 +297,48 @@ def _contract_kpoints(
             "max_sv_before_clamp": 0.0,
             "clamped": False,
         }
-    active_ids: list[list[int]] = []
+    contracted_ids: list[list[int]] = []
     for k in range(nk):
         keep = set(frozen_ids[k]) | set(target_ids[k])
+        allowed = (set(active_ids[k]) | keep) if active_ids is not None else set(range(nb))
         if energies is not None:
             Ek = energies[k]
+            t_min = float(np.min(Ek[target_ids[k]])) if target_ids[k] else float(np.min(Ek))
             t_max = float(np.max(Ek[target_ids[k]])) if target_ids[k] else float(np.max(Ek))
-            e_cut = t_max + outer_pad_eV
-            for b in range(nb):
-                in_win = Ek[b] <= e_cut
+            e_lo = t_min - outer_pad_eV
+            e_hi = t_max + outer_pad_eV
+            for b in sorted(allowed):
+                in_win = (Ek[b] >= e_lo) and (Ek[b] <= e_hi)
                 in_init = U_init is not None and float(la.norm(U_init[k][b, :])) > 1e-3
                 if in_win or in_init:
                     ghost = any(float(la.norm(nei.overlap[b, :])) > 2.5 for nei in kpoints[k].neighbors)
                     if not ghost:
                         keep.add(b)
         else:
-            for b in range(nb):
+            for b in sorted(allowed):
                 if not any(float(la.norm(nei.overlap[b, :])) > 2.0 for nei in kpoints[k].neighbors):
                     keep.add(b)
         min_keep = 0 if U_init is None else min(nb, U_init[0].shape[1])
         if len(keep) < min_keep:
-            rem = [b for b in range(nb) if b not in keep]
+            rem = [b for b in sorted(allowed) if b not in keep]
+            if len(keep) + len(rem) < min_keep:
+                rem = [b for b in range(nb) if b not in keep]
             rem.sort(key=lambda b: max(float(la.norm(nei.overlap[b, :])) for nei in kpoints[k].neighbors))
             for b in rem:
                 keep.add(b)
                 if len(keep) >= min_keep:
                     break
-        active_ids.append(sorted(keep))
+        contracted_ids.append(sorted(keep))
 
     new_kpts: list[KPoint] = []
     max_sv_before = 0.0
     max_sv_clamped = 0.0
     for k in range(nk):
-        r_idx = active_ids[k]
+        r_idx = contracted_ids[k]
         new_nbs: list[Neighbor] = []
         for nei in kpoints[k].neighbors:
             jk = nei.k_index
-            c_idx = active_ids[jk]
+            c_idx = contracted_ids[jk]
             M = nei.overlap
             M_new = np.zeros_like(M)
             if r_idx and c_idx:
@@ -337,8 +356,8 @@ def _contract_kpoints(
 
     return new_kpts, {
         "outer_pad_eV": outer_pad_eV,
-        "active_bands_min": min(len(a) for a in active_ids),
-        "active_bands_max": max(len(a) for a in active_ids),
+        "active_bands_min": min(len(a) for a in contracted_ids),
+        "active_bands_max": max(len(a) for a in contracted_ids),
         "max_sv_before_clamp": max_sv_before,
         "clamped": max_sv_clamped > 0.0,
     }
@@ -351,6 +370,7 @@ def optimize_damped_smv(
     target_ids: list[list[int]],
     *,
     energies: Optional[list[np.ndarray]] = None,
+    active_ids: Optional[list[list[int]]] = None,
     outer_pad_eV: float = 20.0,
     lambda_fid: float = 10.0,
     prox: float = 0.5,
@@ -359,7 +379,9 @@ def optimize_damped_smv(
     seconds: float = 120.0,
 ) -> tuple[list[np.ndarray], dict[str, Any]]:
     """Frozen-exact damped SMV subspace optimization with target fidelity and SCDM proximal anchor."""
-    K, cstats = _contract_kpoints(kpoints, frozen_ids, target_ids, U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
+    K, cstats = _contract_kpoints(
+        kpoints, frozen_ids, target_ids, U_init=U_init, energies=energies, active_ids=active_ids, outer_pad_eV=outer_pad_eV
+    )
     nk = len(K)
     nb, nw = U_init[0].shape
     unfrozen_ids, Q0, _, _ = _decompose_frozen(U_init, frozen_ids)
@@ -431,6 +453,7 @@ def optimize_joint_manifold(
     target_ids: list[list[int]],
     *,
     energies: Optional[list[np.ndarray]] = None,
+    active_ids: Optional[list[list[int]]] = None,
     outer_pad_eV: float = 25.0,
     spread_form: str = "log",
     lambda_fid: float = 10.0,
@@ -443,7 +466,9 @@ def optimize_joint_manifold(
 ) -> tuple[list[np.ndarray], dict[str, Any]]:
     """Frozen-exact joint (Q_k, W_k) manifold optimization over Gr(nu_k, nr_k) x U(nw)."""
     validate_spread_form(spread_form)
-    K_c, cstats = _contract_kpoints(kpoints, frozen_ids, target_ids, U_init=U_init, energies=energies, outer_pad_eV=outer_pad_eV)
+    K_c, cstats = _contract_kpoints(
+        kpoints, frozen_ids, target_ids, U_init=U_init, energies=energies, active_ids=active_ids, outer_pad_eV=outer_pad_eV
+    )
     nk = len(K_c)
     nb, nw = U_init[0].shape
     unfrozen_ids, Q0, W0_gauge, _ = _decompose_frozen(U_init, frozen_ids)
@@ -486,46 +511,50 @@ def optimize_joint_manifold(
                 U_arr[unfrz, :, k] = Qk @ Wk[nf:, :]
         return U_arr
 
-    def fg_fn(x: np.ndarray, need_grad: bool) -> tuple[float, Optional[np.ndarray]]:
-        U_arr = unpack_U(x)
-        omega_val, GU = compute_spread_and_grad(K_c, U_arr, spread_form=spread_form, need_grad=need_grad)
-        val = omega_val
-        for k in range(nk):
-            if nr[k] == 0:
-                continue
-            Qk = x[q_slices[k]].reshape(nu[k], nr[k])
-            ut = ut_local[k]
-            if lambda_fid > 0.0 and ut:
-                val += lambda_fid * scale * (len(ut) - float(np.sum(np.abs(Qk[ut, :]) ** 2)))
-            if prox > 0.0:
-                ov = Q0[k].conj().T @ Qk
-                val += prox * scale * (nr[k] - float(np.sum(np.abs(ov) ** 2)))
-        if not need_grad:
-            return val, None
-        assert GU is not None
-        G = np.zeros(total_len, dtype=np.complex128)
-        for k in range(nk):
-            frz = frozen_ids[k]
-            unfrz = unfrozen_ids[k]
-            nf = len(frz)
-            GUk = GU[:, :, k]
-            Wk = x[w_slices[k]].reshape(nw, nw)
-            GWk = np.zeros((nw, nw), dtype=np.complex128)
-            for j, r in enumerate(frz):
-                GWk[j, :] = GUk[r, :]
-            if nr[k] > 0:
+    def make_fg(form: str):
+        def _fg(x: np.ndarray, need_grad: bool) -> tuple[float, Optional[np.ndarray]]:
+            U_arr = unpack_U(x)
+            omega_val, GU = compute_spread_and_grad(K_c, U_arr, spread_form=form, need_grad=need_grad)
+            val = omega_val
+            for k in range(nk):
+                if nr[k] == 0:
+                    continue
                 Qk = x[q_slices[k]].reshape(nu[k], nr[k])
-                GU_u = GUk[unfrz, :]
-                GWk[nf:, :] = Qk.conj().T @ GU_u
-                GQk = GU_u @ Wk[nf:, :].conj().T
-                if lambda_fid > 0.0 and ut_local[k]:
-                    GQk[ut_local[k], :] += (-2.0 * lambda_fid * scale) * Qk[ut_local[k], :]
+                ut = ut_local[k]
+                if lambda_fid > 0.0 and ut:
+                    val += lambda_fid * scale * (len(ut) - float(np.sum(np.abs(Qk[ut, :]) ** 2)))
                 if prox > 0.0:
                     ov = Q0[k].conj().T @ Qk
-                    GQk += (-2.0 * prox * scale) * (Q0[k] @ ov)
-                G[q_slices[k]] = GQk.ravel()
-            G[w_slices[k]] = GWk.ravel()
-        return val, G
+                    val += prox * scale * (nr[k] - float(np.sum(np.abs(ov) ** 2)))
+            if not need_grad:
+                return val, None
+            assert GU is not None
+            G = np.zeros(total_len, dtype=np.complex128)
+            for k in range(nk):
+                frz = frozen_ids[k]
+                unfrz = unfrozen_ids[k]
+                nf = len(frz)
+                GUk = GU[:, :, k]
+                Wk = x[w_slices[k]].reshape(nw, nw)
+                GWk = np.zeros((nw, nw), dtype=np.complex128)
+                for j, r in enumerate(frz):
+                    GWk[j, :] = GUk[r, :]
+                if nr[k] > 0:
+                    Qk = x[q_slices[k]].reshape(nu[k], nr[k])
+                    GU_u = GUk[unfrz, :]
+                    GWk[nf:, :] = Qk.conj().T @ GU_u
+                    GQk = GU_u @ Wk[nf:, :].conj().T
+                    if lambda_fid > 0.0 and ut_local[k]:
+                        GQk[ut_local[k], :] += (-2.0 * lambda_fid * scale) * Qk[ut_local[k], :]
+                    if prox > 0.0:
+                        ov = Q0[k].conj().T @ Qk
+                        GQk += (-2.0 * prox * scale) * (Q0[k] @ ov)
+                    G[q_slices[k]] = GQk.ravel()
+                G[w_slices[k]] = GWk.ravel()
+            return val, G
+        return _fg
+
+    fg_fn = make_fg(spread_form)
 
     def proj_fn(g: np.ndarray, x: np.ndarray) -> np.ndarray:
         g_out = g.copy()
@@ -570,6 +599,35 @@ def optimize_joint_manifold(
         g_tol=g_tol,
         seconds=seconds,
     )
+    if (
+        spread_form == "log"
+        and stats.get("stop_reason") == "linesearch_stalled"
+        and stats.get("iterations", 0) <= 5
+        and iterations > 10
+    ):
+        warm_iters = min(30, max(10, iterations // 3))
+        x_warm, warm_stats = _riemannian_optimize(
+            make_fg("standard"),
+            proj_fn,
+            retract_fn,
+            x0,
+            optimizer=optimizer,
+            iterations=warm_iters,
+            g_tol=g_tol,
+            seconds=max(1.0, seconds * 0.3),
+        )
+        rem_iters = max(1, iterations - warm_stats.get("iterations", warm_iters))
+        x_opt, stats = _riemannian_optimize(
+            fg_fn,
+            proj_fn,
+            retract_fn,
+            x_warm,
+            optimizer=optimizer,
+            iterations=rem_iters,
+            g_tol=g_tol,
+            seconds=max(1.0, seconds - warm_stats.get("seconds", 0.0)),
+        )
+        stats["standard_warmup_iters"] = warm_stats.get("iterations", 0)
     U_arr_opt = unpack_U(x_opt)
     stats["initial_objective"] = float(init_val)
     stats["mode"] = "joint_manifold"

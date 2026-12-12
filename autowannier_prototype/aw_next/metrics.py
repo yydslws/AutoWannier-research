@@ -17,20 +17,24 @@ E2_OVER_EPS0 = 180.95128169876497  # eV * Angstrom
 
 
 def match_states(delta: np.ndarray, limit_meV: Optional[float]) -> tuple[np.ndarray, np.ndarray]:
-    """One-to-one state matching maximizing valid pair count (within limit_meV), then minimizing |delta|."""
+    """One-to-one state matching maximizing valid pair count (within limit_meV), then minimizing squared error."""
     cost = np.abs(delta)
+    if cost.size == 0:
+        return np.array([], dtype=int), np.array([], dtype=int)
     if limit_meV is None:
-        return linear_sum_assignment(cost)
+        scale = max(1.0, float(np.max(cost)))
+        return linear_sum_assignment(np.square(cost / scale))
     if not np.isfinite(limit_meV) or limit_meV < 0:
         raise ValueError("max_match_delta_meV must be finite and nonnegative")
     cutoff = float(limit_meV) / 1000.0
     eps = np.finfo(float).eps * max(1.0, cutoff)
-    valid = cost <= cutoff + eps
-    if np.all(valid):
-        return linear_sum_assignment(cost)
-    big = max(1e6, 100.0 * (cutoff + 1.0) * max(1, max(delta.shape)))
-    aug = np.where(valid, cost, big + cost)
-    ii, jj = linear_sum_assignment(aug)
+    valid = (cost <= cutoff + eps) if limit_meV else (cost == 0.0)
+    # Every legal edge has normalized squared cost <= 1. One forbidden edge of cost
+    # min(m, n) + 1 therefore outweighs any improvement across all legal edges.
+    scale = max(1.0, cutoff)
+    squared = np.square(np.where(valid, cost, 0.0) / scale)
+    forbidden = float(min(cost.shape) + 1)
+    ii, jj = linear_sum_assignment(np.where(valid, squared, forbidden))
     keep = valid[ii, jj]
     return ii[keep], jj[keep]
 
@@ -575,6 +579,8 @@ def run_physics_check(
     occ_k = np.sum(E <= ef, axis=1)
     n_occ_min, n_occ_max = int(np.min(occ_k)), int(np.max(occ_k))
     is_gapped = (n_occ_min == n_occ_max) and (0 < n_occ_min < nw)
+    is_valence_only = (n_occ_min == n_occ_max) and (n_occ_min == nw)
+    is_conduction_only = (n_occ_min == n_occ_max) and (n_occ_min == 0)
 
     if is_gapped:
         n_occ = n_occ_min
@@ -619,6 +625,37 @@ def run_physics_check(
                     "Kramers_max_splitting_TRIMs_meV": round(kram, 4),
                     "Z2_invariant": wilson_loop_z2_2d(24, 25, n_occ, R, deg, H),
                 }
+    elif is_valence_only:
+        vbm = float(np.max(E[:, nw - 1]))
+        iv = int(np.argmax(E[:, nw - 1]))
+        kv = kfs[iv]
+        res["electronic_phase"] = "valence_only_model"
+        res["valence_only"] = {
+            "n_occ_in_model": nw,
+            "vbm_eV": round(vbm, 4),
+            "vbm_below_ef_eV": round(ef - vbm, 4),
+            "vbm_kfrac": [round(float(x), 4) for x in kv],
+            "m_h_over_m0": effective_mass_at(kv, nw - 1, R, deg, H, B_rows, dims=tuple(per_axes)),
+        }
+        if is_soc and ndim == 2 and per_axes == [0, 1] and nw >= 2 and nw % 2 == 0:
+            trims = np.array([[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0.5, 0.5, 0]], dtype=np.float64)
+            Et = eval_hr_bloch(R, deg, H, trims)
+            kram = float(np.max(np.abs(Et[:, 1::2] - Et[:, 0::2])) * 1000.0)
+            res["soc_2d"] = {
+                "Kramers_max_splitting_TRIMs_meV": round(kram, 4),
+            }
+    elif is_conduction_only:
+        cbm = float(np.min(E[:, 0]))
+        ic = int(np.argmin(E[:, 0]))
+        kc = kfs[ic]
+        res["electronic_phase"] = "conduction_only_model"
+        res["conduction_only"] = {
+            "n_occ_in_model": 0,
+            "cbm_eV": round(cbm, 4),
+            "cbm_above_ef_eV": round(cbm - ef, 4),
+            "cbm_kfrac": [round(float(x), 4) for x in kc],
+            "m_e_over_m0": effective_mass_at(kc, 0, R, deg, H, B_rows, dims=tuple(per_axes)),
+        }
     elif ndim == 2 and max(a_norms[per_axes[0]], a_norms[per_axes[1]]) > 20.0:
         med = np.median(E, axis=0)
         ib = int(np.sum(med <= ef))
