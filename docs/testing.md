@@ -13,7 +13,29 @@ python -m unittest tests.cli.test_evaluate tests.cli.test_agent_tuner
 python workflow/regression_stage0.py --help            # hBN / MoS₂ / TBG76 端到端回归（集群上空缓存复跑，合并门槛）
 ```
 
-最近一次各项通过数记录在 [能力矩阵](capability-matrix.md) G 节。
+按[首页](../README.md)准备独立环境。执行上面的完整测试前检查 MKL：
+
+```sh
+julia --project=. -e 'using Pardiso; @assert Pardiso.mkl_is_available()'
+```
+
+12 月 12 日 Apple Silicon / Julia 1.10.10 上，主线 release 在 solve cache 的惯性计数出现 8 项 MKL 错误并停止，CLI 契约 5/8。3 项失败涉及自动目标、共线通道和质量门槛。不要将先前集群通过数视作本机验证。无 Julia 时部分 Python 测试会跳过，需同时报告跳过数。X2 独立分支的梯度超差另见[实验索引](experiment-index.md)。
+
+## 文档和同步工具
+
+在 Git 工作区根目录运行，无需 Julia、SSH 或集群队列。
+
+```sh
+python3 tools/check_repository.py
+python3 -m unittest discover -s tests/cli -p 'test_check_repository.py'
+python3 -m unittest discover -s tests/cli -p 'test_sync_dev_lws.py'
+```
+
+检查覆盖仓库 Markdown 的本地行内链接、图片与章节锚点。外部链接和 w003 专用路径需另行核实。实验目录允许源码、作业脚本、Markdown、CSV、TOML 及 configs 下的 JSON；其他留存产物逐项登记在[清单](../tools/experiment-artifacts.txt)。新产物先核对用途，原始大文件留集群。检测到缺失登记文件、陌生目录或未登记产物时检查失败。
+
+2026-12-12 在本机隔离环境中独立运行 fewband_status.jl，6 组 111 项通过。评价、调优、同步和文档检查共 18 项 Python 测试通过。这些测试不要求完整求解器。
+
+历史测试结果见[协作记录](multi-agent/board.md)。按[基准协议](benchmark-protocol.md)区分开发和盲测，同时查看[任务计数更正](benchmark-tasks.md)。运行格式或文档检查无需消耗盲测。
 
 ## 历史：路线 A（`autowannier.py`）
 

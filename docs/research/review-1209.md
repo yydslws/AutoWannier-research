@@ -64,7 +64,7 @@ w003 作业 `2026779`：从 GitHub 克隆 `add206d`、空缓存，跑 `workflow/
   1. **关闭了能量冻结，且 `pmax=0.95` 对部分 AO 子集过高**：`fewband.jl:361` 设 `pdwf_froz_max_eV = min(E) - 1.0` 并关 `scdm_frozen`。Qiao et al. 2023（及本仓库 `tools/external_baselines.py`）的 `(pmax=0.95, pmin=0.01)` 面向**完整价带 PAO 集**并**配合能量冻结**（金属 $E_F+2$ eV / 绝缘体 $\text{CBM}+2$ eV）。这里仅从 OpenMX 多 zeta + 极化基中取 `nw` 个单基函数，一条目标带权重分散在 $\zeta_1/\zeta_2$ 上，投影度往往达不到 0.95，导致目标窗内带几乎没冻结，反倒可能冻住窗外深带。
   2. **投影子挑选未用 $S$-正交度规，且破坏原子壳层对称性**：`fewband.jl:349–356` 对 $\sum_k (SC)(SC)^\dagger$ 做列主元 QR 选 `nw` 个单轨道，既未乘 $S^{-1/2}$（偏向高重叠弥散轨道），又拆散同一原子角动量壳层（$p$/$d$）和多 zeta 组，违背 PDWF 完整对称 PAO 壳层的前提。
   3. **边界情况处理不当**：`pdwf_init:44` 冻结态数 $> n_w$ 时按**最低能量**截断（窄窗在 $E_F$ 附近会保窗外低能态、弃目标态）；`pdwf_init:47` 外窗自由态不足时直接报错退出而无放宽/回退；`fewband.jl` 走 `damped_smv` 默认阻尼 `alpha=0.2`（PDWF/W90 为 `0.5`）。
-  4. **单测过松，未测到矩阵 $S_{II}^{-1/2}$**：`tests/cli/test_projectability.jl` 在 2×2 矩阵上只选 `ids=[1]`（$S_{11}=1$ 为标量），且 `coeff = inv(cholesky(overlap).U)` 使 $(SC)_{1,2}=0$，非对角重叠 `0.2` 在第一行完全消去，哪怕删掉 $S_{II}^{-1/2}$ 也能过测。
+  4. **单测过松，未测到矩阵 $S_{II}^{-1/2}$**：[当时的 test_projectability.jl](https://github.com/yydslws/AutoWannier-research/blob/12b27d8c/tests/cli/test_projectability.jl)（实验分支，非主线） 在 2×2 矩阵上只选 `ids=[1]`（$S_{11}=1$ 为标量），且 `coeff = inv(cholesky(overlap).U)` 使 $(SC)_{1,2}=0$，非对角重叠 `0.2` 在第一行完全消去，哪怕删掉 $S_{II}^{-1/2}$ 也能过测。
 - **建议修法**：目标窗内态必须保底冻结（冻结集取 `win ∪ {p >= pmax}`）；投影子按 $S^{1/2} C$ 权重整壳选取完整原子轨道壳层（可复用 `workflow/targets.py` 最小价轨道思路）并允许 `pmax` 降级回退；单测改用 $\ge 3\times 3$ 非正交矩阵选 $\ge 2$ 个耦合投影子。
 
 #### (b) k 网格逐级加密与内存预算

@@ -1,16 +1,19 @@
 # 版本、证据与双仓同步
 
-2026-12-12 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。实时分支头用下方命令查询。
+2026-12-12 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。research 默认展示 dev-lws；RJ-Xue 默认仍为 main，使用上方链接进入开发版。实时分支头用下方命令查询。
+
+[进展总览](STATUS.md) · [历史结果与运行条件](progress-history.md) · [回归任务清单](benchmark-tasks.md)
 
 | 提交 | 对应工作 | 可引用的证据 |
 |---|---|---|
-| 69a32c3 | P14 阶段，3D 网格上限测试 | [STATUS](STATUS.md) 中 p14-overnight-69a32c3 |
+| 69a32c3 | P14 阶段，3D 网格上限测试 | [原始进展记录](archive/2026-12-11/STATUS.md) 中 p14-overnight-69a32c3 |
 | 36b8264 | 非共线磁性物性检查与离网 TRS 审计 | P15 目录名含此提交，逐算例版本待核 |
 | 2712c1a | 判别实验设计 | [X1、X2、X3](experiment-index.md) 的共同分叉点 |
 | c333eb7 | OpenMX 输入查找、自旋相关修正 | [能力矩阵](capability-matrix.md) 标注的 P15 实测范围 |
 | a5c3940 | 合并物理功能和迭代预算，含测试修正 | [看板](multi-agent/board.md) 记录合并测试，开发集成绩沿用原提交标识 |
 | 9d65812 | 增加协作分工与看板 | 相对 a5c3940 仅文档 |
 | a5157cc | 更新 P15 证据、限制和状态 | 双仓首次整理时的共同快照，相对 9d65812 仅三份文档 |
+| 00210093 | 双仓同步工具、测试和实验索引 | 本轮复盘基线，计算路径与 a5c3940 一致 |
 
 运行版本以作业的工作目录、提交和未提交差异为准。w003 恢复后先查 worktree、分支、状态和队列，留存未推送提交与改动，再用独立 worktree 固定运行版本。不得在运行中的目录原地切换。
 

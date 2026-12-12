@@ -29,10 +29,10 @@
 4. 推送尽量攒批，每次推完在 `board.md` 写一行：提交号、内容、测试结果。
 
 ## 3. 基准规则（两边都遵守）
-- 只用**开发集**和数据引擎 `experiments/data-engine/dataset-batch1.json` 来改代码、调参数。
+- 只用**开发集**和数据引擎 [X3 开发清单](https://github.com/yydslws/AutoWannier-research/blob/63d4b81c/experiments/data-engine/dataset-batch1.json) 来改代码、调参数。
 - **盲测集不许用来开发**，包括"1 meV 摸底""试参数"这类用途：
-  - 旧盲测集：`blind-1210` 中的 37 个算例，只剩 1 次合并决策可用；
-  - 新盲测集：`experiments/data-engine/blind-new-1211.json` 中的 16 个体系，冻结后未运行。
+  - 旧回归批次：原登记的 37 项任务（[混合容差与材料交叉](../benchmark-tasks.md)），只剩 1 次合并决策可用；
+  - 新盲测集：[agy/data-engine 的冻结清单](https://github.com/yydslws/AutoWannier-research/blob/63d4b81c/experiments/data-engine/blind-new-1211.json) 中的 16 个体系，按冻结登记尚无运行记录，服务器状态待核。
 - 合并前整批跑盲测，由 Claude 统一执行并登记在 `docs/benchmark-protocol.md`。
 
 ## 4. 集群

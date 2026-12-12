@@ -62,7 +62,7 @@
 - **论文宣称 vs 源码实现 vs 实测状态**：
   - **DeepH-pack 新版**：论文和文档宣称完全用 JAX 重写、支持通用材料大模型和万原子推理；**源码核查发现 PyPI `deepx-pack v1.0.6.post3` 依赖 `pyarmor==9.1.9`（源码混淆闭源）**，`DeepH-pack-docs/docs/getting_the_code.md` 明确写明“proprietary software”，需官网申请下载授权；`DeepH-pack-docs` 仅含文档（其 `LICENSE` 文件为 AGPL-3.0，`pyproject.toml` 写 GPL-3.0-or-later）。
   - **DeepH-dock v0.9.12**：源码完全开源。核查 `deepx_dock/` 目录确认已实现：`convert/{openmx,siesta,abacus,fhi_aims,qe,deeph}`、`compute/{eigen,overlap,polarization,pyscf}`、`analyze/`。**但 `convert/wanniertools/_cli.py` 源码仅为打印 `"Not implemented"` 的空壳，零 Wannier 化功能**。
-  - **实测状态**：本组已验证 `DeepH-dock` 的 PETSc 稀疏本征单 k 点脚本对照（`experiments/sparse-m0/compare_single_k_petsc.py`）和 DeepH v1 无自旋读取（TBG76）；`position_matrix.h5` 与共线磁性转换尚未在本组端到端实测。
+  - **实测状态**：本组已验证 `DeepH-dock` 的 PETSc 稀疏本征单 k 点脚本对照（`experiments/sparse-m0/compare_single_k_petsc.py`，12 月 12 日核对仅在旧工作区备份找到，当前分支不含此脚本）和 DeepH v1 无自旋读取（TBG76）；`position_matrix.h5` 与共线磁性转换尚未在本组端到端实测。
 - **8 问逐答**：
   1. **已实现功能**：DeepH-pack 负责 $E(3)$ 等变图网络预测 DFT 哈密顿量 $H(\mathbf{R})$（旧版还带 `deeph/inference/sparse_calc.jl` Pardiso+Arpack 能带脚本）；DeepH-dock 负责多 DFT 软件到 DeepH v1 格式双向转换、HPRO 计算 `overlap.h5` 与 `position_matrix.h5`、稠密/稀疏 PETSc-SLEPc 能带/DOS/费米能/波函数/极化计算。
   2. **输入、规模、维度、自旋**：

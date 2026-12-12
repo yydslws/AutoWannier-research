@@ -1,4 +1,4 @@
-> 本文件记录 2026-11-18 的历史整理，不描述当前默认流程。当前工作分支为 dev-lws，SMV 与 agent 框架已移除；固定基线只通过显式 baseline 导出。最新目录映射与服务器路径见 experiments/reproduction/directory-map.csv 和 docs/findings.md。
+> 以下为 2026-11-18 历史盘点，当时所述分支与模块状态只适用于旧版本。当前 SMV 等路径见[架构](architecture.md)，分支去向见[实验索引](experiment-index.md)。
 
 # 旧仓库去向表
 

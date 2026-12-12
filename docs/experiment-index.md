@@ -2,6 +2,10 @@
 
 2026-12-12 快照。集成版本见[版本表](version-map.md)，能力判据见[能力矩阵](capability-matrix.md)。分支以 [research](https://github.com/yydslws/AutoWannier-research/branches) 为准。下表的提交是可恢复的源码或归档入口。仅在原始记录明确时填写运行提交；缺失的 PBS 号、版本、最终结果与路径统一待 w003 恢复后核实。
 
+## 阅读顺序
+
+[当前进展](STATUS.md) · [37 项任务的容差与通道](benchmark-tasks.md) · [研究历程](progress-history.md) · [实验目录与旧协议](../experiments/README.md)。历史分析中的“盲测 37”采用原登记简称，比较前请核对任务分母。
+
 ## 在研工作
 
 三条 agy 分支共同基于 2712c1a。下列 PBS 号来自断联前的队列记录，目录相对于 w003 的 autowannier-data。没有把实验功能合入 dev-lws。
@@ -12,7 +16,7 @@
 | [X2/X2b 实空间尾部](https://github.com/yydslws/AutoWannier-research/tree/ca3fa737/experiments/x2_tail) · agy/tail-objective | x2-tail-1211，2033715、2035717；x2b-tail-1211 作业号待核。e4a4c0e 修正能带截取，ca3fa73 增加三方案选择 | 区分修正前后数据；核对梯度测试与选择集，暂不替换默认目标 |
 | [X3 数据引擎](https://github.com/yydslws/AutoWannier-research/tree/63d4b81c/experiments/data-engine) · agy/data-engine | 63d4b81，开发批次 25 例，auto / 5 meV；已有 KMV 319 行、X3 118 行记录，行数不代表通过数 | 两清单名称和路径交集均为空。冻结的 16 例仅检查成员元数据，未运行。合入前复核数据来源和提取口径 |
 | [Meta-agent](https://github.com/yydslws/AutoWannier-research/tree/da364586/experiments/meta-agent) · exp/meta-agent | 42 个独有提交，含窗口策略、固定初值重叠对照、ZrS2/GaS 调度和 SMV 重启记录 | 保留实验与调度证据。涉及旧版 window_search 和两个 jobs 驱动，按需求单独移植，不整支合并 |
-| UMM 对照 · experiment/umm-1209 | 本地保全 2952bb4，4 个独有提交，包括对照脚本、网格选择与失败后续跑 | 按分支单独复查，与 [P14](STATUS.md) 的实测版本分开 |
+| UMM 对照 · experiment/umm-1209 | 本地保全 2952bb4，4 个独有提交，包括对照脚本、网格选择与失败后续跑 | 按分支单独复查，与 [P14](progress-history.md) 的实测版本分开 |
 
 新盲测清单仍只在 X3 分支。开发、验证和盲测按[基准协议](benchmark-protocol.md)隔离。旧盲测集的使用次数按该协议登记。
 

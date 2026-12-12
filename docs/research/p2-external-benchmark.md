@@ -17,7 +17,7 @@
 
 （WS / MDRS 实空间胞数：`hBN` `271/271`、`MoS₂` `157/157`、`TBG76` `43/43`。）
 
-## 2. 选型结论与关键技术发现（按 `docs/roadmap.md` Stage 2 裁决规则）
+## 2. 选型结论与关键技术发现（按 [历史路线图](../archive/2026-12-11/roadmap.md) Stage 2 裁决规则）
 
 1. **导出链路已实现 7–9 位有效数字级严格对齐**：
    - 修复 `aw.mmn` b 矢量排序后，`Wannier.jl` 与 `Wannier90` 算出的 $\Omega_I$ 逐位吻合（hBN 9 位、MoS₂ 7 位、TBG76 7 位），`WannierIO.read_w90_tbdat` 读回差 **`0.0 eV`**，`WannierTools 2.2.1 (wt.x)` 读回体能带差 **`4.95–4.99e-10 eV`**（远优于 `1e-6 eV` 门槛），带真实 `wannier90.x` 的 `tests/cli/test_fewband_contract.py` **8/8 全绿**。

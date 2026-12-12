@@ -1,5 +1,7 @@
 # 路线 A 归档（二维定型方法时期的规定与协议）
 
+[原首页完整历史段](project-readme.md)保留历次对照、使用示例及旧命令。
+
 2026-12-10 移入。这些文件约束的是路线 A（`autowannier.py select/run`、24×24 训练网格、224 开发点、26 材料一次性留出），
 代码冻结在 tag `route-a-stage1-20d3a0d`。它们**不再约束**当前 `./autowannier`（fewband）主线；当前评价口径见
 `report.json` 定义（[capability-matrix](../../capability-matrix.md) F 节）与 [testing](../../testing.md)。

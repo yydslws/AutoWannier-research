@@ -1,5 +1,7 @@
 # 结论与更正（时间顺序）
 
+> 本页保存早期研究结论。最新范围以[进展](STATUS.md)和[版本表](version-map.md)为准。
+
 这里只记录有证据的结论及其适用范围。整理前完整实验和原文已归档在
 `/home/public/dftcourse3/liwensheng/autowannier-data/dev-lws-cleanup-20261123/experiments-before/`；
 代码快照为 `d1f420c`，逐文件 SHA256 见同目录上级的 archive-manifest.json。
