@@ -60,8 +60,23 @@
 
 ---
 
-## 4. 已知剩余优化空间（诚实记录）
+## 4. 第二轮优化（v4）：早停提速、TRS Kramers 门控与哈密顿量实空间平滑正则
 
-1. **搜索耗时优化**：`MoTe2_soc_win2_12x12` 耗时 680s，主要耗在把 7 个候选都推进到 Rung 1（400 步）——而 `iso_scdm`/`iso_pdwf` 单独收敛只需几秒到十几秒。后续可在 `SuccessiveHalvingScheduler` 加入“当最优候选已提前满足 `tolerance_meV` 且 `ghosts == 0` 且梯度收敛时早停”或并行化候选评估。
-2. **解纠缠态的 Kramers 门控**：在 `MoTe2_soc_val_8x8` 上，解纠缠候选 `scdm_erfc_nw28` 虽然价带 RMS 仅 `2.30 meV`，但未冻结的导带外态在 TRIM 点存在 `82 meV` Kramers 劈裂；在候选排序中引入 TRS 破缺惩罚即可优先保留精确 Kramers 配对模型。
-3. **非孤立切窗边界（如 `MoTe2_11band_8x8` `[-6.5, 4.0]`）**：第 27 条带在 $M$ 点跌入 $+3.67\,\text{eV} < +4.0\,\text{eV}$，而其余大部分 $k$ 点在 $+4.0\,\text{eV}$ 以上，造成窗边切带最大误差 `987 meV`（但 $\eta_2$ 仅 `5.91 meV`），后续需配合光滑外窗权重或哈密顿量实空间衰减正则进一步改善。
+针对首轮实测记录的 3 项优化点，完成了以下 3 项通用算法升级并通过全部 **24/24 `pytest`**（含哈密顿量平滑梯度 `< 1e-6` 有限差分单测、TRS 门控单测与早停单测）：
+
+1. **两级早停与孤立带群优先通道（`aw_next/search.py`）**：
+   - 将直接带隙 `isolated_mlwf` 候选置于搜索首位；当孤立带群候选经 Rung 1 精炼已以严格裕度达标（`rms <= 0.5 * tolerance_meV`、`ghosts == 0`、满足 TRS 门控且 `spread_mean < 15 Å²`）时立即返回；一般纠缠搜索在 Rung 1 精炼前 2 个领先候选达标后同样早停。
+2. **非磁 SOC 的 TRIM Kramers 简并物理门控（`aw_next/search.py`, `pipeline.py`）**：
+   - 当输入为时间反演对称的非共线 SOC（`spin_mode == noncollinear` 且输入 TRS 破缺 `< 1e-4 eV`）时，在 `_run_candidate` 中以 `< 0.5 ms` 开销计算 $2^d$ 个 TRIM 点的 Kramers 劈裂 `selection_kramers_meV`；超过 `trs_kramers_tol_meV = 2.0 meV` 的候选禁止进入 Tier 0 并在 Tier 1 按比例罚分。
+3. **无量纲哈密顿量实空间平滑正则 + 2D 6×6 选择网格（`aw_next/wannier/spread.py`, `optimize.py`, `search.py`）**：
+   - 在 `optimize_joint_manifold` 加入源自 `hamiltonian_objective.jl` 的无量纲实空间平滑项 $J_H(U) = \frac{1}{E_{\text{scale}}^2 N_k}\sum_{\mathbf{k},\mathbf{b}} w_b\|H_W(\mathbf{k})-H_W(\mathbf{k}+\mathbf{b})\|_F^2$（默认权重 `subspace_opt_hamiltonian_weight = 0.05`）及解析 Wirtinger 梯度；并将 2D 选择网格上限从 `4×4`（16 点）提升至 `6×6`（36 点），消除高对称 $M$ 点附近能带切入盲区。
+
+### v3 → v4 实测收益对照（同机、同输入、同命令）
+
+| 算例 | v3（耗时 / RMS / 关键物理指标） | v4（耗时 / RMS / 关键物理指标） | 收益 |
+|---|---|---|---|
+| `MoTe2_win2_12x12` | `200s` · `1.044 meV` · `0 gh`（评估 20 次） | **`16s`** · **`1.044 meV`** · **`0 gh`**（仅评估 3 次） | 提速 **12.5×**，精度完全无损 |
+| `MoTe2_soc_win2_12x12` | `680s` · `0.798 meV` · `0 gh`（评估 20 次） | **`35s`** · **`0.798 meV`** · **`0 gh`**（仅评估 3 次） | 提速 **19.4×**，精度完全无损 |
+| `MoTe2_val_8x8` | `76s` · `3.136 meV` · `max 12.39` · `decay 2.20e-3` | **`45s`** · **`2.323 meV`** · **`max 8.70`** · **`decay 9.68e-4`** | 快 **1.7×**，RMS 降 **26%**，衰减紧 **2.3×** |
+| `MoTe2_soc_val_8x8` | `251s` · `2.302 meV` · **Kramers `82.04 meV`** · `decay 1.77e-3` | **`156s`** · **`2.763 meV`** · **Kramers `2.77e-6 meV`** · **`decay 6.77e-4`** | 快 **1.6×**，**Kramers 改善 $3\times 10^7$ 倍** |
+| `MoTe2_11band_8x8` (`[-6.5,4]`) | `86s` · `55.31 meV` · `max 987.5 meV` | `106s` · **`9.490 meV`** · **`max 55.39 meV`** · `0 gh` | RMS 再降 **5.8×**，最大误差降 **17.8×** |

@@ -36,6 +36,7 @@ from .optimize import (
     optimize_mlwf,
 )
 from .spread import (
+    compute_hamiltonian_smoothness_and_grad,
     compute_omega_i,
     compute_spread_and_grad,
     per_orbital_spreads,
@@ -49,6 +50,7 @@ __all__ = [
     "build_kpoints",
     "clamp_overlaps",
     "compute_b_stencil",
+    "compute_hamiltonian_smoothness_and_grad",
     "compute_omega_i",
     "compute_spread_and_grad",
     "compute_ws_cells",

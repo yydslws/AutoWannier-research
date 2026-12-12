@@ -28,8 +28,11 @@ DEFAULTS: dict[str, Any] = {
     "subspace_opt_mode": "joint_manifold",
     "subspace_opt_optimizer": "lbfgs",
     "subspace_opt_prox": 0.0,
+    "subspace_opt_hamiltonian_weight": 0.05,
     "subspace_opt_iters": 400,
     "subspace_opt_seconds": 60.0,
+    "search_early_stop": True,
+    "trs_kramers_tol_meV": 2.0,
     "mlwf_iterations": 300,
     "mlwf_optimizer": "lbfgs",
 }
@@ -54,6 +57,9 @@ EXTRA_SOLVER_MANUAL_KEYS = (
     "soc_degeneracy_tol_eV",
     "eigensolver_backend",
     "contract_overlaps",
+    "subspace_opt_hamiltonian_weight",
+    "search_early_stop",
+    "trs_kramers_tol_meV",
     "holdout_validation",
     "max_ghost_states",
 )

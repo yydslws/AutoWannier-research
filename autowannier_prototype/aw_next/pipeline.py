@@ -620,6 +620,7 @@ def build_command(
                 scdm_sigma=float(cfg.params["scdm_sigma"]),
                 scdm_basis=str(cfg.params["scdm_basis"]),
                 opt_mode=str(cfg.params["subspace_opt_mode"]),
+                hamiltonian_weight=float(cfg.params["subspace_opt_hamiltonian_weight"]),
                 has_manual_kernel=("scdm_entanglement_kernel" in cfg.manual_parameters),
                 has_manual_sigma=("scdm_sigma" in cfg.manual_parameters),
             )
@@ -656,6 +657,7 @@ def build_command(
                 optimizer=str(cfg.params["subspace_opt_optimizer"]),
             )
             sel_eval = Evaluator(cfg.evaluation)
+            trs_enforce = bool(spin_mode == SpinMode.NONCOLLINEAR and trs_err < 1e-4)
             winner, all_records = scheduler.run(
                 specs,
                 ir=ir,
@@ -678,6 +680,10 @@ def build_command(
                 sel_evaluator=sel_eval,
                 tolerance_meV=tol_meV,
                 max_ghost_states=max_ghosts,
+                hamiltonian_scale_eV=max(1.0, span_eV),
+                trs_enforce=trs_enforce,
+                kramers_tol_meV=float(cfg.params["trs_kramers_tol_meV"]),
+                early_stop=bool(cfg.params["search_early_stop"]),
                 log_path=out_p / "search_log.jsonl",
             )
 

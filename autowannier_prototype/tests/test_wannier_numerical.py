@@ -342,3 +342,87 @@ def test_candidate_rank_key_rejects_stalled_exploded_models() -> None:
     passing = _mk("pass_model", 11, 3.5, 0, 2.1, "g_tol", 80)
 
     assert passing.rank_key(5.0, 0) < healthy.rank_key(5.0, 0) < exploded.rank_key(5.0, 0)
+
+
+def test_hamiltonian_smoothness_gradient_fd_parity(tmp_path: Path) -> None:
+    from aw_next.wannier.spread import compute_hamiltonian_smoothness_and_grad, retract_stiefel
+
+    d_v0 = write_deeph_v0(tmp_path / "v0_jh", entangled=True)
+    ir = DeepHAdapter.load(d_v0)
+    mesh = [4, 4, 1]
+    ks = construct_kmesh(mesh)
+    be = DenseScipyBackend()
+    E_list, C_list = [], []
+    for k in ks:
+        Sk = ir.bloch_S(k)
+        res = be.solve_k(ir.bloch_H(k), Sk, ir.fermi_energy_eV, ir.n_ao)
+        E_list.append(res.energies)
+        C_list.append(res.vectors)
+    kpts = build_kpoints(mesh, ir.rlat, C_list, ir.S_R, ir.orbital_positions)
+
+    rng = np.random.default_rng(20261213)
+    nb, nw, nk = ir.n_ao, 4, len(ks)
+    X0 = retract_stiefel(rng.normal(size=(nb, nw, nk)) + 1j * rng.normal(size=(nb, nw, nk)))
+    val, G = compute_hamiltonian_smoothness_and_grad(kpts, X0, E_list, scale_eV=4.0, need_grad=True)
+    assert G is not None and val > 0.0
+
+    # Central finite-difference directional derivative check along random complex perturbation
+    dX = rng.normal(size=(nb, nw, nk)) + 1j * rng.normal(size=(nb, nw, nk))
+    dX /= np.linalg.norm(dX)
+    eps = 1e-6
+    vp, _ = compute_hamiltonian_smoothness_and_grad(kpts, X0 + eps * dX, E_list, scale_eV=4.0, need_grad=False)
+    vm, _ = compute_hamiltonian_smoothness_and_grad(kpts, X0 - eps * dX, E_list, scale_eV=4.0, need_grad=False)
+    fd_dir = (vp - vm) / (2.0 * eps)
+    ana_dir = float(np.sum(np.real(np.conj(G) * dX)))
+    assert abs(fd_dir - ana_dir) / max(1.0, abs(ana_dir)) < 1e-6
+
+
+def test_trs_kramers_gate_and_early_stop(tmp_path: Path) -> None:
+    from aw_next.pipeline import build_command
+    from aw_next.search import CandidateResult, CandidateSpec
+
+    def _mk_soc(cid: str, rms: float, kramers_meV: float) -> CandidateResult:
+        return CandidateResult(
+            spec=CandidateSpec(candidate_id=cid, init_method="scdm", num_wann=14),
+            rung=1,
+            budget_iters=200,
+            frames=[],
+            H_k_list=[],
+            selection_rms_meV=rms,
+            selection_unmatched=0,
+            selection_ghosts=0,
+            spread_mean=1.0,
+            spread_max=1.5,
+            omega_total=14.0,
+            omega_i=10.0,
+            omega_tilde=4.0,
+            orbital_char_err=0.0,
+            opt_stats={"stop_reason": "g_tol", "iterations": 50},
+            selection_kramers_meV=kramers_meV,
+        )
+
+    broken_trs = _mk_soc("broken_trs", rms=1.5, kramers_meV=82.0)
+    exact_trs = _mk_soc("exact_trs", rms=3.0, kramers_meV=1e-6)
+    # Without TRS enforcement lower RMS wins; with TRS enforcement Kramers-exact Tier 0 strictly wins
+    assert broken_trs.rank_key(5.0, 0, trs_enforce=False) < exact_trs.rank_key(5.0, 0, trs_enforce=False)
+    assert exact_trs.rank_key(5.0, 0, trs_enforce=True, kramers_tol_meV=2.0) < broken_trs.rank_key(
+        5.0, 0, trs_enforce=True, kramers_tol_meV=2.0
+    )
+
+    # Isolated fast-path early stop evaluates fewer candidates than full search with equal passing accuracy
+    d_v0 = write_deeph_v0(tmp_path / "v0_fast")
+    rc_fast, rep_fast = build_command(
+        d_v0,
+        tmp_path / "out_fast",
+        auto_target=True,
+        cli_overrides={"auto_target": True, "auto_target_mode": "valence", "kmesh": [6, 6, 1], "tolerance_meV": 5.0, "search_early_stop": True},
+    )
+    rc_full, rep_full = build_command(
+        d_v0,
+        tmp_path / "out_full",
+        auto_target=True,
+        cli_overrides={"auto_target": True, "auto_target_mode": "valence", "kmesh": [6, 6, 1], "tolerance_meV": 5.0, "search_early_stop": False},
+    )
+    assert rc_fast == 0 and rc_full == 0
+    assert rep_fast["search_candidates_evaluated"] < rep_full["search_candidates_evaluated"]
+    assert rep_fast["target_rms_meV"] < 1.0

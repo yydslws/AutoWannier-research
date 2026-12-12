@@ -145,6 +145,60 @@ def compute_spread_and_grad(
     return omega_val, G
 
 
+def compute_hamiltonian_smoothness_and_grad(
+    kpoints: list[KPoint],
+    U_arr: np.ndarray,
+    energies: list[np.ndarray],
+    *,
+    scale_eV: float = 1.0,
+    need_grad: bool = True,
+) -> tuple[float, Optional[np.ndarray]]:
+    """Compute dimensionless real-space Hamiltonian smoothness J_H(U) and exact Wirtinger gradient.
+
+    J_H(U) = (1 / (E_scale^2 * nk)) * sum_{k, b} w_b || H_W(k) - H_W(k+b) ||_F^2,
+    where H_W(k) = U_k^H diag(E_k) U_k. In real space this penalizes sum_R |R|^2 ||H_W(R)||_F^2,
+    directly suppressing Fourier interpolation ringing and artificial distant-energy band mixing.
+
+    G satisfies: dJ_H = Re(sum_k trace(G_k^H dU_k)) + O(||dU||^2).
+    """
+    nk = len(kpoints)
+    if nk == 0 or not kpoints[0].neighbors:
+        return 0.0, (np.zeros_like(U_arr, dtype=np.complex128) if need_grad else None)
+    inv_nk = 1.0 / float(nk)
+    inv_e2 = 1.0 / (max(1.0, float(scale_eV)) ** 2)
+
+    EU = [energies[ik][:, None] * U_arr[:, :, ik] for ik in range(nk)]
+    H = []
+    for ik in range(nk):
+        hk = U_arr[:, :, ik].conj().T @ EU[ik]
+        H.append(0.5 * (hk + hk.conj().T))
+
+    D = [np.zeros_like(H[0]) for _ in range(nk)] if need_grad else None
+    val = 0.0
+    for ik, kp in enumerate(kpoints):
+        hk = H[ik]
+        for nei in kp.neighbors:
+            jk = nei.k_index
+            w = nei.weight
+            diff = hk - H[jk]
+            val += w * float(np.sum(np.abs(diff) ** 2))
+            if D is not None:
+                c = 2.0 * w * inv_nk * inv_e2
+                D[ik] += c * diff
+                D[jk] -= c * diff
+
+    val *= inv_nk * inv_e2
+    if not need_grad:
+        return float(val), None
+
+    assert D is not None
+    G = np.zeros_like(U_arr, dtype=np.complex128)
+    for ik in range(nk):
+        Dk = 0.5 * (D[ik] + D[ik].conj().T)
+        G[:, :, ik] = 2.0 * (EU[ik] @ Dk)
+    return float(val), G
+
+
 def project_stiefel_tangent(G: np.ndarray, X: np.ndarray) -> np.ndarray:
     """Project Euclidean gradient G (nb, nw, nk) onto the product Stiefel tangent space at X."""
     G_tan = np.empty_like(G)

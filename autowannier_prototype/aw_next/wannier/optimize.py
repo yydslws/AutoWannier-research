@@ -10,6 +10,7 @@ import scipy.linalg as la
 from ..ir import AWError, ERR_RUNTIME, ERR_USAGE
 from .kmesh import KPoint, Neighbor
 from .spread import (
+    compute_hamiltonian_smoothness_and_grad,
     compute_spread_and_grad,
     project_stiefel_tangent,
     retract_stiefel,
@@ -458,6 +459,8 @@ def optimize_joint_manifold(
     spread_form: str = "log",
     lambda_fid: float = 10.0,
     prox: float = 0.5,
+    hamiltonian_weight: float = 0.0,
+    hamiltonian_scale_eV: float = 1.0,
     iterations: int = 400,
     g_tol: float = 1e-5,
     seconds: float = 120.0,
@@ -516,6 +519,13 @@ def optimize_joint_manifold(
             U_arr = unpack_U(x)
             omega_val, GU = compute_spread_and_grad(K_c, U_arr, spread_form=form, need_grad=need_grad)
             val = omega_val
+            if hamiltonian_weight > 0.0 and energies is not None:
+                jh_val, GU_h = compute_hamiltonian_smoothness_and_grad(
+                    K_c, U_arr, energies, scale_eV=hamiltonian_scale_eV, need_grad=need_grad
+                )
+                val += hamiltonian_weight * jh_val
+                if need_grad and GU is not None and GU_h is not None:
+                    GU = GU + hamiltonian_weight * GU_h
             for k in range(nk):
                 if nr[k] == 0:
                     continue
