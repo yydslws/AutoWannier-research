@@ -1,0 +1,36 @@
+# 版本、证据与双仓同步
+
+2026-12-12 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。实时分支头用下方命令查询。
+
+| 提交 | 对应工作 | 可引用的证据 |
+|---|---|---|
+| 69a32c3 | P14 阶段，3D 网格上限测试 | [STATUS](STATUS.md) 中 p14-overnight-69a32c3 |
+| 36b8264 | 非共线磁性物性检查与离网 TRS 审计 | P15 目录名含此提交，逐算例版本待核 |
+| 2712c1a | 判别实验设计 | [X1、X2、X3](experiment-index.md) 的共同分叉点 |
+| c333eb7 | OpenMX 输入查找、自旋相关修正 | [能力矩阵](capability-matrix.md) 标注的 P15 实测范围 |
+| a5c3940 | 合并物理功能和迭代预算，含测试修正 | [看板](multi-agent/board.md) 记录合并测试，开发集成绩沿用原提交标识 |
+| 9d65812 | 增加协作分工与看板 | 相对 a5c3940 仅文档 |
+| a5157cc | 更新 P15 证据、限制和状态 | 双仓首次整理时的共同快照，相对 9d65812 仅三份文档 |
+
+运行版本以作业的工作目录、提交和未提交差异为准。w003 恢复后先查 worktree、分支、状态和队列，留存未推送提交与改动，再用独立 worktree 固定运行版本。不得在运行中的目录原地切换。
+
+## 每次集成
+
+1. 使用独立的 research、rj 远端，各自只有一个读写 URL。旧工作区可能有多个 origin 推送地址，先查 `git remote -v`。新工作区可用以下命令。
+2. 按[并行分工](multi-agent/parallel-dev.md)领取任务。从 research/dev-lws 分出独立分支。拉取最新集成分支，解决冲突，按[测试说明](testing.md)验证。行为变动同步更新测试，默认算法变动另跑开发集。遵守[盲测协议](benchmark-protocol.md)。
+3. 把已审核提交集成到干净的本地 dev-lws，再执行发布。只有集成人执行发布，其他开发者仅推 research 的任务分支。保留两端返回的 SHA，更新看板和实验记录。
+
+```sh
+git clone -o research -b dev-lws https://github.com/yydslws/AutoWannier-research.git repo
+cd repo
+git remote add rj https://github.com/RJ-Xue/AutoWannier.git
+tools/sync-dev-lws.sh --check
+```
+
+| 命令参数 | 行为 |
+|---|---|
+| `--check`（默认） | 只查询两端 dev-lws，两个 SHA 一致时返回 0 |
+| `--sync` | 用 research 的远端提交快进 rj，适合第二次推送中断后重试 |
+| `--publish` | 从干净的本地 dev-lws 先推 research，核实后推 rj，再读回两端 |
+
+两次推送相互独立。任一命令报错后先复查两端。若 rj 有独立提交，从 research/dev-lws 建集成分支合入 rj/dev-lws 并完成评审测试，先将合并提交快进到 research/dev-lws，再运行 `--sync`。禁止强推、更新 main 或直接覆盖分叉。工具自测用 `python3 -m unittest discover -s tests/cli -p test_sync_dev_lws.py`，仅使用本地临时仓库。

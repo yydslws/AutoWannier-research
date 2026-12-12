@@ -1,5 +1,7 @@
 # AutoWannier
 
+开发入口为 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 和 [RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws)。两个 main 保留各自历史。参见[版本与同步](docs/version-map.md)和[实验索引](docs/experiment-index.md)。
+
 面向 DeepH 工作流的通用自动 Wannier 化工具：输入 DeepH（v0/v1）的 AO H(R)/S(R) 目录、目标物理空间和精度，输出经独立 k 点验证的 Wannier 模型（`wannier90_hr.dat`、`wannier90_tb.dat`、`wannier90_centres.xyz`、`report.json`）。覆盖 1D/2D/3D、金属、SOC 非磁、共线磁性和千–万原子超胞。现状见 [STATUS](docs/STATUS.md)，逐项能力与证据见 [能力矩阵](docs/capability-matrix.md)，限制见 [已知限制](docs/KNOWN-LIMITATIONS.md)，测试见 [testing](docs/testing.md)，开发集 / 盲测集与防过拟合规则见 [benchmark-protocol](docs/benchmark-protocol.md)。
 
 本文后半部分“历史：路线 A”记录 11 月的二维定型方法（`autowannier.py select/run`），其中的协议与默认值不约束当前主线；该时期的规定已归档到 [docs/archive/route-a](docs/archive/route-a/README.md)。

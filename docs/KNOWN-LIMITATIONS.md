@@ -1,6 +1,8 @@
 # 已知限制（`./autowannier` 主线）
 
-2026-12-11 按 `dev-lws`（`c333eb7`）现状更新；逐项证据见 [capability-matrix](capability-matrix.md)，现状见 [STATUS](STATUS.md)。
+实测覆盖范围按[版本表](version-map.md)区分，未合入的探索性结果见[实验索引](experiment-index.md)。
+
+2026-12-11 按 `c333eb7` 阶段的实测情况更新；逐项证据见 [capability-matrix](capability-matrix.md)，现状见 [STATUS](STATUS.md)。
 11-30 版（路线 A 二维流程的限制）归档在 [archive/route-a](archive/route-a/KNOWN-LIMITATIONS-route-a.md)。
 
 ## 未实现

@@ -1,6 +1,8 @@
 # 能力矩阵（项目总纲之三）
 
-2026-12-11 13:40 更新，按统一 `dev-lws`（`c333eb7`）最新留出集实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径；全部 Wannier90 对照以修复后的 `p9`（15/15 正 $\Omega_I$）为准。每轮汇总时更新。
+下表日期和提交指实测范围。后续集成关系见[版本表](version-map.md)，独立实验见[实验索引](experiment-index.md)。
+
+2026-12-11 13:40 更新，按 `c333eb7` 阶段的留出集实测更新：所有条目均按原始 `report.json` 核对，明确区分零目标参数 `--target auto`（`manual_target=0`）、手工指定能窗与调参路径；全部 Wannier90 对照以修复后的 `p9`（15/15 正 $\Omega_I$）为准。每轮汇总时更新。
 标记：✅ 已验证（有独立点 `status=passed` 数字）｜🟡 已实现、验证不足或部分失败｜🔴 未做｜➡ 计划直接调用外部软件（以 `docs/research/prior-art-and-reuse.md` 为准）。
 **未经验证或 `quality_failed` 的功能不标 ✅。**
 
