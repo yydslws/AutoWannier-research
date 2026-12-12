@@ -303,6 +303,11 @@ def save_ir_npz(ir: TightBindingIR, out_dir: str | Path) -> Path:
         arrays["pos_cells"] = np.asarray(pos_cells, dtype=np.int64)
         for axis in range(3):
             arrays[f"pos_blocks_{axis}"] = np.asarray([ir.R_pos[axis][r].toarray() for r in pos_cells], dtype=np.complex128)
+    if ir.spin_R is not None:
+        sp_cells = list(ir.spin_R[0].keys())
+        arrays["spin_cells"] = np.asarray(sp_cells, dtype=np.int64)
+        for axis in range(3):
+            arrays[f"spin_blocks_{axis}"] = np.asarray([ir.spin_R[axis][r].toarray() for r in sp_cells], dtype=np.complex128)
     npz_path = out / "deeph_ir.npz"
     np.savez(npz_path, **arrays)
     meta = {
@@ -359,6 +364,13 @@ def load_ir_npz(directory: str | Path) -> TightBindingIR:
                 {r: sp.csc_matrix(blk) for r, blk in zip(pcells, data[f"pos_blocks_{ax}"])}
                 for ax in range(3)
             )
+        spin_R = None
+        if "spin_cells" in data.files:
+            scells = [tuple(int(x) for x in r) for r in data["spin_cells"]]
+            spin_R = tuple(
+                {r: sp.csc_matrix(blk) for r, blk in zip(scells, data[f"spin_blocks_{ax}"])}
+                for ax in range(3)
+            )
     shells = [OrbitalShell(**s) for s in meta.get("shells", [])]
     return TightBindingIR(
         n_ao=int(meta["n_ao"]),
@@ -370,6 +382,7 @@ def load_ir_npz(directory: str | Path) -> TightBindingIR:
         H_R=H_R,
         S_R=S_R,
         R_pos=R_pos,
+        spin_R=spin_R,
         spinful=bool(meta.get("spinful", False)),
         orthogonal_basis=bool(meta.get("orthogonal_basis", False)),
         fermi_energy_eV=meta.get("fermi_energy_eV"),
@@ -872,6 +885,9 @@ def channel_inputs(ir: TightBindingIR, channel: str) -> TightBindingIR:
     R_pos = None
     if ir.R_pos is not None:
         R_pos = tuple({r: v[ids, :][:, ids].tocsc() for r, v in comp.items()} for comp in ir.R_pos)
+    spin_R = None
+    if ir.spin_R is not None:
+        spin_R = tuple({r: v[ids, :][:, ids].tocsc() for r, v in comp.items()} for comp in ir.spin_R)
     new_counts = [c // 2 for c in ir.counts]
     new_shells: list[OrbitalShell] = []
     # Recompute clean contiguous spinless shells per atom
@@ -908,6 +924,7 @@ def channel_inputs(ir: TightBindingIR, channel: str) -> TightBindingIR:
         H_R=H_R,
         S_R=S_R,
         R_pos=R_pos,
+        spin_R=spin_R,
         spinful=False,
         orthogonal_basis=ir.orthogonal_basis,
         fermi_energy_eV=ir.fermi_energy_eV,
@@ -968,3 +985,151 @@ def dock_convert_to_deeph(
         run_fn(cmd)
         return dst_p.resolve()
     raise AWError(ERR_USAGE, f"Unsupported --from-dft format '{fmt}'")
+
+
+def _lift_spatial_dense_to_spinful(mat: np.ndarray, orbital_counts: list[int]) -> np.ndarray:
+    """Lift a spatial (n_spat, n_spat) matrix into DeepH atom-local [orb_up; orb_dn] spinor space."""
+    n_spat = sum(orbital_counts)
+    n_ao = 2 * n_spat
+    out = np.zeros((n_ao, n_ao), dtype=np.complex128)
+    s_starts = np.cumsum([0] + orbital_counts)
+    f_starts = np.cumsum([0] + [2 * c for c in orbital_counts])
+    for i, ci in enumerate(orbital_counts):
+        for j, cj in enumerate(orbital_counts):
+            blk = mat[s_starts[i] : s_starts[i + 1], s_starts[j] : s_starts[j + 1]]
+            ri, rj = int(f_starts[i]), int(f_starts[j])
+            out[ri : ri + ci, rj : rj + cj] = blk
+            out[ri + ci : ri + 2 * ci, rj + cj : rj + 2 * cj] = blk
+    return out
+
+
+def load_exact_overlaps_h5(
+    path: str | Path,
+    *,
+    counts: Optional[list[int]] = None,
+    spinful: bool = False,
+) -> dict[str, Any]:
+    """Load exact PAO overlaps & position matrices from `tools/exact_overlaps.py` (dense or `--format csr`).
+
+    Returns:
+      {
+        "format": "dense" | "csr",
+        "b_vectors": (nb, 3) float64 [1/Angstrom],
+        "I_R": list[dict[(rx,ry,rz), csc_matrix]] of length nb,
+        "R_pos": tuple[dict[(rx,ry,rz), csc_matrix], ...] of length 3,
+        "report": dict,
+      }
+    """
+    p = Path(path)
+    h5 = DeepHAdapter._require_h5py(p)
+    with h5.File(p, "r") as f:
+        keys = set(f.keys())
+        report: dict[str, Any] = {}
+        if "report_json" in keys:
+            raw_rep = f["report_json"][()]
+            if isinstance(raw_rep, bytes):
+                raw_rep = raw_rep.decode("utf-8")
+            report = json.loads(str(raw_rep))
+
+        b_vecs = np.asarray(f["b"][:], dtype=np.float64).reshape(-1, 3)
+        nb = len(b_vecs)
+
+        if "atom_pairs" in keys and "chunk_boundaries" in keys and "chunk_shapes" in keys:
+            pairs = np.asarray(f["atom_pairs"][:], dtype=np.int64)
+            bounds = np.asarray(f["chunk_boundaries"][:], dtype=np.int64)
+            shapes = np.asarray(f["chunk_shapes"][:], dtype=np.int64)
+            i_re = np.asarray(f["I_entries_re"][:], dtype=np.float64)
+            i_im = np.asarray(f["I_entries_im"][:], dtype=np.float64)
+            x_ent = np.asarray(f["X_entries"][:], dtype=np.float64)
+
+            if counts is not None:
+                orb_counts = [c // 2 for c in counts] if spinful else list(counts)
+            elif "counts" in report:
+                orb_counts = [int(x) for x in report["counts"]]
+            else:
+                raise AWError(ERR_INPUT_FORMAT, f"CSR exact_overlaps {p} requires counts or report_json.counts")
+
+            # Normalize atom_pairs to 0-based atom indices if stored 1-based
+            if pairs.ndim == 2 and pairs.shape[1] == 5:
+                n_at = len(orb_counts)
+                if pairs.size > 0 and np.min(pairs[:, 3:]) >= 1 and np.max(pairs[:, 3:]) == n_at:
+                    pairs = pairs.copy()
+                    pairs[:, 3:] -= 1
+
+            nnz_total = int(bounds[-1])
+            if i_re.shape == (nb, nnz_total):
+                i_cplx_rows = i_re + 1j * i_im
+            elif i_re.shape == (nnz_total, nb):
+                i_cplx_rows = (i_re + 1j * i_im).T
+            else:
+                raise AWError(ERR_INPUT_FORMAT, f"Unexpected I_entries shape {i_re.shape} for nb={nb}, nnz={nnz_total}")
+
+            if x_ent.shape == (3, nnz_total):
+                x_rows = x_ent
+            elif x_ent.shape == (nnz_total, 3):
+                x_rows = x_ent.T
+            else:
+                raise AWError(ERR_INPUT_FORMAT, f"Unexpected X_entries shape {x_ent.shape} for nnz={nnz_total}")
+
+            I_R = [
+                _assemble_v1_sparse_blocks(
+                    pairs, bounds, shapes, i_cplx_rows[ib], orb_counts, spinful, overlap=True, path=str(p)
+                )
+                for ib in range(nb)
+            ]
+            R_pos = tuple(
+                _assemble_v1_sparse_blocks(
+                    pairs, bounds, shapes, x_rows[ax], orb_counts, spinful, overlap=True, path=str(p)
+                )
+                for ax in range(3)
+            )
+            return {
+                "format": "csr",
+                "b_vectors": b_vecs,
+                "I_R": I_R,
+                "R_pos": R_pos,
+                "report": report,
+            }
+
+        if {"R", "I_re", "I_im", "X"}.issubset(keys):
+            rs = [tuple(int(x) for x in r) for r in f["R"][:]]
+            i_re = np.asarray(f["I_re"][:], dtype=np.float64)
+            i_im = np.asarray(f["I_im"][:], dtype=np.float64)
+            x_arr = np.asarray(f["X"][:], dtype=np.float64)
+            orb_counts = None
+            if spinful:
+                if counts is not None:
+                    orb_counts = [c // 2 for c in counts]
+                elif "counts" in report:
+                    orb_counts = [int(x) for x in report["counts"]]
+                else:
+                    raise AWError(ERR_INPUT_FORMAT, f"Spinful dense exact_overlaps {p} requires counts")
+
+            def _to_csc(mat: np.ndarray) -> sp.csc_matrix:
+                if spinful:
+                    assert orb_counts is not None
+                    mat = _lift_spatial_dense_to_spinful(mat, orb_counts)
+                m = sp.csc_matrix(mat, dtype=np.complex128)
+                m.eliminate_zeros()
+                return m
+
+            I_R = []
+            for ib in range(nb):
+                i_dict: dict[tuple[int, int, int], sp.csc_matrix] = {}
+                for ir_idx, r in enumerate(rs):
+                    i_dict[r] = _to_csc(i_re[ib, ir_idx] + 1j * i_im[ib, ir_idx])
+                I_R.append(i_dict)
+
+            R_pos = tuple(
+                {r: _to_csc(x_arr[ax, ir_idx].astype(np.complex128)) for ir_idx, r in enumerate(rs)}
+                for ax in range(3)
+            )
+            return {
+                "format": "dense",
+                "b_vectors": b_vecs,
+                "I_R": I_R,
+                "R_pos": R_pos,
+                "report": report,
+            }
+
+        raise AWError(ERR_INPUT_FORMAT, f"Unrecognized exact_overlaps HDF5 schema in {p}: keys={sorted(keys)}")

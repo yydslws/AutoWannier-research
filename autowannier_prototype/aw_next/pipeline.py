@@ -15,10 +15,12 @@ from .adapters.deeph import (
     channel_inputs,
     detect_spin_mode,
     dock_convert_to_deeph,
+    load_exact_overlaps_h5,
     validate_ir,
 )
 from .backends.eigensolver import EigensolverBackend, resolve_backend
 from .config import load_options, resolve_build_config
+from .interpolation import generate_trims
 from .ir import (
     AWError,
     BuildConfig,
@@ -36,6 +38,7 @@ from .ir import (
     TightBindingIR,
 )
 from .metrics import Evaluator, compute_orbital_character_overlap_error, run_physics_check
+from .operators import build_ao_spin_operators, project_ao_operator_to_wannier
 from .search import (
     CandidateGenerator,
     SuccessiveHalvingScheduler,
@@ -44,6 +47,7 @@ from .search import (
     points_disjoint_from_mesh,
     selection_points,
 )
+from .status import PropertyStatus
 from .wannier.init import detect_semicore_exclusion
 from .wannier.export import (
     eval_hr_bloch,
@@ -51,9 +55,10 @@ from .wannier.export import (
     verify_hr_roundtrip,
     write_centres_xyz,
     write_wannier_hr,
+    write_wannier_spn,
     write_wannier_tb,
 )
-from .wannier.kmesh import build_kpoints, construct_kmesh
+from .wannier.kmesh import build_kpoints, construct_kmesh, midpoint_overlap
 
 
 def recommend_kmesh(periodic_axes: list[bool], rlat_cols: np.ndarray, n_ao: int) -> list[int]:
@@ -393,6 +398,7 @@ def build_command(
     from_dft: Optional[str] = None,
     dock_runner=None,
     external_solver_runner=None,
+    exact_overlaps_path: Optional[str | Path] = None,
 ) -> tuple[int, dict[str, Any]]:
     out_p = Path(out_dir)
     report: dict[str, Any] = {"input_dir": str(Path(deeph_dir).resolve()), "output_dir": str(out_p.resolve())}
@@ -597,8 +603,55 @@ def build_command(
             sel_refs, sel_ef2, sel_full = _extract_refs(sel_pts)
             hold_refs, hold_ef2, hold_full = _extract_refs(hold_pts)
 
+            # Optional exact PAO overlaps (exact_overlaps.h5) integration hook
+            ex_ov_fn = None
+            ex_path = exact_overlaps_path or cfg.params.get("exact_overlaps_path")
+            if ex_path is None and (pre_path / "exact_overlaps.h5").is_file():
+                ex_path = pre_path / "exact_overlaps.h5"
+            if ex_path is not None and Path(ex_path).is_file():
+                ex_data = load_exact_overlaps_h5(ex_path, counts=ir.counts, spinful=ir.spinful)
+                if ir.R_pos is None:
+                    ir.R_pos = ex_data["R_pos"]
+                ex_b = ex_data["b_vectors"]
+                ex_I_R = ex_data["I_R"]
+
+                def _exact_ov(ik: int, jk: int, b_vec: np.ndarray) -> np.ndarray:
+                    d_pos = np.linalg.norm(ex_b - b_vec[None, :], axis=1)
+                    d_neg = np.linalg.norm(ex_b + b_vec[None, :], axis=1)
+                    i_pos = int(np.argmin(d_pos))
+                    i_neg = int(np.argmin(d_neg))
+                    if d_pos[i_pos] < 1e-5:
+                        blocks = ex_I_R[i_pos]
+                        k_eval = ks[jk]
+                        conj_blocks = False
+                    elif d_neg[i_neg] < 1e-5:
+                        blocks = ex_I_R[i_neg]
+                        k_eval = ks[jk]
+                        conj_blocks = True
+                    else:
+                        return midpoint_overlap(
+                            C_train[ik], C_train[jk], ir.S_R, ks[ik], ir.rlat, ir.orbital_positions, b_vec
+                        )
+                    n_ao_loc = C_train[ik].shape[0]
+                    I_k = np.zeros((n_ao_loc, n_ao_loc), dtype=np.complex128)
+                    for r_vec, mat in blocks.items():
+                        m_use = mat.conj() if conj_blocks else mat
+                        ph = np.exp(2j * np.pi * (k_eval[0] * r_vec[0] + k_eval[1] * r_vec[1] + k_eval[2] * r_vec[2]))
+                        I_k += ph * m_use.toarray()
+                    return C_train[ik].conj().T @ I_k @ C_train[jk]
+
+                ex_ov_fn = _exact_ov
+                report["exact_overlaps_source"] = str(Path(ex_path).resolve())
+
             # Build neighbor kpoints
-            kpoints = build_kpoints(mesh, ir.rlat, C_train, ir.S_R, ir.orbital_positions)
+            kpoints = build_kpoints(
+                mesh,
+                ir.rlat,
+                C_train,
+                ir.S_R,
+                ir.orbital_positions,
+                exact_overlap_fn=ex_ov_fn,
+            )
 
             # Candidate generation + Multi-fidelity Successive Halving
             t_vals = [float(e[i]) for e, tids in zip(E_train, target_ids) for i in tids]
@@ -724,6 +777,42 @@ def build_command(
             report["position_operator_quality"] = pos_quality
             report["wannier_centres_angstrom"] = centres.T.tolist()
 
+            # Optional spin operator projection & .spn export for spinful models
+            if ir.spin_R is not None or spin_mode in (SpinMode.NONCOLLINEAR, SpinMode.NONCOLLINEAR_MAGNETIC):
+                spin_ao = ir.spin_R
+                spin_op_mode = "exact_ao_projected"
+                if spin_ao is None:
+                    spin_ao, spin_op_mode, _ = build_ao_spin_operators(ir, spin_mode=spin_mode)
+                if spin_ao is not None:
+                    W_train = [C_train[k] @ winner.frames[k] for k in range(len(ks))]
+                    sp_rec = project_ao_operator_to_wannier(
+                        "spin",
+                        "spin",
+                        spin_ao,
+                        ks_train=ks,
+                        W_train=W_train,
+                        mesh=mesh,
+                        lattice_cols=ir.lattice,
+                        hermitian=True,
+                        operator_quality="approximate" if spin_op_mode in ("collinear_diagonal", "approx_spin_channel") else "computed",
+                        cells=cells,
+                        degs=degs,
+                    )
+                    np.savez(
+                        out_p / "wannier90_spin.npz",
+                        R=sp_rec.R,
+                        deg=sp_rec.deg,
+                        spin_R=sp_rec.blocks_R,
+                        spin_operator_mode=np.array(spin_op_mode),
+                    )
+                    # Evaluate Wannier-gauge S_W(k) on training k-points for .spn export
+                    ph_k = np.exp(2j * np.pi * (ks @ sp_rec.R.T)) / sp_rec.deg[None, :]
+                    S_W_k = np.einsum("kr,raij->kaij", ph_k, sp_rec.blocks_R)
+                    S_W_k = 0.5 * (S_W_k + np.swapaxes(S_W_k.conj(), -1, -2))
+                    write_wannier_spn(out_p / "wannier90.spn", [S_W_k[k] for k in range(len(ks))], input_is_spin_half=True)
+                    report["spin_operator_mode"] = spin_op_mode
+                    report["spin_projection_train_err"] = sp_rec.projection_train_err
+
             ref_obj = {
                 "points": hold_pts.tolist(),
                 "ef": eff_ef,
@@ -759,7 +848,10 @@ def build_command(
                 ep = eval_hr_bloch(R_rd, deg_rd, H_rd, k_trs)
                 em = eval_hr_bloch(R_rd, deg_rd, H_rd, -k_trs)
                 nw_hr = H_rd.shape[1]
-                trims = np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 0.5, 0.0], [0.5, 0.5, 0.0]], dtype=np.float64)
+                per_bool = tuple(mesh[i] > 1 for i in range(3))
+                if not any(per_bool):
+                    per_bool = (True, True, False)
+                trims = generate_trims(per_bool)
                 e_trims = eval_hr_bloch(R_rd, deg_rd, H_rd, trims)
                 kram_split = float(np.max(np.abs(e_trims[:, 1::2] - e_trims[:, 0::2])) * 1000.0) if nw_hr >= 2 and nw_hr % 2 == 0 else None
                 trs_audit = {
@@ -830,6 +922,8 @@ def check_command(
     spin_down: Optional[str | Path] = None,
     kgrid: Optional[int] = None,
     out_json: Optional[str | Path] = None,
+    fermi_energy: Optional[float] = None,
+    strict: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     out_p = Path(out_dir)
     files_status, missing = check_files(out_p)
@@ -845,10 +939,22 @@ def check_command(
             Path(out_json).write_text(json.dumps(payload, indent=2), encoding="utf-8")
         return EXIT_FILES_INCOMPLETE, payload
     try:
-        res = run_physics_check(out_p, spin_down_dir=spin_down, kgrid=kgrid)
+        res = run_physics_check(
+            out_p,
+            spin_down_dir=spin_down,
+            kgrid=kgrid,
+            fermi_energy_eV=fermi_energy,
+        )
         target_path = Path(out_json) if out_json is not None else (out_p / "physics_check.json")
         target_path.write_text(json.dumps(res, indent=2), encoding="utf-8")
+        if strict:
+            st = PropertyStatus(**res["summary_status"])
+            if not st.is_strict_ok:
+                return EXIT_QUALITY_FAILED, res
         return EXIT_PASSED, res
+    except AWError as exc:
+        payload = {"status": "failed", "error_code": exc.code, "reason": str(exc)}
+        return EXIT_FAILED, payload
     except Exception as exc:
         payload = {"status": "failed", "error_code": ERR_RUNTIME, "reason": str(exc)}
         return EXIT_FAILED, payload

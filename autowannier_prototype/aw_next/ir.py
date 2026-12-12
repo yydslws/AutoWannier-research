@@ -102,6 +102,8 @@ class TightBindingIR:
     H_R: dict[tuple[int, int, int], sp.csc_matrix]
     S_R: dict[tuple[int, int, int], sp.csc_matrix]
     R_pos: Optional[tuple[dict[tuple[int, int, int], sp.csc_matrix], ...]] = None
+    spin_R: Optional[tuple[dict[tuple[int, int, int], sp.csc_matrix], ...]] = None
+    extra_operators_R: dict[str, Any] = field(default_factory=dict)
     spinful: bool = False
     orthogonal_basis: bool = False
     fermi_energy_eV: Optional[float] = None

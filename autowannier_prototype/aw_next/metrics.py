@@ -9,11 +9,12 @@ from typing import Any, Optional
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .ir import EvaluationConfig
+from .constants import E2_OVER_EPS0, HBAR2_OVER_M0
+from .interpolation import WannierInterpolator, generate_trims
+from .ir import AWError, ERR_INPUT_INVALID, EvaluationConfig, SpinMode
+from .model import WannierModel
+from .status import PropertyStatus, aggregate_status
 from .wannier.export import eval_hr_bloch, read_wannier_hr, read_wannier_tb
-
-HBAR2_OVER_M0 = 7.619964231073853  # eV * Angstrom^2
-E2_OVER_EPS0 = 180.95128169876497  # eV * Angstrom
 
 
 def match_states(delta: np.ndarray, limit_meV: Optional[float]) -> tuple[np.ndarray, np.ndarray]:
@@ -378,136 +379,228 @@ class Evaluator:
 
 
 def _eval_E_vel_batch(k_fracs: np.ndarray, R: np.ndarray, deg: np.ndarray, H: np.ndarray, A_rows: np.ndarray, chunk: int = 1024):
-    nk = len(k_fracs)
-    nw = H.shape[1]
-    E_out = np.empty((nk, nw), dtype=np.float64)
-    vel_out = np.empty((nk, nw, 3), dtype=np.float64)
-    R_cart = R @ A_rows
-    for s in range(0, nk, chunk):
-        kf = k_fracs[s : s + chunk]
-        phases = np.exp(2j * np.pi * (kf @ R.T)) / deg[None, :]
-        Hk = np.tensordot(phases, H, axes=([1], [0]))
-        Hk = 0.5 * (Hk + np.swapaxes(Hk.conj(), -1, -2))
-        E, V = np.linalg.eigh(Hk)
-        E_out[s : s + chunk] = E
-        for alpha in range(3):
-            p_a = phases * (1j * R_cart[:, alpha])[None, :]
-            dHa = np.tensordot(p_a, H, axes=([1], [0]))
-            dHa = 0.5 * (dHa + np.swapaxes(dHa.conj(), -1, -2))
-            tmp = np.einsum("kij,kjn->kin", dHa, V)
-            vel_out[s : s + chunk, :, alpha] = np.real(np.einsum("kin,kin->kn", V.conj(), tmp))
-    return E_out, vel_out
-
-
-def effective_mass_at(k0_frac: np.ndarray, band_idx: int, R: np.ndarray, deg: np.ndarray, H: np.ndarray, B_rows: np.ndarray, dk_cart: float = 0.01, dims: tuple[int, ...] = (0, 1, 2)):
-    B_inv = np.linalg.inv(B_rows)
-
-    def energy_at(dk_c: np.ndarray) -> float:
-        kf = k0_frac + dk_c @ B_inv
-        return float(eval_hr_bloch(R, deg, H, kf[None, :])[0, band_idx])
-
-    e0 = energy_at(np.zeros(3))
-    nd = len(dims)
-    hess = np.zeros((nd, nd), dtype=np.float64)
-    for i, a in enumerate(dims):
-        da = np.zeros(3)
-        da[a] = dk_cart
-        hess[i, i] = (energy_at(da) - 2.0 * e0 + energy_at(-da)) / (dk_cart ** 2)
-        for j in range(i + 1, nd):
-            b = dims[j]
-            db = np.zeros(3)
-            db[b] = dk_cart
-            hij = (energy_at(da + db) - energy_at(da - db) - energy_at(-da + db) + energy_at(-da - db)) / (4.0 * dk_cart ** 2)
-            hess[i, j] = hess[j, i] = hij
-    curv = np.linalg.eigvalsh(hess)
-    return sorted(
-        [round(float(abs(HBAR2_OVER_M0 / c)), 4) if abs(c) > 1e-6 else None for c in curv],
-        key=lambda x: float("inf") if x is None else x,
+    model = WannierModel(
+        num_wann=H.shape[1],
+        lattice=A_rows.T,
+        rlat=2.0 * np.pi * np.linalg.inv(A_rows.T).T,
+        R=R,
+        deg=deg,
+        H_R=H,
     )
+    return WannierInterpolator(model).eval_E_vel_batch(k_fracs, chunk=chunk)
 
 
-def kubo_berry_z(k_frac: np.ndarray, n_occ: int, A_rows: np.ndarray, R: np.ndarray, deg: np.ndarray, H: np.ndarray, pos: Optional[np.ndarray] = None):
-    ph = np.exp(2j * np.pi * (R @ k_frac)) / deg
-    R_cart = R @ A_rows
-    Hk = np.tensordot(ph, H, axes=(0, 0))
-    Hk = 0.5 * (Hk + Hk.conj().T)
-    E, U = np.linalg.eigh(Hk)
-    dH_H = []
-    for a in range(2):
-        dHa = np.tensordot(ph * (1j * R_cart[:, a]), H, axes=(0, 0))
-        dHa = 0.5 * (dHa + dHa.conj().T)
-        dH_H.append(U.conj().T @ dHa @ U)
-    D = [np.zeros_like(Hk) for _ in range(2)]
-    for a in range(2):
-        for n in range(n_occ):
-            for m in range(n_occ, len(E)):
-                de = E[n] - E[m]
-                if abs(de) > 1e-7:
-                    D[a][m, n] = dH_H[a][m, n] / de
-                    D[a][n, m] = -np.conj(D[a][m, n])
-    om_dd = float(-2.0 * np.imag(np.sum(D[0][:n_occ, n_occ:] * D[1][n_occ:, :n_occ].T)))
-    if pos is None:
-        return om_dd, om_dd
-    AW = [0.5 * (np.tensordot(ph, pos[:, a], axes=(0, 0)) + np.tensordot(ph, pos[:, a], axes=(0, 0)).conj().T) for a in range(2)]
-    dxy = np.tensordot(ph * (1j * R_cart[:, 0]), pos[:, 1], axes=(0, 0))
-    dyx = np.tensordot(ph * (1j * R_cart[:, 1]), pos[:, 0], axes=(0, 0))
-    OmW = 0.5 * ((dxy - dyx) + (dxy - dyx).conj().T)
-    Abar = [U.conj().T @ AW[a] @ U for a in range(2)]
-    Ombar = U.conj().T @ OmW @ U
-    om_bar = float(np.real(np.trace(Ombar[:n_occ, :n_occ])))
-    om_da = float(-2.0 * np.real(np.sum(Abar[0][:n_occ, n_occ:] * D[1][n_occ:, :n_occ].T + D[0][:n_occ, n_occ:] * Abar[1][n_occ:, :n_occ].T)))
-    return float(om_bar + om_da + om_dd), om_dd
+def effective_mass_at(
+    k0_frac: np.ndarray,
+    band_idx: int,
+    R: np.ndarray,
+    deg: np.ndarray,
+    H: np.ndarray,
+    B_rows: np.ndarray,
+    dk_cart: float = 0.01,
+    dims: tuple[int, ...] = (0, 1, 2),
+) -> list[Optional[float]]:
+    """Return signed principal effective masses m*/m0 sorted by |m*/m0|."""
+    A_col = 2.0 * np.pi * np.linalg.inv(B_rows).T
+    model = WannierModel(
+        num_wann=H.shape[1],
+        lattice=A_col,
+        rlat=B_rows.T,
+        R=R,
+        deg=deg,
+        H_R=H,
+    )
+    info = WannierInterpolator(model).effective_mass_tensor(k0_frac, band_idx, dims=dims, dk_cart=dk_cart)
+    return info["m_over_m0"]
 
 
-def fhs_chern_2d(nk: int, n_occ: int, R: np.ndarray, deg: np.ndarray, H: np.ndarray) -> float:
-    u_grid = np.empty((nk, nk, H.shape[1], n_occ), dtype=np.complex128)
-    for ix in range(nk):
-        kfs = np.column_stack([np.full(nk, ix / nk), np.arange(nk) / nk, np.zeros(nk)])
-        _, V = eval_hr_bloch(R, deg, H, kfs, return_vectors=True)
-        u_grid[ix] = V[:, :, :n_occ]
-    tot = 0.0
-    for ix in range(nk):
-        ix1 = (ix + 1) % nk
-        for iy in range(nk):
-            iy1 = (iy + 1) % nk
-            U1 = np.linalg.det(u_grid[ix, iy].conj().T @ u_grid[ix1, iy])
-            U2 = np.linalg.det(u_grid[ix1, iy].conj().T @ u_grid[ix1, iy1])
-            U3 = np.linalg.det(u_grid[ix1, iy1].conj().T @ u_grid[ix, iy1])
-            U4 = np.linalg.det(u_grid[ix, iy1].conj().T @ u_grid[ix, iy])
-            tot += float(np.angle(U1 * U2 * U3 * U4))
-    return float(tot / (2.0 * np.pi))
+def kubo_berry_z(
+    k_frac: np.ndarray,
+    n_occ: int,
+    A_rows: np.ndarray,
+    R: np.ndarray,
+    deg: np.ndarray,
+    H: np.ndarray,
+    pos: Optional[np.ndarray] = None,
+    *,
+    alpha: int = 0,
+    beta: int = 1,
+    position_operator_mode: Optional[str] = None,
+) -> tuple[Optional[float], float]:
+    A_col = A_rows.T
+    B_col = 2.0 * np.pi * np.linalg.inv(A_col).T
+    pos_use = pos
+    mode = position_operator_mode
+    if pos_use is not None and float(np.max(np.abs(pos_use))) <= 1e-14 and mode != "tight_binding_diagonal_or_tb_only":
+        pos_use = None
+        mode = "missing"
+    elif mode is None:
+        mode = "exact_continuum_ao" if pos_use is not None else "missing"
+    model = WannierModel(
+        num_wann=H.shape[1],
+        lattice=A_col,
+        rlat=B_col,
+        R=R,
+        deg=deg,
+        H_R=H,
+        r_R=pos_use,
+        position_operator_mode=mode,
+    )
+    bc = WannierInterpolator(model).berry_curvature(k_frac, n_occ, alpha=alpha, beta=beta)
+    return (None if pos_use is None else bc["omega_total"]), bc["omega_dd"]
 
 
-def wilson_loop_z2_2d(nk1: int, nk2: int, n_occ: int, R: np.ndarray, deg: np.ndarray, H: np.ndarray) -> int:
-    k2s = np.linspace(0.0, 0.5, nk2)
-    wcc = np.zeros((nk2, n_occ), dtype=np.float64)
-    for j, k2 in enumerate(k2s):
-        kfs = np.column_stack([np.arange(nk1) / nk1, np.full(nk1, k2), np.zeros(nk1)])
-        _, V = eval_hr_bloch(R, deg, H, kfs, return_vectors=True)
-        U_occ = V[:, :, :n_occ]
-        W = np.eye(n_occ, dtype=np.complex128)
-        for i in range(nk1):
-            M = U_occ[i].conj().T @ U_occ[(i + 1) % nk1]
-            u, _, vh = np.linalg.svd(M)
-            W = W @ (u @ vh)
-        wcc[j] = np.sort(np.angle(np.linalg.eigvals(W)) / (2.0 * np.pi))
-    z2 = 0
-    for j in range(nk2 - 1):
-        th, th2 = wcc[j], wcc[j + 1]
-        g1 = np.diff(np.append(th, th[0] + 1.0))
-        ig1 = int(np.argmax(g1))
-        m1 = th[ig1] + 0.5 * g1[ig1]
-        m1 -= 1.0 if m1 >= 0.5 else 0.0
-        g2 = np.diff(np.append(th2, th2[0] + 1.0))
-        ig2 = int(np.argmax(g2))
-        m2 = th2[ig2] + 0.5 * g2[ig2]
-        m2 -= 1.0 if m2 >= 0.5 else 0.0
-        d = (m2 - m1 + 0.5) % 1.0 - 0.5
-        if d > 0:
-            z2 += sum(1 for x in th2 if 0 < ((x - m1) % 1.0) < d)
-        else:
-            z2 += sum(1 for x in th2 if 0 < ((m1 - x) % 1.0) < (-d))
-    return int(z2 % 2)
+def fhs_chern_2d(
+    nk: int,
+    n_occ: int,
+    R: np.ndarray,
+    deg: np.ndarray,
+    H: np.ndarray,
+    *,
+    plane_axes: tuple[int, int] = (0, 1),
+) -> float:
+    lat = np.eye(3, dtype=np.float64)
+    model = WannierModel(num_wann=H.shape[1], lattice=lat, rlat=2.0 * np.pi * lat, R=R, deg=deg, H_R=H)
+    return float(WannierInterpolator(model).fhs_chern_2d(nk, n_occ, plane_axes=plane_axes, check_convergence=False)["chern"])
+
+
+def wilson_loop_z2_2d(
+    nk1: int,
+    nk2: int,
+    n_occ: int,
+    R: np.ndarray,
+    deg: np.ndarray,
+    H: np.ndarray,
+    *,
+    plane_axes: tuple[int, int] = (0, 1),
+    require_trs: bool = False,
+) -> Optional[int]:
+    lat = np.eye(3, dtype=np.float64)
+    model = WannierModel(num_wann=H.shape[1], lattice=lat, rlat=2.0 * np.pi * lat, R=R, deg=deg, H_R=H)
+    res = WannierInterpolator(model).wilson_loop_z2_2d(
+        nk1, nk2, n_occ, plane_axes=plane_axes, require_trs=require_trs, check_convergence=False
+    )
+    return res["z2"]
+
+
+def _pos_operator_quality(model: WannierModel) -> str:
+    if model.r_R is None or model.position_operator_mode == "missing":
+        return "missing_operators"
+    if model.position_operator_mode == "finite_diff_fallback":
+        return "approximate"
+    return "computed"
+
+
+def _is_hexagonal_2d(lattice_cols: np.ndarray, ax1: int, ax2: int) -> tuple[bool, float]:
+    a1 = lattice_cols[:, ax1]
+    a2 = lattice_cols[:, ax2]
+    n1 = float(np.linalg.norm(a1))
+    n2 = float(np.linalg.norm(a2))
+    if n1 < 1e-12 or n2 < 1e-12:
+        return False, 0.0
+    cos_t = float(np.dot(a1, a2) / (n1 * n2))
+    is_hex = (abs(n1 - n2) / max(n1, n2) < 1e-2) and (abs(abs(cos_t) - 0.5) < 1e-2)
+    return is_hex, cos_t
+
+
+def _sample_bz_grid(per_axes: tuple[int, ...], kgrid: Optional[int]) -> tuple[np.ndarray, int]:
+    ndim = len(per_axes)
+    if ndim == 0:
+        return np.zeros((1, 3), dtype=np.float64), 1
+    if ndim == 1:
+        nk = kgrid or 120
+        g = np.linspace(0.0, 1.0, nk, endpoint=False)
+        kfs = np.zeros((nk, 3), dtype=np.float64)
+        kfs[:, per_axes[0]] = g
+        return kfs, nk
+    if ndim == 2:
+        nk = kgrid or 36
+        g = np.linspace(0.0, 1.0, nk, endpoint=False)
+        gx, gy = np.meshgrid(g, g, indexing="ij")
+        kfs = np.zeros((gx.size, 3), dtype=np.float64)
+        kfs[:, per_axes[0]] = gx.ravel()
+        kfs[:, per_axes[1]] = gy.ravel()
+        return kfs, nk
+    nk = kgrid or 16
+    g = np.linspace(0.0, 1.0, nk, endpoint=False)
+    gx, gy, gz = np.meshgrid(g, g, g, indexing="ij")
+    return np.column_stack([gx.ravel(), gy.ravel(), gz.ravel()]), nk
+
+
+def _isolate_ef_manifold(E: np.ndarray, ef: float) -> Optional[tuple[int, int]]:
+    """Find connected band manifold around Ef separated by energy gaps from other bands."""
+    nw = E.shape[1]
+    med = np.median(E, axis=0)
+    ib = int(np.sum(med <= ef))
+    lo = max(0, ib - 1)
+    hi = min(nw, ib + 1)
+    if lo >= hi:
+        return None
+    while lo > 0 and float(np.min(E[:, lo]) - np.max(E[:, lo - 1])) <= 0.02:
+        lo -= 1
+    while hi < nw and float(np.min(E[:, hi]) - np.max(E[:, hi - 1])) <= 0.02:
+        hi += 1
+    return lo, hi
+
+
+def _compute_nc_spin_moment(
+    interp: WannierInterpolator,
+    per_axes: tuple[int, ...],
+    ef: float,
+    kgrid: Optional[int],
+) -> dict[str, Any]:
+    """Compute <2 S> (in mu_B/cell) over occupied states when spin_R is present."""
+    model = interp.model
+    if model.spin_R is None:
+        cached = model.provenance.get("report_spin_moment_vector_muB")
+        st = PropertyStatus(
+            execution="computed" if cached is not None else "unsupported",
+            integration="unsupported",
+            operator_quality="missing_operators",
+            reference_validation="unsupported",
+            notes=["spin_R operator is missing; cannot compute spin moment from Wannier spin matrices"],
+        )
+        out: dict[str, Any] = {"status": st.to_dict()}
+        if isinstance(cached, dict):
+            out["report_cached_muB"] = cached
+        return out
+
+    def _eval_moment(nk_dens: int) -> np.ndarray:
+        kfs, _ = _sample_bz_grid(per_axes, nk_dens)
+        E, C = interp.solve_k(kfs, return_vectors=True)
+        Sk = interp.bloch_spin(kfs)  # (nk, 3, nw, nw)
+        # Occ weights (Fermi step at Ef)
+        occ = (E <= ef).astype(np.float64)
+        # m_alpha = 2 * <S_alpha> = 2 * mean_k sum_n f_{nk} Re(C_{nk}^H S_alpha(k) C_{nk})
+        m_vec = np.zeros(3, dtype=np.float64)
+        for ax in range(3):
+            exp_val = np.real(np.einsum("kin,kij,kjn->kn", C.conj(), Sk[:, ax], C))
+            m_vec[ax] = 2.0 * float(np.mean(np.sum(occ * exp_val, axis=1)))
+        return m_vec
+
+    nk1 = kgrid or (48 if len(per_axes) == 1 else (16 if len(per_axes) == 2 else 8))
+    nk2 = max(nk1 + 4, int(np.ceil(1.5 * nk1))) if len(per_axes) > 0 else 1
+    m1 = _eval_moment(nk1)
+    m2 = _eval_moment(nk2) if len(per_axes) > 0 else m1
+    diff = float(np.linalg.norm(m2 - m1))
+    conv = diff < 0.02
+    op_q = "approximate" if model.spin_operator_mode in ("collinear_diagonal", "approx_spin_channel") else "computed"
+    st = PropertyStatus(
+        execution="computed",
+        integration="converged" if conv else "not_converged",
+        operator_quality=op_q,
+        reference_validation="unsupported",
+        notes=[f"spin_operator_mode={model.spin_operator_mode}", f"mesh_diff_muB={diff:.4e}"],
+    )
+    return {
+        "mx_muB": round(float(m2[0]), 5),
+        "my_muB": round(float(m2[1]), 5),
+        "mz_muB": round(float(m2[2]), 5),
+        "magnitude_muB": round(float(np.linalg.norm(m2)), 5),
+        "mesh_diff_muB": round(diff, 6),
+        "converged": conv,
+        "status": st.to_dict(),
+    }
 
 
 def run_physics_check(
@@ -515,74 +608,103 @@ def run_physics_check(
     *,
     spin_down_dir: Optional[str | Path] = None,
     kgrid: Optional[int] = None,
+    fermi_energy_eV: Optional[float] = None,
 ) -> dict[str, Any]:
-    """Compute downstream condensed-matter physics observables from a Wannier output directory."""
+    """Canonical downstream condensed-matter physics checker for AutoWannier/Wannier90 models."""
     out_p = Path(out_dir)
-    rep_p = out_p / "report.json"
-    tb_p = out_p / "wannier90_tb.dat"
-    if not tb_p.is_file():
-        raise FileNotFoundError(f"Missing wannier90_tb.dat in {out_p}")
-    rep = json.loads(rep_p.read_text(encoding="utf-8")) if rep_p.is_file() else {}
-    A_rows, B_rows, vol, nw, R, deg, H, pos = read_wannier_tb(tb_p)
+    model = WannierModel.from_wannier_dir(out_p, fermi_energy_eV=fermi_energy_eV)
+    if model.fermi_energy_eV is None:
+        raise AWError(
+            ERR_INPUT_INVALID,
+            f"Missing fermi_energy_eV in {out_p} (report.json/reference.json absent or omit Fermi energy; pass --fermi-energy)",
+        )
+    ef = float(model.fermi_energy_eV)
+    interp = WannierInterpolator(model)
+    per_axes = model.periodic_axis_indices
+    ndim = model.dimension
+    nw = model.num_wann
+    spin_mode = model.spin_mode
+    is_soc = spin_mode == SpinMode.NONCOLLINEAR
+    is_nc_mag = spin_mode == SpinMode.NONCOLLINEAR_MAGNETIC
+    is_collinear = spin_mode == SpinMode.COLLINEAR
 
-    ef = float(rep.get("fermi_energy_eV", 0.0))
-    mesh = rep.get("kmesh") or [4, 4, 1]
-    per_axes = [i for i in range(3) if mesh[i] > 1]
-    if not per_axes:
-        per_axes = [0, 1]
-    ndim = len(per_axes)
-    spin_mode = rep.get("spin_mode", "spinless")
-    is_soc = spin_mode == "noncollinear"
-    is_nc_mag = spin_mode == "noncollinear_magnetic"
-    is_collinear = spin_mode == "collinear"
-    a_norms = [float(np.linalg.norm(A_rows[i])) for i in range(3)]
+    decay = model.audit_hr_decay()
+    section_statuses: list[PropertyStatus] = []
+
+    hr_conv_ok = decay["edge_to_origin_ratio"] < 0.1
+    hr_status = PropertyStatus(
+        execution="computed",
+        integration="converged" if hr_conv_ok else "not_converged",
+        operator_quality="computed",
+        reference_validation="unsupported",
+        notes=([] if hr_conv_ok else [f"H(R) edge_to_origin_ratio={decay['edge_to_origin_ratio']} >= 0.1"]),
+    )
+    section_statuses.append(hr_status)
 
     res: dict[str, Any] = {
         "model_dir": str(out_p.resolve()),
         "num_wann": nw,
         "dimension": ndim,
-        "spin_mode": spin_mode,
+        "periodic_axes": list(per_axes),
+        "spin_mode": spin_mode.value,
         "fermi_energy_eV": ef,
-        "position_operator": rep.get("position_operator_quality", rep.get("position_operator", "unknown")),
-        "hr_realspace_decay": audit_hr_decay(R, H, A_rows),
+        "position_operator": model.position_operator_mode,
+        "position_operator_mode": model.position_operator_mode,
+        "spin_operator_mode": model.spin_operator_mode,
+        "hr_realspace_decay": {**decay, "status": hr_status.to_dict()},
     }
+
     if is_soc:
-        rng_trs = np.random.default_rng(20261211)
-        k_trs = np.zeros((64, 3), dtype=np.float64)
-        for ax in per_axes:
-            k_trs[:, ax] = rng_trs.uniform(0.05, 0.45, size=64)
-        e_p = eval_hr_bloch(R, deg, H, k_trs)
-        e_m = eval_hr_bloch(R, deg, H, -k_trs)
+        trs_info = interp.check_trs(n_samples=64, tol_eV=1e-4)
+        trs_meV = trs_info["trs_max_diff_eV"] * 1000.0
+        trs_status = PropertyStatus(
+            execution="computed",
+            integration="converged" if trs_info["trs_ok"] else "not_converged",
+            operator_quality="computed",
+            reference_validation="unsupported",
+            notes=([] if trs_info["trs_ok"] else [f"TRS violation max |E(k)-E(-k)|={trs_meV:.3f} meV"]),
+        )
+        section_statuses.append(trs_status)
         res["trs_audit"] = {
-            "offgrid_k_minus_k_max_diff_meV": float(f"{float(np.max(np.abs(e_p - e_m))) * 1000.0:.3e}"),
+            "offgrid_k_minus_k_max_diff_meV": float(f"{trs_meV:.3e}"),
+            "trs_ok": trs_info["trs_ok"],
+            "trs_optimization_constrained": model.provenance.get("trs_optimization_constrained"),
+            "trs_subspace_defect": model.provenance.get("trs_subspace_defect"),
+            "status": trs_status.to_dict(),
         }
 
-    if ndim == 1:
-        nk = kgrid or 120
-        g = np.linspace(0.0, 1.0, nk, endpoint=False)
-        kfs = np.zeros((nk, 3), dtype=np.float64)
-        kfs[:, per_axes[0]] = g
-    elif ndim == 2:
-        nk = kgrid or 36
-        g = np.linspace(0.0, 1.0, nk, endpoint=False)
-        gx, gy = np.meshgrid(g, g, indexing="ij")
-        kfs = np.zeros((gx.size, 3), dtype=np.float64)
-        kfs[:, per_axes[0]] = gx.ravel()
-        kfs[:, per_axes[1]] = gy.ravel()
-    else:
-        nk = kgrid or 16
-        g = np.linspace(0.0, 1.0, nk, endpoint=False)
-        gx, gy, gz = np.meshgrid(g, g, g, indexing="ij")
-        kfs = np.column_stack([gx.ravel(), gy.ravel(), gz.ravel()])
+    if is_nc_mag:
+        nc_res = _compute_nc_spin_moment(interp, per_axes, ef, kgrid)
+        res["noncollinear_magnet"] = nc_res
+        section_statuses.append(PropertyStatus(**nc_res["status"]))
 
-    E = eval_hr_bloch(R, deg, H, kfs)
+    kfs, nk_used = _sample_bz_grid(per_axes, kgrid)
+    E = interp.solve_k(kfs, return_vectors=False)
     occ_k = np.sum(E <= ef, axis=1)
     n_occ_min, n_occ_max = int(np.min(occ_k)), int(np.max(occ_k))
     is_gapped = (n_occ_min == n_occ_max) and (0 < n_occ_min < nw)
     is_valence_only = (n_occ_min == n_occ_max) and (n_occ_min == nw)
     is_conduction_only = (n_occ_min == n_occ_max) and (n_occ_min == 0)
 
-    if is_gapped:
+    if ndim == 0:
+        # 0D molecule or Gamma-only tight-binding model
+        e0 = E[0]
+        v_below = e0[e0 <= ef]
+        c_above = e0[e0 > ef]
+        homo = float(np.max(v_below)) if len(v_below) else None
+        lumo = float(np.min(c_above)) if len(c_above) else None
+        gap0 = float(lumo - homo) if (homo is not None and lumo is not None) else None
+        st0 = PropertyStatus(execution="computed", integration="unsupported", operator_quality="computed", reference_validation="unsupported")
+        section_statuses.append(st0)
+        res["electronic_phase"] = "zero_dimensional_or_gamma_only"
+        res["zero_dim"] = {
+            "n_occ_in_model": int(len(v_below)),
+            "homo_eV": round(homo, 6) if homo is not None else None,
+            "lumo_eV": round(lumo, 6) if lumo is not None else None,
+            "homo_lumo_gap_eV": round(gap0, 6) if gap0 is not None else None,
+            "status": st0.to_dict(),
+        }
+    elif is_gapped:
         n_occ = n_occ_min
         vbm = float(np.max(E[:, n_occ - 1]))
         cbm = float(np.min(E[:, n_occ]))
@@ -590,8 +712,21 @@ def run_physics_check(
         iv = int(np.argmax(E[:, n_occ - 1]))
         ic = int(np.argmin(E[:, n_occ]))
         kv, kc = kfs[iv], kfs[ic]
-        e_kc = eval_hr_bloch(R, deg, H, kc[None, :])[0]
+        e_kc = interp.solve_k(kc[None, :], return_vectors=False)[0]
         is_direct = bool((float(e_kc[n_occ] - e_kc[n_occ - 1]) - gap) < 0.005)
+
+        me_info = interp.effective_mass_tensor(kc, n_occ, dims=per_axes)
+        mh_info = interp.effective_mass_tensor(kv, n_occ - 1, dims=per_axes)
+        em_conv = me_info["converged"] and mh_info["converged"]
+        semi_st = PropertyStatus(
+            execution="computed",
+            integration="converged" if em_conv else "not_converged",
+            operator_quality="computed",
+            reference_validation="unsupported",
+            notes=([] if em_conv else [f"effective mass step_rel_diff e={me_info['step_rel_diff']}, h={mh_info['step_rel_diff']}"]),
+        )
+        section_statuses.append(semi_st)
+
         res["electronic_phase"] = "insulator_or_semiconductor"
         res["semiconductor"] = {
             "n_occ_in_model": n_occ,
@@ -599,106 +734,330 @@ def run_physics_check(
             "direct": is_direct,
             "vbm_kfrac": [round(float(x), 4) for x in kv],
             "cbm_kfrac": [round(float(x), 4) for x in kc],
-            "m_e_over_m0": effective_mass_at(kc, n_occ, R, deg, H, B_rows, dims=tuple(per_axes)),
-            "m_h_over_m0": effective_mass_at(kv, n_occ - 1, R, deg, H, B_rows, dims=tuple(per_axes)),
+            "m_e_over_m0": me_info["m_over_m0"],
+            "m_h_over_m0": mh_info["m_over_m0"],
+            "effective_mass_tensor_e": me_info,
+            "effective_mass_tensor_h": mh_info,
+            "status": semi_st.to_dict(),
         }
-        if ndim == 2 and per_axes == [0, 1]:
-            kK1 = np.array([1.0 / 3.0, 1.0 / 3.0, 0.0])
-            kK2 = np.array([1.0 / 3.0, -1.0 / 3.0, 0.0])
-            om_f1, om_d1 = kubo_berry_z(kK1, n_occ, A_rows, R, deg, H, pos)
-            om_f2, om_d2 = kubo_berry_z(kK2, n_occ, A_rows, R, deg, H, pos)
-            kK, om_full, om_dd = (kK2, om_f2, om_d2) if abs(om_d2) > abs(om_d1) else (kK1, om_f1, om_d1)
-            om_full_m, _ = kubo_berry_z(-kK, n_occ, A_rows, R, deg, H, pos)
-            chern = fhs_chern_2d(24, n_occ, R, deg, H)
+
+        if ndim == 2:
+            ax1, ax2 = per_axes
+            # Determine Berry curvature Cartesian component (perpendicular to the 2D plane)
+            ax3 = ({0, 1, 2} - {ax1, ax2}).pop()
+            is_hex, cos_t = _is_hexagonal_2d(model.lattice, ax1, ax2)
+
+            def _pt(u: float, v: float) -> np.ndarray:
+                q = np.zeros(3, dtype=np.float64)
+                q[ax1] = u
+                q[ax2] = v
+                return q
+
+            if is_hex:
+                cands = [_pt(1.0 / 3.0, 1.0 / 3.0), _pt(1.0 / 3.0, -1.0 / 3.0)]
+            else:
+                # Pick highest |Omega_dd| on a quick sample or high-symmetry points
+                cands = [_pt(0.25, 0.25), _pt(0.5, 0.0), _pt(0.0, 0.5), kv]
+
+            best_k = cands[0]
+            best_bc = interp.berry_curvature(best_k, n_occ, alpha=ax1, beta=ax2)
+            for ck in cands[1:]:
+                bc_c = interp.berry_curvature(ck, n_occ, alpha=ax1, beta=ax2)
+                if abs(bc_c["omega_dd"]) > abs(best_bc["omega_dd"]):
+                    best_k = ck
+                    best_bc = bc_c
+
+            bc_minus = interp.berry_curvature(-best_k, n_occ, alpha=ax1, beta=ax2)
+            trs_anti_err = abs(
+                (best_bc["omega_total"] if best_bc["omega_total"] is not None else best_bc["omega_dd"])
+                + (bc_minus["omega_total"] if bc_minus["omega_total"] is not None else bc_minus["omega_dd"])
+            )
+            chern_info = interp.fhs_chern_2d(max(24, kgrid or 24), n_occ, plane_axes=(ax1, ax2), check_convergence=True)
+            pos_qual = _pos_operator_quality(model)
+            berry_st = PropertyStatus(
+                execution="computed",
+                integration="converged" if chern_info["converged"] else "not_converged",
+                operator_quality=pos_qual,
+                reference_validation="unsupported",
+                notes=(
+                    [f"position_operator_mode={model.position_operator_mode}"]
+                    + ([] if chern_info["converged"] else [f"FHS Chern non-converged (diff={chern_info['mesh_diff']:.2e}, gap={chern_info['min_direct_gap_eV']:.3e})"])
+                ),
+            )
+            section_statuses.append(berry_st)
             res["berry_2d"] = {
-                "K_frac": [round(float(x), 4) for x in kK],
-                "Omega_z_K_full_TB_A2": round(om_full, 3),
-                "Omega_z_K_dH_only_A2": round(om_dd, 3),
-                "TRS_antisymmetry_err_A2": float(f"{abs(om_full + om_full_m):.2e}"),
-                "total_Chern": round(chern, 6),
+                "plane_axes": [ax1, ax2],
+                "normal_axis": ax3,
+                "K_frac": [round(float(x), 4) for x in best_k],
+                "Omega_z_K_full_TB_A2": round(best_bc["omega_total"], 4) if model.r_R is not None else None,
+                "Omega_z_K_dH_only_A2": round(best_bc["omega_dd"], 4),
+                "breakdown": best_bc,
+                "TRS_antisymmetry_err_A2": float(f"{trs_anti_err:.2e}"),
+                "total_Chern": round(chern_info["chern"], 6),
+                "chern_convergence": chern_info,
+                "status": berry_st.to_dict(),
             }
             if is_soc:
-                trims = np.array([[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0.5, 0.5, 0]], dtype=np.float64)
-                Et = eval_hr_bloch(R, deg, H, trims)
+                trims = generate_trims(model.periodic_axes)
+                Et = interp.solve_k(trims, return_vectors=False)
                 kram = float(np.max(np.abs(Et[:, 1::2] - Et[:, 0::2])) * 1000.0) if nw >= 2 else 0.0
+                Ek = interp.solve_k(best_k[None, :], return_vectors=False)[0]
+                vbm_spl = float((Ek[n_occ - 1] - Ek[n_occ - 2]) * 1000.0) if n_occ >= 2 else 0.0
+                wl_res = interp.wilson_loop_z2_2d(24, 25, n_occ, plane_axes=(ax1, ax2), require_trs=True, check_convergence=True)
+                soc_conv = wl_res["converged"] and (kram <= 1.0)
+                soc_st = PropertyStatus(
+                    execution="computed" if wl_res["z2"] is not None else "failed",
+                    integration="converged" if soc_conv else "not_converged",
+                    operator_quality="computed",
+                    reference_validation="unsupported",
+                    notes=([] if wl_res["trs_ok"] else [wl_res.get("reason", "TRS check failed")]),
+                )
+                section_statuses.append(soc_st)
                 res["soc_2d"] = {
+                    "plane_axes": [ax1, ax2],
                     "Kramers_max_splitting_TRIMs_meV": round(kram, 4),
-                    "Z2_invariant": wilson_loop_z2_2d(24, 25, n_occ, R, deg, H),
+                    "VBM_SOC_splitting_K_meV": round(vbm_spl, 2),
+                    "Z2_invariant": wl_res["z2"],
+                    "z2_diagnostics": {k: v for k, v in wl_res.items() if k != "wcc"},
+                    "status": soc_st.to_dict(),
                 }
+        elif ndim == 3 and is_soc:
+            trims = generate_trims(model.periodic_axes)
+            Et = interp.solve_k(trims, return_vectors=False)
+            kram = float(np.max(np.abs(Et[:, 1::2] - Et[:, 0::2])) * 1000.0) if nw >= 2 else 0.0
+            z2_3d = interp.z2_3d_invariants(18, 19, n_occ)
+            soc3_st = PropertyStatus(
+                execution="computed" if z2_3d["nu"] is not None else "failed",
+                integration="converged" if (z2_3d["converged"] and kram <= 1.0) else "not_converged",
+                operator_quality="computed",
+                reference_validation="unsupported",
+            )
+            section_statuses.append(soc3_st)
+            res["soc_3d"] = {
+                "Kramers_max_splitting_TRIMs_meV": round(kram, 4),
+                **z2_3d,
+                "status": soc3_st.to_dict(),
+            }
     elif is_valence_only:
         vbm = float(np.max(E[:, nw - 1]))
         iv = int(np.argmax(E[:, nw - 1]))
         kv = kfs[iv]
+        mh_info = interp.effective_mass_tensor(kv, nw - 1, dims=per_axes)
+        val_st = PropertyStatus(
+            execution="computed",
+            integration="converged" if mh_info["converged"] else "not_converged",
+            operator_quality="computed",
+            reference_validation="unsupported",
+        )
+        section_statuses.append(val_st)
         res["electronic_phase"] = "valence_only_model"
         res["valence_only"] = {
             "n_occ_in_model": nw,
             "vbm_eV": round(vbm, 4),
             "vbm_below_ef_eV": round(ef - vbm, 4),
             "vbm_kfrac": [round(float(x), 4) for x in kv],
-            "m_h_over_m0": effective_mass_at(kv, nw - 1, R, deg, H, B_rows, dims=tuple(per_axes)),
+            "m_h_over_m0": mh_info["m_over_m0"],
+            "effective_mass_tensor_h": mh_info,
+            "status": val_st.to_dict(),
         }
-        if is_soc and ndim == 2 and per_axes == [0, 1] and nw >= 2 and nw % 2 == 0:
-            trims = np.array([[0, 0, 0], [0.5, 0, 0], [0, 0.5, 0], [0.5, 0.5, 0]], dtype=np.float64)
-            Et = eval_hr_bloch(R, deg, H, trims)
+        if is_soc and ndim >= 1 and nw >= 2 and nw % 2 == 0:
+            trims = generate_trims(model.periodic_axes)
+            Et = interp.solve_k(trims, return_vectors=False)
             kram = float(np.max(np.abs(Et[:, 1::2] - Et[:, 0::2])) * 1000.0)
-            res["soc_2d"] = {
+            soc_st = PropertyStatus(
+                execution="computed",
+                integration="converged" if kram <= 1.0 else "not_converged",
+                operator_quality="computed",
+                reference_validation="unsupported",
+            )
+            section_statuses.append(soc_st)
+            res["soc_2d" if ndim == 2 else "soc_trims"] = {
                 "Kramers_max_splitting_TRIMs_meV": round(kram, 4),
+                "status": soc_st.to_dict(),
             }
     elif is_conduction_only:
         cbm = float(np.min(E[:, 0]))
         ic = int(np.argmin(E[:, 0]))
         kc = kfs[ic]
+        me_info = interp.effective_mass_tensor(kc, 0, dims=per_axes)
+        con_st = PropertyStatus(
+            execution="computed",
+            integration="converged" if me_info["converged"] else "not_converged",
+            operator_quality="computed",
+            reference_validation="unsupported",
+        )
+        section_statuses.append(con_st)
         res["electronic_phase"] = "conduction_only_model"
         res["conduction_only"] = {
             "n_occ_in_model": 0,
             "cbm_eV": round(cbm, 4),
             "cbm_above_ef_eV": round(cbm - ef, 4),
             "cbm_kfrac": [round(float(x), 4) for x in kc],
-            "m_e_over_m0": effective_mass_at(kc, 0, R, deg, H, B_rows, dims=tuple(per_axes)),
-        }
-    elif ndim == 2 and max(a_norms[per_axes[0]], a_norms[per_axes[1]]) > 20.0:
-        med = np.median(E, axis=0)
-        ib = int(np.sum(med <= ef))
-        lo_i = max(0, ib - 2)
-        hi_i = min(nw, lo_i + 4)
-        Ef_bands = E[:, lo_i:hi_i] - ef
-        bw_meV = float((np.max(Ef_bands) - np.min(Ef_bands)) * 1000.0)
-        res["electronic_phase"] = "moire_flat_band"
-        res["moire"] = {
-            "moire_lattice_A": round(a_norms[per_axes[0]], 2),
-            "flat_band_width_meV": round(bw_meV, 2),
+            "m_e_over_m0": me_info["m_over_m0"],
+            "effective_mass_tensor_e": me_info,
+            "status": con_st.to_dict(),
         }
     else:
-        rng = np.random.default_rng(20261210)
-        n_mc = 2000
-        kmc = np.zeros((n_mc, 3), dtype=np.float64)
-        for ax in per_axes:
-            kmc[:, ax] = rng.random(n_mc)
-        Em, vel = _eval_E_vel_batch(kmc, R, deg, H, A_rows)
-        spin_fac = 1.0 if (is_soc or is_collinear or is_nc_mag) else 2.0
-        sigma = 0.08
-        N_ef = float(spin_fac * np.mean(np.sum(np.exp(-0.5 * ((Em - ef) / sigma) ** 2) / (sigma * np.sqrt(2 * np.pi)), axis=1)))
-        kT = 0.04
-        xf = np.clip((Em - ef) / kT, -50.0, 50.0)
-        df = np.exp(xf) / (kT * (1.0 + np.exp(xf)) ** 2)
-        v2 = np.mean(vel[:, :, per_axes] ** 2, axis=2)
-        wp = float(np.sqrt(max(0.0, spin_fac * E2_OVER_EPS0 / vol * np.mean(np.sum(v2 * df, axis=1)))))
-        res["electronic_phase"] = "metal"
-        res["metal"] = {
-            "mc_points": n_mc,
-            "N_Ef_states_per_eV_cell": round(N_ef, 3),
-            "hbar_omega_p_eV": round(wp, 3),
-            "n_occ_in_model": round(float(np.mean(np.sum(Em <= ef, axis=1))), 4),
-        }
-        if spin_down_dir is not None and (Path(spin_down_dir) / "wannier90_tb.dat").is_file():
-            _, _, _, _, Rd, degd, Hd, _ = read_wannier_tb(Path(spin_down_dir) / "wannier90_tb.dat")
-            Ed, veld = _eval_E_vel_batch(kmc, Rd, degd, Hd, A_rows)
-            N_dn = float(np.mean(np.sum(np.exp(-0.5 * ((Ed - ef) / sigma) ** 2) / (sigma * np.sqrt(2 * np.pi)), axis=1)))
-            occ_up = float(np.mean(np.sum(Em <= ef, axis=1)))
-            occ_dn = float(np.mean(np.sum(Ed <= ef, axis=1)))
-            res["ferromagnet"] = {
-                "magnetic_moment_muB_per_cell": round(occ_up - occ_dn, 4),
-                "N_up_Ef_per_cell": round(N_ef, 3),
-                "N_dn_Ef_per_cell": round(N_dn, 3),
+        # Check whether this is a genuine narrow moire flat-band system vs dispersive metal
+        is_moire_flat = False
+        moire_bw_meV = None
+        moire_range = None
+        a_norms = [float(np.linalg.norm(model.lattice[:, i])) for i in range(3)]
+        if ndim == 2 and max(a_norms[per_axes[0]], a_norms[per_axes[1]]) > 20.0:
+            mani = _isolate_ef_manifold(E, ef)
+            if mani is not None:
+                lo_i, hi_i = mani
+                Ef_bands = E[:, lo_i:hi_i] - ef
+                bw = float(np.max(Ef_bands) - np.min(Ef_bands))
+                if bw < 0.25 and (hi_i - lo_i) < nw:
+                    is_moire_flat = True
+                    moire_bw_meV = bw * 1000.0
+                    moire_range = [round(float(np.min(Ef_bands) * 1000.0), 2), round(float(np.max(Ef_bands) * 1000.0), 2)]
+                elif bw < 0.25 and model.provenance.get("report_present"):
+                    # Small isolated flat-band model on >20 A supercell
+                    is_moire_flat = True
+                    moire_bw_meV = bw * 1000.0
+                    moire_range = [round(float(np.min(Ef_bands) * 1000.0), 2), round(float(np.max(Ef_bands) * 1000.0), 2)]
+
+        if is_moire_flat and moire_bw_meV is not None:
+            m_st = PropertyStatus(execution="computed", integration="approximate", operator_quality="computed", reference_validation="unsupported")
+            section_statuses.append(m_st)
+            res["electronic_phase"] = "moire_flat_band"
+            res["moire"] = {
+                "moire_lattice_A": round(max(a_norms[per_axes[0]], a_norms[per_axes[1]]), 2),
+                "flat_band_width_meV": round(moire_bw_meV, 2),
+                "flat_band_range_meV": moire_range,
+                "status": m_st.to_dict(),
             }
+        else:
+            # Metal: Monte Carlo BZ integration with 2-sample convergence check and 2D vs 3D normalization
+            rng = np.random.default_rng(20261210)
+            n_mc = 4000 if not kgrid else max(1000, kgrid ** max(1, min(ndim, 3)))
+            kmc = np.zeros((n_mc, 3), dtype=np.float64)
+            for ax in per_axes:
+                kmc[:, ax] = rng.random(n_mc)
+            Em, vel = interp.eval_E_vel_batch(kmc)
+            spin_fac = 1.0 if (is_soc or is_collinear or is_nc_mag) else 2.0
+            sigma = 0.08
+            kT = 0.04
+
+            def _metal_eval(e_sub: np.ndarray, v_sub: np.ndarray) -> tuple[float, np.ndarray, float]:
+                dos_k = np.sum(np.exp(-0.5 * ((e_sub - ef) / sigma) ** 2) / (sigma * np.sqrt(2.0 * np.pi)), axis=1)
+                n_ef = float(spin_fac * np.mean(dos_k))
+                xf = np.clip((e_sub - ef) / kT, -50.0, 50.0)
+                df = np.exp(xf) / (kT * (1.0 + np.exp(xf)) ** 2)
+                # Full 3x3 velocity-squared tensor weighted by (-df/dE)
+                v_outer = np.einsum("kna,knb,kn->kab", v_sub, v_sub, df)
+                drude_raw = spin_fac * E2_OVER_EPS0 * np.mean(v_outer, axis=0)
+                occ_avg = float(np.mean(np.sum(e_sub <= ef, axis=1)))
+                return n_ef, drude_raw, occ_avg
+
+            n_ef_half, _, _ = _metal_eval(Em[: n_mc // 2], vel[: n_mc // 2])
+            N_ef, drude_raw, occ_avg = _metal_eval(Em, vel)
+            mc_rel = abs(N_ef - n_ef_half) / max(abs(N_ef), 1e-6)
+            mc_conv = mc_rel < 0.05
+
+            measure = model.cell_measure
+            vol = model.cell_volume
+            # Sheet vs bulk normalization
+            if ndim == 2:
+                drude_sheet = drude_raw / measure  # eV^2 * Angstrom (independent of vacuum Lz!)
+                v2_mean = float(np.mean([drude_raw[ax, ax] for ax in per_axes]))
+                wp_bulk = float(np.sqrt(max(0.0, v2_mean / vol)))
+                wp_sheet_coeff = float(v2_mean / measure)
+            elif ndim == 1:
+                drude_sheet = drude_raw / measure
+                v2_mean = float(drude_raw[per_axes[0], per_axes[0]])
+                wp_bulk = float(np.sqrt(max(0.0, v2_mean / vol)))
+                wp_sheet_coeff = float(v2_mean / measure)
+            else:
+                drude_sheet = drude_raw / vol
+                v2_mean = float(np.mean([drude_raw[ax, ax] for ax in per_axes]))
+                wp_bulk = float(np.sqrt(max(0.0, v2_mean / vol)))
+                wp_sheet_coeff = None
+
+            notes_m = [f"normalization={'2D_sheet' if ndim == 2 else ('1D_line' if ndim == 1 else '3D_bulk')}"]
+            if is_collinear and spin_down_dir is None:
+                notes_m.append("single_collinear_spin_channel_only")
+            if model.provenance.get("report_present") is None and spin_mode == SpinMode.SPINLESS:
+                notes_m.append("spinless_assumed_no_report_json")
+
+            m_st = PropertyStatus(
+                execution="computed",
+                integration="converged" if mc_conv else "not_converged",
+                operator_quality="computed",
+                reference_validation="unsupported",
+                notes=notes_m,
+            )
+            section_statuses.append(m_st)
+            res["electronic_phase"] = "metal"
+            res["metal"] = {
+                "mc_points": n_mc,
+                "mc_rel_diff": round(mc_rel, 5),
+                "N_Ef_states_per_eV_cell": round(N_ef, 4),
+                "N_Ef_normalized": round(N_ef / measure, 6),
+                "normalization_measure": "A2" if ndim == 2 else ("A" if ndim == 1 else "A3"),
+                "hbar_omega_p_eV": round(wp_bulk, 4),
+                "drude_tensor": np.round(drude_sheet, 6).tolist(),
+                "sheet_drude_coeff_eV2_A": round(wp_sheet_coeff, 4) if wp_sheet_coeff is not None else None,
+                "n_occ_in_model": round(occ_avg, 4),
+                "scope": "single_spin_channel" if (is_collinear and spin_down_dir is None) else "full_model",
+                "status": m_st.to_dict(),
+            }
+
+            if spin_down_dir is not None:
+                dn_p = Path(spin_down_dir)
+                model_dn = WannierModel.from_wannier_dir(dn_p, fermi_energy_eV=fermi_energy_eV)
+                if not np.allclose(model.lattice, model_dn.lattice, atol=1e-4):
+                    raise AWError(ERR_INPUT_INVALID, "Spin-up and spin-down lattices do not match")
+                if model_dn.fermi_energy_eV is None or abs(model_dn.fermi_energy_eV - ef) > 1e-3:
+                    raise AWError(
+                        ERR_INPUT_INVALID,
+                        f"Spin-up Ef ({ef}) and spin-down Ef ({model_dn.fermi_energy_eV}) mismatch",
+                    )
+                interp_dn = WannierInterpolator(model_dn)
+                Ed, veld = interp_dn.eval_E_vel_batch(kmc)
+                N_dn = float(np.mean(np.sum(np.exp(-0.5 * ((Ed - ef) / sigma) ** 2) / (sigma * np.sqrt(2.0 * np.pi)), axis=1)))
+                occ_up_model = float(np.mean(np.sum(Em <= ef, axis=1)))
+                occ_dn_model = float(np.mean(np.sum(Ed <= ef, axis=1)))
+                semi_up = model.semicore_excluded_bands
+                semi_dn = model_dn.semicore_excluded_bands
+                fm_notes: list[str] = []
+                if semi_up is not None and semi_dn is not None:
+                    occ_up_tot = occ_up_model + semi_up
+                    occ_dn_tot = occ_dn_model + semi_dn
+                    if semi_up != semi_dn:
+                        fm_notes.append(f"unequal_semicore_excluded_bands_up={semi_up}_dn={semi_dn}")
+                else:
+                    occ_up_tot = occ_up_model
+                    occ_dn_tot = occ_dn_model
+                    if (semi_up is not None) != (semi_dn is not None):
+                        fm_notes.append("partial_semicore_excluded_bands_ignored")
+
+                xfd = np.clip((Ed - ef) / kT, -50.0, 50.0)
+                dfd = np.exp(xfd) / (kT * (1.0 + np.exp(xfd)) ** 2)
+                v2_up = np.mean(vel[:, :, per_axes] ** 2, axis=2)
+                v2_dn = np.mean(veld[:, :, per_axes] ** 2, axis=2)
+                wp_tot = float(
+                    np.sqrt(max(0.0, E2_OVER_EPS0 / vol * (np.mean(np.sum(v2_up * np.exp(np.clip((Em - ef) / kT, -50.0, 50.0)) / (kT * (1.0 + np.exp(np.clip((Em - ef) / kT, -50.0, 50.0))) ** 2), axis=1)) + np.mean(np.sum(v2_dn * dfd, axis=1)))))
+                )
+                fm_st = PropertyStatus(
+                    execution="computed",
+                    integration="converged" if mc_conv else "not_converged",
+                    operator_quality="computed",
+                    reference_validation="unsupported",
+                    notes=fm_notes,
+                )
+                section_statuses.append(fm_st)
+                res["ferromagnet"] = {
+                    "magnetic_moment_muB_per_cell": round(occ_up_tot - occ_dn_tot, 4),
+                    "model_only_moment_muB": round(occ_up_model - occ_dn_model, 4),
+                    "N_up_Ef_per_cell": round(N_ef, 4),
+                    "N_dn_Ef_per_cell": round(N_dn, 4),
+                    "spin_polarization_at_Ef": round((N_ef - N_dn) / max(N_ef + N_dn, 1e-12), 4),
+                    "total_hbar_omega_p_eV": round(wp_tot, 4),
+                    "status": fm_st.to_dict(),
+                }
+
+    res["summary_status"] = aggregate_status(section_statuses).to_dict()
     return res

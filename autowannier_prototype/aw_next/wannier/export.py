@@ -95,23 +95,35 @@ def write_wannier_hr(
 
 def read_wannier_hr(path: str | Path) -> tuple[int, np.ndarray, np.ndarray, np.ndarray]:
     """Read `wannier90_hr.dat` -> (nw, R (nr,3), deg (nr,), H (nr, nw, nw))."""
-    lines = Path(path).read_text(encoding="utf-8").splitlines()
-    nw = int(lines[1].strip())
-    nr = int(lines[2].strip())
+    raw_lines = Path(path).read_text(encoding="utf-8").splitlines()
+    lines = [ln.strip() for ln in raw_lines[1:] if ln.strip()]
+    nw = int(lines[0])
+    nr = int(lines[1])
     deg: list[int] = []
-    idx = 3
+    idx = 2
     while len(deg) < nr:
         deg.extend(int(x) for x in lines[idx].split())
         idx += 1
     deg_arr = np.asarray(deg[:nr], dtype=np.float64)
+    if np.any(deg_arr <= 0):
+        raise ValueError(f"Invalid non-positive degeneracy in {path}")
     R = np.zeros((nr, 3), dtype=int)
     H = np.zeros((nr, nw, nw), dtype=np.complex128)
     for ir in range(nr):
+        r_blk = None
         for _ in range(nw * nw):
             p = lines[idx].split()
             idx += 1
-            R[ir, 0], R[ir, 1], R[ir, 2] = int(p[0]), int(p[1]), int(p[2])
-            H[ir, int(p[3]) - 1, int(p[4]) - 1] = float(p[5]) + 1j * float(p[6])
+            rx, ry, rz = int(p[0]), int(p[1]), int(p[2])
+            if r_blk is None:
+                r_blk = (rx, ry, rz)
+            elif (rx, ry, rz) != r_blk:
+                raise ValueError(f"Inconsistent R {(rx, ry, rz)} != {r_blk} in {path}")
+            m, n = int(p[3]), int(p[4])
+            if not (1 <= m <= nw and 1 <= n <= nw):
+                raise ValueError(f"Orbital index ({m}, {n}) out of range 1..{nw} in {path}")
+            R[ir, 0], R[ir, 1], R[ir, 2] = rx, ry, rz
+            H[ir, m - 1, n - 1] = float(p[5]) + 1j * float(p[6])
     return nw, R, deg_arr, H
 
 
@@ -335,3 +347,66 @@ def write_centres_xyz(
         lines.append(f"X {centres[0, m]:.10f} {centres[1, m]:.10f} {centres[2, m]:.10f}")
     Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return centres
+
+
+def write_wannier_spn(
+    path: str | Path,
+    spin_k_list: list[np.ndarray] | np.ndarray,
+    *,
+    header: str = "AutoWannier spin matrices (Pauli sigma_alpha)",
+    input_is_spin_half: bool = True,
+) -> Path:
+    """Write Wannier90 formatted `.spn` storing upper-triangular packed Pauli sigma_alpha(k) (m <= n)."""
+    nk = len(spin_k_list)
+    first = np.asarray(spin_k_list[0], dtype=np.complex128)
+    nb = first.shape[1]
+    scale = 2.0 if input_is_spin_half else 1.0
+    lines: list[str] = [header[:60], f"{nb} {nk}"]
+    for ik in range(nk):
+        sk = np.asarray(spin_k_list[ik], dtype=np.complex128) * scale
+        for n in range(nb):
+            for m in range(n + 1):
+                sx, sy, sz = sk[0, m, n], sk[1, m, n], sk[2, m, n]
+                lines.append(
+                    f"{sx.real:18.12e} {sx.imag:18.12e} "
+                    f"{sy.real:18.12e} {sy.imag:18.12e} "
+                    f"{sz.real:18.12e} {sz.imag:18.12e}"
+                )
+    out = Path(path)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
+def read_wannier_spn(
+    path: str | Path,
+    *,
+    return_spin_half: bool = True,
+) -> tuple[str, int, int, np.ndarray]:
+    """Read Wannier90 formatted `.spn` -> (header, nb, nk, S_k of shape (nk, 3, nb, nb))."""
+    raw_lines = Path(path).read_text(encoding="utf-8").splitlines()
+    header = raw_lines[0].strip()
+    tokens: list[str] = []
+    for ln in raw_lines[1:]:
+        s = ln.strip()
+        if s:
+            tokens.extend(s.split())
+    nb, nk = int(tokens[0]), int(tokens[1])
+    vals = [float(x) for x in tokens[2:]]
+    scale = 0.5 if return_spin_half else 1.0
+    out = np.zeros((nk, 3, nb, nb), dtype=np.complex128)
+    pos = 0
+    for ik in range(nk):
+        for n in range(nb):
+            for m in range(n + 1):
+                sx = complex(vals[pos], vals[pos + 1]) * scale
+                sy = complex(vals[pos + 2], vals[pos + 3]) * scale
+                sz = complex(vals[pos + 4], vals[pos + 5]) * scale
+                pos += 6
+                out[ik, 0, m, n] = sx
+                out[ik, 1, m, n] = sy
+                out[ik, 2, m, n] = sz
+                if m != n:
+                    out[ik, 0, n, m] = np.conj(sx)
+                    out[ik, 1, n, m] = np.conj(sy)
+                    out[ik, 2, n, m] = np.conj(sz)
+    return header, nb, nk, out
