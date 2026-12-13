@@ -227,6 +227,7 @@ function _atomic_h5(write!, directory, path)
     close(io)
     try
         h5open(write!, tmp, "w")
+        try; chmod(tmp, 0o664); catch; end
         Base.Filesystem.rename(tmp, path)
     finally
         rm(tmp; force=true)
@@ -238,6 +239,7 @@ function _atomic_json(obj, directory, path)
     close(io)
     try
         open(f -> JSON.print(f, obj, 1), tmp, "w")
+        try; chmod(tmp, 0o664); catch; end
         Base.Filesystem.rename(tmp, path)
     finally
         rm(tmp; force=true)
