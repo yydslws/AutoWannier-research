@@ -2,7 +2,7 @@
 
 Chronological implementation, verification, blocker, and commit log on branch `agy/aw-next-prototype`.
 
-See also: [Development Plan](property_development_plan.md) · [Conventions](property_conventions.md) · [Theory & Derivations](property_theory.md) · [Property-Aware Wannierization](property_wannierization.md) · [Validation Report](property_validation.md) · [Overall Status](STATUS.md)
+See also: [Development Plan](property_development_plan.md) · [Conventions](property_conventions.md) · [Theory & Derivations](property_theory.md) · [Property-Aware Wannierization](property_wannierization.md) · [Validation Report](property_validation.md) · [Benchmarks](property_benchmarks.md) · [Limitations & Blockers](property_limitations.md) · [Overall Status](STATUS.md)
 
 ## Milestone P0 — Core, Physics-Check Fixes & Analytical Foundation
 
@@ -25,28 +25,6 @@ See also: [Development Plan](property_development_plan.md) · [Conventions](prop
   - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest discover -s tests/cli -p 'test_physics_check.py' -v`: PASS (`7 passed`)
   - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest discover -s tests/cli -p 'test_exact_overlaps.py' -v`: PASS (`8 passed`)
 
-## Milestone P2 — Optical/Nonlinear, Quantum Geometry, External Backends & Property-Aware Refinement
-
-- **Implemented modules**:
-  - `autowannier_prototype/aw_next/properties/optics.py`: 8 optical and nonlinear response calculators (`jdos`, `linear_optics`, `shift_current`, `injection_current`, `shg`, `nonlinear_hall`, `cpge`, `magneto_optics`) with 2D sheet vs 3D bulk normalization, generalized covariant derivatives, and independent-particle (RPA/exciton-free) caveats.
-  - `autowannier_prototype/aw_next/properties/quantum_geometry.py`: 5 quantum-geometry and moire calculators (`flat_band_analysis`, `quantum_metric_qgt`, `form_factors`, `layer_valley_analysis`, `moire_compression`) enforcing QGT PSD and Cauchy–Schwarz bounds ($g_{\alpha\alpha}g_{\beta\beta} - g_{\alpha\beta}^2 \ge \frac{1}{4}\Omega_{\alpha\beta}^2$).
-  - `autowannier_prototype/aw_next/backends/external.py`: `detect_external_backends()`, reproducible input preparation matching `workflow/w90_bridge.jl` conventions (`prepare_wannier90_inputs`, `prepare_wanniertools_inputs`, `prepare_hoptb_inputs`, `prepare_z2pack_inputs`), `run_external_backend()` (honest `unsupported` + blocker status when tools are absent locally), and `cross_validate_ao_vs_wannier()` dual $S$-metric AO-vs-Wannier validation.
-  - `autowannier_prototype/aw_next/refine.py`: `PropertyTargetSpec` & `select_property_targets()`, 3-way `decompose_property_error()` (`modeling` vs `operator` vs `integration`), gauge-invariant multi-term `evaluate_property_aware_objective()`, and outer `refine_model_for_property()` refinement controller.
-- **Registered Properties (40 total across P1 + P2)**:
-  - P2 `optics` (8): `cpge`, `injection_current`, `jdos`, `linear_optics`, `magneto_optics`, `nonlinear_hall`, `shg`, `shift_current`
-  - P2 `quantum_geometry` (5): `flat_band_analysis`, `form_factors`, `layer_valley_analysis`, `moire_compression`, `quantum_metric_qgt`
-- **Documentation**:
-  - [`docs/property_theory.md`](property_theory.md): derivations for $S$-metric projection, $\tilde{D}_\alpha$, 4-term WYSV06 Berry curvature, Wilson loop / QGT, Boltzmann CRTA, SHC, modern-theory orbital magnetization, and linear/nonlinear optics.
-  - [`docs/property_wannierization.md`](property_wannierization.md): property-aware target selection, error-decomposition feedback loop, multi-term gauge-invariant objective, outer refinement controller, and external backend cross-validation.
-- **Local External Backend Blockers**:
-  - `detect_external_backends()` reports `0/9` locally available (`wannier90.x`, `postw90.x`, `wt.x`, `julia` + `HopTB.jl`, `wannierberri`, `z2pack`, `pythtb`, `tbmodels`, `ase` all absent locally); all unavailable backends prepare reproducible runnable inputs and return `execution="unsupported"` without mocking outputs.
-- **P2 Verification**:
-  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -v autowannier_prototype/tests/test_p2_external_and_refine.py`: PASS (`11 passed in 14.23s`)
-  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -v autowannier_prototype/tests/test_p2_optics_and_quantum_geometry.py`: PASS (`7 passed`)
-  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -q autowannier_prototype/tests`: PASS (`86 passed in 99.53s`)
-  - `python3 tools/check_repository.py`: PASS (`exit 0`, checked 17 experiment groups and 141 Markdown documents)
-  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest discover -s tests/structured -v`: PASS (`26 passed`)
-
 ## Milestone P1 — Property Registry, Electronic, Transport, Topology & Magnetism
 
 - **P1 local commit**: `2565bab`
@@ -58,12 +36,12 @@ See also: [Development Plan](property_development_plan.md) · [Conventions](prop
   - `autowannier_prototype/aw_next/properties/topology.py`: 10 calculators (`berry_curvature_grid`, `zak_phase`, `chern`, `z2`, `ahc`, `berry_curvature_dipole`, `topological_nodes`, `slab_surface_spectrum`, `mirror_chern`, `wannier_gauge_obstruction`).
   - `autowannier_prototype/aw_next/properties/magnetism.py`: 5 calculators (`spin_bands_and_dos`, `spin_texture`, `spin_magnetic_moment`, `spin_berry_and_shc` with explicit $J^\gamma_\alpha = \frac{1}{2}\{S_\gamma, v_\alpha\}$, `orbital_magnetization`).
   - **Bug fix during P1**: Updated `detect_dimensionality` in `autowannier_prototype/aw_next/model.py` (and `autowannier_prototype/aw_next/adapters/deeph.py` symmetry/dispersion handling) to probe off-$\Gamma$ $k$-points (`0.5 * b_ax` plus generic interior $k$-samples) so bands with $E(\pi/a) = E(0)$ (e.g., $\cos(2ka)$ or symmetric multi-band folding) are never misclassified as non-periodic.
-- **Registered Properties (27 total)**:
+- **Registered Properties (27 total in P1)**:
   - `electronic` (10): `bands`, `dos`, `pdos_fat_bands`, `fermi_and_carriers`, `band_edges_and_gaps`, `effective_mass`, `fermi_surface`, `vhs_lifshitz`, `band_unfolding`, `ipr`
   - `transport` (2): `boltzmann_crta`, `transport_scan`
   - `topology` (10): `ahc`, `berry_curvature_dipole`, `berry_curvature_grid`, `chern`, `mirror_chern`, `slab_surface_spectrum`, `topological_nodes`, `wannier_gauge_obstruction`, `z2`, `zak_phase`
   - `magnetism` (5): `orbital_magnetization`, `spin_bands_and_dos`, `spin_berry_and_shc`, `spin_magnetic_moment`, `spin_texture`
-- **P1 Verification**:
+- **P1 Verification (`2565bab`)**:
   - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -q autowannier_prototype/tests`: PASS (`68 passed in 61.86s`, covering P0 + `test_p1_electronic_and_transport.py`, `test_p1_topology_and_magnetism.py`, `test_p1_mote2_material.py`)
   - `python3 tools/check_repository.py`: PASS (`exit 0`)
   - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest discover -s tests/structured -v`: PASS (`26 passed`)
@@ -72,6 +50,7 @@ See also: [Development Plan](property_development_plan.md) · [Conventions](prop
 
 ## Milestone P2 — Optical/Nonlinear, Quantum Geometry, External Backends & Property-Aware Refinement
 
+- **P2 local commit**: `732e79b`
 - **Implemented modules**:
   - `autowannier_prototype/aw_next/properties/optics.py`: 8 optical and nonlinear response calculators (`jdos`, `linear_optics`, `shift_current`, `injection_current`, `shg`, `nonlinear_hall`, `cpge`, `magneto_optics`) with 2D sheet vs 3D bulk normalization, generalized covariant derivatives, and independent-particle (RPA/exciton-free) caveats.
   - `autowannier_prototype/aw_next/properties/quantum_geometry.py`: 5 quantum-geometry and moire calculators (`flat_band_analysis`, `quantum_metric_qgt`, `form_factors`, `layer_valley_analysis`, `moire_compression`) enforcing QGT PSD and Cauchy–Schwarz bounds ($g_{\alpha\alpha}g_{\beta\beta} - g_{\alpha\beta}^2 \ge \frac{1}{4}\Omega_{\alpha\beta}^2$).
@@ -85,8 +64,38 @@ See also: [Development Plan](property_development_plan.md) · [Conventions](prop
   - [`docs/property_wannierization.md`](property_wannierization.md): property-aware target selection, error-decomposition feedback loop, multi-term gauge-invariant objective, outer refinement controller, and external backend cross-validation.
 - **Local External Backend Blockers**:
   - `detect_external_backends()` reports `0/9` locally available (`wannier90.x`, `postw90.x`, `wt.x`, `julia` + `HopTB.jl`, `wannierberri`, `z2pack`, `pythtb`, `tbmodels`, `ase` all absent locally); all unavailable backends prepare reproducible runnable inputs and return `execution="unsupported"` without mocking outputs.
-- **P2 Verification**:
+- **P2 Verification (`732e79b`)**:
   - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -v autowannier_prototype/tests/test_p2_external_and_refine.py`: PASS (`11 passed in 14.23s`)
   - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -v autowannier_prototype/tests/test_p2_optics_and_quantum_geometry.py`: PASS (`7 passed`)
   - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -q autowannier_prototype/tests`: PASS (`86 passed in 99.53s`)
   - `python3 tools/check_repository.py`: PASS (`exit 0`, checked 17 experiment groups and 141 Markdown documents)
+  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest discover -s tests/structured -v`: PASS (`26 passed`)
+
+## Milestone P3 — Unified `property` CLI, Level 3 Benchmarks, Server Scripts & Final Docs
+
+- **Status**: Implemented + Gate 2 repairs applied; pending local commit on `agy/aw-next-prototype` (on top of P2 `732e79b`).
+- **Implemented modules & scripts**:
+  - `autowannier_prototype/aw_next/{cli,config,pipeline}.py`: unified `property` CLI subcommand (`--properties`, `--fermi-energy`, `--kmesh`, `--tau-s`, `--spin-down`, `--ao`, `--compare-ao`, `--out-dir`, `--out`, `--formats`, `--strict`) with structured JSON, CSV, HDF5 (with `.npz` fallback when `h5py` is absent), `plot_data`, and `repro_config` exports; plus `build --target-property <prop>` and `--auto-refine` wired into `parse_target_spec` / `resolve_build_config` / `build_command`.
+  - `autowannier`: updated POSIX shell wrapper to route `autowannier property ...` to `python3 -m aw_next property ...` cleanly without requiring `julia`.
+  - `autowannier_prototype/aw_next/backends/external.py`: fixed `cross_validate_ao_vs_wannier()` `mu_grid` / required-argument parameter passing across property calculators.
+  - `tools/property_benchmark.py`: Level 3 performance & scaling benchmark CLI (`--out-json`, `--out-md`, `--quick`, `--skip-mote2`) measuring `time.perf_counter()` wall-clock runtime and `tracemalloc` peak Python heap.
+  - `scripts/server_run_dft_properties.sh`: PBS/SLURM-ready end-to-end runner (`docs/data-locations.json` `--material` lookup, `AW_PAO_DIR` / `--pao-dir`, `tools/exact_overlaps.py --format csr`, `aw_next build --target-property <prop> --auto-refine`, `aw_next property --compare-ao ... --strict --out-dir ... --out ...`, `tools/physics_check.py --strict`).
+  - `scripts/server_run_large_supercell.py`: server-scale supercell / TBG / moire Wannierization, band unfolding, flat-band analysis, QGT/form-factors, and `moire_compression` sweep driver (`--dry-run` verified).
+  - `scripts/server_cross_validate_backends.py`: external-backend (`wannier90`/`postw90`, `wannierberri`, `wanniertools`, `hoptb`, `z2pack`) & dual AO-vs-Wannier cross-validation driver cleanly marking unavailable tools `unsupported`.
+- **Documentation**:
+  - [`docs/property_benchmarks.md`](property_benchmarks.md): genuine local Level 3 benchmark measurements (`--quick` and full local runs on `732e79b`), scaling analysis, and HPC server script usage.
+  - [`docs/property_limitations.md`](property_limitations.md): verified physics boundaries (IPA/no-exciton optics, CRTA no fabricated mobility without $\tau$, TB vs continuum completeness $Q_W$, spin-dependent overlap approximation), local environment blockers, and non-production caveats.
+  - [`docs/property_development_plan.md`](property_development_plan.md): updated capability matrix, module layout, and `P0 -> P3` completion status.
+- **Real Local Level 3 Benchmark Summary (`tools/property_benchmark.py`)**:
+  - Measured on `macOS-15.7.7-arm64-arm-64bit`, Python `3.12.8`, 10 CPUs (`--quick` ~30 s; full mode ~65 s):
+    - `synth_nw64_wann_I` ($n_w = 64$, $24\times 24\times 1$, $N_k = 576$): `solve_k = 0.3165 s` (`180.45 MiB` peak) vs non-orthogonal `synth_nw64_ao_S`: `solve_k = 0.4475 s` (`216.45 MiB` peak).
+    - `MoTe2` ($12\times 12\times 1$, $N_k = 144$): `MoTe2_AO_52` (`solve_k = 0.0833 s`, `eval_E_vel = 0.3934 s`, `35.87 MiB` peak) vs `MoTe2_Wannier_11` (`solve_k = 0.0016 s`, **$52\times$ faster**; `eval_E_vel = 0.0036 s`, **$109\times$ faster**; `1.56 MiB` peak, **$23\times$ smaller**).
+    - `tools/exact_overlaps.py` sparse 1D PAO chain (`n_bvecs = 12`, quality `[72, 44, 24]`): `--format csr` cuts HDF5 size from `372.9 KiB -> 41.4 KiB` ($9.0\times$) at $n_{\text{ao}} = 24$ and `2286.5 KiB -> 90.6 KiB` (**$25.2\times$**) at $n_{\text{ao}} = 60$; on-site (`dist == 0`) `(300, 160, 64)` quadrature drives `~656 MiB` peak heap locally.
+    - Core property calculators (`bands`, `dos`, `boltzmann_crta`, `berry_curvature_grid`, `ahc`, `linear_optics`, `quantum_metric_qgt`): all complete in `< 0.85 s` and `< 85 MiB` peak heap on both `massive_dirac_2d` ($n_w = 2$) and `MoTe2_AO_52` ($n_{\text{ao}} = 52$).
+- **Local Blockers**:
+  - `julia`, `wannier90.x`, `postw90.x`, `wt.x`, `wannierberri`, `z2pack`, `pythtb`, `tbmodels`, `ase`, MKL Pardiso, and PETSc/SLEPc remain absent locally; `tests/MoTe2*/preprocessed` omit `.pao` and `openmx.dat`; remote `w003` cluster paths in `docs/data-locations.json` are unreachable locally.
+- **P3 Verification (`145/145` passing tests + repository check)**:
+  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -q autowannier_prototype/tests`: PASS (`99 passed`: 86 P0-P2 + 1 P2-P3 test + 4 P3 in `test_p3_cli_benchmarks_and_scripts.py` + 8 Gate 2 regressions in `test_gate2_regressions.py` covering `effective_mass_at` hexagonal/skewed lattice fix, `layer_valley_analysis` `n_reg==0` guard, 1D SHG `nm^3/V` scale, non-orthogonal `r_deriv` & `orbital_magnetization`, `PropertyStatus.operator_quality` propagation, `cross_validate_ao_vs_wannier` canonical key alignment, `AW_EXACT_OVERLAPS_H5` auto-refine wiring, and `server_run_large_supercell.py` flag forwarding)
+  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest discover -s tests/structured -v`: PASS (`26 passed`)
+  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest tests/cli/test_physics_check.py tests/cli/test_exact_overlaps.py tests/cli/test_configuration.py tests/cli/test_check_repository.py -v`: PASS (`20 passed`: `7` `test_physics_check.py` + `8` `test_exact_overlaps.py` + `2` `test_configuration.py` + `3` `test_check_repository.py`)
+  - `python3 tools/check_repository.py`: PASS (`exit 0`, checked 17 experiment groups and 143 Markdown documents)

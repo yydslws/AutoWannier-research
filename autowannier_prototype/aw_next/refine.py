@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -11,7 +12,7 @@ from typing import Any, Mapping, Optional, Sequence
 
 import numpy as np
 
-from .adapters.deeph import DeepHAdapter, detect_spin_mode
+from .adapters.deeph import DeepHAdapter, detect_spin_mode, load_exact_overlaps_h5
 from .backends.eigensolver import resolve_backend
 from .constants import KB_EV_PER_K
 from .interpolation import WannierInterpolator, generate_high_symmetry_kpath, generate_trims
@@ -45,7 +46,7 @@ from .wannier.export import (
     write_wannier_tb,
 )
 from .wannier.init import detect_semicore_exclusion
-from .wannier.kmesh import build_kpoints, construct_kmesh
+from .wannier.kmesh import build_kpoints, construct_kmesh, midpoint_overlap
 
 TARGET_PROPERTY_ALIASES: dict[str, str] = {
     "bands": "bands",
@@ -492,9 +493,11 @@ def _evaluate_scalar_observable(
         if ef is not None and n_occ is None:
             e_g = interp.solve_k(np.zeros((1, 3)), return_vectors=False)[0]
             occ_use = max(1, min(model.num_wann - 1, int(np.sum(e_g < ef)))) if model.num_wann > 1 else 1
+        axes = model.periodic_axis_indices
+        ax_a, ax_b = (int(axes[0]), int(axes[1])) if len(axes) >= 2 else (0, 1)
         vals_z = []
         for k in kpts:
-            bc = interp.berry_curvature(k, occ_use, alpha=0, beta=1)
+            bc = interp.berry_curvature(k, occ_use, alpha=ax_a, beta=ax_b)
             vals_z.append(float(bc["omega_dd"] if force_dd_only else bc["omega_total"]))
         mean_om = float(np.mean(vals_z))
         return mean_om, {"omega_z_mean_A2": mean_om, "n_occ": occ_use}
@@ -513,7 +516,7 @@ def _evaluate_scalar_observable(
             return 0.0, {"missing_spin": True}
         res = reg.run("spin_berry_and_shc", model, kmesh=list(mesh), fermi_energy_eV=ef, check_convergence=False)
         d = res.get("data") or {}
-        return float(d.get("shc_value", 0.0)), d
+        return float(d.get("shc", 0.0)), d
 
     if canon == "flat_band":
         reg = get_default_registry()
@@ -580,6 +583,7 @@ def decompose_property_error(
     window_eV: Optional[tuple[float, float]] = None,
     n_occ_ao: Optional[int] = None,
     n_occ_wannier: Optional[int] = None,
+    tolerance_meV: float = 5.0,
 ) -> dict[str, Any]:
     """Decompose total property error into modeling, operator, and integration errors with remediation."""
     canon = canonicalize_target_property(property_name)
@@ -653,7 +657,8 @@ def decompose_property_error(
     obs_mod_abs = abs(val_ao_f - val_w_f)
     obs_mod_rel = obs_mod_abs / scale_obs
 
-    modeling_ratio = max(band_rms_meV / 5.0, vel_rel / 0.10, obs_mod_rel / 0.10 if canon not in ("bands", "general") else 0.0)
+    tol_meV = max(1e-6, float(tolerance_meV))
+    modeling_ratio = max(band_rms_meV / tol_meV, vel_rel / 0.10, obs_mod_rel / 0.10 if canon not in ("bands", "general") else 0.0)
 
     # 2. Operator error: full vs approx/missing operator + R-truncation + dual-grid offgrid residual
     trunc_H = _r_edge_ratio(wannier_model.R, wannier_model.H_R, wannier_model.lattice_rows)
@@ -806,6 +811,7 @@ def evaluate_property_aware_objective(
     *,
     k_points: Optional[np.ndarray] = None,
     weights: Optional[Mapping[str, float]] = None,
+    tolerance_meV: float = 5.0,
 ) -> dict[str, Any]:
     """Gauge-invariant multi-term property-aware objective combining band, operator projection, J_H, and property residual."""
     w = {
@@ -915,8 +921,9 @@ def evaluate_property_aware_objective(
             s_norm = max(float(np.linalg.norm(sa_m)), 1.0)
             spin_errs.append(float(np.linalg.norm(sa_m - sw_m) / s_norm))
 
+    tol_eV = max(1e-9, float(tolerance_meV) * 1e-3)
     band_rms_eV = math.sqrt(band_sq_weighted / band_wt_sum) if band_wt_sum > 0 else 10.0
-    band_norm_err = band_rms_eV / 0.005  # normalized to 5 meV target
+    band_norm_err = band_rms_eV / tol_eV  # normalized to target tolerance
     vel_proj_err = float(np.mean(vel_errs)) if vel_errs else 1.0
     spin_proj_err = float(np.mean(spin_errs)) if spin_errs else 0.0
     op_proj_err = vel_proj_err + spin_proj_err
@@ -1037,6 +1044,8 @@ class RefinementResult:
     objective_breakdown: dict[str, Any]
     status: PropertyStatus
     rounds_executed: int
+    spread_stats: Optional[dict[str, Any]] = None
+    orbital_char_err: Optional[float] = None
 
     def to_dict(self) -> dict[str, Any]:
         return json_sanitize({
@@ -1066,20 +1075,44 @@ def refine_model_for_property(
     auto_refine: bool = True,
     max_rounds: int = 2,
     fermi_energy_eV: Optional[float] = None,
-    tolerance_meV: float = 5.0,
+    tolerance_meV: Optional[float] = None,
     subspace_opt_iters: int = 120,
     explicit_nw: Optional[int] = None,
+    exact_overlaps_path: Optional[str | Path] = None,
+    backend: Optional[str] = None,
 ) -> RefinementResult:
     """Outer property-aware refinement controller over candidate Wannier models with error-decomposition loop."""
     if isinstance(ir_or_dir, (str, Path)):
         ir = DeepHAdapter.load(ir_or_dir)
+        cand_dir: Optional[Path] = Path(ir_or_dir)
     elif isinstance(ir_or_dir, TightBindingIR):
         ir = ir_or_dir
+        cand_dir = Path(ir.source_dir) if ir.source_dir else None
     else:
         raise AWError(ERR_INPUT_INVALID, f"refine_model_for_property expects TightBindingIR or directory path, got {type(ir_or_dir)}")
 
     if fermi_energy_eV is not None and ir.fermi_energy_eV is None:
         ir.fermi_energy_eV = float(fermi_energy_eV)
+
+    tol_meV = 5.0 if tolerance_meV is None else float(tolerance_meV)
+    if not (tol_meV > 0.0):
+        raise AWError(ERR_INPUT_INVALID, f"tolerance_meV must be positive, got {tol_meV}")
+
+    ex_path: Optional[str | Path] = exact_overlaps_path
+    if not ex_path:
+        env_ex = os.environ.get("AW_EXACT_OVERLAPS_H5", "").strip()
+        if env_ex:
+            ex_path = env_ex
+    if not ex_path and cand_dir is not None and (cand_dir / "exact_overlaps.h5").is_file():
+        ex_path = cand_dir / "exact_overlaps.h5"
+
+    ex_data = None
+    ex_source_resolved: Optional[str] = None
+    if ex_path is not None and Path(ex_path).is_file():
+        ex_data = load_exact_overlaps_h5(ex_path, counts=ir.counts, spinful=ir.spinful)
+        if ir.R_pos is None:
+            ir.R_pos = ex_data["R_pos"]
+        ex_source_resolved = str(Path(ex_path).resolve())
 
     ao_model = _ensure_ao_model(ir, fermi_energy_eV=fermi_energy_eV)
     spin_mode, _, trs_err = detect_spin_mode(ir)
@@ -1111,6 +1144,7 @@ def refine_model_for_property(
 
     error_history: list[dict[str, Any]] = []
     best_model: Optional[WannierModel] = None
+    best_cand_final: Optional[CandidateResult] = None
     best_obj: dict[str, Any] = {}
     ranking_table: list[dict[str, Any]] = []
     rounds_run = 0
@@ -1120,7 +1154,7 @@ def refine_model_for_property(
         energy_weights=target_spec.energy_weights,
     )
     sel_eval = Evaluator(eval_cfg)
-    backend = resolve_backend("auto", ir.n_ao)
+    backend_obj = resolve_backend(str(backend) if backend is not None else "auto", ir.n_ao)
     nb = min(ir.n_ao, max(2, ir.n_ao if ir.n_ao <= 256 else 48))
     spinful_nc = spin_mode in (SpinMode.NONCOLLINEAR, SpinMode.NONCOLLINEAR_MAGNETIC)
     trs_enforce = bool(spin_mode == SpinMode.NONCOLLINEAR and trs_err < 1e-4)
@@ -1128,7 +1162,7 @@ def refine_model_for_property(
     for rnd in range(1, max_r + 1):
         rounds_run = rnd
         ks = construct_kmesh(cur_mesh)
-        E_train, C_train, S_train, _, _ = _solve_k_grid(ir, ks, backend, eff_ef, nb, window=win)
+        E_train, C_train, S_train, _, _ = _solve_k_grid(ir, ks, backend_obj, eff_ef, nb, window=win)
 
         if target_spec.target_band_indices is not None and all(
             len(e) > max(target_spec.target_band_indices) for e in E_train
@@ -1142,11 +1176,60 @@ def refine_model_for_property(
 
         frozen_ids = [list(t) for t in target_ids]
         active_ids, _, _ = detect_semicore_exclusion(E_train, target_ids)
-        kpoints = build_kpoints(cur_mesh, ir.rlat, C_train, ir.S_R, ir.orbital_positions)
+
+        ex_ov_fn = None
+        if ex_data is not None:
+            ex_b = ex_data["b_vectors"]
+            ex_I_R = ex_data["I_R"]
+
+            def _exact_ov(
+                ik: int,
+                jk: int,
+                b_vec: np.ndarray,
+                *,
+                _C=C_train,
+                _ks=ks,
+                _ex_b=ex_b,
+                _ex_I_R=ex_I_R,
+            ) -> np.ndarray:
+                d_pos = np.linalg.norm(_ex_b - b_vec[None, :], axis=1)
+                d_neg = np.linalg.norm(_ex_b + b_vec[None, :], axis=1)
+                i_pos = int(np.argmin(d_pos))
+                i_neg = int(np.argmin(d_neg))
+                if d_pos[i_pos] < 1e-5:
+                    blocks = _ex_I_R[i_pos]
+                    k_eval = _ks[jk]
+                    conj_blocks = False
+                elif d_neg[i_neg] < 1e-5:
+                    blocks = _ex_I_R[i_neg]
+                    k_eval = _ks[jk]
+                    conj_blocks = True
+                else:
+                    return midpoint_overlap(
+                        _C[ik], _C[jk], ir.S_R, _ks[ik], ir.rlat, ir.orbital_positions, b_vec
+                    )
+                n_ao_loc = _C[ik].shape[0]
+                I_k = np.zeros((n_ao_loc, n_ao_loc), dtype=np.complex128)
+                for r_vec, mat in blocks.items():
+                    m_use = mat.conj() if conj_blocks else mat
+                    ph = np.exp(2j * np.pi * (k_eval[0] * r_vec[0] + k_eval[1] * r_vec[1] + k_eval[2] * r_vec[2]))
+                    I_k += ph * m_use.toarray()
+                return _C[ik].conj().T @ I_k @ _C[jk]
+
+            ex_ov_fn = _exact_ov
+
+        kpoints = build_kpoints(
+            cur_mesh,
+            ir.rlat,
+            C_train,
+            ir.S_R,
+            ir.orbital_positions,
+            exact_overlap_fn=ex_ov_fn,
+        )
         cells, degs, _ = compute_ws_cells(ir.lattice, cur_mesh)
 
         sel_pts = selection_points(cur_mesh)
-        E_sel, _, _, _, _ = _solve_k_grid(ir, sel_pts, backend, eff_ef, nb, window=win)
+        E_sel, _, _, _, _ = _solve_k_grid(ir, sel_pts, backend_obj, eff_ef, nb, window=win)
         sel_refs = [[float(x) for x in e[(e >= win[0]) & (e <= win[1])]] for e in E_sel]
         if not any(sel_refs):
             sel_refs = [[float(e[np.argmin(np.abs(e - eff_ef))])] for e in E_sel]
@@ -1198,7 +1281,7 @@ def refine_model_for_property(
             sel_window=win,
             sel_hw=0.5 * (win[1] - win[0]),
             sel_evaluator=sel_eval,
-            tolerance_meV=tolerance_meV,
+            tolerance_meV=tol_meV,
             hamiltonian_scale_eV=max(1.0, span_eV),
             trs_enforce=trs_enforce,
             early_stop=True,
@@ -1230,12 +1313,21 @@ def refine_model_for_property(
                 spin_ao_ops=spin_ao_ops,
                 spin_op_mode=spin_op_mode,
             )
-            obj = evaluate_property_aware_objective(ao_model, wm_cand, target_spec, k_points=holdout_points(cur_mesh) if any(m > 1 for m in cur_mesh) else ks)
+            obj = evaluate_property_aware_objective(
+                ao_model,
+                wm_cand,
+                target_spec,
+                k_points=holdout_points(cur_mesh) if any(m > 1 for m in cur_mesh) else ks,
+                tolerance_meV=tol_meV,
+            )
             round_candidates.append((obj["total_objective"], cand_res, wm_cand, obj))
 
         round_candidates.sort(key=lambda x: x[0])
         _, best_cand, best_model_r, best_obj_r = round_candidates[0]
+        if ex_source_resolved is not None:
+            best_model_r.provenance["exact_overlaps_source"] = ex_source_resolved
         best_model = best_model_r
+        best_cand_final = best_cand
         best_obj = best_obj_r
 
         ranking_table = [
@@ -1266,6 +1358,7 @@ def refine_model_for_property(
             coarse_kmesh=cur_mesh,
             fermi_energy_eV=ef,
             window_eV=win,
+            tolerance_meV=tol_meV,
         )
         decomp["round"] = rnd
         decomp["kmesh_used"] = list(cur_mesh)
@@ -1311,6 +1404,17 @@ def refine_model_for_property(
     assert best_model is not None
     last_st = PropertyStatus(**error_history[-1]["status"])
     final_st = aggregate_status([last_st])
+    spread_stats_out = (
+        {
+            "spread_mean": best_cand_final.spread_mean,
+            "spread_max": best_cand_final.spread_max,
+            "omega_total": best_cand_final.omega_total,
+            "omega_i": best_cand_final.omega_i,
+            "omega_tilde": best_cand_final.omega_tilde,
+        }
+        if best_cand_final is not None
+        else None
+    )
     res_obj = RefinementResult(
         best_model=best_model,
         target_spec=target_spec,
@@ -1319,6 +1423,8 @@ def refine_model_for_property(
         objective_breakdown=best_obj,
         status=final_st,
         rounds_executed=rounds_run,
+        spread_stats=spread_stats_out,
+        orbital_char_err=best_cand_final.orbital_char_err if best_cand_final is not None else None,
     )
 
     if out_dir is not None:

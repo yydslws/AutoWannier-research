@@ -748,12 +748,15 @@ def compute_orbital_magnetization(
                 en_mu = 2.0 * (E[:, None] - mu)
                 ic_k = 2.0 * np.sum(f[:, None] * off_mask * en_mu * prod_im)
 
-                # Add Ombar contribution to -2*mu*Omega_bar piece (+2*mu * sum f_n Ombar_nn)
+                # Add Ombar contribution: -2*(E_n - mu)*Ombar_nn for exact_continuum_ao / finite_diff_fallback
                 if has_pos:
                     OmW = dAW_all[(a, b)][ik] - dAW_all[(b, a)][ik]
                     OmW = 0.5 * (OmW + OmW.conj().T)
                     Ombar_diag = np.real(np.diag(C.conj().T @ OmW @ C))
-                    ic_k += 2.0 * mu * float(np.sum(f * Ombar_diag))
+                    if pos_mode != "tight_binding_diagonal_or_tb_only":
+                        ic_k += -2.0 * float(np.sum(f * (E - mu) * Ombar_diag))
+                    else:
+                        ic_k += 2.0 * mu * float(np.sum(f * Ombar_diag))
 
                 m_lc_acc[comp] += float(lc_k)
                 m_ic_acc[comp] += float(ic_k)

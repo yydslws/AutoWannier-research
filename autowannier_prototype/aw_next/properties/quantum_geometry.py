@@ -298,10 +298,22 @@ def compute_layer_valley_analysis(
             target_bands = list(range(0, max(1, model.num_wann // 2)))
 
     notes: list[str] = []
-    op_qual = "computed"
+    if model.r_R is None or model.position_operator_mode == "missing":
+        op_qual = "missing_operators"
+        notes.append("r_R is missing; valley Berry curvature uses DD (velocity-gauge interband) term only")
+    elif model.position_operator_mode == "finite_diff_fallback":
+        op_qual = "approximate"
+        notes.append("position_operator_mode='finite_diff_fallback' is approximate")
+    else:
+        op_qual = "computed"
+
+    def _merge_op_qual(cur: str, cand: str) -> str:
+        rank = {"computed": 0, "approximate": 1, "missing_operators": 2, "unsupported": 3}
+        return cur if rank.get(cur, 0) >= rank.get(cand, 0) else cand
 
     # Collect layer and sublattice operators (from extra_operators_R, explicit subsets, or centres_cart z-split)
     layer_ops_k: dict[str, np.ndarray] = {}
+    layer_specs: dict[str, ProjectedOperatorRecord | list[int]] = {}
     sublat_ops_k: dict[str, np.ndarray] = {}
     op_sources: dict[str, str] = {}
 
@@ -309,19 +321,20 @@ def compute_layer_valley_analysis(
         if key.startswith("layer:") or rec.kind == "layer":
             lbl = key.split(":", 1)[1] if ":" in key else key
             layer_ops_k[lbl] = interp.bloch_eval(rec.blocks_R, kfs, R=rec.R, deg=rec.deg, hermitize=True)
+            layer_specs[lbl] = rec
             op_sources[f"layer:{lbl}"] = "extra_operators_R"
-            if rec.operator_quality == "approximate":
-                op_qual = "approximate"
+            op_qual = _merge_op_qual(op_qual, rec.operator_quality)
         elif key.startswith("sublattice:") or rec.kind == "sublattice":
             lbl = key.split(":", 1)[1] if ":" in key else key
             sublat_ops_k[lbl] = interp.bloch_eval(rec.blocks_R, kfs, R=rec.R, deg=rec.deg, hermitize=True)
             op_sources[f"sublattice:{lbl}"] = "extra_operators_R"
-            if rec.operator_quality == "approximate":
-                op_qual = "approximate"
+            op_qual = _merge_op_qual(op_qual, rec.operator_quality)
 
     if layer_subsets is not None:
         for lbl, idxs in layer_subsets.items():
-            layer_ops_k[str(lbl)] = _eval_subset_operator_k(model, interp, kfs, idxs)
+            idx_list = [int(i) for i in idxs]
+            layer_ops_k[str(lbl)] = _eval_subset_operator_k(model, interp, kfs, idx_list)
+            layer_specs[str(lbl)] = idx_list
             op_sources[f"layer:{lbl}"] = "explicit_orbital_subset"
 
     if sublattice_subsets is not None:
@@ -339,6 +352,8 @@ def compute_layer_valley_analysis(
             if bot and top:
                 layer_ops_k["bottom"] = _eval_subset_operator_k(model, interp, kfs, bot)
                 layer_ops_k["top"] = _eval_subset_operator_k(model, interp, kfs, top)
+                layer_specs["bottom"] = bot
+                layer_specs["top"] = top
                 op_sources["layer:bottom"] = "centres_cart_z_split"
                 op_sources["layer:top"] = "centres_cart_z_split"
 
@@ -349,6 +364,7 @@ def compute_layer_valley_analysis(
                 lbl = k.split(":", 1)[1] if ":" in k else k
                 sublat_ops_k[lbl] = interp.bloch_eval(r.blocks_R, kfs, R=r.R, deg=r.deg, hermitize=True)
                 op_sources[f"sublattice:{lbl}"] = "extra_operators_R_atoms"
+                op_qual = _merge_op_qual(op_qual, r.operator_quality)
 
     def _expectation_on_k(op_k: np.ndarray, C_k: np.ndarray) -> np.ndarray:
         # (nk, nw) expectations <psi_kn | O(k) | psi_kn>
@@ -411,14 +427,15 @@ def compute_layer_valley_analysis(
                 w = _expectation_on_k(op_k[reg_mask], C_all[reg_mask])[:, target_bands]
                 v_layer[lbl] = float(np.mean(np.sum(w, axis=1)) / len(target_bands))
             else:
-                op_c = interp.bloch_eval(
-                    model.extra_operators_R[f"layer:{lbl}"].blocks_R,
-                    kc[None, :],
-                    R=model.extra_operators_R[f"layer:{lbl}"].R,
-                    deg=model.extra_operators_R[f"layer:{lbl}"].deg,
-                ) if f"layer:{lbl}" in model.extra_operators_R else _eval_subset_operator_k(
-                    model, interp, kc[None, :], layer_subsets[lbl]
-                )
+                spec = layer_specs.get(lbl)
+                if isinstance(spec, ProjectedOperatorRecord):
+                    op_c = interp.bloch_eval(spec.blocks_R, kc[None, :], R=spec.R, deg=spec.deg, hermitize=True)
+                elif spec is not None:
+                    op_c = _eval_subset_operator_k(model, interp, kc[None, :], spec)
+                elif layer_subsets is not None and lbl in layer_subsets:
+                    op_c = _eval_subset_operator_k(model, interp, kc[None, :], layer_subsets[lbl])
+                else:
+                    continue
                 w = _expectation_on_k(op_c, Cv)[0, target_bands]
                 v_layer[lbl] = float(np.mean(w))
 
@@ -431,7 +448,6 @@ def compute_layer_valley_analysis(
         v_spin: Optional[list[float]] = None
         if model.spin_R is not None and model.spin_operator_mode != "missing":
             sk = interp.bloch_spin(kc[None, :])[0]  # (3, nw, nw)
-            c0 = Cv[0, :, target_bands]  # (nw, nb) or (nb, nw)? Wait: target_bands indexes columns!
             c0 = Cv[0][:, target_bands]
             sv = [float(np.real(np.trace(c0.conj().T @ sk[a] @ c0)) / len(target_bands)) for a in range(3)]
             v_spin = sv
@@ -656,6 +672,16 @@ def compute_quantum_metric_and_qgt(
             operator_quality="unsupported",
             reference_validation="unsupported",
             notes=["0D model has no reciprocal-space quantum metric"],
+        )
+        return build_property_payload(property_name="quantum_metric_qgt", category="quantum_geometry", status=st, data=None)
+
+    if band_indices is None and n_occ is None and model.num_wann < 2:
+        st = PropertyStatus(
+            execution="unsupported",
+            integration="unsupported",
+            operator_quality="unsupported",
+            reference_validation="unsupported",
+            notes=[f"Quantum metric / QGT requires num_wann >= 2 to partition occupied and unoccupied bands (got num_wann={model.num_wann})"],
         )
         return build_property_payload(property_name="quantum_metric_qgt", category="quantum_geometry", status=st, data=None)
 
@@ -1007,13 +1033,22 @@ def analyze_moire_compression(
         q_pts = np.asarray(q_list, dtype=np.float64)
     ff_c = _compute_form_factors_raw(interp_c, k_pts, q_pts, band_indices=bands_c)
 
+    def _pos_op_qual(m: WannierModel) -> tuple[str, list[str]]:
+        if m.r_R is None or m.position_operator_mode == "missing":
+            return "missing_operators", ["r_R is missing; QGT uses DD (velocity-gauge interband) term only"]
+        if m.position_operator_mode == "finite_diff_fallback":
+            return "approximate", ["position_operator_mode='finite_diff_fallback' is approximate"]
+        return "computed", []
+
+    op_qual_c, op_notes_c = _pos_op_qual(model)
+
     if reference_model is None:
         st = PropertyStatus(
             execution="computed",
             integration="approximate",
-            operator_quality="computed",
+            operator_quality=op_qual_c,
             reference_validation="unsupported",
-            notes=["No reference_model provided; returning compressed model metrics only"],
+            notes=["No reference_model provided; returning compressed model metrics only"] + op_notes_c,
         )
         data = {
             "moire_compression_ratio": None,
@@ -1097,7 +1132,10 @@ def analyze_moire_compression(
         and qgt_trace_rel_err <= qgt_rel_tol
         and form_factor_fidelity >= fidelity_tol
     )
-    notes: list[str] = []
+    op_qual_r, op_notes_r = _pos_op_qual(reference_model)
+    rank_q = {"computed": 0, "approximate": 1, "missing_operators": 2, "unsupported": 3}
+    op_qual = op_qual_c if rank_q.get(op_qual_c, 0) >= rank_q.get(op_qual_r, 0) else op_qual_r
+    notes: list[str] = list(dict.fromkeys(op_notes_c + op_notes_r))
     if not passed:
         notes.append(
             f"Compression accuracy check failed: band_rms={band_rms_meV:.2f} meV, "
@@ -1107,7 +1145,7 @@ def analyze_moire_compression(
     st = PropertyStatus(
         execution="computed",
         integration="approximate",
-        operator_quality="computed",
+        operator_quality=op_qual,
         reference_validation="reference_validated" if passed else "failed",
         notes=notes,
     )

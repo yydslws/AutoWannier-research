@@ -1003,6 +1003,60 @@ def _unwrap_complex_array(val: Any) -> np.ndarray:
     return np.asarray(val)
 
 
+def _collect_numeric_fields(obj: Any, prefix: str = "") -> dict[str, np.ndarray]:
+    """Recursively collect numeric scalar/array fields (including serialized complex dicts) for cross-validation."""
+    out: dict[str, np.ndarray] = {}
+    if obj is None or isinstance(obj, (bool, str)):
+        return out
+    if isinstance(obj, (int, float, np.integer, np.floating, complex, np.complexfloating)):
+        if prefix:
+            out[prefix] = np.asarray(obj, dtype=np.complex128 if isinstance(obj, (complex, np.complexfloating)) else np.float64)
+        return out
+    if isinstance(obj, dict):
+        if "real" in obj:
+            arr = _unwrap_complex_array(obj)
+            if arr.dtype.kind in ("i", "u", "f", "c") and arr.size > 0 and prefix:
+                out[prefix] = arr
+            return out
+        for k in sorted(obj.keys()):
+            sub_key = f"{prefix}.{k}" if prefix else str(k)
+            out.update(_collect_numeric_fields(obj[k], sub_key))
+        return out
+    if isinstance(obj, (list, tuple, np.ndarray)):
+        try:
+            arr = np.asarray(obj)
+        except Exception:
+            arr = np.asarray(obj, dtype=object)
+        if arr.dtype.kind in ("i", "u", "f", "c"):
+            if arr.size > 0 and prefix:
+                out[prefix] = arr.astype(np.complex128 if arr.dtype.kind == "c" else np.float64, copy=False)
+            return out
+        if isinstance(obj, (list, tuple)):
+            for idx, item in enumerate(obj):
+                sub_key = f"{prefix}[{idx}]" if prefix else f"[{idx}]"
+                out.update(_collect_numeric_fields(item, sub_key))
+        return out
+    return out
+
+
+_OPTICS_KEY_CANDIDATES: dict[str, tuple[str, ...]] = {
+    "linear_optics": ("sigma_inter_natural", "sigma_2d_e2_hbar", "sigma_inter_S_per_cm", "sheet_absorbance_xx"),
+    "shift_current": ("sigma_shift", "sigma_shift_natural"),
+    "injection_current": ("eta_complex", "eta_linear", "eta_natural"),
+    "shg": ("chi2", "chi2_natural"),
+    "cpge": ("beta_cpge_rate", "beta_cpge_natural"),
+    "magneto_optics": (
+        "sigma_antisym_S_per_cm",
+        "sigma_antisym_e2_hbar",
+        "sigma_xy_antisym_S_per_cm",
+        "sigma_xy_antisym_e2_hbar",
+        "kerr_angle_rad",
+    ),
+    "nonlinear_hall": ("chi_nlh_over_tau", "berry_curvature_dipole"),
+    "jdos": ("jdos_per_measure", "jdos_per_cell"),
+}
+
+
 def _combined_close(a: float, b: float, *, abs_tol: float, rel_tol: float) -> tuple[bool, float, float]:
     diff = abs(float(a) - float(b))
     scale = max(abs(float(a)), abs(float(b)))
@@ -1146,14 +1200,41 @@ def cross_validate_ao_vs_wannier(
 
         spec_p = reg.get(prop)
         sig_params = inspect.signature(spec_p.calculator).parameters
+        missing_req = [
+            pname
+            for pname, param in sig_params.items()
+            if pname != "model"
+            and param.default is inspect.Parameter.empty
+            and param.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+            and pname not in kwargs
+        ]
+        if missing_req:
+            st = PropertyStatus(
+                execution="unsupported",
+                integration="unsupported",
+                operator_quality="unsupported",
+                reference_validation="unsupported",
+                notes=[f"missing required argument(s) for cross-validation of {prop!r}: {', '.join(missing_req)}"],
+            )
+            per_prop[prop] = {"passed": None, "status": st, "reason": f"missing required args: {missing_req}"}
+            statuses.append(st)
+            continue
+
         run_kw: dict[str, Any] = {}
-        if "kmesh" in sig_params:
+        for k_arg, v_arg in kwargs.items():
+            if k_arg in sig_params and k_arg not in ("n_occ_ao", "n_occ_wannier"):
+                run_kw[k_arg] = v_arg
+        if "kmesh" in sig_params and "kmesh" not in run_kw:
             run_kw["kmesh"] = mesh_use
         if ef is not None:
-            if "fermi_energy_eV" in sig_params:
+            if "fermi_energy_eV" in sig_params and "fermi_energy_eV" not in run_kw:
                 run_kw["fermi_energy_eV"] = ef
-            elif "mu_grid" in sig_params:
+            elif prop == "boltzmann_crta" and "mu_grid" in sig_params and "mu_grid" not in run_kw:
                 run_kw["mu_grid"] = [float(ef)]
+            elif prop == "transport_scan" and "mu_grid" in sig_params and "mu_grid" not in run_kw:
+                run_kw["mu_grid"] = [float(ef) - 0.5, float(ef) - 0.25, float(ef), float(ef) + 0.25, float(ef) + 0.5]
+            elif "mu_eV" in sig_params and "mu_eV" not in run_kw:
+                run_kw["mu_eV"] = float(ef)
         if prop == "dos":
             # Share identical energy grid for direct L2 comparison
             ao_dos = reg.run("dos", ao_model, kmesh=mesh_use)
@@ -1212,6 +1293,7 @@ def cross_validate_ao_vs_wannier(
         d_ao = ao_res["data"] or {}
         d_w = w_res["data"] or {}
         passed = True
+        ref_val: Optional[str] = None
         metrics_cmp: dict[str, Any] = {}
         notes_cmp: list[str] = []
         op_agg = aggregate_status([ao_st, w_st]).operator_quality
@@ -1242,112 +1324,221 @@ def cross_validate_ao_vs_wannier(
         elif prop == "berry_curvature_grid":
             # Compare DD terms when one side lacks r_R, else total Berry curvature
             if op_agg == "missing_operators":
-                v_ao = np.asarray(d_ao.get("omega_dd_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
-                v_w = np.asarray(d_w.get("omega_dd_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
+                b_key = "bz_mean_omega_dd_vec_A2"
                 notes_cmp.append("compared omega_dd because position operator r_R is missing on at least one model")
             else:
-                v_ao = np.asarray(d_ao.get("omega_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
-                v_w = np.asarray(d_w.get("omega_mean_A2", [0.0, 0.0, 0.0]), dtype=float)
-            diff_norm = float(np.linalg.norm(v_ao - v_w))
-            scale = max(float(np.linalg.norm(v_ao)), float(np.linalg.norm(v_w)))
-            tol_b = tols["berry_curvature_grid"]["abs"] + tols["berry_curvature_grid"]["rel"] * scale
-            passed = diff_norm <= tol_b
-            metrics_cmp = {"ao_omega_A2": v_ao.tolist(), "wannier_omega_A2": v_w.tolist(), "diff_norm_A2": diff_norm, "tol_A2": tol_b}
+                b_key = "bz_mean_omega_vec_A2"
+            raw_ao = d_ao.get(b_key)
+            raw_w = d_w.get(b_key)
+            if raw_ao is None or raw_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append(f"missing {b_key!r} in berry_curvature_grid payload")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                v_ao = np.asarray(raw_ao, dtype=float)
+                v_w = np.asarray(raw_w, dtype=float)
+                diff_norm = float(np.linalg.norm(v_ao - v_w))
+                scale = max(float(np.linalg.norm(v_ao)), float(np.linalg.norm(v_w)))
+                tol_b = tols["berry_curvature_grid"]["abs"] + tols["berry_curvature_grid"]["rel"] * scale
+                passed = diff_norm <= tol_b
+                metrics_cmp = {"compared_key": b_key, "ao_omega_A2": v_ao.tolist(), "wannier_omega_A2": v_w.tolist(), "diff_norm_A2": diff_norm, "tol_A2": tol_b}
 
         elif prop == "ahc":
-            v_ao = float(d_ao.get("sigma_xy_value", 0.0))
-            v_w = float(d_w.get("sigma_xy_value", 0.0))
-            passed, diff, rel = _combined_close(v_ao, v_w, abs_tol=tols["ahc"]["abs"], rel_tol=tols["ahc"]["rel"])
-            metrics_cmp = {"ao_ahc": v_ao, "wannier_ahc": v_w, "abs_diff": diff, "rel_diff": rel}
+            raw_ao = d_ao.get("sigma_xy")
+            raw_w = d_w.get("sigma_xy")
+            if raw_ao is None or raw_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'sigma_xy' in ahc payload")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                v_ao = float(raw_ao)
+                v_w = float(raw_w)
+                passed, diff, rel = _combined_close(v_ao, v_w, abs_tol=tols["ahc"]["abs"], rel_tol=tols["ahc"]["rel"])
+                metrics_cmp = {"ao_ahc": v_ao, "wannier_ahc": v_w, "abs_diff": diff, "rel_diff": rel}
 
         elif prop == "chern":
             c_ao = d_ao.get("chern")
             c_w = d_w.get("chern")
-            passed = (c_ao is not None) and (c_w is not None) and (int(c_ao) == int(c_w))
+            if c_ao is None or c_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'chern' in chern payload")
+            else:
+                passed = int(c_ao) == int(c_w)
             metrics_cmp = {"ao_chern": c_ao, "wannier_chern": c_w}
 
         elif prop == "z2":
             z_ao = d_ao.get("z2")
             z_w = d_w.get("z2")
-            passed = (z_ao is not None) and (z_w is not None) and (int(z_ao) == int(z_w))
+            if z_ao is None or z_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'z2' in z2 payload")
+            else:
+                passed = int(z_ao) == int(z_w)
             metrics_cmp = {"ao_z2": z_ao, "wannier_z2": z_w}
 
         elif prop == "spin_magnetic_moment":
-            m_ao = np.asarray(d_ao.get("spin_moment_muB_per_cell", [0.0, 0.0, 0.0]), dtype=float)
-            m_w = np.asarray(d_w.get("spin_moment_muB_per_cell", [0.0, 0.0, 0.0]), dtype=float)
-            diff = float(np.linalg.norm(m_ao - m_w))
-            passed = diff <= tols["spin_magnetic_moment"]["abs_muB"]
-            metrics_cmp = {"ao_moment_muB": m_ao.tolist(), "wannier_moment_muB": m_w.tolist(), "diff_muB": diff}
+            raw_ao = d_ao.get("magnetic_moment_muB_per_cell")
+            raw_w = d_w.get("magnetic_moment_muB_per_cell")
+            if raw_ao is None or raw_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'magnetic_moment_muB_per_cell' in spin_magnetic_moment payload")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                m_ao = np.asarray(raw_ao, dtype=float)
+                m_w = np.asarray(raw_w, dtype=float)
+                diff = float(np.linalg.norm(m_ao - m_w))
+                passed = diff <= tols["spin_magnetic_moment"]["abs_muB"]
+                metrics_cmp = {"ao_moment_muB": m_ao.tolist(), "wannier_moment_muB": m_w.tolist(), "diff_muB": diff}
 
         elif prop == "spin_berry_and_shc":
-            s_ao = float(d_ao.get("shc_value", 0.0))
-            s_w = float(d_w.get("shc_value", 0.0))
-            passed, diff, rel = _combined_close(s_ao, s_w, abs_tol=tols["spin_berry_and_shc"]["abs"], rel_tol=tols["spin_berry_and_shc"]["rel"])
-            metrics_cmp = {"ao_shc": s_ao, "wannier_shc": s_w, "abs_diff": diff, "rel_diff": rel}
+            raw_ao = d_ao.get("shc")
+            raw_w = d_w.get("shc")
+            if raw_ao is None or raw_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'shc' in spin_berry_and_shc payload")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                s_ao = float(raw_ao)
+                s_w = float(raw_w)
+                passed, diff, rel = _combined_close(s_ao, s_w, abs_tol=tols["spin_berry_and_shc"]["abs"], rel_tol=tols["spin_berry_and_shc"]["rel"])
+                metrics_cmp = {"ao_shc": s_ao, "wannier_shc": s_w, "abs_diff": diff, "rel_diff": rel}
 
         elif prop == "boltzmann_crta":
-            t_ao = np.asarray(d_ao.get("sigma_over_tau_SI", [[0.0]]), dtype=float)
-            t_w = np.asarray(d_w.get("sigma_over_tau_SI", [[0.0]]), dtype=float)
-            diff = float(np.linalg.norm(t_ao - t_w))
-            scale = max(float(np.linalg.norm(t_ao)), float(np.linalg.norm(t_w)))
-            tol_tr = tols["boltzmann_crta"]["abs"] + tols["boltzmann_crta"]["rel"] * scale
-            passed = diff <= tol_tr
-            metrics_cmp = {"diff_norm": diff, "tol": tol_tr}
+            raw_ao = d_ao.get("sigma_over_tau_SI")
+            raw_w = d_w.get("sigma_over_tau_SI")
+            if raw_ao is None or raw_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'sigma_over_tau_SI' in boltzmann_crta payload")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                t_ao = np.asarray(raw_ao, dtype=float)
+                t_w = np.asarray(raw_w, dtype=float)
+                diff = float(np.linalg.norm(t_ao - t_w))
+                scale = max(float(np.linalg.norm(t_ao)), float(np.linalg.norm(t_w)))
+                tol_tr = tols["boltzmann_crta"]["abs"] + tols["boltzmann_crta"]["rel"] * scale
+                passed = diff <= tol_tr
+                metrics_cmp = {"diff_norm": diff, "tol": tol_tr}
 
         elif prop == "flat_band_analysis":
-            bw_ao = float(d_ao.get("bandwidth_eV", 0.0))
-            bw_w = float(d_w.get("bandwidth_eV", 0.0))
-            diff = abs(bw_ao - bw_w)
-            passed = diff <= tols.get("flat_band_analysis", {}).get("bandwidth_eV", 0.002)
-            metrics_cmp = {"ao_bandwidth_eV": bw_ao, "wannier_bandwidth_eV": bw_w, "abs_diff_eV": diff}
+            raw_ao = d_ao.get("bandwidth_eV")
+            raw_w = d_w.get("bandwidth_eV")
+            if raw_ao is None or raw_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'bandwidth_eV' in flat_band_analysis payload")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                bw_ao = float(raw_ao)
+                bw_w = float(raw_w)
+                diff = abs(bw_ao - bw_w)
+                passed = diff <= tols.get("flat_band_analysis", {}).get("bandwidth_eV", 0.002)
+                metrics_cmp = {"ao_bandwidth_eV": bw_ao, "wannier_bandwidth_eV": bw_w, "abs_diff_eV": diff}
 
         elif prop == "quantum_metric_qgt":
-            g_ao = float(d_ao.get("g_trace_mean_A2", 0.0))
-            g_w = float(d_w.get("g_trace_mean_A2", 0.0))
-            passed, diff, rel = _combined_close(
-                g_ao,
-                g_w,
-                abs_tol=tols.get("quantum_geometry", {}).get("abs", 0.05),
-                rel_tol=tols.get("quantum_geometry", {}).get("rel", 0.10),
-            )
-            metrics_cmp = {"ao_g_trace_mean_A2": g_ao, "wannier_g_trace_mean_A2": g_w, "abs_diff": diff, "rel_diff": rel}
-            if "Q_tensor_A2" in d_ao and "Q_tensor_A2" in d_w:
-                q_ao = _unwrap_complex_array(d_ao["Q_tensor_A2"])
-                q_w = _unwrap_complex_array(d_w["Q_tensor_A2"])
-                if q_ao.shape == q_w.shape:
-                    metrics_cmp["q_tensor_diff_norm"] = float(np.linalg.norm(q_ao - q_w))
+            raw_ao = d_ao.get("g_trace_mean_A2")
+            raw_w = d_w.get("g_trace_mean_A2")
+            if raw_ao is None or raw_w is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append("missing 'g_trace_mean_A2' in quantum_metric_qgt payload")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                g_ao = float(raw_ao)
+                g_w = float(raw_w)
+                passed, diff, rel = _combined_close(
+                    g_ao,
+                    g_w,
+                    abs_tol=tols.get("quantum_geometry", {}).get("abs", 0.05),
+                    rel_tol=tols.get("quantum_geometry", {}).get("rel", 0.10),
+                )
+                metrics_cmp = {"ao_g_trace_mean_A2": g_ao, "wannier_g_trace_mean_A2": g_w, "abs_diff": diff, "rel_diff": rel}
+                if "Q_tensor_A2" in d_ao and "Q_tensor_A2" in d_w:
+                    q_ao = _unwrap_complex_array(d_ao["Q_tensor_A2"])
+                    q_w = _unwrap_complex_array(d_w["Q_tensor_A2"])
+                    if q_ao.shape == q_w.shape:
+                        metrics_cmp["q_tensor_diff_norm"] = float(np.linalg.norm(q_ao - q_w))
 
-        elif prop in ("linear_optics", "shift_current", "injection_current", "shg", "cpge", "magneto_optics", "nonlinear_hall", "jdos"):
-            key_candidates = (
-                "sigma_inter_natural",
-                "sigma_shift",
-                "eta_injection",
-                "chi2_shg",
-                "beta_cpge",
-                "sigma_xy_kerr",
-                "alpha_bcd",
-                "jdos",
+        elif prop in _OPTICS_KEY_CANDIDATES:
+            key_candidates = _OPTICS_KEY_CANDIDATES[prop]
+            cmp_key = next(
+                (k for k in key_candidates if d_ao.get(k) is not None and d_w.get(k) is not None),
+                None,
             )
-            raw_ao = next((d_ao[k] for k in key_candidates if k in d_ao and d_ao[k] is not None), [0.0])
-            raw_w = next((d_w[k] for k in key_candidates if k in d_w and d_w[k] is not None), [0.0])
-            arr_ao = _unwrap_complex_array(raw_ao)
-            arr_w = _unwrap_complex_array(raw_w)
-            diff = float(np.linalg.norm(arr_ao - arr_w))
-            scale = max(float(np.linalg.norm(arr_ao)), float(np.linalg.norm(arr_w)))
-            tol_opt = tols.get("linear_optics", {}).get("abs", 1e-3) + tols.get("linear_optics", {}).get("rel", 0.10) * scale
-            passed = diff <= tol_opt
-            metrics_cmp = {"diff_norm": diff, "scale_norm": scale, "tol": tol_opt}
+            if cmp_key is None:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append(f"no matching numeric key among {key_candidates} present in both AO and Wannier outputs")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                arr_ao = _unwrap_complex_array(d_ao[cmp_key])
+                arr_w = _unwrap_complex_array(d_w[cmp_key])
+                if arr_ao.shape != arr_w.shape:
+                    passed = False
+                    ref_val = "failed"
+                    notes_cmp.append(f"shape mismatch for {cmp_key!r}: {arr_ao.shape} vs {arr_w.shape}")
+                    metrics_cmp = {"compared_key": cmp_key, "ao_shape": list(arr_ao.shape), "wannier_shape": list(arr_w.shape)}
+                else:
+                    diff = float(np.linalg.norm(arr_ao - arr_w))
+                    scale = max(float(np.linalg.norm(arr_ao)), float(np.linalg.norm(arr_w)))
+                    tol_opt = tols.get("linear_optics", {}).get("abs", 1e-3) + tols.get("linear_optics", {}).get("rel", 0.10) * scale
+                    passed = bool(np.isfinite(diff) and diff <= tol_opt)
+                    metrics_cmp = {"compared_key": cmp_key, "diff_norm": diff, "scale_norm": scale, "tol": tol_opt}
 
         else:
-            # Generic scalar/dict metric fallback for other properties
-            metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
-            passed = True
+            # Generic real-value comparison across all common numeric scalar/array fields
+            ao_num = _collect_numeric_fields(d_ao)
+            w_num = _collect_numeric_fields(d_w)
+            common_keys = sorted(set(ao_num.keys()) & set(w_num.keys()))
+            if not common_keys:
+                passed = False
+                ref_val = "unsupported"
+                notes_cmp.append(f"no comparable numeric fields in common for {prop!r}")
+                metrics_cmp = {"ao_keys": sorted(d_ao.keys()), "wannier_keys": sorted(d_w.keys())}
+            else:
+                gen_abs = float(tols.get("generic", {}).get("abs", 1e-2))
+                gen_rel = float(tols.get("generic", {}).get("rel", 0.10))
+                failed_fields: list[dict[str, Any]] = []
+                max_diff = 0.0
+                for k_fld in common_keys:
+                    a_arr = ao_num[k_fld]
+                    w_arr = w_num[k_fld]
+                    if a_arr.shape != w_arr.shape:
+                        failed_fields.append({"field": k_fld, "reason": "shape_mismatch", "ao_shape": list(a_arr.shape), "wannier_shape": list(w_arr.shape)})
+                        continue
+                    if not (np.all(np.isfinite(a_arr)) and np.all(np.isfinite(w_arr))):
+                        failed_fields.append({"field": k_fld, "reason": "non_finite"})
+                        continue
+                    diff_k = float(np.linalg.norm(a_arr - w_arr))
+                    scale_k = max(float(np.linalg.norm(a_arr)), float(np.linalg.norm(w_arr)))
+                    tol_k = gen_abs + gen_rel * scale_k
+                    max_diff = max(max_diff, diff_k)
+                    if diff_k > tol_k:
+                        failed_fields.append({"field": k_fld, "diff": diff_k, "scale": scale_k, "tol": tol_k})
+                passed = len(failed_fields) == 0
+                if not passed:
+                    ref_val = "failed"
+                    notes_cmp.append(f"{len(failed_fields)}/{len(common_keys)} numeric fields exceeded tolerance")
+                metrics_cmp = {
+                    "compared_fields_count": len(common_keys),
+                    "max_diff_norm": max_diff,
+                    "failed_fields": failed_fields[:10],
+                }
+
+        if ref_val is None:
+            ref_val = "reference_validated" if passed else "failed"
 
         st = PropertyStatus(
             execution="computed",
             integration=aggregate_status([ao_st, w_st]).integration,
             operator_quality=op_agg,
-            reference_validation="reference_validated" if passed else "failed",
+            reference_validation=ref_val,
             notes=notes_cmp,
         )
         per_prop[prop] = {"passed": passed, "metrics": metrics_cmp, "status": st}

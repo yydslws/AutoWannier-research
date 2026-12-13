@@ -98,6 +98,32 @@ def _position_op_status(model: WannierModel, *, allow_velocity_gauge: bool = Fal
     return "computed", []
 
 
+def _bloch_d2S(
+    interp: WannierInterpolator,
+    k_fracs: np.ndarray,
+    alpha: int,
+    beta: int,
+    *,
+    chunk: int = 1024,
+) -> np.ndarray:
+    """Evaluate Cartesian second derivative d^2 S(k) / (dk_alpha dk_beta), Hermitianized."""
+    fn = getattr(interp, "bloch_d2S", None)
+    if callable(fn):
+        return fn(k_fracs, alpha, beta, chunk=chunk)
+    kfs = np.atleast_2d(np.asarray(k_fracs, dtype=np.float64))
+    nk = len(kfs)
+    if interp.model.S_R is None:
+        return np.zeros((nk, interp.nw, interp.nw), dtype=np.complex128)
+    out = np.empty((nk, interp.nw, interp.nw), dtype=np.complex128)
+    factor = (-interp.R_cart[:, alpha] * interp.R_cart[:, beta]) / interp.deg
+    for s in range(0, nk, chunk):
+        kf = kfs[s : s + chunk]
+        ph = np.exp(2j * np.pi * (kf @ interp.R.T)) * factor[None, :]
+        dk = np.tensordot(ph, interp.model.S_R, axes=([1], [0]))
+        out[s : s + chunk] = 0.5 * (dk + np.swapaxes(dk.conj(), -1, -2))
+    return out
+
+
 def _extract_band_matrices(
     interp: WannierInterpolator,
     k_fracs: np.ndarray,
@@ -124,12 +150,18 @@ def _extract_band_matrices(
 
     if need_gen_deriv:
         d2H_all = {(a, b): interp.bloch_d2H(k_fracs, a, b) for a in range(3) for b in range(a, 3)}
+        d2S_all = (
+            {(a, b): _bloch_d2S(interp, k_fracs, a, b) for a in range(3) for b in range(a, 3)}
+            if dS_all is not None
+            else {}
+        )
         if has_r:
             dAW_all = {(a, b): interp.bloch_dAW(k_fracs, a, b) for a in range(3) for b in range(3)}
         else:
             dAW_all = {}
     else:
         d2H_all = {}
+        d2S_all = {}
         dAW_all = {}
 
     v_all = np.zeros((nk, 3, nw, nw), dtype=np.complex128)
@@ -148,10 +180,13 @@ def _extract_band_matrices(
         D_list: list[np.ndarray] = []
         Abar_list: list[np.ndarray] = []
         v_list: list[np.ndarray] = []
+        Hbar_list: list[np.ndarray] = []
         Sbar_list: list[np.ndarray] = []
 
         for a in range(3):
             Hbar = C.conj().T @ dH_all[a][ik] @ C
+            Hbar = 0.5 * (Hbar + Hbar.conj().T)
+            Hbar_list.append(Hbar)
             if dS_all is not None:
                 Sbar = C.conj().T @ dS_all[a][ik] @ C
                 Sbar = 0.5 * (Sbar + Sbar.conj().T)
@@ -204,10 +239,16 @@ def _extract_band_matrices(
                     H_ab_bar = 0.5 * (H_ab_bar + H_ab_bar.conj().T)
 
                     vb = v_list[b]
-                    # d_a(v^b)_{nm} = H_{ab,bar} + [v^b, D_a] - 0.5*{Sbar_a, v^b} (plus metric/energy correction)
-                    dv_b_da = H_ab_bar + (vb @ Da - Da @ vb)
                     if Sa is not None:
-                        dv_b_da = dv_b_da - 0.5 * (Sa @ vb + vb @ Sa)
+                        Hbar_b = Hbar_list[b]
+                        Sbar_b = Sbar_list[b]
+                        S_ab_bar = C.conj().T @ d2S_all[(lo, hi)][ik] @ C
+                        S_ab_bar = 0.5 * (S_ab_bar + S_ab_bar.conj().T)
+                        dHb_da = H_ab_bar + (Hbar_b @ Da - Da @ Hbar_b) - 0.5 * (Sa @ Hbar_b + Hbar_b @ Sa)
+                        dSb_da = S_ab_bar + (Sbar_b @ Da - Da @ Sbar_b) - 0.5 * (Sa @ Sbar_b + Sbar_b @ Sa)
+                        dv_b_da = dHb_da - E_avg * dSb_da - 0.5 * (v_diag_a[:, None] + v_diag_a[None, :]) * Sbar_b
+                    else:
+                        dv_b_da = H_ab_bar + (vb @ Da - Da @ vb)
 
                     # d_a(D^b)_{nm} = (dv_b_da_{nm} + v^b_{nm} * Delta^a_{nm} / dE_{nm}) / dE_{nm}
                     # where dE_{nm} = E_m - E_n = dE_mn[n, m]
@@ -1402,7 +1443,7 @@ def compute_shg(
         scale_out = E2_OVER_EPS0 * 10.0
         unit_str = "pm*nm/V"
     else:
-        scale_out = E2_OVER_EPS0
+        scale_out = E2_OVER_EPS0 * 1e-3
         unit_str = "nm^3/V"
 
     st = PropertyStatus(

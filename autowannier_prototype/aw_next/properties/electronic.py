@@ -112,6 +112,11 @@ def _resolve_fermi(model: WannierModel, fermi_energy_eV: Optional[float]) -> Opt
     return model.fermi_energy_eV
 
 
+def _merge_operator_quality(q1: str, q2: str) -> str:
+    rank = {"computed": 0, "approximate": 1, "missing_operators": 2, "unsupported": 3}
+    return q1 if rank.get(q1, 0) >= rank.get(q2, 0) else q2
+
+
 def _project_weights(
     model: WannierModel,
     interp: WannierInterpolator,
@@ -120,7 +125,7 @@ def _project_weights(
     groups: Optional[Mapping[str, Sequence[int] | ProjectedOperatorRecord]],
     convention: str,
     basis_fallback: str = "atom",
-) -> tuple[dict[str, np.ndarray], str, list[str]]:
+) -> tuple[dict[str, np.ndarray], str, list[str], str]:
     """Compute band- and k-resolved projection weights p[group](nk, nw) with explicit S-metric convention."""
     if convention not in ("mulliken", "lowdin"):
         raise AWError(
@@ -203,14 +208,18 @@ def _project_weights(
                 for gname, idx_arr in index_groups.items():
                     weights[gname] = np.sum(abs2[:, idx_arr, :], axis=1)
 
+    op_qual = "computed"
     if op_groups:
         if model.S_R is not None and convention == "lowdin":
             notes.append("preprojected_extra_operators_use_mulliken_s_metric")
         for gname, rec in op_groups.items():
+            op_qual = _merge_operator_quality(op_qual, rec.operator_quality)
+            if rec.operator_quality != "computed":
+                notes.append(f"operator {gname!r} has operator_quality={rec.operator_quality!r}")
             ok = interp.bloch_eval(rec.blocks_R, kfs, R=rec.R, deg=rec.deg, hermitize=True)
             weights[gname] = np.real(np.einsum("kin,kij,kjn->kn", C_k.conj(), ok, C_k))
 
-    return weights, convention, notes
+    return weights, convention, notes, op_qual
 
 
 def compute_bands(
@@ -402,7 +411,7 @@ def compute_pdos_and_fat_bands(
     mesh = _validate_kmesh(model, kmesh, base_1d=160, base_2d=24, base_3d=10)
     kgrid = _build_kgrid(mesh)
     E_dos, C_dos = interp.solve_k(kgrid, return_vectors=True)
-    w_dos, conv_used, w_notes = _project_weights(model, interp, kgrid, C_dos, groups, convention, basis_fallback="atom")
+    w_dos, conv_used, w_notes, op_qual_dos = _project_weights(model, interp, kgrid, C_dos, groups, convention, basis_fallback="atom")
     notes.extend(w_notes)
 
     if energies is None:
@@ -441,14 +450,15 @@ def compute_pdos_and_fat_bands(
         tick_pos = []
 
     E_path, C_path = interp.solve_k(k_path, return_vectors=True)
-    w_path, _, _ = _project_weights(model, interp, k_path, C_path, groups, convention, basis_fallback="atom")
+    w_path, _, _, op_qual_path = _project_weights(model, interp, k_path, C_path, groups, convention, basis_fallback="atom")
+    op_qual = _merge_operator_quality(op_qual_dos, op_qual_path)
 
     # Completeness sum check across groups
     sum_weights = sum(w_path.values()) if w_path else np.zeros_like(E_path)
     st = PropertyStatus(
         execution="computed",
         integration="approximate" if model.dimension > 0 else "unsupported",
-        operator_quality="computed",
+        operator_quality=op_qual,
         reference_validation="unsupported",
         notes=notes + [f"pdos_convention={conv_used}"],
     )
@@ -1418,7 +1428,7 @@ def compute_ipr(
     else:
         groups_use = groups
 
-    weights, conv_used, notes = _project_weights(
+    weights, conv_used, notes, op_qual = _project_weights(
         model,
         interp,
         kfs,
@@ -1434,7 +1444,7 @@ def compute_ipr(
     st = PropertyStatus(
         execution="computed",
         integration="unsupported",
-        operator_quality="computed",
+        operator_quality=op_qual,
         reference_validation="unsupported",
         notes=notes + [f"basis={basis}", f"convention={conv_used}"],
     )

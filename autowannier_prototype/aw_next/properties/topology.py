@@ -446,7 +446,8 @@ def compute_zak_phase(
             j = (i + 1) % n_pts
             U_j = U_occ[j]
             if model.S_R is None and include_orbital_centres and model.centres_cart is not None and i == n_pts - 1:
-                # Apply periodic-gauge Bloch boundary factor exp(-i G . tau)
+                # Apply periodic-gauge Bloch boundary factor exp(-i G . tau) for S=I;
+                # when S_R is not None, _link_overlap already integrates exp(-i b . tau) on every link.
                 tau_phase = np.exp(-1j * (model.centres_cart.T @ G_vec))
                 M = U_occ[i].conj().T @ (tau_phase[:, None] * U_j)
             else:
@@ -477,11 +478,13 @@ def compute_zak_phase(
         notes.append(f"Direct gap along loop is very small ({min_gap:.3e} eV)")
     if not conv:
         notes.append(f"Zak phase loop difference {d_gamma:.3e} rad or small gap")
+    if model.S_R is not None:
+        notes.append("Non-orthogonal AO Zak phase uses S-metric midpoint overlap approximation")
 
     st = PropertyStatus(
         execution="computed",
         integration="converged" if conv else "not_converged",
-        operator_quality="computed",
+        operator_quality="approximate" if model.S_R is not None else "computed",
         reference_validation="unsupported",
         notes=notes,
     )
@@ -581,11 +584,13 @@ def compute_chern(
         notes.append(f"FHS convergence check failed (mesh_diff={mesh_diff:.3e}, quant_err={quant_err:.3e})")
     if model.r_R is None or model.position_operator_mode == "missing":
         notes.append("Berry integral cross-check uses DD term only because r_R is missing")
+    if model.S_R is not None:
+        notes.append("Non-orthogonal AO FHS Chern uses S-metric midpoint overlap approximation")
 
     st = PropertyStatus(
         execution="computed",
         integration="converged" if conv else "not_converged",
-        operator_quality="computed",
+        operator_quality="approximate" if model.S_R is not None else "computed",
         reference_validation="unsupported",
         notes=notes,
     )
@@ -650,6 +655,7 @@ def compute_z2(
         )
         return build_property_payload(property_name="z2", category="topology", status=st, data=None)
 
+    op_qual = "approximate" if model.S_R is not None else "computed"
     if axes is not None or model.dimension == 2:
         plane = tuple(int(a) for a in (axes if axes is not None else model.periodic_axis_indices))
         if len(plane) != 2 or plane[0] == plane[1] or not (model.periodic_axes[plane[0]] and model.periodic_axes[plane[1]]):
@@ -668,7 +674,7 @@ def compute_z2(
             st = PropertyStatus(
                 execution="computed",
                 integration="failed",
-                operator_quality="computed",
+                operator_quality=op_qual,
                 reference_validation="unsupported",
                 notes=[res.get("reason", "TRS broken; Z2 undefined")],
             )
@@ -676,10 +682,12 @@ def compute_z2(
 
         conv = bool(res["converged"])
         notes = [] if conv else [f"Z2 convergence check failed (min_gap={res['min_direct_gap_eV']:.3e}, wcc_gap={res['wcc_min_gap']:.3e})"]
+        if model.S_R is not None:
+            notes.append("Non-orthogonal AO Z2 uses S-metric midpoint overlap approximation")
         st = PropertyStatus(
             execution="computed",
             integration="converged" if conv else "not_converged",
-            operator_quality="computed",
+            operator_quality=op_qual,
             reference_validation="unsupported",
             notes=notes,
         )
@@ -713,7 +721,7 @@ def compute_z2(
         st = PropertyStatus(
             execution="computed",
             integration="failed",
-            operator_quality="computed",
+            operator_quality=op_qual,
             reference_validation="unsupported",
             notes=[f"TRS broken (max |E(k)-E(-k)| = {trs_info['trs_max_diff_eV']:.3e} eV)"],
         )
@@ -728,18 +736,21 @@ def compute_z2(
         st = PropertyStatus(
             execution="computed",
             integration="failed",
-            operator_quality="computed",
+            operator_quality=op_qual,
             reference_validation="unsupported",
             notes=["3D Z2 plane evaluation failed"],
         )
         return build_property_payload(property_name="z2", category="topology", status=st, data=res3d)
     conv = bool(res3d["converged"])
+    notes3d = [] if conv else ["One or more TRIM planes did not satisfy convergence/gap criteria"]
+    if model.S_R is not None:
+        notes3d.append("Non-orthogonal AO Z2 uses S-metric midpoint overlap approximation")
     st = PropertyStatus(
         execution="computed",
         integration="converged" if conv else "not_converged",
-        operator_quality="computed",
+        operator_quality=op_qual,
         reference_validation="unsupported",
-        notes=[] if conv else ["One or more TRIM planes did not satisfy convergence/gap criteria"],
+        notes=notes3d,
     )
     data = {
         "dimension_mode": "3D",
@@ -796,6 +807,11 @@ def compute_ahc(
             notes=["AHC requires fermi_energy_eV or explicit n_occ (never silently defaulted to 0.0 eV)"],
         )
         return build_property_payload(property_name="ahc", category="topology", status=st, data=None)
+
+    if n_occ is not None and fermi_energy_eV is None:
+        n_val_check = int(n_occ)
+        if not (0 <= n_val_check <= model.num_wann):
+            raise AWError(ERR_INPUT_INVALID, f"n_occ={n_val_check} out of range 0..{model.num_wann}")
 
     interp = WannierInterpolator(model)
     km1 = _normalize_kmesh(model, kmesh, default_2d=24, default_3d=12)
@@ -1582,11 +1598,12 @@ def compute_mirror_chern(
     r1 = _run_mirror_fhs(n1)
     r2 = _run_mirror_fhs(n2)
 
+    op_qual = "approximate" if model.S_R is not None else "computed"
     if r2["sector_mismatch"] or r2["mirror_chern"] is None:
         st = PropertyStatus(
             execution="computed",
             integration="failed",
-            operator_quality="computed",
+            operator_quality=op_qual,
             reference_validation="unsupported",
             notes=["Mirror sector occupation count varies across k-plane (mirror symmetry broken or gap closed)"],
         )
@@ -1603,11 +1620,13 @@ def compute_mirror_chern(
         notes.append(f"[H, M] commutation residual {r2['max_comm_eV']:.3e} eV > 1e-3 eV on plane")
     if not gap_ok:
         notes.append(f"Direct gap on mirror plane too small: {r2['min_gap_eV']:.3e} eV")
+    if model.S_R is not None:
+        notes.append("Non-orthogonal AO mirror Chern uses S-metric midpoint overlap approximation")
 
     st = PropertyStatus(
         execution="computed",
         integration="converged" if conv else "not_converged",
-        operator_quality="computed",
+        operator_quality=op_qual,
         reference_validation="unsupported",
         notes=notes,
     )

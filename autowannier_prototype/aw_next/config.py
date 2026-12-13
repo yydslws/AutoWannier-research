@@ -35,6 +35,7 @@ DEFAULTS: dict[str, Any] = {
     "trs_kramers_tol_meV": 2.0,
     "mlwf_iterations": 300,
     "mlwf_optimizer": "lbfgs",
+    "exact_overlaps_path": None,
 }
 
 TARGET_MANUAL_KEYS = (
@@ -62,6 +63,7 @@ EXTRA_SOLVER_MANUAL_KEYS = (
     "trs_kramers_tol_meV",
     "holdout_validation",
     "max_ghost_states",
+    "exact_overlaps_path",
 )
 
 INPUT_OVERRIDE_KEYS = (
@@ -160,8 +162,22 @@ def load_options(
     return {}, None, "none"
 
 
-def parse_target_spec(opts: Mapping[str, Any], *, auto_target: bool = False) -> TargetSpec:
+def parse_target_spec(
+    opts: Mapping[str, Any],
+    *,
+    auto_target: bool = False,
+    target_property: Optional[str] = None,
+) -> TargetSpec:
     auto = bool(auto_target or opts.get("auto_target", False) is True)
+    tp_raw = target_property if target_property is not None else opts.get("target_property")
+    has_tp = tp_raw is not None and str(tp_raw).strip() != ""
+    canon_tp: Optional[str] = None
+    if has_tp:
+        from .refine import canonicalize_target_property
+
+        canon_tp = canonicalize_target_property(str(tp_raw))
+    has_auto_refine = bool(opts.get("auto_refine", False) is True)
+
     hw = opts.get("target_halfwidth_eV")
     raw_win = opts.get("target_window_eV")
     raw_rwin = opts.get("target_window_relative_eV")
@@ -173,10 +189,10 @@ def parse_target_spec(opts: Mapping[str, Any], *, auto_target: bool = False) -> 
             ERR_CONFIG_INVALID,
             "Choose only one of target_count, target_halfwidth_eV, target_window_eV, or target_window_relative_eV",
         )
-    if n_modes == 0 and not auto:
+    if n_modes == 0 and not auto and not has_tp and not has_auto_refine:
         raise AWError(
             ERR_USAGE,
-            "Specify target_count or target_halfwidth_eV (or target_window_eV / --target window:a,b) (or pass --auto-target)",
+            "Specify target_count or target_halfwidth_eV (or target_window_eV / --target window:a,b) (or pass --auto-target or --target-property)",
         )
 
     win: Optional[tuple[float, float]] = None
@@ -201,7 +217,12 @@ def parse_target_spec(opts: Mapping[str, Any], *, auto_target: bool = False) -> 
     auto_mode = str(opts.get("auto_target_mode", "smart"))
     if n_modes == 0:
         mode = "auto"
-        raw_spec = f"auto:{auto_mode}" if auto_mode != "smart" else "auto"
+        if canon_tp is not None and not auto:
+            raw_spec = f"property:{canon_tp}"
+        elif has_auto_refine and not auto:
+            raw_spec = "property:general"
+        else:
+            raw_spec = f"auto:{auto_mode}" if auto_mode != "smart" else "auto"
     elif rel_win is not None:
         mode = "window"
         raw_spec = f"window:{rel_win[0]},{rel_win[1]}"
@@ -265,17 +286,35 @@ def resolve_build_config(
     cli_overrides: Optional[Mapping[str, Any]] = None,
     config_path: Optional[str] = None,
     config_source: str = "none",
+    target_property: Optional[str] = None,
+    auto_refine: bool = False,
 ) -> BuildConfig:
     merged = dict(opts)
     overrides = dict(cli_overrides or {})
+    if target_property is not None:
+        overrides["target_property"] = target_property
+    if auto_refine:
+        overrides["auto_refine"] = True
     if overrides:
-        target_keys = ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV", "auto_target", "auto_target_mode")
+        target_keys = (
+            "target_count",
+            "target_halfwidth_eV",
+            "target_window_eV",
+            "target_window_relative_eV",
+            "auto_target",
+            "auto_target_mode",
+            "target_property",
+        )
         if any(k in overrides for k in target_keys):
             for k in target_keys:
                 merged.pop(k, None)
         merged.update(overrides)
 
-    target = parse_target_spec(merged, auto_target=auto_target)
+    target = parse_target_spec(
+        merged,
+        auto_target=auto_target,
+        target_property=merged.get("target_property"),
+    )
     evaluation = parse_evaluation_config(merged)
 
     params: dict[str, Any] = {}
@@ -288,7 +327,12 @@ def resolve_build_config(
             params[k] = list(default_val) if isinstance(default_val, list) else default_val
             sources[k] = "default"
 
+    if params.get("exact_overlaps_path") is not None:
+        _ex_p = str(params["exact_overlaps_path"]).strip()
+        params["exact_overlaps_path"] = _ex_p if _ex_p else None
+
     tol = float(params["tolerance_meV"])
+
     if not (tol > 0):
         raise AWError(ERR_CONFIG_INVALID, "Expected positive tolerance_meV")
     params["tolerance_meV"] = tol
@@ -342,6 +386,19 @@ def resolve_build_config(
         if k in merged and merged[k] is not None:
             params[k] = merged[k]
             sources[k] = "cli" if k in overrides else "config"
+
+    if merged.get("target_property") is not None and str(merged["target_property"]).strip():
+        from .refine import canonicalize_target_property
+
+        params["target_property"] = canonicalize_target_property(str(merged["target_property"]))
+        sources["target_property"] = "cli" if "target_property" in overrides else "config"
+
+    if "auto_refine" in merged and merged["auto_refine"] is not None:
+        ar = merged["auto_refine"]
+        if not isinstance(ar, bool):
+            raise AWError(ERR_CONFIG_INVALID, "auto_refine must be a boolean")
+        params["auto_refine"] = ar
+        sources["auto_refine"] = "cli" if "auto_refine" in overrides else "config"
 
     manual_target = sorted(k for k in TARGET_MANUAL_KEYS if k in merged and merged[k] is not None)
     manual_solver = sorted(

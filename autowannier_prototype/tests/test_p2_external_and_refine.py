@@ -411,3 +411,23 @@ def test_cross_validate_p2_optics_and_qgt():
     dec_opt = decompose_property_error(m_dirac, m_dirac, "linear_optics", coarse_kmesh=[6, 6, 1], fine_kmesh=[10, 10, 1])
     assert dec_opt["modeling_error"]["observable_abs_diff"] < 1e-10
 
+
+def test_cross_validate_electronic_and_transport_full_categories():
+    from aw_next.properties import get_default_registry
+
+    reg = get_default_registry()
+    m_dirac, _ = make_massive_dirac_2d(v_F=2.5, delta=0.6)
+    elec_props = reg.list_properties("electronic")
+    trans_props = reg.list_properties("transport")
+    cv = cross_validate_ao_vs_wannier(
+        m_dirac,
+        m_dirac,
+        properties=[*elec_props, *trans_props],
+        kmesh=[6, 6, 1],
+    )
+    assert cv["overall_passed"] is True
+    assert cv["properties"]["vhs_lifshitz"]["status"]["execution"] == "computed"
+    assert cv["properties"]["transport_scan"]["status"]["execution"] == "computed"
+    assert cv["properties"]["band_unfolding"]["status"]["execution"] == "unsupported"
+    assert cv["properties"]["band_unfolding"]["passed"] is None
+

@@ -7,7 +7,8 @@ usage() {
 Usage:
   autowannier <deeph_dir> -o <out_dir> [options]
   autowannier <deeph_dir> --target <spec> [--tolerance-meV <val>] -o <out_dir> [options]
-  autowannier check <out_dir> [--spin-down <dn_dir>] [--kgrid N] [--out <json>]
+  autowannier check <out_dir> [--spin-down <dn_dir>] [--kgrid N] [--fermi-energy <eV>] [--strict] [--out <json>]
+  autowannier property <model_dir> [--properties <spec>] [--out-dir <dir>] [options]
 
 Options:
   -o, --output <dir>         Output directory (required, must be empty or absent)
@@ -30,6 +31,12 @@ if [ "${1:-}" = "check" ]; then
     shift
     [ "$#" -ge 1 ] || usage
     exec "${AW_PYTHON:-python3}" "$root/tools/physics_check.py" "$@"
+fi
+if [ "${1:-}" = "property" ]; then
+    shift
+    [ "$#" -ge 1 ] || usage
+    export PYTHONPATH="$root/autowannier_prototype:$root${PYTHONPATH:+:$PYTHONPATH}"
+    exec "${AW_PYTHON:-python3}" -m aw_next property "$@"
 fi
 [ "$#" -ge 3 ] || usage
 exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$@"

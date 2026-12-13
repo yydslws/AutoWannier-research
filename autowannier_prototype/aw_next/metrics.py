@@ -401,7 +401,7 @@ def effective_mass_at(
     dims: tuple[int, ...] = (0, 1, 2),
 ) -> list[Optional[float]]:
     """Return signed principal effective masses m*/m0 sorted by |m*/m0|."""
-    A_col = 2.0 * np.pi * np.linalg.inv(B_rows).T
+    A_col = 2.0 * np.pi * np.linalg.inv(B_rows)
     model = WannierModel(
         num_wann=H.shape[1],
         lattice=A_col,
