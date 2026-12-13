@@ -10,6 +10,42 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+
+def match_states(delta, limit):
+    """Maximize valid pair count, then minimize absolute energy differences."""
+    cost = np.abs(delta)
+    if limit is None:
+        return linear_sum_assignment(cost)
+    if not np.isfinite(limit) or limit < 0:
+        raise ValueError("max_match_delta_meV must be finite and nonnegative")
+    cutoff = limit / 1000
+    valid = cost <= cutoff + np.finfo(float).eps * max(1., cutoff) if limit else cost == 0
+    # The scaled cost of every legal edge is <= 1. One forbidden edge
+    # therefore costs more than any improvement among all legal edges.
+    squared = np.square(np.where(valid, cost, 0.) / max(1., limit / 1000))
+    i, j = linear_sum_assignment(np.where(valid, squared, min(cost.shape) + 1))
+    keep = valid[i, j]
+    return i[keep], j[keep]
+
+
+def match_summary(pairs, n_ref, n_wann):
+    n = len(pairs)
+    return dict(matched_rms=float(np.sqrt(np.mean(np.square(pairs)))) if n else None,
+                max_matched_error=float(np.max(np.abs(pairs))) if n else None,
+                unmatched_wannier_count=n_wann - n,
+                unmatched_wannier_ratio=(n_wann - n) / n_wann if n_wann else None,
+                missing_count=n_ref - n,
+                missing_ratio=(n_ref - n) / n_ref if n_ref else None,
+                coverage=n / n_ref if n_ref else None)
+
+
+def weighted_distance(delta, log_weights):
+    if not len(delta) or not np.isfinite(log_weights).any():
+        return None
+    w = np.exp(log_weights - np.max(log_weights))
+    return float(np.sqrt(np.average(np.square(delta), weights=w)))
+
+
 out = Path(sys.argv[1])
 data = json.loads((out / "reference.json").read_text())
 hr_name = sys.argv[2] if len(sys.argv) > 2 else "wannier90_hr.dat"
@@ -25,7 +61,33 @@ true_ef = float(data["true_ef"]) if data.get("true_ef") is not None else float(d
 ref_ef2_list = data.get("ref_ef2")
 ref_full_list = data.get("ref_full")
 
-errors = []
+policy = data.get("evaluation", {})
+bands = policy.get("energy_weights", [])
+mode = policy.get("weighting", "windows" if bands else "uniform")
+if mode not in ("windows", "uniform", "gaussian") or (mode == "windows") != bool(bands):
+    raise ValueError("Use uniform, gaussian, or windows with energy_weights")
+for lo, hi, weight in bands:
+    if not np.isfinite([lo, hi, weight]).all() or lo >= hi or weight < 0:
+        raise ValueError("energy_weights requires [lower_eV, upper_eV, nonnegative weight]")
+ordered = sorted(bands)
+if any(a[1] > b[0] for a, b in zip(ordered, ordered[1:])):
+    raise ValueError("energy_weights windows overlap")
+sigma = float(policy.get("sigma_eV", 1.0))
+nu = float(policy.get("nu_eV", 2.0))
+tau = float(policy.get("tau_eV", .1))
+if not np.isfinite([sigma, nu, tau]).all() or min(sigma, tau) <= 0:
+    raise ValueError("sigma_eV and tau_eV must be positive and finite; nu_eV must be finite")
+origin = policy.get("eta_reference", "fermi")
+if origin not in ("fermi", "cbm"):
+    raise ValueError("eta_reference must be fermi or cbm")
+eta_ref = true_ef if origin == "fermi" else float(policy["cbm_eV"])
+if not np.isfinite(eta_ref):
+    raise ValueError("A finite fixed reference energy is required")
+limit = policy.get("max_match_delta_meV")
+sweep = {v: [] for v in policy.get("sensitivity_meV", [])}
+errors, raw_errors, raw_ref, raw_wan = [], [], [], []
+if len(data["points"]) != len(data["ref"]):
+    raise ValueError("Each validation point needs its own target spectrum")
 error_records = []
 ghost_records = []
 ef2_errors = []
@@ -42,7 +104,14 @@ for idx, (k, target) in enumerate(zip(data["points"], data["ref"])):
     energies = np.linalg.eigvalsh(np.einsum("r,rij->ij", phase, h))
     wann_all.append(energies)
     diff = np.subtract.outer(target, energies)
-    i, j = linear_sum_assignment(np.abs(diff))
+    a, b = match_states(diff, None)
+    raw_errors.extend(diff[a, b] * 1000)
+    raw_ref.extend(np.asarray(target)[a])
+    raw_wan.extend(energies[b])
+    i, j = (a, b) if limit is None else match_states(diff, limit)
+    for threshold, values in sweep.items():
+        x, y = match_states(diff, threshold)
+        values.extend(diff[x, y] * 1000)
     for ii, jj in zip(i, j):
         err_meV = float(diff[ii, jj] * 1000.0)
         errors.append(err_meV)
@@ -175,12 +244,45 @@ pcts = (
     else None
 )
 
+n_ref = sum(map(len, data["ref"]))
+n_wann = nw * len(data["points"])
+raw_complete = n_ref > 0 and len(raw_errors) == n_ref
+raw_rmse = float(np.sqrt(np.mean(np.square(raw_errors)))) if raw_complete else None
+maximum = float(np.max(np.abs(raw_errors))) if raw_complete else None
+weighted = eta = None
+if raw_complete:
+    # Evaluate fixed-scope distances before threshold rejection, never on a trimmed subset.
+    offset = np.asarray(raw_ref) - true_ef
+    if mode == "gaussian":
+        weighted = weighted_distance(raw_errors, -.5 * np.square(offset / sigma))
+    elif mode == "windows":
+        w = np.ones(len(offset))
+        for lo, hi, weight in bands:
+            w[(lo <= offset) & (offset < hi)] = weight
+        if np.any(w):
+            weighted = float(np.sqrt(np.average(np.square(raw_errors), weights=w)))
+    else:
+        weighted = raw_rmse
+    cut = eta_ref + nu
+    log_fd = [-np.logaddexp(0, (np.asarray(e) - cut) / tau) for e in (raw_ref, raw_wan)]
+    eta = weighted_distance(raw_errors, .5 * (log_fd[0] + log_fd[1]))
+
 metrics = dict(
+    **match_summary(errors, n_ref, n_wann),
+    evaluation_set=data.get("evaluation_set", "unspecified"),
+    holdout_rmse=raw_rmse if data.get("evaluation_set") == "holdout" else None,
+    raw_rmse=raw_rmse, unweighted_rmse=raw_rmse, weighted_rmse=weighted, weighting=mode,
+    eta2_meV=eta, eta_reference=origin, eta_reference_eV=eta_ref,
+    nu_eV=nu, tau_eV=tau, sigma_eV=sigma, energy_weights=bands,
+    max_match_delta_meV=limit, max_error=maximum,
+    match_sensitivity={str(t): match_summary(v, n_ref, n_wann) for t, v in sweep.items()},
+    spurious_count=int(ghosts if has_win else index_ghosts),
+    spurious_ratio=float(ghosts if has_win else index_ghosts) / n_wann if n_wann else None,
     validation_points=len(data["points"]),
     matched_targets=len(errors),
     unmatched_targets=missing,
-    target_rms_meV=float(np.sqrt(np.mean(np.square(errors)))) if errors and not missing else None,
-    target_max_meV=float(np.max(abs_err)) if errors and not missing else None,
+    target_rms_meV=raw_rmse if not missing else None,
+    target_max_meV=maximum if not missing else None,
     error_percentiles_meV=pcts,
     worst_target_states=worst_states,
     worst_ghost_states=worst_ghosts,

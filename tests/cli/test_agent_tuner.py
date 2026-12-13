@@ -1,5 +1,9 @@
 """Unit tests for the diagnostic-driven closed-loop auto-tuning agent."""
+import json
 import sys
+import tempfile
+import tomllib
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -88,6 +92,35 @@ class AgentTunerTests(unittest.TestCase):
         self.assertEqual(diag["selection_status"], "passed")
         self.assertEqual(diag["target_rms_meV"], 1.0)
 
+
+    def test_missing_not_allowed_by_ghost_budget(self):
+        report = {"quality": {"max_ghost_states": 2}, "tolerance_meV": 5,
+                  "selection_metrics": {"target_rms_meV": 1, "unmatched_targets": 1}}
+        self.assertEqual(agent_tuner.extract_diagnostics(report)["selection_status"], "failed")
+
+    def test_trial_inherits_evaluation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "wannier.toml").write_text('tolerance_meV=2.0\n[evaluation]\nweighting="gaussian"\n')
+            seen = []
+            def run(cmd, **kwargs):
+                trial = Path(cmd[cmd.index("-o")+1])
+                trial.mkdir()
+                seen.append(tomllib.loads(Path(cmd[cmd.index("--config")+1]).read_text()))
+                (trial / "reference_selection.json").write_text('{"points":[[0,0,0]],"ref":[[0]]}')
+                report = {"status":"quality_failed", "tolerance_meV":2, "target_max_meV":55,
+                          "target_rms_meV":24, "ghosts_total":2,
+                          "selection_metrics":{"target_rms_meV":3, "target_max_meV":4}}
+                (trial / "report.json").write_text(json.dumps(report))
+                return agent_tuner.subprocess.CompletedProcess(cmd, 3)
+            with patch.dict(agent_tuner.os.environ, {"AW_CONFIG":str(root/"wannier.toml")}), \
+                 patch.object(agent_tuner.subprocess, "run", side_effect=run), \
+                 patch.object(agent_tuner, "propose_rules_action", return_value=("test", {"num_wann":4})):
+                agent_tuner.main([tmp, "-o", str(root/"out"), "--max-trials", "2"])
+            self.assertEqual(len(seen), 2)
+            self.assertEqual(seen[0]["evaluation"], seen[1]["evaluation"])
+            r = json.loads((root/"out/agent_report.json").read_text())
+            self.assertEqual((r["tolerance_meV"], r["best_max_meV"], r["best_ghosts"]), (2,55,2))
 
 if __name__ == "__main__":
     unittest.main()

@@ -372,13 +372,14 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
     return F !== nothing ? omega_val : nothing
 end
 
-function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}}; spread_form="standard")
+function get_Omega(kpoints::KPoints, U_vec::AbstractVector{<:AbstractMatrix{ComplexF64}}; spread_form="standard", per_orbital=false)
     validate_spread_form(spread_form)
     num_k = length(kpoints)
     num_band, num_wann = size(U_vec[1])
     is_log = (spread_form == "log")
 
     r_square_mean = 0.0
+    moments = per_orbital ? zeros(num_wann) : nothing
     dim = length(kpoints[1].neighbors[1].b_vector)
     r_mean = [zeros(Float64, dim) for _ in 1:num_wann]
     MU = Matrix{ComplexF64}(undef, num_band, num_wann)
@@ -399,7 +400,9 @@ function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}}; spread_f
                 an < min_diag && (min_diag = an)
                 phase = angle(Nnn)
                 radial = is_log ? -log(abs2(Nnn)) : 1.0 - abs2(Nnn)
-                r_square_mean += weight * (radial + phase^2) / num_k
+                term = weight * (radial + phase^2) / num_k
+                r_square_mean += term
+                per_orbital && (moments[n] += term)
                 r_mean[n] .+= -weight * phase * b_vector / num_k
             end
             if min_diag < 1e-6
@@ -410,10 +413,12 @@ function get_Omega(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}}; spread_f
 
     r_mean_square = 0.0
     for n in 1:num_wann
-        r_mean_square += sum(abs2, r_mean[n])
+        center_sq = sum(abs2, r_mean[n])
+        r_mean_square += center_sq
+        per_orbital && (moments[n] -= center_sq)
     end
 
-    return r_square_mean - r_mean_square
+    return per_orbital ? moments : r_square_mean - r_mean_square
 end
 
 function get_d_Omega_matrix(kpoints::KPoints, U_vec::Vector{Matrix{ComplexF64}}; spread_form="standard")

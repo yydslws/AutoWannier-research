@@ -67,7 +67,7 @@ python -m json.tool "$demo/model/report.json"
 | `--target window:a,b` | 相对费米能的能窗，单位 eV。绝对能窗用 `abs-window:a,b` |
 | `--target count:N` | 指定带数。共线计算按通道给出必要的电子数 `n_valence` |
 | `--target halfwidth:x` | 以费米能为中心的半窗宽，单位 eV |
-| `--tolerance-meV` | 目标带 RMS 容差，**默认 1 meV**。5 meV 是常用实验设置 |
+| `--tolerance-meV` | 目标带 RMS 容差，**默认 5 meV**。高精度实验可显式指定 1 meV |
 | `--spin-channel` | 共线磁性分别跑 `up` 和 `dn`，使用不同输出目录 |
 | `--kmesh` | 显式指定网格，如 `6,6,1` |
 | `--reference-dft` | 提供 DFT 参照，用于区分输入预测偏差和 Wannier 拟合误差 |
@@ -76,6 +76,8 @@ python -m json.tool "$demo/model/report.json"
 显式指定的配置文件不存在时会报错。重复计算可设置 `AW_EIGEN_CACHE` 复用缓存。
 
 ## 输出与验收
+
+[六类指标与配置示例](docs/six-metrics.md)涵盖留出误差、能区加权、η₂、能态匹配与逐轨道展宽。
 
 先看 `report.json` 的 `status`，再看 `process`、`files`、`quality` 和未通过原因。
 

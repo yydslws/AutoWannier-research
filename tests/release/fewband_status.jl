@@ -33,7 +33,9 @@ end
 
 @testset "fewband parameter controller" begin
     p, src, manual = resolve_parameters(Dict(), 1000)
-    @test p["tolerance_meV"] == 1.0 && src["tolerance_meV"] == "default"
+    @test judge_quality(Dict("target_rms_meV"=>3.), p)[1] == "passed"
+    @test judge_quality(Dict("target_rms_meV"=>3.), merge(p, Dict("tolerance_meV"=>1.)))[1] == "failed"
+    @test p["tolerance_meV"] == 5.0 && src["tolerance_meV"] == "default"
     @test p["num_band"] == 32 && src["num_band"] == "controller" && isempty(manual)
     p, src, _ = resolve_parameters(Dict(), 1000; target_hint=12)
     @test p["num_band"] == 50

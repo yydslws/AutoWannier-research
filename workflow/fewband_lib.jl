@@ -18,7 +18,7 @@ const DEFAULTS = Dict{String,Any}(
     "kmesh" => [4, 4, 1],
     "scdm_entanglement_kernel" => "gaussian",
     "scdm_sigma" => 2.0,
-    "tolerance_meV" => 1.0,
+    "tolerance_meV" => 5.0,
     "max_ghost_states" => 0,
     "subspace_opt_mode" => "split_joint_manifold",
     "subspace_opt_optimizer" => "cg",
@@ -694,7 +694,7 @@ function diagnose_quality_failure(report, params)
         end
     end
     if isempty(diag)
-        push!(diag, "Wannier subspace spread/interpolation accuracy did not reach the $(get(params, "tolerance_meV", 5.0)) meV threshold under automatic settings.")
+        push!(diag, "Wannier subspace spread/interpolation accuracy did not reach the $(get(params, "tolerance_meV", DEFAULTS["tolerance_meV"])) meV threshold under automatic settings.")
         push!(recs, "Try refining --kmesh, adjusting --target bounds to avoid band-crossing cuts, or setting explicit num_wann_candidates.")
     end
     return diag, unique(recs)

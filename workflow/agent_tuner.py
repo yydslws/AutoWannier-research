@@ -61,6 +61,8 @@ def format_toml_value(val: Any) -> str:
         return repr(float(val))
     if isinstance(val, str):
         return json.dumps(val)
+    if isinstance(val, dict):
+        return "{ " + ", ".join(f"{k} = {format_toml_value(v)}" for k, v in val.items()) + " }"
     if isinstance(val, list):
         return "[" + ", ".join(format_toml_value(x) for x in val) + "]"
     raise ValueError(f"Unsupported TOML value: {val!r}")
@@ -123,15 +125,26 @@ def extract_diagnostics(report: dict[str, Any], metrics: dict[str, Any] | None =
         "holdout_status": report.get("status"),
         "holdout_target_rms_meV": report.get("target_rms_meV"),
         "holdout_ghosts_total": report.get("ghosts_total"),
+        "holdout_max_meV": report.get("target_max_meV"),
     }
     if sel:
-        report = {**report, **sel}
+        # Never substitute a held-out error or diagnosis for a missing selection field.
+        report = {k: report.get(k) for k in (
+            "tolerance_meV", "target_source", "material_class", "input_dimension",
+            "num_wann", "max_target_count", "kmesh", "phase", "semicore_excluded_bands",
+            "ill_conditioned_virtual_excluded_bands", "overlap_max_sv",
+            "overlap_blocks_contracted", "convergence_stages")}
+        report.update(sel)
         m = {}
         tol = report.get("tolerance_meV") or qual.get("tolerance_meV")
         max_g = qual.get("max_ghost_states", 0) or 0
         rms = sel.get("target_rms_meV")
-        gh = int(sel.get("ghosts_total") or 0) + int(sel.get("unmatched_targets") or 0)
-        sel_status = "passed" if (rms is not None and tol is not None and rms <= tol and gh <= max_g) else "failed"
+        gh = int(sel.get("ghosts_total") or 0)
+        passed = (rms is not None and tol is not None and rms <= tol
+                  and not sel.get("unmatched_targets") and gh <= max_g)
+        sel_status = "passed" if passed else "failed"
+        report["status"] = sel_status
+        qual = {}
     else:
         sel_status = report.get("status")
     return {
@@ -287,7 +300,7 @@ def propose_llm_action(
     user_payload = json.dumps(
         {
             "tolerance_meV": tolerance_meV,
-            "best_diagnostics": best_diag,
+            "best_diagnostics": {k: v for k, v in best_diag.items() if not k.startswith("holdout_")},
             "trial_history": [
                 {
                     "trial": h["trial"],
@@ -385,8 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Diagnostic-driven closed-loop auto-tuning agent for AutoWannier")
     ap.add_argument("deeph_dir", help="Input DeepH directory")
     ap.add_argument("-o", "--output", required=True, help="Output directory for agent run and best model")
-    ap.add_argument("--target", default="auto", help="Target spec forwarded to autowannier (default: auto)")
-    ap.add_argument("--tolerance-meV", type=float, default=5.0, help="Target RMS acceptance threshold in meV")
+    ap.add_argument("--target", default=None, help="Target spec forwarded to autowannier (default: auto)")
+    ap.add_argument("--tolerance-meV", type=float, default=None, help="Target RMS acceptance threshold in meV")
     ap.add_argument("--spin-channel", default=None, help="Collinear spin channel (up/dn)")
     ap.add_argument("--max-trials", type=int, default=5, help="Maximum closed-loop tuning trials (including baseline)")
     ap.add_argument("--backend", choices=("rules", "openai", "gemini"), default="rules", help="Decision backend")
@@ -406,13 +419,27 @@ def main(argv: list[str] | None = None) -> int:
     elif "AW_EIGEN_CACHE" not in env:
         env["AW_EIGEN_CACHE"] = str(out_dir / "cache")
 
-    base_flags = ["--target", args.target, "--tolerance-meV", str(args.tolerance_meV)]
+    config = Path(env.get("AW_CONFIG", deeph_dir / "wannier.toml"))
+    base = {}
+    if "AW_CONFIG" in env or config.exists():
+        import tomllib
+        base = tomllib.loads(config.read_text())
+    base_flags = []
+    target_keys = {"target_count", "target_halfwidth_eV", "target_window_eV",
+                   "target_window_relative_eV", "auto_target", "auto_target_mode"}
+    if args.target is None and not target_keys.intersection(base):
+        args.target = "auto"
+    if args.target is not None:
+        base_flags.extend(["--target", args.target])
+    if args.tolerance_meV is not None:
+        base_flags.extend(["--tolerance-meV", str(args.tolerance_meV)])
     if args.spin_channel:
         base_flags.extend(["--spin-channel", args.spin_channel])
 
     history: list[dict[str, Any]] = []
     tried_sigs: set[str] = set()
     pinned_val_path: str | None = None
+    baseline_scope = None
 
     best_idx = -1
     best_rank = (999999, float("inf"), 999999)
@@ -420,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for step in range(args.max_trials):
         if step == 0:
-            hypothesis = "Baseline zero-tuning automated run (--target " + args.target + ")."
+            hypothesis = "Baseline run with target " + (args.target or "from TOML")
             patch: dict[str, Any] = {}
         else:
             best_diag = history[best_idx]["diagnostics"]
@@ -439,15 +466,29 @@ def main(argv: list[str] | None = None) -> int:
 
         tried_sigs.add(_patch_signature(patch))
         tdir = trials_root / f"trial_{step:02d}"
-        rc, report, metrics, dt = run_trial(deeph_dir, tdir, base_flags, patch, pinned_val_path, env)
+        rc, report, metrics, dt = run_trial(deeph_dir, tdir, base_flags, {**base, **patch}, pinned_val_path, env)
+        if step == 0 and args.tolerance_meV is None:
+            args.tolerance_meV = report.get("tolerance_meV")
+            if args.tolerance_meV is None:
+                raise ValueError("Missing effective tolerance in baseline report")
         diag = extract_diagnostics(report, metrics)
         # Pin trial_00's selection points for all subsequent trials (strict apples-to-apples). The hold-out
         # set (reference.json when reference_selection.json exists) is never fed back into the loop.
         sel_ref = tdir / "reference_selection.json"
-        if not sel_ref.exists():
+        if not sel_ref.exists() and not report.get("holdout_validation", {}).get("enabled"):
             sel_ref = tdir / "reference.json"
-        if step == 0 and sel_ref.exists():
+        if sel_ref.exists():
             ref_obj = json.loads(sel_ref.read_text())
+            scope = {k: ref_obj.get(k) for k in
+                     ("points", "window", "ef", "true_ef", "hw", "evaluation")}
+            scope["target_counts"] = [len(row) for row in ref_obj.get("ref", [])]
+            if step == 0:
+                baseline_scope = scope
+            elif scope != baseline_scope:
+                raise ValueError("Trial changed the selection grid, target scope or evaluation policy")
+        elif diag.get("target_rms_meV") is not None:
+            raise ValueError("Cannot rank trial without selection reference")
+        if step == 0 and sel_ref.exists():
             if ref_obj.get("points"):
                 pts_file = out_dir / "pinned_validation_points.json"
                 pts_file.write_text(json.dumps(ref_obj["points"]))
@@ -497,8 +538,8 @@ def main(argv: list[str] | None = None) -> int:
         "best_status": history[best_idx]["diagnostics"].get("holdout_status") if best_idx >= 0 else "failed",
         "best_rms_meV": history[best_idx]["diagnostics"].get("holdout_target_rms_meV") if best_idx >= 0 else None,
         "best_selection_rms_meV": history[best_idx]["diagnostics"].get("target_rms_meV") if best_idx >= 0 else None,
-        "best_max_meV": history[best_idx]["diagnostics"].get("target_max_meV") if best_idx >= 0 else None,
-        "best_ghosts": history[best_idx]["diagnostics"].get("ghosts_total") if best_idx >= 0 else None,
+        "best_max_meV": history[best_idx]["diagnostics"].get("holdout_max_meV") if best_idx >= 0 else None,
+        "best_ghosts": history[best_idx]["diagnostics"].get("holdout_ghosts_total") if best_idx >= 0 else None,
         "best_patch": best_patch,
         "pinned_validation_points": pinned_val_path,
     }

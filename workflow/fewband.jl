@@ -563,39 +563,43 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
     need_xyz = !isfile(joinpath(out, "wannier90_centres.xyz"))
     need_rt = isnothing(get(report, "hr_roundtrip_max_diff_eV", nothing))
     lat_mat = 2π * inv(d.B)'
-    if need_hk || need_wao || need_tb || need_xyz || need_rt
-        U = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
-        _, nw, nk = size(U)
-        if need_hk
-            H_w = Array{ComplexF64,3}(undef, nw, nw, nk)
-            for ik in 1:nk
-                Uk = @view U[:, :, ik]
-                H_w[:, :, ik] .= Uk' * Diagonal(chosen_data.E[ik]) * Uk
-            end
-            h5open(joinpath(out, "H_k_wann.h5"), "w") do f
-                f["H_k_wann"] = H_w
-            end
+    U = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
+    _, nw, nk = size(U)
+    # Measure the final gauge using standard quadratic spreads even for log optimization.
+    spreads = spread_functional.get_Omega(chosen_data.K, eachslice(U; dims=3);
+                                          per_orbital=true)
+    report["spread_mean"] = sum(spreads) / nw
+    report["spread_max"] = maximum(spreads)
+
+    if need_hk
+        H_w = Array{ComplexF64,3}(undef, nw, nw, nk)
+        for ik in 1:nk
+            Uk = @view U[:, :, ik]
+            H_w[:, :, ik] .= Uk' * Diagonal(chosen_data.E[ik]) * Uk
         end
-        if need_wao
-            n_ao = size(chosen_data.C[1], 1)
-            W_ao = Array{ComplexF64,3}(undef, n_ao, nw, nk)
-            for ik in 1:nk
-                mul!(@view(W_ao[:, :, ik]), chosen_data.C[ik], @view(U[:, :, ik]))
-            end
-            h5open(joinpath(out, "W_AO.h5"), "w") do f
-                f["W_AO"] = W_ao
-            end
+        h5open(joinpath(out, "H_k_wann.h5"), "w") do f
+            f["H_k_wann"] = H_w
         end
-        if need_tb
-            R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
-            write_tb(out, lat_mat, chosen_data, U, chosen_mesh; R_pos)
+    end
+    if need_wao
+        n_ao = size(chosen_data.C[1], 1)
+        W_ao = Array{ComplexF64,3}(undef, n_ao, nw, nk)
+        for ik in 1:nk
+            mul!(@view(W_ao[:, :, ik]), chosen_data.C[ik], @view(U[:, :, ik]))
         end
-        if need_xyz
-            write_centres_xyz(joinpath(out, "wannier90_centres.xyz"), chosen_data, U, d.pos)
+        h5open(joinpath(out, "W_AO.h5"), "w") do f
+            f["W_AO"] = W_ao
         end
-        if need_rt
-            report["hr_roundtrip_max_diff_eV"] = verify_hr_roundtrip(joinpath(out, "wannier90_hr.dat"), chosen_data, U)
-        end
+    end
+    if need_tb
+        R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
+        write_tb(out, lat_mat, chosen_data, U, chosen_mesh; R_pos)
+    end
+    if need_xyz
+        write_centres_xyz(joinpath(out, "wannier90_centres.xyz"), chosen_data, U, d.pos)
+    end
+    if need_rt
+        report["hr_roundtrip_max_diff_eV"] = verify_hr_roundtrip(joinpath(out, "wannier90_hr.dat"), chosen_data, U)
     end
     decay = _audit_hr_decay(joinpath(out, "wannier90_hr.dat"), lat_mat)
     if !isnothing(decay)
@@ -737,7 +741,8 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), use_data, U)
     end
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
-    open(io -> JSON.print(io, (; points=vec(points), ref, ef, true_ef, hw, window=win_json, ref_ef2, ref_full)), joinpath(dir, "reference.json"), "w")
+    open(io -> JSON.print(io, (; points=vec(points), ref, ef, true_ef, hw, window=win_json, ref_ef2, ref_full,
+                                evaluation_set="selection", evaluation=get(opts, "evaluation", Dict()))), joinpath(dir, "reference.json"), "w")
     run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
     metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
     metrics["num_wann"] = nw
@@ -1046,6 +1051,11 @@ function build(pre_in, out, cli, report, state)
         d = solver_inputs(pre)
         report["input_validation"] = validate_ao_inputs(d)
         opts, path, source = load_options(pre; config_path=cli.config_path)
+        if haskey(opts, "max_match_delta_meV")
+            policy = get!(opts, "evaluation", Dict{String,Any}())
+            haskey(policy, "max_match_delta_meV") && error("Specify max_match_delta_meV only once")
+            policy["max_match_delta_meV"] = opts["max_match_delta_meV"]
+        end
         if !isempty(cli.overrides)
             # Clear conflicting target keys from TOML if user supplied --target on CLI
             target_keys = ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV", "auto_target", "auto_target_mode")
@@ -2278,7 +2288,8 @@ function build(pre_in, out, cli, report, state)
             end
             win_json = isnothing(win) ? nothing : [win[1], win[2]]
             open(io -> JSON.print(io, (; points=hpts, ref=ho_ref, ef=eff_ef, true_ef=ef, hw, window=win_json,
-                                       ref_ef2=ho_ef2, ref_full=ho_full)), joinpath(out, "reference.json"), "w")
+                                       ref_ef2=ho_ef2, ref_full=ho_full, evaluation_set="holdout",
+                                       evaluation=get(opts, "evaluation", Dict()))), joinpath(out, "reference.json"), "w")
             run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $out`)
             ho_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
             report["selection_metrics"] = Dict{String,Any}(k => chosen[k] for k in keys(ho_metrics) if haskey(chosen, k))
@@ -2293,6 +2304,11 @@ function build(pre_in, out, cli, report, state)
             report["holdout_validation"] = Dict{String,Any}("enabled" => false,
                 "note" => "holdout_validation = false: reported metrics come from the selection set and are optimistic")
         end
+        final_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
+        for key in ("spread_mean", "spread_max")
+            final_metrics[key] = report[key]
+        end
+        open(io -> JSON.print(io, final_metrics), joinpath(out, "metrics.json"), "w")
         if judge_quality(report, params)[1] != "passed" && haskey(report, "worst_target_states")
             wao = _worst_band_ao_character(pre, d, report["worst_target_states"]; isspinful=isspinful)
             isnothing(wao) || (report["worst_band_ao_character"] = wao)
