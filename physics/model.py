@@ -736,11 +736,33 @@ class WannierModel:
         *,
         spin_mode: Optional[SpinMode] = None,
         hermitian_tol: float = 1e-4,
+        max_dense_ao: int = 2048,
+        max_dense_bytes: int = 2 * 1024**3,
+        allow_large_dense: bool = False,
     ) -> "WannierModel":
-        """Build a non-orthogonal (or orthogonal) AO `WannierModel` directly from `TightBindingIR`."""
+        """Build a non-orthogonal (or orthogonal) AO `WannierModel` directly from `TightBindingIR`.
+
+        Guards against accidental dense allocation on large AO supercells (e.g. moiré TBG1084/3676/11164
+        where a single 145,132 x 145,132 complex128 matrix would require ~337 GiB). For large AO systems,
+        use the sparse Julia shift-invert eigensolver (`workflow/fewband.jl` or `tools/verify_large_ao_kpath.jl`).
+        """
         cells = sorted(set(ir.H_R.keys()) | set(ir.S_R.keys()))
         nr = len(cells)
         nw = ir.n_ao
+        n_dense_blocks = 2 + (3 if ir.R_pos is not None else 0) + (3 if ir.spin_R is not None else 0)
+        est_bytes = int(n_dense_blocks) * int(nr) * int(nw) * int(nw) * 16
+        if (not allow_large_dense) and (nw > int(max_dense_ao) or est_bytes > int(max_dense_bytes)):
+            est_gib = est_bytes / float(1024**3)
+            single_gib = (int(nw) * int(nw) * 16) / float(1024**3)
+            raise AWError(
+                ERR_INPUT_INVALID,
+                f"Refusing dense AO conversion for n_ao={nw}, nr={nr} "
+                f"(~{est_gib:.1f} GiB total, ~{single_gib:.1f} GiB per complex128 block; "
+                f"limits: max_dense_ao={max_dense_ao}, max_dense_bytes={max_dense_bytes / 1024**3:.1f} GiB). "
+                "For large AO supercells, compute exact sparse reference bands via Julia "
+                "(workflow/fewband.jl or tools/verify_large_ao_kpath.jl); pass allow_large_dense=True "
+                "only if sufficient memory is available.",
+            )
         R = np.asarray(cells, dtype=np.int64)
         deg = np.ones(nr, dtype=np.float64)
         H_R = np.zeros((nr, nw, nw), dtype=np.complex128)

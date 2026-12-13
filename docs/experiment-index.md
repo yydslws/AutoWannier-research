@@ -1,5 +1,12 @@
 # 实验索引
 
+## 2026-12-13 组会后大体系原始 $H(\mathbf{k}),S(\mathbf{k})$ 叠加核验
+
+- **专题记录**：[TBG 系列原始稀疏能带叠加与误差源诊断](research/tbg_original_ao_verification.md)
+- **分支与基准**：服务器工作树 `/home/public/dftcourse3/liwensheng/AutoWannier-advisor-feedback` 分支 `refactor/advisor-feedback`（基于冻结基线 `dev-lws @ 3049397`）
+- **核验范围**：`TBG76`（DFT / DeepH-UMM，988 AO）、`TBG148`（1,924 AO，失败归因）、`TBG1084`（14,092 AO，$N_W=8/24/32/48$ 对照）、`TBG3676`（47,788 AO，$4×4$ 漏 $K$ 点劈裂诊断及 $6×6$ 多节点验证）、`TBG11164`（145,132 AO，中央 4 魔角平带最大误差 0.30 meV）；外部物性软件实测对拍 `WannierTools (wt.x)` 与 `postw90.x`（`hBN` DeepH-pack）。
+- **集群原始数据目录**：`/home/public/dftcourse3/liwensheng/group-meeting-20261213/tbg_kpath_overlay/`
+
 2026-12-13 更新（已完成 `w003` 现场核验与分支集成）。集成版本见[版本表](version-map.md)，能力判据见[能力矩阵](capability-matrix.md)。分支以 [research](https://github.com/yydslws/AutoWannier-research/branches) 为准。下表的提交是可恢复的源码或归档入口。
 
 ## 阅读顺序

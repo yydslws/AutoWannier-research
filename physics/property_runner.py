@@ -743,31 +743,71 @@ def property_command(
         return EXIT_USAGE, {"status": "usage_error", "error_code": ERR_USAGE, "reason": f"Unsupported --backend {backend!r}"}
 
     external_backend_report: Optional[dict[str, Any]] = None
-    if backend_req in ("external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack"):
+    primary_backend = "native" if backend_req == "native" else backend_req
+    if backend_req in ("auto", "external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack"):
         from .backends.external import detect_external_backends, run_external_backend
 
         det = detect_external_backends(probe_versions=False)
-        if backend_req == "external":
-            pref_order = ("wannierberri", "postw90", "hoptb", "wanniertools", "z2pack")
-            chosen_ext = next((b for b in pref_order if det["backends"][b]["available"]), "wannierberri")
+        want_dos = any("dos" in p for p in prop_list)
+        want_topo_or_bands = any(p in ("bands", "band_edges_and_gaps", "z2", "chern", "wilson_loop", "surface_dos") for p in prop_list)
+        if backend_req in ("auto", "external"):
+            if want_dos:
+                pref_order = ("postw90", "wannierberri", "hoptb", "wanniertools", "z2pack")
+            elif want_topo_or_bands:
+                pref_order = ("wanniertools", "wannierberri", "postw90", "hoptb", "z2pack")
+            else:
+                pref_order = ("wannierberri", "postw90", "hoptb", "wanniertools", "z2pack")
+            chosen_ext = next((b for b in pref_order if det["backends"][b]["available"]), None)
         else:
             chosen_ext = backend_req
-        ext_out = (Path(out_dir) / f"external_{chosen_ext}") if out_dir is not None else None
-        task_hint = "dos" if any("dos" in p for p in prop_list) else "ahc"
-        ext_res = run_external_backend(
-            chosen_ext,
-            model,
-            out_dir=ext_out,
-            fermi_energy_eV=model.fermi_energy_eV,
-            kmesh=kmesh,
-            task=task_hint,
-        )
-        external_backend_report = {
-            "requested": backend_req,
-            "selected": chosen_ext,
-            "detection": det["summary"],
-            "result": ext_res,
-        }
+
+        if chosen_ext is not None:
+            ext_out = (Path(out_dir) / f"external_{chosen_ext}") if out_dir is not None else None
+            task_hint = "dos" if want_dos else ("bulk" if (chosen_ext == "wanniertools" and want_topo_or_bands) else "ahc")
+            ext_res = run_external_backend(
+                chosen_ext,
+                model,
+                out_dir=ext_out,
+                fermi_energy_eV=model.fermi_energy_eV,
+                kmesh=kmesh,
+                task=task_hint,
+            )
+            external_backend_report = {
+                "requested": backend_req,
+                "selected": chosen_ext,
+                "detection": det["summary"],
+                "result": ext_res,
+            }
+            if ext_res.get("status", {}).get("execution") == "computed":
+                primary_backend = chosen_ext
+            elif backend_req == "auto":
+                primary_backend = "native_fallback"
+        elif backend_req == "external":
+            chosen_ext = "wannierberri"
+            ext_out = (Path(out_dir) / f"external_{chosen_ext}") if out_dir is not None else None
+            ext_res = run_external_backend(
+                chosen_ext,
+                model,
+                out_dir=ext_out,
+                fermi_energy_eV=model.fermi_energy_eV,
+                kmesh=kmesh,
+                task="dos" if want_dos else "ahc",
+            )
+            external_backend_report = {
+                "requested": backend_req,
+                "selected": chosen_ext,
+                "detection": det["summary"],
+                "result": ext_res,
+            }
+        else:
+            external_backend_report = {
+                "requested": "auto",
+                "selected": None,
+                "detection": det["summary"],
+                "note": "No external backend installed locally; fell back to built-in native calculators.",
+            }
+            primary_backend = "native_fallback"
+
         if backend_req != "auto":
             report_ext = json_sanitize({
                 "model_dir": str(Path(model_dir).resolve()),
@@ -944,7 +984,8 @@ def property_command(
     report: dict[str, Any] = json_sanitize({
         "model_dir": str(Path(model_dir).resolve()),
         "ao_dir": str(Path(ao_dir).resolve()) if ao_dir is not None else None,
-        "backend": backend_req,
+        "backend": primary_backend,
+        "requested_backend": backend_req,
         "external_backend": external_backend_report,
         "num_wann": model.num_wann,
         "dimension": model.dimension,

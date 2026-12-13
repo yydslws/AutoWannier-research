@@ -524,3 +524,31 @@ def test_exact_overlaps_h5_dense_and_csr_loader_parity(tmp_path: Path):
     for ib in range(nb):
         for r in rs:
             assert np.allclose(d_dense["I_R"][ib][r].toarray(), d_csr["I_R"][ib][r].toarray(), atol=1e-12)
+
+
+def test_from_tight_binding_ir_guards_large_dense_ao_oom(tmp_path: Path):
+    """Verify WannierModel.from_tight_binding_ir refuses dense allocation on large AO supercells."""
+    from scipy.sparse import csr_matrix
+    from physics.ir import AWError, TightBindingIR
+
+    n_big = 145132
+    zero_sp = csr_matrix((n_big, n_big), dtype=np.complex128).tocsc()
+    ir_big = TightBindingIR(
+        n_ao=n_big,
+        counts=[n_big],
+        lattice=np.eye(3) * 100.0,
+        rlat=np.eye(3) * (2 * np.pi / 100.0),
+        orbital_positions=np.zeros((3, n_big), dtype=np.float64),
+        site_positions=np.zeros((3, 1), dtype=np.float64),
+        H_R={(0, 0, 0): zero_sp},
+        S_R={(0, 0, 0): zero_sp},
+        spinful=False,
+        orthogonal_basis=False,
+        fermi_energy_eV=0.0,
+        source_format="deeph_pack",
+    )
+    with pytest.raises(AWError) as exc_info:
+        WannierModel.from_tight_binding_ir(ir_big)
+    msg = str(exc_info.value)
+    assert "Refusing dense AO conversion" in msg
+    assert "verify_large_ao_kpath.jl" in msg
