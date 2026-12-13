@@ -1,0 +1,491 @@
+{
+  "name": "dataset-batch1",
+  "created_at": "2026-12-11T02:55:58+00:00",
+  "seed": 20261211,
+  "norb_limit": 2048,
+  "total_systems": 25,
+  "total_runs": 25,
+  "counts_by_family": {
+    "2d": 19,
+    "semiconductor_or_insulator": 4,
+    "soc": 1,
+    "supercell_or_defect": 1
+  },
+  "cases": [
+    {
+      "name": "AlN",
+      "system_name": "AlN",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/AlN/preprocessed",
+      "format": "v0",
+      "formula": "AlN",
+      "natoms": 2,
+      "norb": 26,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "BP",
+      "system_name": "BP",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/BP/preprocessed",
+      "format": "v0",
+      "formula": "BP",
+      "natoms": 2,
+      "norb": 33,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "GaN",
+      "system_name": "GaN",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/GaN/preprocessed",
+      "format": "v0",
+      "formula": "GaN",
+      "natoms": 2,
+      "norb": 32,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "GeS",
+      "system_name": "GeS",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/GeS/preprocessed",
+      "format": "v0",
+      "formula": "Ge2S2",
+      "natoms": 4,
+      "norb": 78,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "HfTe2",
+      "system_name": "HfTe2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/HfTe2/preprocessed",
+      "format": "v0",
+      "formula": "HfTe2",
+      "natoms": 3,
+      "norb": 78,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "InS",
+      "system_name": "InS",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/InS/preprocessed",
+      "format": "v0",
+      "formula": "In2S2",
+      "natoms": 4,
+      "norb": 78,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "MgCl2",
+      "system_name": "MgCl2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgCl2/preprocessed",
+      "format": "v0",
+      "formula": "Cl2Mg",
+      "natoms": 3,
+      "norb": 54,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "MgOH2",
+      "system_name": "MgOH2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgOH2/preprocessed",
+      "format": "v0",
+      "formula": "H2MgO2",
+      "natoms": 5,
+      "norb": 50,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "NbSe2",
+      "system_name": "NbSe2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/retries/NbSe2-criterion-1e10/dft/NbSe2/preprocessed",
+      "format": "v0",
+      "formula": "NbSe2",
+      "natoms": 3,
+      "norb": 57,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "PtSe2",
+      "system_name": "PtSe2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/PtSe2/preprocessed",
+      "format": "v0",
+      "formula": "PtSe2",
+      "natoms": 3,
+      "norb": 64,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "PtTe2",
+      "system_name": "PtTe2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/PtTe2/preprocessed",
+      "format": "v0",
+      "formula": "PtTe2",
+      "natoms": 3,
+      "norb": 78,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "Sb2S3",
+      "system_name": "Sb2S3",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Sb2S3/preprocessed",
+      "format": "v0",
+      "formula": "S3Sb2",
+      "natoms": 5,
+      "norb": 98,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "SnSe2",
+      "system_name": "SnSe2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/SnSe2",
+      "format": "v0",
+      "formula": "Se2Sn",
+      "natoms": 3,
+      "norb": 56,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "Ti2CO2",
+      "system_name": "Ti2CO2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Ti2CO2/preprocessed",
+      "format": "v0",
+      "formula": "CO2Ti2",
+      "natoms": 5,
+      "norb": 67,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "TiS2",
+      "system_name": "TiS2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/TiS2/preprocessed",
+      "format": "v0",
+      "formula": "S2Ti",
+      "natoms": 3,
+      "norb": 54,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "WS2",
+      "system_name": "WS2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/WS2/preprocessed",
+      "format": "v0",
+      "formula": "S2W",
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "ZnPS3",
+      "system_name": "ZnPS3",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnPS3/preprocessed",
+      "format": "v0",
+      "formula": "P2S6Zn2",
+      "natoms": 10,
+      "norb": 188,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "ZrS2",
+      "system_name": "ZrS2",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/ZrS2",
+      "format": "v0",
+      "formula": "S2Zr",
+      "natoms": 3,
+      "norb": 45,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "graphene",
+      "system_name": "graphene",
+      "family": "2d",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/graphene/preprocessed",
+      "format": "v0",
+      "formula": "C2",
+      "natoms": 2,
+      "norb": 26,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "BrLi",
+      "system_name": "BrLi",
+      "family": "semiconductor_or_insulator",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/BrLi/preprocessed",
+      "format": "v0",
+      "formula": "BrLi",
+      "natoms": 2,
+      "norb": 28,
+      "dimension": 3,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "FLi",
+      "system_name": "FLi",
+      "family": "semiconductor_or_insulator",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/FLi/preprocessed",
+      "format": "v0",
+      "formula": "FLi",
+      "natoms": 2,
+      "norb": 22,
+      "dimension": 3,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "GaAs",
+      "system_name": "GaAs",
+      "family": "semiconductor_or_insulator",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/GaAs/preprocessed",
+      "format": "v0",
+      "formula": "AsGa",
+      "natoms": 2,
+      "norb": 38,
+      "dimension": 3,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "Si",
+      "system_name": "Si",
+      "family": "semiconductor_or_insulator",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/preprocessed",
+      "format": "v0",
+      "formula": "Si2",
+      "natoms": 2,
+      "norb": 26,
+      "dimension": 3,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "Fe_NC_111",
+      "system_name": "Fe_NC_111",
+      "family": "soc",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/p15-nc-dft/dock_out/Fe_NC_111",
+      "format": "v1",
+      "formula": "Fe",
+      "natoms": 1,
+      "norb": 36,
+      "dimension": 3,
+      "spin_mode": "noncollinear",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    },
+    {
+      "name": "TBG148",
+      "system_name": "TBG148",
+      "family": "supercell_or_defect",
+      "input": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed",
+      "format": "v0",
+      "formula": "C148",
+      "natoms": 148,
+      "norb": 1924,
+      "dimension": 2,
+      "spin_mode": "spinless",
+      "spin_channel": null,
+      "args": [
+        "--target",
+        "auto",
+        "--tolerance-meV",
+        "5"
+      ]
+    }
+  ]
+}

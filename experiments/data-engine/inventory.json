@@ -1,0 +1,4363 @@
+{
+  "scanned_root": "/home/public/dftcourse3/liwensheng/autowannier-data",
+  "scanned_at_utc": "2026-12-11T02:55:58+00:00",
+  "notes": [
+    "Code checkouts (*/tests/MoTe2*) and TBG stitch-tile intermediates (diagA-1207/stitch*, pz2-1207/stitch*, pz-1206/stitch/tile*, window2-1206/deeph-mem-1084) were excluded prior to system deduplication.",
+    "Continuous-gauge displaced/strained snapshots of AlN (43) and WS2 (43) were deduplicated under AlN and WS2.",
+    "PtS2_2D (monolayer, dim=2) is retained as distinct from blind-set 3D bulk PtS2 (dim=3); MoS2_bulk (3D 6-atom) is retained as distinct from dev-set 2D monolayer MoS2; Fe_NC_111 and Co_NC_101 (noncollinear + SOC) are retained as distinct from collinear Fe (dev) and Co (blind); W54 and TBG148 supercells are retained as distinct from primitive W and TBG76/1084/3676/11164.",
+    "No unused direct DeepH v0/v1 inputs exist for 3D elemental metals, 3D alloys/intermetallics, or collinear magnetic systems (all existing ones are already in dev or blind-1210; raw OpenMX outputs for Au2Hf2, Pt3Y, Si2Ta4, etc. are not preprocessed to DeepH)."
+  ],
+  "summary": {
+    "total_directories_inspected": 355,
+    "total_unique_direct_deeph_systems": 87,
+    "excluded_dev_set": 20,
+    "excluded_blind_set": 26,
+    "unused_candidates_total": 41,
+    "unused_candidates_complete_le2048": 41,
+    "raw_openmx_only_not_preprocessed": 10,
+    "candidate_counts_by_family": {
+      "elemental_metal": 0,
+      "alloy_or_intermetallic": 0,
+      "magnetic": 0,
+      "semiconductor_or_insulator": 6,
+      "2d": 31,
+      "soc": 2,
+      "supercell_or_defect": 2
+    }
+  },
+  "candidates": [
+    {
+      "name": "AlN",
+      "elements": {
+        "Al": 1,
+        "N": 1
+      },
+      "formula": "AlN",
+      "reduced_formula": "AlN",
+      "natoms": 2,
+      "norb": 26,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/AlN/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_08/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_09/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/disp_10/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/eq/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_05/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/loop_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_08/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_09/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/strain_10/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_05/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_08/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_09/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_10/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_11/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_12/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_13/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/AlN/thermal_14/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025818.w003-AlN/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025819.w003-AlN/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/AlN/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/AlN/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/AlN/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/AlN/L2_fixed/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/v1a-smoke-XyoV3G/2025811.w003-AlN/input"
+      ],
+      "duplicate_count": 51,
+      "orbital_basis": {
+        "Al": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "N": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.4241186577139113,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "BP",
+      "elements": {
+        "B": 1,
+        "P": 1
+      },
+      "formula": "BP",
+      "reduced_formula": "BP",
+      "natoms": 2,
+      "norb": 33,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/BP/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025820.w003-BP/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025821.w003-BP/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/BP/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/BP/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/BP/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/BP/L2_fixed/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/v1a-smoke-XyoV3G/2025812.w003-BP/input"
+      ],
+      "duplicate_count": 7,
+      "orbital_basis": {
+        "B": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "P": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.728649478004861,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "GaN",
+      "elements": {
+        "Ga": 1,
+        "N": 1
+      },
+      "formula": "GaN",
+      "reduced_formula": "GaN",
+      "natoms": 2,
+      "norb": 32,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/GaN/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025822.w003-GaN/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025823.w003-GaN/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/GaN/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/GaN/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaN/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaN/L2_fixed/input_view"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "Ga": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "N": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -4.39293024559534,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "GaS",
+      "elements": {
+        "Ga": 2,
+        "S": 2
+      },
+      "formula": "Ga2S2",
+      "reduced_formula": "GaS",
+      "natoms": 4,
+      "norb": 62,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/GaS",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/campaign-main-midpoint-20261119/inputs/GaS",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/campaign-smv-only-20261119/inputs/GaS",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/incoming/GaS",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/GaS",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate/openmx-audit/deeph-legacy",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate/openmx-audit/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaS/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaS/L2_fixed/input_view"
+      ],
+      "duplicate_count": 8,
+      "orbital_basis": {
+        "Ga": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -4.817394553115429,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "GaTe",
+      "elements": {
+        "Ga": 2,
+        "Te": 2
+      },
+      "formula": "Ga2Te2",
+      "reduced_formula": "GaTe",
+      "natoms": 4,
+      "norb": 90,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/GaTe/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/GaTe/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/GaTe/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025826.w003-GaTe/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025827.w003-GaTe/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaTe/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaTe/L2_fixed/input_view"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "Ga": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Te": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.248456463032595,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "GeS",
+      "elements": {
+        "Ge": 2,
+        "S": 2
+      },
+      "formula": "Ge2S2",
+      "reduced_formula": "GeS",
+      "natoms": 4,
+      "norb": 78,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/GeS/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/GeS/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/GeS/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        },
+        "Ge": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.09866250692976,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "HfSe2",
+      "elements": {
+        "Hf": 1,
+        "Se": 2
+      },
+      "formula": "HfSe2",
+      "reduced_formula": "HfSe2",
+      "natoms": 3,
+      "norb": 64,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/HfSe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/HfSe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/HfSe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025830.w003-HfSe2/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025831.w003-HfSe2/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/HfSe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/HfSe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "Hf": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.34147888751926,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "HfTe2",
+      "elements": {
+        "Hf": 1,
+        "Te": 2
+      },
+      "formula": "HfTe2",
+      "reduced_formula": "HfTe2",
+      "natoms": 3,
+      "norb": 78,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/HfTe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/HfTe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/HfTe2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Hf": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "Te": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.601802883049527,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "InS",
+      "elements": {
+        "In": 2,
+        "S": 2
+      },
+      "formula": "In2S2",
+      "reduced_formula": "InS",
+      "natoms": 4,
+      "norb": 78,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/InS/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025832.w003-InS/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025833.w003-InS/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/InS/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/InS/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/InS/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/InS/L2_fixed/input_view"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "In": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.796958404355398,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "InTe",
+      "elements": {
+        "In": 2,
+        "Te": 2
+      },
+      "formula": "In2Te2",
+      "reduced_formula": "InTe",
+      "natoms": 4,
+      "norb": 90,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/InTe/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025836.w003-InTe/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/InTe/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/InTe/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/InTe/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/InTe/L2_fixed/input_view"
+      ],
+      "duplicate_count": 5,
+      "orbital_basis": {
+        "In": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Te": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.165845620751087,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "MgCl2",
+      "elements": {
+        "Cl": 2,
+        "Mg": 1
+      },
+      "formula": "Cl2Mg",
+      "reduced_formula": "Cl2Mg",
+      "natoms": 3,
+      "norb": 54,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgCl2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgCl2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgCl2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Mg": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "Cl": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.040683102881559,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "MgOH2",
+      "elements": {
+        "H": 2,
+        "Mg": 1,
+        "O": 2
+      },
+      "formula": "H2MgO2",
+      "reduced_formula": "H2MgO2",
+      "natoms": 5,
+      "norb": 50,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgOH2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgOH2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/MgOH2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "O": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "H": {
+          "0": 2,
+          "1": 1
+        },
+        "Mg": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.229962081925158,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "MoSe2",
+      "elements": {
+        "Mo": 1,
+        "Se": 2
+      },
+      "formula": "MoSe2",
+      "reduced_formula": "MoSe2",
+      "natoms": 3,
+      "norb": 57,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/MoSe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/MoSe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/MoSe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/MoSe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/MoSe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Mo": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.518244920285079,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "Nb2CO2",
+      "elements": {
+        "C": 1,
+        "Nb": 2,
+        "O": 2
+      },
+      "formula": "CNb2O2",
+      "reduced_formula": "CNb2O2",
+      "natoms": 5,
+      "norb": 77,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Nb2CO2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Nb2CO2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Nb2CO2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Nb": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "O": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -5.7155776345429645,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "NbSe2",
+      "elements": {
+        "Nb": 1,
+        "Se": 2
+      },
+      "formula": "NbSe2",
+      "reduced_formula": "NbSe2",
+      "natoms": 3,
+      "norb": 57,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/retries/NbSe2-criterion-1e10/dft/NbSe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/retries/NbSe2-criterion-1e10/dft/NbSe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/retries/NbSe2-criterion-1e10/dft/NbSe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/NbSe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/NbSe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Nb": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.537551034080901,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "PtS2_2D",
+      "elements": {
+        "Pt": 1,
+        "S": 2
+      },
+      "formula": "PtS2",
+      "reduced_formula": "PtS2",
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/PtS2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/PtS2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/PtS2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/PtS2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/PtS2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Pt": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.266536698242302,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "PtSe2",
+      "elements": {
+        "Pt": 1,
+        "Se": 2
+      },
+      "formula": "PtSe2",
+      "reduced_formula": "PtSe2",
+      "natoms": 3,
+      "norb": 64,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/PtSe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/PtSe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/final-validation-20261123/dft/PtSe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/PtSe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/PtSe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Pt": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.830497929003584,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "PtTe2",
+      "elements": {
+        "Pt": 1,
+        "Te": 2
+      },
+      "formula": "PtTe2",
+      "reduced_formula": "PtTe2",
+      "natoms": 3,
+      "norb": 78,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/PtTe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/PtTe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/PtTe2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Pt": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "Te": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.1263034812304,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "Sb2S3",
+      "elements": {
+        "S": 3,
+        "Sb": 2
+      },
+      "formula": "S3Sb2",
+      "reduced_formula": "S3Sb2",
+      "natoms": 5,
+      "norb": 98,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Sb2S3/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Sb2S3/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Sb2S3/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Sb": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.036113705589744,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "SnSe2",
+      "elements": {
+        "Se": 2,
+        "Sn": 1
+      },
+      "formula": "Se2Sn",
+      "reduced_formula": "Se2Sn",
+      "natoms": 3,
+      "norb": 56,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/SnSe2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/SnSe2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/SnSe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/SnSe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Sn": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.291990756537818,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "TaS2",
+      "elements": {
+        "S": 2,
+        "Ta": 1
+      },
+      "formula": "S2Ta",
+      "reduced_formula": "S2Ta",
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TaS2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TaS2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TaS2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Ta": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.886344622443829,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "Ti2CO2",
+      "elements": {
+        "C": 1,
+        "O": 2,
+        "Ti": 2
+      },
+      "formula": "CO2Ti2",
+      "reduced_formula": "CO2Ti2",
+      "natoms": 5,
+      "norb": 67,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Ti2CO2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Ti2CO2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/Ti2CO2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Ti": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "O": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -5.954283263158571,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "TiS2",
+      "elements": {
+        "S": 2,
+        "Ti": 1
+      },
+      "formula": "S2Ti",
+      "reduced_formula": "S2Ti",
+      "natoms": 3,
+      "norb": 54,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/TiS2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/TiS2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-five-20261124/dft/TiS2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/TiS2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/TiS2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Ti": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.856468502135954,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "TiSe2",
+      "elements": {
+        "Se": 2,
+        "Ti": 1
+      },
+      "formula": "Se2Ti",
+      "reduced_formula": "Se2Ti",
+      "natoms": 3,
+      "norb": 52,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TiSe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TiSe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-third-20261125/dft/TiSe2/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Ti": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.337905639257791,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "WS2",
+      "elements": {
+        "S": 2,
+        "W": 1
+      },
+      "formula": "S2W",
+      "reduced_formula": "S2W",
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/WS2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_08/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_09/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/disp_10/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/eq/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_05/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/loop_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_08/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_09/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/strain_10/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_00/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_01/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_02/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_03/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_04/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_05/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_06/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_07/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_08/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_09/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_10/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_11/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_12/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_13/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft/WS2/thermal_14/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/WS2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/WS2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/WS2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/WS2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 48,
+      "orbital_basis": {
+        "W": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.800574880867187,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "ZnO",
+      "elements": {
+        "O": 2,
+        "Zn": 2
+      },
+      "formula": "O2Zn2",
+      "reduced_formula": "OZn",
+      "natoms": 4,
+      "norb": 54,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnO/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnO/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnO/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "O": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "Zn": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.9286901046810305,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "ZnPS3",
+      "elements": {
+        "P": 2,
+        "S": 6,
+        "Zn": 2
+      },
+      "formula": "P2S6Zn2",
+      "reduced_formula": "PS3Zn",
+      "natoms": 10,
+      "norb": 188,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnPS3/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnPS3/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZnPS3/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Zn": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "P": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.832952421083227,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "ZrNCl",
+      "elements": {
+        "Cl": 2,
+        "N": 2,
+        "Zr": 2
+      },
+      "formula": "Cl2N2Zr2",
+      "reduced_formula": "ClNZr",
+      "natoms": 6,
+      "norb": 104,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZrNCl/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZrNCl/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/ZrNCl/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Cl": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        },
+        "N": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "Zr": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.824616200553412,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "ZrS2",
+      "elements": {
+        "S": 2,
+        "Zr": 1
+      },
+      "formula": "S2Zr",
+      "reduced_formula": "S2Zr",
+      "natoms": 3,
+      "norb": 45,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/ZrS2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/campaign-main-midpoint-20261119/inputs/ZrS2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/campaign-smv-only-20261119/inputs/ZrS2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/incoming/ZrS2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/ZrS2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/scdm-entanglement/inputs/ZrS2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/ZrS2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/ZrS2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 7,
+      "orbital_basis": {
+        "Zr": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -5.643869859136422,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "ZrTe2",
+      "elements": {
+        "Te": 2,
+        "Zr": 1
+      },
+      "formula": "Te2Zr",
+      "reduced_formula": "Te2Zr",
+      "natoms": 3,
+      "norb": 71,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/ZrTe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/ZrTe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/projectability-prospective-six-20261124/dft/ZrTe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/ZrTe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/ZrTe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Zr": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Te": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.639394367805544,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "graphene",
+      "elements": {
+        "C": 2
+      },
+      "formula": "C2",
+      "reduced_formula": "C",
+      "natoms": 2,
+      "norb": 26,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/graphene/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/graphene/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/prospective-generalization-20261130/dft/graphene/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.8954848973884943,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "2d"
+    },
+    {
+      "name": "BrLi",
+      "elements": {
+        "Br": 1,
+        "Li": 1
+      },
+      "formula": "BrLi",
+      "reduced_formula": "BrLi",
+      "natoms": 2,
+      "norb": 28,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/BrLi/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/existing/BrLi",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/BrLi/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/BrLi/preprocessed"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Li": {
+          "0": 3,
+          "1": 2
+        },
+        "Br": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.681005035495516,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "semiconductor_or_insulator"
+    },
+    {
+      "name": "FLi",
+      "elements": {
+        "F": 1,
+        "Li": 1
+      },
+      "formula": "FLi",
+      "reduced_formula": "FLi",
+      "natoms": 2,
+      "norb": 22,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/FLi/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/existing/FLi",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/FLi/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/FLi/preprocessed"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Li": {
+          "0": 3,
+          "1": 2
+        },
+        "F": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -6.3776682421875,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "semiconductor_or_insulator"
+    },
+    {
+      "name": "GaAs",
+      "elements": {
+        "As": 1,
+        "Ga": 1
+      },
+      "formula": "AsGa",
+      "reduced_formula": "AsGa",
+      "natoms": 2,
+      "norb": 38,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/GaAs/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/GaAs/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/GaAs/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Ga": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "As": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.27436667213395,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "semiconductor_or_insulator"
+    },
+    {
+      "name": "HLi",
+      "elements": {
+        "H": 1,
+        "Li": 1
+      },
+      "formula": "HLi",
+      "reduced_formula": "HLi",
+      "natoms": 2,
+      "norb": 14,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/HLi/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/existing/HLi",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/HLi/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/HLi/preprocessed"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Li": {
+          "0": 3,
+          "1": 2
+        },
+        "H": {
+          "0": 2,
+          "1": 1
+        }
+      },
+      "fermi_energy_eV": -7.143192849537828,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "semiconductor_or_insulator"
+    },
+    {
+      "name": "MoS2_bulk",
+      "elements": {
+        "Mo": 2,
+        "S": 4
+      },
+      "formula": "Mo2S4",
+      "reduced_formula": "MoS2",
+      "natoms": 6,
+      "norb": 90,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/MoS2_bulk/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/MoS2_bulk/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/MoS2_bulk/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Mo": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -4.7693045486479315,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "semiconductor_or_insulator"
+    },
+    {
+      "name": "Si",
+      "elements": {
+        "Si": 2
+      },
+      "formula": "Si2",
+      "reduced_formula": "Si",
+      "natoms": 2,
+      "norb": 26,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Si": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -2.7957549903255328,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "semiconductor_or_insulator"
+    },
+    {
+      "name": "Co_NC_101",
+      "elements": {
+        "Co": 2
+      },
+      "formula": "Co2",
+      "reduced_formula": "Co",
+      "natoms": 2,
+      "norb": 72,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": true,
+      "is_spin_polarized": false,
+      "spin_mode": "noncollinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/p15-nc-dft/dock_out_co/Co_NC_101",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/p15-nc-dft/dock_out_co/Co_NC_101"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Co": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.410175401419088,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "family": "soc"
+    },
+    {
+      "name": "Fe_NC_111",
+      "elements": {
+        "Fe": 1
+      },
+      "formula": "Fe",
+      "reduced_formula": "Fe",
+      "natoms": 1,
+      "norb": 36,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": true,
+      "is_spin_polarized": false,
+      "spin_mode": "noncollinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/p15-nc-dft/dock_out/Fe_NC_111",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/p15-nc-dft/dock_out/Fe_NC_111"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Fe": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.579559234873465,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "family": "soc"
+    },
+    {
+      "name": "TBG148",
+      "elements": {
+        "C": 148
+      },
+      "formula": "C148",
+      "reduced_formula": "C",
+      "natoms": 148,
+      "norb": 1924,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/window-1206/TBG148/input"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.8476440882223035,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "supercell_or_defect"
+    },
+    {
+      "name": "W54",
+      "elements": {
+        "W": 54
+      },
+      "formula": "W54",
+      "reduced_formula": "W",
+      "natoms": 54,
+      "norb": 1404,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/W54/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "W": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -6.050093646197788,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "family": "supercell_or_defect"
+    }
+  ],
+  "excluded": [
+    {
+      "name": "Al",
+      "elements": {
+        "Al": 1
+      },
+      "formula": "Al",
+      "reduced_formula": "Al",
+      "natoms": 1,
+      "norb": 18,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Al/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Al/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Al": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.806383604148744,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "AlRe2",
+      "elements": {
+        "Al": 1,
+        "Re": 2
+      },
+      "formula": "AlRe2",
+      "reduced_formula": "AlRe2",
+      "natoms": 3,
+      "norb": 65,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/AlRe2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/AlRe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/AlRe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/AlRe2"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Al": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "Re": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -6.324216313507772,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Au2Y",
+      "elements": {
+        "Y": 1,
+        "Au": 2
+      },
+      "formula": "Au2Y",
+      "reduced_formula": "Au2Y",
+      "natoms": 3,
+      "norb": 71,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/Au2Y",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/existing/Au2Y",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Au2Y/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Au2Y/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/Au2Y"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Au": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "Y": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.155882092515379,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "B2Hf",
+      "elements": {
+        "B": 2,
+        "Hf": 1
+      },
+      "formula": "B2Hf",
+      "reduced_formula": "B2Hf",
+      "natoms": 3,
+      "norb": 52,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/B2Hf/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/B2Hf/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/B2Hf/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Hf": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "B": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -7.877584227488175,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "BiNa",
+      "elements": {
+        "Na": 1,
+        "Bi": 1
+      },
+      "formula": "BiNa",
+      "reduced_formula": "BiNa",
+      "natoms": 2,
+      "norb": 40,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/BiNa",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/BiNa/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/BiNa/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/BiNa"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Bi": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "Na": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -4.561814412740229,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "CaI2",
+      "elements": {
+        "Ca": 1,
+        "I": 2
+      },
+      "formula": "CaI2",
+      "reduced_formula": "CaI2",
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/CaI2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/CaI2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/CaI2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/CaI2"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Ca": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "I": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.701534803445659,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Co",
+      "elements": {
+        "Co": 2
+      },
+      "formula": "Co2",
+      "reduced_formula": "Co",
+      "natoms": 2,
+      "norb": 72,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": true,
+      "spin_mode": "collinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Co/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Co/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Co": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.410963269940957,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "CoPt",
+      "elements": {
+        "Co": 2,
+        "Pt": 2
+      },
+      "formula": "Co2Pt2",
+      "reduced_formula": "CoPt",
+      "natoms": 4,
+      "norb": 144,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": true,
+      "spin_mode": "collinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/CoPt/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/CoPt/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Co": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        },
+        "Pt": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.324831990763212,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Cr",
+      "elements": {
+        "Cr": 2
+      },
+      "formula": "Cr2",
+      "reduced_formula": "Cr",
+      "natoms": 2,
+      "norb": 72,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": true,
+      "spin_mode": "collinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Cr/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Cr/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Cr": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -6.340332434647848,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "F2Ti",
+      "elements": {
+        "Ti": 1,
+        "F": 2
+      },
+      "formula": "F2Ti",
+      "reduced_formula": "F2Ti",
+      "natoms": 3,
+      "norb": 40,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/F2Ti",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/existing/F2Ti",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/F2Ti/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/F2Ti/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/F2Ti"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "F": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "Ti": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.848165838900535,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "FeCo",
+      "elements": {
+        "Fe": 1,
+        "Co": 1
+      },
+      "formula": "CoFe",
+      "reduced_formula": "CoFe",
+      "natoms": 2,
+      "norb": 72,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": true,
+      "spin_mode": "collinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/FeCo/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/FeCo/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Co": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        },
+        "Fe": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.451948533972722,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "GaSe",
+      "elements": {
+        "Ga": 2,
+        "Se": 2
+      },
+      "formula": "Ga2Se2",
+      "reduced_formula": "GaSe",
+      "natoms": 4,
+      "norb": 76,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/GaSe/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025824.w003-GaSe/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025825.w003-GaSe/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/GaSe/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/GaSe/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaSe/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/GaSe/L2_fixed/input_view"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "Ga": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.494718727056447,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "HfS2",
+      "elements": {
+        "Hf": 1,
+        "S": 2
+      },
+      "formula": "HfS2",
+      "reduced_formula": "HfS2",
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/HfS2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025828.w003-HfS2/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025829.w003-HfS2/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/HfS2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/HfS2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/HfS2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/HfS2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "Hf": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.873296713262229,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "InSe",
+      "elements": {
+        "In": 2,
+        "Se": 2
+      },
+      "formula": "In2Se2",
+      "reduced_formula": "InSe",
+      "natoms": 4,
+      "norb": 76,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/InSe/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025834.w003-InSe/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/night-1208/2025835.w003-InSe/input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/InSe/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/InSe/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/InSe/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/InSe/L2_fixed/input_view"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "In": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.7183608970092035,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Na2Se",
+      "elements": {
+        "Na": 2,
+        "Se": 1
+      },
+      "formula": "Na2Se",
+      "reduced_formula": "Na2Se",
+      "natoms": 3,
+      "norb": 47,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Na2Se/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Na2Se/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Na2Se/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Na": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.964601932697299,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Nb",
+      "elements": {
+        "Nb": 2
+      },
+      "formula": "Nb2",
+      "reduced_formula": "Nb",
+      "natoms": 2,
+      "norb": 36,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Nb/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Nb/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Nb": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -7.027089777110062,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Ni",
+      "elements": {
+        "Ni": 1
+      },
+      "formula": "Ni",
+      "reduced_formula": "Ni",
+      "natoms": 1,
+      "norb": 36,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": true,
+      "spin_mode": "collinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Ni/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Ni/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Ni": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -6.173602633141097,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Ni3Al",
+      "elements": {
+        "Al": 1,
+        "Ni": 3
+      },
+      "formula": "AlNi3",
+      "reduced_formula": "AlNi3",
+      "natoms": 4,
+      "norb": 144,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": true,
+      "spin_mode": "collinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Ni3Al/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Ni3Al/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Al": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        },
+        "Ni": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -6.5543665102075535,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "NiAl",
+      "elements": {
+        "Ni": 1,
+        "Al": 1
+      },
+      "formula": "AlNi",
+      "reduced_formula": "AlNi",
+      "natoms": 2,
+      "norb": 36,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/NiAl/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/NiAl/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Al": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        },
+        "Ni": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -6.0390756667073235,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Pd",
+      "elements": {
+        "Pd": 1
+      },
+      "formula": "Pd",
+      "reduced_formula": "Pd",
+      "natoms": 1,
+      "norb": 18,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Pd/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Pd/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Pd": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.702244503384281,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Pt",
+      "elements": {
+        "Pt": 1
+      },
+      "formula": "Pt",
+      "reduced_formula": "Pt",
+      "natoms": 1,
+      "norb": 18,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Pt/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Pt/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Pt": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.546297721502051,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "PtS2",
+      "elements": {
+        "Pt": 1,
+        "S": 2
+      },
+      "formula": "PtS2",
+      "reduced_formula": "PtS2",
+      "natoms": 3,
+      "norb": 66,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/PtS2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/PtS2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/PtS2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/PtS2"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Pt": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.0875458151315165,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "SnS2",
+      "elements": {
+        "S": 2,
+        "Sn": 1
+      },
+      "formula": "S2Sn",
+      "reduced_formula": "S2Sn",
+      "natoms": 3,
+      "norb": 59,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/SnS2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/SnS2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/SnS2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/SnS2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/SnS2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Sn": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -5.661816271087378,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "Ti",
+      "elements": {
+        "Ti": 2
+      },
+      "formula": "Ti2",
+      "reduced_formula": "Ti",
+      "natoms": 2,
+      "norb": 36,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Ti/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/blind-1210/Ti/preprocessed"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Ti": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -6.323258827228867,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "WSe2",
+      "elements": {
+        "Se": 2,
+        "W": 1
+      },
+      "formula": "Se2W",
+      "reduced_formula": "Se2W",
+      "natoms": 3,
+      "norb": 64,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/WSe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/WSe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/WSe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/WSe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/WSe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "W": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.330826691395012,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "ZrSe2",
+      "elements": {
+        "Se": 2,
+        "Zr": 1
+      },
+      "formula": "Se2Zr",
+      "reduced_formula": "Se2Zr",
+      "natoms": 3,
+      "norb": 57,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/ZrSe2/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/ZrSe2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/ZrSe2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/ZrSe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/ZrSe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Zr": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.283692088470576,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "blind_set"
+    },
+    {
+      "name": "1D_chain",
+      "elements": {
+        "C": 2,
+        "H": 2
+      },
+      "formula": "C2H2",
+      "reduced_formula": "CH",
+      "natoms": 4,
+      "norb": 36,
+      "dimension": 1,
+      "periodic_axes": [
+        true,
+        false,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/b1209-dft-yHYkkT/chain-deeph-v1",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/b1209-dft-yHYkkT/chain-deeph-v1"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "H": {
+          "0": 2,
+          "1": 1
+        }
+      },
+      "fermi_energy_eV": -3.597823615750829,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "AgSc",
+      "elements": {
+        "Sc": 1,
+        "Ag": 1
+      },
+      "formula": "AgSc",
+      "reduced_formula": "AgSc",
+      "natoms": 2,
+      "norb": 33,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/AgSc",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/AgSc/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/AgSc/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/AgSc"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Ag": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Sc": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -5.3194711353424875,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "AsB",
+      "elements": {
+        "B": 1,
+        "As": 1
+      },
+      "formula": "AsB",
+      "reduced_formula": "AsB",
+      "natoms": 2,
+      "norb": 32,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/AsB",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/AsB/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/AsB/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/AsB"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "As": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "B": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -4.698046760206043,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "Bi2Se3",
+      "elements": {
+        "Bi": 2,
+        "Se": 3
+      },
+      "formula": "Bi2Se3",
+      "reduced_formula": "Bi2Se3",
+      "natoms": 5,
+      "norb": 190,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": true,
+      "is_spin_polarized": false,
+      "spin_mode": "noncollinear",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task2-soc/dft/Bi2Se3_soc/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task2-soc/dft/Bi2Se3_soc/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task2-soc/dft/Bi2Se3_soc/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Se": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Bi": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.356339704906534,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "CaO",
+      "elements": {
+        "Ca": 1,
+        "O": 1
+      },
+      "formula": "CaO",
+      "reduced_formula": "CaO",
+      "natoms": 2,
+      "norb": 27,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/CaO",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/CaO/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/CaO/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/CaO"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Ca": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "O": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -7.876485754182548,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "Cu4Sc2",
+      "elements": {
+        "Sc": 2,
+        "Cu": 4
+      },
+      "formula": "Cu4Sc2",
+      "reduced_formula": "Cu2Sc",
+      "natoms": 6,
+      "norb": 84,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/Cu4Sc2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Cu4Sc2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Cu4Sc2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/Cu4Sc2"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Cu": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "Sc": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -6.454521989619377,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "Fe",
+      "elements": {
+        "Fe": 2
+      },
+      "formula": "Fe2",
+      "reduced_formula": "Fe",
+      "natoms": 2,
+      "norb": 72,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": true,
+      "spin_mode": "collinear",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/b1209-dft-yHYkkT/Fe-deeph-v1",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/b1209-dft-yHYkkT/Fe-deeph-v1"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "Fe": {
+          "0": 2,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -5.603172041149832,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "GaP",
+      "elements": {
+        "Ga": 1,
+        "P": 1
+      },
+      "formula": "GaP",
+      "reduced_formula": "GaP",
+      "natoms": 2,
+      "norb": 39,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/p3-pos-berry/GaP-deeph-v1",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/p3-pos-berry/GaP-deeph-v1",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/p3-pos-berry/GaP-nopos-in",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/umm-1209-jlH65t/inputs/dft/group/GaP"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "Ga": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "P": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.372273565298939,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "InP",
+      "elements": {
+        "In": 1,
+        "P": 1
+      },
+      "formula": "InP",
+      "reduced_formula": "InP",
+      "natoms": 2,
+      "norb": 39,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/InP",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InP/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InP/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/InP"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "In": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "P": {
+          "0": 2,
+          "1": 2,
+          "2": 1,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.615265038838192,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "InPd",
+      "elements": {
+        "In": 1,
+        "Pd": 1
+      },
+      "formula": "InPd",
+      "reduced_formula": "InPd",
+      "natoms": 2,
+      "norb": 38,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/InPd",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InPd/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/InPd/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/InPd"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "In": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        },
+        "Pd": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.308955612369753,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "MoS2",
+      "elements": {
+        "Mo": 1,
+        "S": 2
+      },
+      "formula": "MoS2",
+      "reduced_formula": "MoS2",
+      "natoms": 3,
+      "norb": 40,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/MoS2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/MoS2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/MoS2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/MoS2/L2_fixed/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/umm-1209-jlH65t/inputs/dft/group/MoS2"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "Mo": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -4.997080610581776,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "MoS74",
+      "elements": {
+        "Mo": 25,
+        "S": 49
+      },
+      "formula": "Mo25S49",
+      "reduced_formula": "Mo25S49",
+      "natoms": 74,
+      "norb": 987,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/MoS74/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Mo": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "S": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -5.214114435072898,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "MoTe2",
+      "elements": {
+        "Mo": 1,
+        "Te": 2
+      },
+      "formula": "MoTe2",
+      "reduced_formula": "MoTe2",
+      "natoms": 3,
+      "norb": 52,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/runs/reproduction/nonsoc/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/campaign-main-midpoint-20261119/inputs/MoTe2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/campaign-smv-only-20261119/inputs/MoTe2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/meta-agent/inputs/MoTe2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/runs/reproduction/nonsoc/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/scdm-entanglement/inputs/MoTe2",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/MoTe2/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/MoTe2/L2_fixed/input_view"
+      ],
+      "duplicate_count": 7,
+      "orbital_basis": {
+        "Mo": {
+          "0": 3,
+          "1": 2,
+          "2": 1
+        },
+        "Te": {
+          "0": 3,
+          "1": 2,
+          "2": 2
+        }
+      },
+      "fermi_energy_eV": -4.139468336370994,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "O2Pb2",
+      "elements": {
+        "O": 2,
+        "Pb": 2
+      },
+      "formula": "O2Pb2",
+      "reduced_formula": "OPb",
+      "natoms": 4,
+      "norb": 78,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/O2Pb2",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/O2Pb2/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/O2Pb2/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/O2Pb2"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "O": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "Pb": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -4.356695745263742,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "Si63",
+      "elements": {
+        "Si": 63
+      },
+      "formula": "Si63",
+      "reduced_formula": "Si",
+      "natoms": 63,
+      "norb": 819,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/preprocessed"
+      ],
+      "duplicate_count": 2,
+      "orbital_basis": {
+        "Si": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -2.847914710247614,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "TBG1084",
+      "elements": {
+        "C": 1084
+      },
+      "formula": "C1084",
+      "reduced_formula": "C",
+      "natoms": 1084,
+      "norb": 14092,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pz-1206/stitch/stitched",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pz-1206/stitch/stitched",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/sparse-m1-1206/inputs/dft/1084",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/sparse-m1-1206/wannier-input",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/window-1206/TBG1084/input"
+      ],
+      "duplicate_count": 4,
+      "orbital_basis": {
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": 0.0,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "TBG11164",
+      "elements": {
+        "C": 11164
+      },
+      "formula": "C11164",
+      "reduced_formula": "C",
+      "natoms": 11164,
+      "norb": 145132,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/fixed1209-ZZwQd0/halo18",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/fixed1209-ZZwQd0/halo18"
+      ],
+      "duplicate_count": 1,
+      "orbital_basis": {
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": 8.3063,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "TBG76",
+      "elements": {
+        "C": 76
+      },
+      "formula": "C76",
+      "reduced_formula": "C",
+      "natoms": 76,
+      "norb": 988,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v0",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/tbg-13p17-20261201/preprocessed",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/cli-1208/retry76/pz",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/tbg-13p17-20261201/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/tbg-13p17-20261201/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/umm-1209-jlH65t/inputs/dft/group/TBG76",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/window-1206/TBG76/input"
+      ],
+      "duplicate_count": 5,
+      "orbital_basis": {
+        "C": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.8482219743268646,
+      "has_position_matrix": false,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "W",
+      "elements": {
+        "W": 1
+      },
+      "formula": "W",
+      "reduced_formula": "W",
+      "natoms": 1,
+      "norb": 26,
+      "dimension": 3,
+      "periodic_axes": [
+        true,
+        true,
+        true
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/W",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/W/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/W/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/W"
+      ],
+      "duplicate_count": 3,
+      "orbital_basis": {
+        "W": {
+          "0": 3,
+          "1": 2,
+          "2": 2,
+          "3": 1
+        }
+      },
+      "fermi_energy_eV": -6.096702734575246,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    },
+    {
+      "name": "hBN",
+      "elements": {
+        "B": 1,
+        "N": 1
+      },
+      "formula": "BN",
+      "reduced_formula": "BN",
+      "natoms": 2,
+      "norb": 26,
+      "dimension": 2,
+      "periodic_axes": [
+        true,
+        true,
+        false
+      ],
+      "has_soc": false,
+      "is_spin_polarized": false,
+      "spin_mode": "spinless",
+      "format": "v1",
+      "formats_available": [
+        "v0",
+        "v1"
+      ],
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/hBN",
+      "all_paths": [
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/deeph-new",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/pos-inputs-1210/hBN",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/hBN/L1_original/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/thesis-6layer-ablation-20261127/materials/hBN/L2_fixed/input_view",
+        "/home/public/dftcourse3/liwensheng/autowannier-data/umm-1209-jlH65t/inputs/dft/group/hBN"
+      ],
+      "duplicate_count": 6,
+      "orbital_basis": {
+        "B": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        },
+        "N": {
+          "0": 2,
+          "1": 2,
+          "2": 1
+        }
+      },
+      "fermi_energy_eV": -3.8302405448071135,
+      "has_position_matrix": true,
+      "complete": true,
+      "missing": [],
+      "exclusion_reason": "dev_set"
+    }
+  ],
+  "raw_openmx_only": [
+    {
+      "name": "Au2Hf2",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Au2Hf2/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "BeO4S",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/BeO4S/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "Cs4O4",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Cs4O4/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "F4H2K2",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/F4H2K2/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "O4Rb4",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/O4Rb4/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "Pt3Y",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Pt3Y/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "S2Ta",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/S2Ta/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "Si2Ta4",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-literature-20261201/dft/Si2Ta4/raw",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "3C-SiC",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-3d-20261203/dft-r1/3C-SiC",
+      "reason": "raw_openmx_only_not_preprocessed"
+    },
+    {
+      "name": "AlP",
+      "path": "/home/public/dftcourse3/liwensheng/autowannier-data/bulk-3d-20261203/dft-r1/AlP",
+      "reason": "raw_openmx_only_not_preprocessed"
+    }
+  ]
+}
