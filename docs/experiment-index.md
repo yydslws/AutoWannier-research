@@ -19,6 +19,7 @@
 | 物性框架与原型 · `agy/aw-next-property-framework`（含 `agy/aw-next-prototype`） | `7d1a1c7`（含 `ae73f31`）：40 项物性计算器、精确重叠 CSR/缓存/g 壳层、统一 `property` CLI、服务器脚本；`w003` 实测 `runtests.jl` PASS、`structured` 26/26、`cli` 80/80、`wt.x` Haldane AHC `193.70 S/cm` 与 `HopTB.jl 0.8.2` `-193.71 S/cm` 吻合理论 `e²/(hc)=193.70 S/cm`；Python 原型 `aw_next build` 在 `MoS2` 通过（1.61 meV），但在默认粗网格下 `hBN`/`MoTe2`/`MoTe2_soc` 为 15.6–26.2 meV，定位为次代原型与物性引擎，不替代 Julia 主求解器 | **已合入主线**（同步修复 2 项集群环境变量测试隔离与 4 项集群外部后端/脚本适配） |
 | [Meta-agent](https://github.com/yydslws/AutoWannier-research/tree/da364586/experiments/meta-agent) · `exp/meta-agent` | 42 个独有提交，含窗口策略、固定初值重叠对照、ZrS2/GaS 调度和 SMV 重启记录 | 保留分支与历史调度证据，按需单点移植，不整支合并 |
 | UMM 对照 · `experiment/umm-1209` | 本地保全 `2952bb4`，4 个独有提交 | 保留独立分支作对照，不并入主线 |
+| [DeepH 方向 A/B/C 探索](research/deeph-abc-exploration.md) · `research/deeph-abc-low-energy` | `w003` `runs-abc-1213`（作业 `2044759–764`、`2044767`、`2044770–772`、`2044776`、`2044778–779`）：方向 A 7 体系零稠密 $S$-metric 降维至 `TBG148`（88,987× 加速，`MoS2` 1.77 meV）与 `TBG148 (3×3×1)` 端到端扫描；方向 B 实时 `DeepH-UMM (Eagle 48M)` 9 材料 8/9 自动通过 AutoWannier（`hBN 0.21`、`AlN 1.41`、`MoS2 0.13`、`WS2 0.60`、`Si 2.75`、`GaAs 3.46`、`GaP 2.31`、`TBG76 2.50 meV`、`Si63 7.28 meV`）及四通道误差分解；方向 C `AlN`/`WS2` 58 构型（DFT + 实时 UMM）$S_{\mathrm{mid}}$ vs $G^{-1/2}$ vs Löwdin 消融、精确零 holonomy 与孤立价带 Pulay 协变导数（误差 `0.5–2.6 meV`） | 保留在独立科研探索分支 `research/deeph-abc-low-energy`，含完整单测与复现脚本，待后续择优并入主线 |
 
 新盲测清单仍只在 X3 分支。开发、验证和盲测按[基准协议](benchmark-protocol.md)隔离。旧盲测集的使用次数按该协议登记。
 

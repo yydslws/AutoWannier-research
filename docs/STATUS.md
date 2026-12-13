@@ -23,5 +23,9 @@
 - **不合入，保留实验记录与原分支**：
   - `agy/qo-proto`（`1071a11`）：`w003` `x1-qo-1211` 全部 15/15 算例结果显示纯 QO 基组误差大且假带多，最优 PDWF 变体亦明显弱于主线 `algo-1210` V 基线，且与 `jobs/job_scdm_entanglement.jl` 存在冲突；保留独立分支与结果记录，不并入主线。
 - **`w003` 现场核查**：`AutoWannier` 及 `X1`/`X2`/`algoL`/`Q`/`V`/`W` 全部 worktree 干净、零未推送改动；队列仅余 2 个历史挂起作业（`2025872`、`2025881`）。
+- **DeepH 三大研究方向探索（`research/deeph-abc-low-energy`，2026-12-13 `w003` 实测）**：详见 [方向 A/B/C 实证报告](research/deeph-abc-exploration.md)——
+  - **方向 A（稀疏 $S$-metric 降维）**：7 体系全通至 `TBG148`（$N_{\mathrm{AO}}=1924\to 8$，240.5× 压缩、88,987× 评估加速、正交残差 `1.1e-14`）；孤立流形 `MoS2` 单次即达 `1.77 meV`，纠缠体系需结合多候选容量自适应。
+  - **方向 B（实时 `DeepH-UMM Eagle 48M` 推理）**：9 个真实材料中 **8/9 自动通过 AutoWannier 5 meV 门禁**（`hBN 0.21`、`AlN 1.41`、`MoS2 0.13`、`WS2 0.60`、`Si 2.75`、`GaAs 3.46`、`GaP 2.31`、`TBG76 2.50 meV`；`Si63 7.28 meV`），四通道分解确认 AutoWannier 降维仅引入 `< 0.2 meV` 端到端增量。
+  - **方向 C（构型连续有效模型与非正交协变导数）**：在 `AlN`/`WS2` 共 58 个 DFT 与实时 UMM 构型上实现 100–600× $d_2$ 平滑、闭环精确零 holonomy，并证实中点稀疏度量 $S_{\mathrm{mid}}$ 优于单边 $G^{-1/2}$ 且孤立价带 Pulay 协变导数误差低至 `0.5–2.6 meV`（0.01%–0.06%）。
 
 下一步推进 1 meV 硬算例与大超胞泛化，并在集群上用新集成的 `dev-lws` 开展端到端物性基准。见[路线图](roadmap.md)、[协作看板](multi-agent/board.md)、[实验索引](experiment-index.md)和[版本表](version-map.md)。
