@@ -100,3 +100,22 @@ See also: [Development Plan](property_development_plan.md) · [Conventions](prop
   - `python3 tools/check_repository.py`: PASS (`exit 0`, checked 17 experiment groups and 143 Markdown documents)
   - `tools/property_benchmark.py --quick --skip-mote2`: PASS (verified clean execution on `9668d96`)
   - **Gate 2 5-shard cold-start review & adversarial probe**: **PASS** across all 5 shards (`R1`, `R2`, `R3`, `C1`, `C2`)
+
+### 2026-12-13 `w003` Cluster Verification & `dev-lws` Integration (`a30f095` / `cee32d9`)
+
+- **Integrated onto `dev-lws`** together with `feat/six-metrics-1212`, opt-in `agy/tail-objective`, and `agy/data-engine` (`agy/qo-proto` preserved unmerged as negative X1 record).
+- **Cluster-discovered fixes applied in `a30f095`**:
+  - Isolated `AW_DOCK` and `env={}` in `test_adapters_and_backends.py` / `test_p2_external_and_refine.py` so cluster env vars do not break negative-path tests.
+  - Added `--project` discovery (`AW_JULIA_PROJECT` / repo `Project.toml`) and updated `prepare_hoptb_inputs` to `HopTB.Hall.getahc(tm, 1, 2, kmesh; Ts=[0.0], μs=[ef])` for real `HopTB.jl 0.8.2`.
+  - Extended `_parse_wanniertools_outputs` to read `sigma_ahc.txt` (`wt.x 2.2.1`) in addition to `sigma_ahc.dat`.
+  - Added honest `postw90.x` `.chk`/`.eig` precheck (returns `execution="unsupported"` instead of `MPI_Abort`).
+  - Wired `target_window_eV` from `report.json` in `scripts/server_cross_validate_backends.py`, DeepH v1 `rlat` fallback in `scripts/server_run_dft_properties.sh`, and inertia-free `target_halfwidth_eV=0.5` default for `sparse_shift_invert` in `scripts/server_run_large_supercell.py`.
+- **Real `w003` Verification Results (`cee32d9`, PBS jobs `2044743` & `2044744`, x86_64 + Intel MKL + Julia 1.10.13 + OpenMX 3.9 + Wannier90 3.1.0 + WannierTools 2.2.1)**:
+  - `tools/check_repository.py`: PASS (`19` experiment groups, `145` Markdown docs).
+  - `julia --project=. tests/release/runtests.jl`: PASS (`exit 0`); `experiments/x2_tail/test_tail_grad.jl`: PASS (`exit 0`).
+  - `tests/structured`: **26/26 PASS**; `tests/cli` (incl. `test_six_metrics`, `test_physics_check`, `test_exact_overlaps`, real `wannier90.x` `test_fewband_contract`): **91/91 PASS**.
+  - `pytest -v autowannier_prototype/tests` (with live `w003` env): **99/99 PASS** (`409.07 s`).
+  - `tools/property_benchmark.py --quick`: PASS (`exit 0`).
+  - `scripts/server_cross_validate_backends.py` on `haldane_2d`: PASS — live `wannier90.x` (`computed`), live `wt.x` AHC **`193.7029 S/cm`** (`reference_validated`), live **`HopTB.jl 0.8.2`** `Hall.getahc = -193.7057 S/cm` (`reference_validated`), matching analytical $e^2/(hc) = 193.7023\text{ S/cm}$ (`c = 20 Å`); `postw90.x` cleanly marked `unsupported` (missing `.chk`/`.eig`); `wannierberri` and `z2pack` remain uninstalled on `w003`.
+  - `scripts/server_cross_validate_backends.py` on real DFT `hBN` (`algo-1210/out/hBN_V` vs `dft/hBN/preprocessed`): **`ao_vs_wannier overall_passed = True`** (6/6 properties `reference_validated`, target-window band RMS **`0.455 meV`**).
+  - `scripts/server_run_dft_properties.sh` on real DeepH v1 `Fe_NC_111`: exact CSR PAO overlaps (`Fe6.0H.pao`, `89` blocks, `nnz = 28836`) passed in `17.5 s` (`b0_passed = True`, max abs error `8.92e-7`).
