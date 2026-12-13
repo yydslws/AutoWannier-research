@@ -112,3 +112,76 @@ end
     @test maximum(norm(w' * w - I) for w in W1) < 1e-13
 end
 
+@testset "Sparse S-metric CRAC-Wannier (zero dense Lowdin S^(1/2)) parity & exactness" begin
+    rng = MersenneTwister(2026121301)
+    nk = 4; nao = 12; nb = 6; nw = 3
+    S0_dense = Matrix{ComplexF64}(I, nao, nao)
+    for i in 1:nao-1
+        v = 0.15 * exp(im * 0.2 * i)
+        S0_dense[i, i+1] = v
+        S0_dense[i+1, i] = conj(v)
+    end
+    dS = zeros(ComplexF64, nao, nao)
+    for i in 1:nao-1
+        v = 0.01 * exp(im * 0.3 * i)
+        dS[i, i+1] = v
+        dS[i+1, i] = conj(v)
+    end
+    S1_dense = S0_dense + dS
+    S0_sp = [sparse(S0_dense) for _ in 1:nk]
+    S1_sp = [sparse(S1_dense) for _ in 1:nk]
+
+    H0 = randn(rng, ComplexF64, nao, nao)
+    H0 = 0.5 * (H0 + H0')
+    f0 = eigen(Hermitian(H0), Hermitian(S0_dense))
+    f1 = eigen(Hermitian(H0 + 0.02 * dS), Hermitian(S1_dense))
+    C0 = [f0.vectors[:, 1:nb] for _ in 1:nk]
+    E0 = [f0.values[1:nb] for _ in 1:nk]
+    C1 = [f1.vectors[:, 1:nb] for _ in 1:nk]
+    E1 = [f1.values[1:nb] for _ in 1:nk]
+
+    U_ref = [Matrix{ComplexF64}(I, nb, nw) for _ in 1:nk]
+    W_ref_ao = ao_frame(C0, U_ref)
+    W_ref_low = lowdin_frame(C0, S0_sp, U_ref)
+
+    M0 = 0.9 * Matrix{ComplexF64}(I, nb, nb)
+    K = [kmesh.KPoint(k, 2, [
+        kmesh.Neighbor(mod1(k + 1, nk), [1.0, 0.0], 0.5, M0),
+        kmesh.Neighbor(mod1(k - 1, nk), [-1.0, 0.0], 0.5, M0')
+    ]) for k in 1:nk]
+
+    P_k = [Diagonal(exp.(im .* randn(rng, nb))) for _ in 1:nk]
+    C0_ph = [C0[k] * P_k[k] for k in 1:nk]
+    K_ph = [kmesh.KPoint(k, 2, [
+        kmesh.Neighbor(mod1(k + 1, nk), [1.0, 0.0], 0.5, P_k[k]' * M0 * P_k[mod1(k + 1, nk)]),
+        kmesh.Neighbor(mod1(k - 1, nk), [-1.0, 0.0], 0.5, P_k[k]' * M0' * P_k[mod1(k - 1, nk)])
+    ]) for k in 1:nk]
+
+    U_sp0, W_sp0, rep_sp0 = optimize_continuous_gauge(
+        K_ph, E0, C0_ph, S0_sp, W_ref_ao;
+        subspace_mode="ref_direct", metric="sparse_s", S_ref=S0_sp, gamma=Inf
+    )
+    @test rep_sp0["metric"] == "sparse_s"
+    @test rep_sp0["orthonormality_error"] < 1e-12
+    @test sparse_s_frame_distance_sq(W_sp0, W_ref_ao, S0_sp; S2=S0_sp) < 1e-12
+    for k in 1:nk
+        @test norm(W_sp0[k]' * S0_sp[k] * W_sp0[k] - I) < 1e-12
+        @test norm(U_sp0[k]' * Diagonal(E0[k]) * U_sp0[k] - U_ref[k]' * Diagonal(E0[k]) * U_ref[k]) < 1e-12
+    end
+
+    U_sp1, W_sp1, _ = optimize_continuous_gauge(
+        K, E1, C1, S1_sp, W_ref_ao;
+        subspace_mode="ref_soft_weighted", metric="sparse_s", S_ref=S0_sp, gamma=Inf
+    )
+    U_lo1, _, _ = optimize_continuous_gauge(
+        K, E1, C1, S1_sp, W_ref_low;
+        subspace_mode="ref_soft_weighted", metric="lowdin", gamma=Inf
+    )
+    for k in 1:nk
+        H_sp = U_sp1[k]' * Diagonal(E1[k]) * U_sp1[k]
+        H_lo = U_lo1[k]' * Diagonal(E1[k]) * U_lo1[k]
+        @test norm(H_sp - H_lo) < 5e-3
+        @test norm(W_sp1[k]' * S1_sp[k] * W_sp1[k] - I) < 1e-12
+    end
+end
+

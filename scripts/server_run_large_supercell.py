@@ -200,6 +200,16 @@ def main(argv: Optional[list[str]] = None) -> int:
             primary_dir,
             cli_overrides=_build_overrides(target_bands),
         )
+        if (
+            not (primary_dir / "wannier90_hr.dat").is_file()
+            and args.target_halfwidth_eV is None
+            and "ERR_EMPTY_WINDOW" in str(rep.get("error") or "")
+        ):
+            # Coarse meshes (e.g. 2x2x1 on honeycomb TBG) may miss the Dirac K-point;
+            # retry once with a wider window only when the user did not pin --target-halfwidth-eV.
+            ov_wide = _build_overrides(target_bands)
+            ov_wide["target_halfwidth_eV"] = max(1.5, float(ov_wide.get("target_halfwidth_eV", 0.5)) * 3.0)
+            rc, rep = build_command(deeph_dir, primary_dir, cli_overrides=ov_wide)
         if not (primary_dir / "wannier90_hr.dat").is_file():
             sys.stderr.write(f"Wannier build failed with exit code {rc}: {rep.get('error') or rep.get('process', {}).get('reason')}\n")
             (out_dir / "supercell_report.json").write_text(json.dumps(json_sanitize(rep), indent=2), encoding="utf-8")

@@ -14,15 +14,17 @@ continuous atomic displacements, lattice strain, and magnetic moment rotations b
 module continuous_gauge
 
 using LinearAlgebra
+using SparseArrays
 using SpecialFunctions
 import Optim
 using ..kmesh
 using ..spread_functional
 using ..maximally_localized
 
-export lowdin_sqrt, lowdin_frame, spin_geodesic_matrix, spin_rotate_frame,
+export lowdin_sqrt, lowdin_frame, ao_frame, sparse_s_overlap,
+       spin_geodesic_matrix, spin_rotate_frame,
        construct_smooth_subspace, optimize_continuous_gauge,
-       post_align_to_reference, frame_distance_sq
+       post_align_to_reference, frame_distance_sq, sparse_s_frame_distance_sq
 
 @inline function polar_factor(A::AbstractMatrix{ComplexF64})
     f = svd(A)
@@ -38,9 +40,47 @@ function lowdin_sqrt(S::AbstractMatrix{ComplexF64})
 end
 
 """Co-moving Lowdin AO Wannier frame W_tilde[k] = S[k]^(1/2) * C[k] * U[k]."""
-function lowdin_frame(C::Vector{Matrix{ComplexF64}}, S::Vector{Matrix{ComplexF64}}, U::Vector{Matrix{ComplexF64}})
+function lowdin_frame(C::Vector{Matrix{ComplexF64}}, S::Vector{<:AbstractMatrix{ComplexF64}}, U::Vector{Matrix{ComplexF64}})
     length(C) == length(S) == length(U) || throw(DimensionMismatch("k-point counts differ"))
-    return [lowdin_sqrt(S[k]) * (C[k] * U[k]) for k in eachindex(C)]
+    return [lowdin_sqrt(Matrix{ComplexF64}(S[k])) * (C[k] * U[k]) for k in eachindex(C)]
+end
+
+"""Sparse-friendly AO Wannier frame W[k] = C[k] * U[k] satisfying W[k]' * S[k] * W[k] == I.
+Avoids O(N_AO^3) dense Lowdin S^(1/2) factorization for large supercells.
+"""
+function ao_frame(C::Vector{Matrix{ComplexF64}}, U::Vector{Matrix{ComplexF64}})
+    length(C) == length(U) || throw(DimensionMismatch("k-point counts differ"))
+    return [C[k] * U[k] for k in eachindex(C)]
+end
+
+"""Cross-configuration overlap A[k] = C[k]' * S_mid[k] * W_ref[k] in sparse O(nnz(S)*nw) cost.
+At lambda == lambda_0 (S == S_ref), this equals C[k]' * S[k] * W_ref[k] = U_ref[k] identically,
+and for small deformations matches the co-moving Lowdin overlap to O(||Delta S||^2) without forming S^(1/2).
+"""
+function sparse_s_overlap(Ck::AbstractMatrix{ComplexF64}, Sk::AbstractMatrix{ComplexF64},
+                          W_ref_k::AbstractMatrix{ComplexF64};
+                          S_ref_k::Union{Nothing,AbstractMatrix{ComplexF64}}=nothing)
+    if S_ref_k === nothing
+        return Ck' * (Sk * W_ref_k)
+    else
+        # Strictly sparse matvecs: 0.5 * (Sk * W_ref_k + S_ref_k * W_ref_k)
+        SW = 0.5 .* (Sk * W_ref_k .+ S_ref_k * W_ref_k)
+        return Ck' * SW
+    end
+end
+
+"""Mean squared S-metric frame distance (1/Nk) sum_k ||W1[k] - W2[k]||_{S_mid}^2 using only sparse S*W matvecs."""
+function sparse_s_frame_distance_sq(W1::Vector{Matrix{ComplexF64}}, W2::Vector{Matrix{ComplexF64}},
+                                    S1::Vector{<:AbstractMatrix{ComplexF64}};
+                                    S2::Union{Nothing,Vector{<:AbstractMatrix{ComplexF64}}}=nothing)
+    nk = length(W1)
+    acc = 0.0
+    for k in 1:nk
+        D = W1[k] - W2[k]
+        SD = S2 === nothing ? (S1[k] * D) : (0.5 .* (S1[k] * D .+ S2[k] * D))
+        acc += max(0.0, real(dot(D, SD)))
+    end
+    return acc / nk
 end
 
 """Geodesic SU(2) spin rotation matrix mapping unit vector m0 -> m1 on the Bloch sphere.
@@ -113,8 +153,10 @@ Modes:
                          of unfrozen rows of (diag(w) * A_ref), avoiding energy-window crossing jumps.
 """
 function construct_smooth_subspace(E::Vector{Vector{Float64}}, C::Vector{Matrix{ComplexF64}},
-                                   S::Vector{Matrix{ComplexF64}}, W_ref::Vector{Matrix{ComplexF64}};
+                                   S::Vector{<:AbstractMatrix{ComplexF64}}, W_ref::Vector{Matrix{ComplexF64}};
                                    mode::String="ref_soft_weighted",
+                                   metric::String="lowdin",
+                                   S_ref::Union{Nothing,Vector{<:AbstractMatrix{ComplexF64}}}=nothing,
                                    mu::Union{Nothing,Float64}=nothing,
                                    sigma::Float64=1.0,
                                    alpha::Float64=10.0,
@@ -122,6 +164,8 @@ function construct_smooth_subspace(E::Vector{Vector{Float64}}, C::Vector{Matrix{
                                    target_count::Int=0)
     mode in ("ref_direct", "ref_soft_weighted", "ref_fixed_frozen") ||
         throw(ArgumentError("Unknown smooth subspace mode: $mode"))
+    metric in ("lowdin", "sparse_s") ||
+        throw(ArgumentError("Unknown frame metric: $metric (expected \"lowdin\" or \"sparse_s\")"))
     nk = length(C)
     nw = size(W_ref[1], 2)
     U0 = Vector{Matrix{ComplexF64}}(undef, nk)
@@ -138,8 +182,13 @@ function construct_smooth_subspace(E::Vector{Vector{Float64}}, C::Vector{Matrix{
 
     for k in 1:nk
         nb = size(C[k], 2)
-        Ssqrt = lowdin_sqrt(S[k])
-        A_ref = C[k]' * (Ssqrt * W_ref[k])  # (nb, nw)
+        if metric == "sparse_s"
+            Sref_k = S_ref === nothing ? nothing : S_ref[k]
+            A_ref = sparse_s_overlap(C[k], S[k], W_ref[k]; S_ref_k=Sref_k)
+        else
+            Ssqrt = lowdin_sqrt(Matrix{ComplexF64}(S[k]))
+            A_ref = C[k]' * (Ssqrt * W_ref[k])  # (nb, nw)
+        end
         sv_raw = svdvals(A_ref)
         min_proj_sv = min(min_proj_sv, minimum(sv_raw))
 
@@ -186,6 +235,7 @@ function construct_smooth_subspace(E::Vector{Vector{Float64}}, C::Vector{Matrix{
 
     audit = Dict(
         "mode" => mode,
+        "metric" => metric,
         "mu_eff" => mu_eff,
         "sigma" => sigma,
         "alpha" => alpha,
@@ -196,17 +246,32 @@ function construct_smooth_subspace(E::Vector{Vector{Float64}}, C::Vector{Matrix{
     return U0, B_ref, audit
 end
 
-"""Post-hoc alignment of an independently optimized U(k) to W_ref(k) in the co-moving Lowdin metric.
+"""Post-hoc alignment of an independently optimized U(k) to W_ref(k) in the co-moving Lowdin or sparse S metric.
 - global_only=false: per-k polar alignment (preserves subspace, may increase spread Omega across basins).
-- global_only=true : single k-independent unitary V = polar(sum_k W_tilde_k' W_ref_k) (preserves Omega exactly).
+- global_only=true : single k-independent unitary V = polar(sum_k M_k) (preserves Omega exactly).
 """
 function post_align_to_reference(U::Vector{Matrix{ComplexF64}}, C::Vector{Matrix{ComplexF64}},
-                                 S::Vector{Matrix{ComplexF64}}, W_ref::Vector{Matrix{ComplexF64}};
-                                 global_only::Bool=false)
-    W_cur = lowdin_frame(C, S, U)
+                                 S::Vector{<:AbstractMatrix{ComplexF64}}, W_ref::Vector{Matrix{ComplexF64}};
+                                 global_only::Bool=false,
+                                 metric::String="lowdin",
+                                 S_ref::Union{Nothing,Vector{<:AbstractMatrix{ComplexF64}}}=nothing)
+    metric in ("lowdin", "sparse_s") || throw(ArgumentError("Unknown frame metric: $metric"))
     nk = length(U)
+    overlaps = Vector{Matrix{ComplexF64}}(undef, nk)
+    if metric == "sparse_s"
+        W_cur = ao_frame(C, U)
+        for k in 1:nk
+            Sref_k = S_ref === nothing ? nothing : S_ref[k]
+            overlaps[k] = sparse_s_overlap(W_cur[k], S[k], W_ref[k]; S_ref_k=Sref_k)
+        end
+    else
+        W_cur = lowdin_frame(C, S, U)
+        for k in 1:nk
+            overlaps[k] = W_cur[k]' * W_ref[k]
+        end
+    end
     if global_only
-        M = sum(W_cur[k]' * W_ref[k] for k in 1:nk)
+        M = sum(overlaps)
         V, smin, _ = polar_factor(M)
         U_aligned = [U[k] * V for k in 1:nk]
         return U_aligned, smin / nk
@@ -214,7 +279,7 @@ function post_align_to_reference(U::Vector{Matrix{ComplexF64}}, C::Vector{Matrix
         U_aligned = Vector{Matrix{ComplexF64}}(undef, nk)
         min_sv = Inf
         for k in 1:nk
-            V, smin, _ = polar_factor(W_cur[k]' * W_ref[k])
+            V, smin, _ = polar_factor(overlaps[k])
             min_sv = min(min_sv, smin)
             U_aligned[k] = U[k] * V
         end
@@ -222,11 +287,16 @@ function post_align_to_reference(U::Vector{Matrix{ComplexF64}}, C::Vector{Matrix
     end
 end
 
-"""End-to-end CRAC-Wannier optimization on a target configuration given reference Lowdin frame W_ref."""
+"""End-to-end CRAC-Wannier optimization on a target configuration given reference frame W_ref.
+Supports `metric="lowdin"` (W_ref = S_ref^(1/2) C_ref U_ref) and `metric="sparse_s"` (W_ref = C_ref U_ref,
+strictly O(nnz(S)*nw) with zero dense S^(1/2) factorization).
+"""
 function optimize_continuous_gauge(K::kmesh.KPoints, E::Vector{Vector{Float64}},
-                                   C::Vector{Matrix{ComplexF64}}, S::Vector{Matrix{ComplexF64}},
+                                   C::Vector{Matrix{ComplexF64}}, S::Vector{<:AbstractMatrix{ComplexF64}},
                                    W_ref::Vector{Matrix{ComplexF64}};
                                    subspace_mode::String="ref_soft_weighted",
+                                   metric::String="lowdin",
+                                   S_ref::Union{Nothing,Vector{<:AbstractMatrix{ComplexF64}}}=nothing,
                                    mu::Union{Nothing,Float64}=nothing,
                                    sigma::Float64=1.0,
                                    alpha::Float64=10.0,
@@ -243,7 +313,8 @@ function optimize_continuous_gauge(K::kmesh.KPoints, E::Vector{Vector{Float64}},
     t0 = time()
     U0, B_ref, sub_audit = construct_smooth_subspace(
         E, C, S, W_ref;
-        mode=subspace_mode, mu=mu, sigma=sigma, alpha=alpha,
+        mode=subspace_mode, metric=metric, S_ref=S_ref,
+        mu=mu, sigma=sigma, alpha=alpha,
         fixed_frozen_count=fixed_frozen_count, target_count=target_count
     )
     nk = length(U0)
@@ -264,9 +335,14 @@ function optimize_continuous_gauge(K::kmesh.KPoints, E::Vector{Vector{Float64}},
         gauge = gauge0
         mlwf_sec = time() - t_mlwf
         U = [U0[k] * gauge[k] for k in 1:nk]
-        W_tilde = lowdin_frame(C, S, U)
+        if metric == "sparse_s"
+            W_out = ao_frame(C, U)
+            anchor_dist = sparse_s_frame_distance_sq(W_out, W_ref, S; S2=S_ref)
+        else
+            W_out = lowdin_frame(C, S, U)
+            anchor_dist = frame_distance_sq(W_out, W_ref)
+        end
         omega_final = spread_functional.get_Omega(K, U; spread_form=spread_form)
-        anchor_dist = frame_distance_sq(W_tilde, W_ref)
         obj_final = anchor_dist
         proj_grad_inf = 0.0
         n_iters = 0
@@ -297,9 +373,14 @@ function optimize_continuous_gauge(K::kmesh.KPoints, E::Vector{Vector{Float64}},
         end
 
         U = [U0[k] * gauge[k] for k in 1:nk]
-        W_tilde = lowdin_frame(C, S, U)
+        if metric == "sparse_s"
+            W_out = ao_frame(C, U)
+            anchor_dist = sparse_s_frame_distance_sq(W_out, W_ref, S; S2=S_ref)
+        else
+            W_out = lowdin_frame(C, S, U)
+            anchor_dist = frame_distance_sq(W_out, W_ref)
+        end
         omega_final = spread_functional.get_Omega(K, U; spread_form=spread_form)
-        anchor_dist = frame_distance_sq(W_tilde, W_ref)
         n_iters = Optim.iterations(res)
         is_conv = proj_grad_inf <= g_tol
     end
@@ -307,6 +388,7 @@ function optimize_continuous_gauge(K::kmesh.KPoints, E::Vector{Vector{Float64}},
 
     report = Dict(
         "subspace" => sub_audit,
+        "metric" => metric,
         "gamma" => gamma,
         "Omega" => omega_final,
         "objective" => obj_final,
@@ -318,7 +400,7 @@ function optimize_continuous_gauge(K::kmesh.KPoints, E::Vector{Vector{Float64}},
         "total_seconds" => time() - t0,
         "orthonormality_error" => orth_err,
     )
-    return U, W_tilde, report
+    return U, W_out, report
 end
 
 end # module continuous_gauge
