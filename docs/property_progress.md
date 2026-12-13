@@ -73,7 +73,7 @@ See also: [Development Plan](property_development_plan.md) · [Conventions](prop
 
 ## Milestone P3 — Unified `property` CLI, Level 3 Benchmarks, Server Scripts & Final Docs
 
-- **Status**: Implemented + Gate 2 repairs applied; pending local commit on `agy/aw-next-prototype` (on top of P2 `732e79b`).
+- **P3 local commit**: `9668d96`
 - **Implemented modules & scripts**:
   - `autowannier_prototype/aw_next/{cli,config,pipeline}.py`: unified `property` CLI subcommand (`--properties`, `--fermi-energy`, `--kmesh`, `--tau-s`, `--spin-down`, `--ao`, `--compare-ao`, `--out-dir`, `--out`, `--formats`, `--strict`) with structured JSON, CSV, HDF5 (with `.npz` fallback when `h5py` is absent), `plot_data`, and `repro_config` exports; plus `build --target-property <prop>` and `--auto-refine` wired into `parse_target_spec` / `resolve_build_config` / `build_command`.
   - `autowannier`: updated POSIX shell wrapper to route `autowannier property ...` to `python3 -m aw_next property ...` cleanly without requiring `julia`.
@@ -94,8 +94,9 @@ See also: [Development Plan](property_development_plan.md) · [Conventions](prop
     - Core property calculators (`bands`, `dos`, `boltzmann_crta`, `berry_curvature_grid`, `ahc`, `linear_optics`, `quantum_metric_qgt`): all complete in `< 0.85 s` and `< 85 MiB` peak heap on both `massive_dirac_2d` ($n_w = 2$) and `MoTe2_AO_52` ($n_{\text{ao}} = 52$).
 - **Local Blockers**:
   - `julia`, `wannier90.x`, `postw90.x`, `wt.x`, `wannierberri`, `z2pack`, `pythtb`, `tbmodels`, `ase`, MKL Pardiso, and PETSc/SLEPc remain absent locally; `tests/MoTe2*/preprocessed` omit `.pao` and `openmx.dat`; remote `w003` cluster paths in `docs/data-locations.json` are unreachable locally.
-- **P3 Verification (`145/145` passing tests + repository check)**:
-  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -q autowannier_prototype/tests`: PASS (`99 passed`: 86 P0-P2 + 1 P2-P3 test + 4 P3 in `test_p3_cli_benchmarks_and_scripts.py` + 8 Gate 2 regressions in `test_gate2_regressions.py` covering `effective_mass_at` hexagonal/skewed lattice fix, `layer_valley_analysis` `n_reg==0` guard, 1D SHG `nm^3/V` scale, non-orthogonal `r_deriv` & `orbital_magnetization`, `PropertyStatus.operator_quality` propagation, `cross_validate_ao_vs_wannier` canonical key alignment, `AW_EXACT_OVERLAPS_H5` auto-refine wiring, and `server_run_large_supercell.py` flag forwarding)
-  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest discover -s tests/structured -v`: PASS (`26 passed`)
-  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m unittest tests/cli/test_physics_check.py tests/cli/test_exact_overlaps.py tests/cli/test_configuration.py tests/cli/test_check_repository.py -v`: PASS (`20 passed`: `7` `test_physics_check.py` + `8` `test_exact_overlaps.py` + `2` `test_configuration.py` + `3` `test_check_repository.py`)
+- **P3 & Gate 1 / Gate 2 Verification (`9668d96`, `145/145` passing tests + benchmark + 5-shard review)**:
+  - `PYTHONPATH="$PWD/autowannier_prototype:$PWD" /Users/yydslws/Desktop/课题研究/AutoWannier-research-workspace/autowannier_prototype/.venv/bin/python -m pytest -q autowannier_prototype/tests`: PASS (`99/99 passed`: 86 P0-P2 + 1 P2-P3 test + 4 P3 in `test_p3_cli_benchmarks_and_scripts.py` + 8 Gate 2 regressions in `test_gate2_regressions.py` covering `effective_mass_at` hexagonal/skewed lattice fix, `layer_valley_analysis` `n_reg==0` guard, 1D SHG `nm^3/V` scale, non-orthogonal `r_deriv` & `orbital_magnetization`, `PropertyStatus.operator_quality` propagation, `cross_validate_ao_vs_wannier` canonical key alignment, `AW_EXACT_OVERLAPS_H5` auto-refine wiring, and `server_run_large_supercell.py` flag forwarding)
+  - `unittest` (`tests/structured` + canonical `tests/cli` suites `test_physics_check.py`, `test_exact_overlaps.py`, `test_configuration.py`, `test_check_repository.py`): PASS (`46/46 passed`: `26` `tests/structured` + `20` canonical `tests/cli`)
   - `python3 tools/check_repository.py`: PASS (`exit 0`, checked 17 experiment groups and 143 Markdown documents)
+  - `tools/property_benchmark.py --quick --skip-mote2`: PASS (verified clean execution on `9668d96`)
+  - **Gate 2 5-shard cold-start review & adversarial probe**: **PASS** across all 5 shards (`R1`, `R2`, `R3`, `C1`, `C2`)
