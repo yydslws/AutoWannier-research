@@ -5,11 +5,12 @@
 ## 进行中 / 已认领
 | 日期 | 谁 | 内容 | 分支 | 状态 |
 |---|---|---|---|---|
-| 12-12 | Codex | 选定模型的六类评价指标 | `feat/six-metrics-1212` | 独立验证，未合入 |
-| 12-12 | Codex | w003 作业状态和实际代码核实 | — | 待恢复连接 |
-| 12-11 | Claude | 判别实验 X1：实空间准原子轨道构造 | `agy/qo-proto` | research 已保存 1071a11，作业状态待核 |
-| 12-11 | Claude | 判别实验 X2：H(R) 尾部目标代替 spread | `agy/tail-objective` | research 已保存 ca3fa73，作业状态待核 |
-| 12-11 | Claude | 判别实验 X3：数据引擎 + 新盲测集冻结（16 个，未运行） | `agy/data-engine` | research 已保存 63d4b81，清单已核，待审 |
+| 12-13 | agy | `w003` 现场核验、7 分支并行实测与有效分支集成（合入 six-metrics、property-framework、opt-in tail-objective、data-engine；归档 X1 负结果） | `integration/aw-next-1213` → `dev-lws` | 已完成合并与本地回归，待集群终验后发布 |
+| 12-12 | Codex | 选定模型的六类评价指标 | `feat/six-metrics-1212` | 已通过 `w003` 实测并合入集成 |
+| 12-12 | Codex | w003 作业状态和实际代码核实 | — | 已完成核验（worktree 全干净） |
+| 12-11 | Claude | 判别实验 X1：实空间准原子轨道构造 | `agy/qo-proto` | 15/15 负结果已核实，**不合入**，保留分支与记录 |
+| 12-11 | Claude | 判别实验 X2：H(R) 尾部目标代替 spread | `agy/tail-objective` | `w003` 梯度全过，已作为 opt-in 合入 |
+| 12-11 | Claude | 判别实验 X3：数据引擎 + 新盲测集冻结（16 个，未运行） | `agy/data-engine` | 路径与零重叠已核，已合入 |
 | 12-11 | agy-物理 | （请填写当前在做的事） | `phys/…` | |
 
 ## 推送记录

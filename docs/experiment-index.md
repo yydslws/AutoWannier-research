@@ -1,22 +1,24 @@
 # 实验索引
 
-2026-12-12 快照。集成版本见[版本表](version-map.md)，能力判据见[能力矩阵](capability-matrix.md)。分支以 [research](https://github.com/yydslws/AutoWannier-research/branches) 为准。下表的提交是可恢复的源码或归档入口。仅在原始记录明确时填写运行提交；缺失的 PBS 号、版本、最终结果与路径统一待 w003 恢复后核实。
+2026-12-13 更新（已完成 `w003` 现场核验与分支集成）。集成版本见[版本表](version-map.md)，能力判据见[能力矩阵](capability-matrix.md)。分支以 [research](https://github.com/yydslws/AutoWannier-research/branches) 为准。下表的提交是可恢复的源码或归档入口。
 
 ## 阅读顺序
 
 [当前进展](STATUS.md) · [37 项任务的容差与通道](benchmark-tasks.md) · [研究历程](progress-history.md) · [实验目录与旧协议](../experiments/README.md)。历史分析中的“盲测 37”采用原登记简称，比较前请核对任务分母。
 
-## 在研工作
+## 在研工作与 2026-12-13 `w003` 核验处置
 
-三条 agy 分支共同基于 2712c1a。下列 PBS 号来自断联前的队列记录，目录相对于 w003 的 autowannier-data。没有把实验功能合入 dev-lws。
+三条 agy 判别分支共同基于 `2712c1a`，2026-12-13 恢复 `w003` 连接后已逐项核对运行目录、日志与单测结果，并据此执行集成或归档：
 
-| 课题与源码 | 任务、数据和证据 | 处理意见 |
+| 课题与源码 | 任务、数据和 `w003` 实测证据 | 处置决定 |
 |---|---|---|
-| [X1 准原子轨道](https://github.com/yydslws/AutoWannier-research/tree/1071a111/experiments/qo) · agy/qo-proto | x1-qo-1211，2033716、2035749；QO 初始化及恢复运行 | 比对 09c116a 和 1071a11 的作业脚本。主线也改过 fewband.jl 和 job_scdm_entanglement.jl，先复核两处调用，再评估收益 |
-| [X2/X2b 实空间尾部](https://github.com/yydslws/AutoWannier-research/tree/ca3fa737/experiments/x2_tail) · agy/tail-objective | x2-tail-1211，2033715、2035717；x2b-tail-1211 作业号待核。e4a4c0e 修正能带截取，ca3fa73 增加三方案选择 | 区分修正前后数据；核对梯度测试与选择集，暂不替换默认目标 |
-| [X3 数据引擎](https://github.com/yydslws/AutoWannier-research/tree/63d4b81c/experiments/data-engine) · agy/data-engine | 63d4b81，开发批次 25 例，auto / 5 meV；已有 KMV 319 行、X3 118 行记录，行数不代表通过数 | 两清单名称和路径交集均为空。冻结的 16 例仅检查成员元数据，未运行。合入前复核数据来源和提取口径 |
-| [Meta-agent](https://github.com/yydslws/AutoWannier-research/tree/da364586/experiments/meta-agent) · exp/meta-agent | 42 个独有提交，含窗口策略、固定初值重叠对照、ZrS2/GaS 调度和 SMV 重启记录 | 保留实验与调度证据。涉及旧版 window_search 和两个 jobs 驱动，按需求单独移植，不整支合并 |
-| UMM 对照 · experiment/umm-1209 | 本地保全 2952bb4，4 个独有提交，包括对照脚本、网格选择与失败后续跑 | 按分支单独复查，与 [P14](progress-history.md) 的实测版本分开 |
+| [X1 准原子轨道](https://github.com/yydslws/AutoWannier-research/tree/1071a111/experiments/qo) · `agy/qo-proto` | `x1-qo-1211`（`job_x1_qo` 跑完 14/15 触 3h walltime，`job_x1_qo_cu4sc2` 补齐 `Cu4Sc2`），`all_qo_summary.json` 含 15/15 完整记录；`w003` 复测 `test_qo_unit.jl` 与 `runtests.jl` 全过。纯最小价态 `a_min_val` 误差 23–1121 meV 且大量假带，最优 0 假带变体（`b_pdwf_*`：`Fe_up` 3.019、`Cu4Sc2` 6.179、`InPd` 33.388 meV）显著弱于主线 `algo-1210` V 基线（15/15，0.008–4.596 meV） | **不合入主线**（负结果 + `jobs/job_scdm_entanglement.jl` 冲突）；保留 `agy/qo-proto` 分支与 `w003` `x1-qo-1211` 原始数据作负实验证据 |
+| [X2/X2b 实空间尾部](../experiments/x2_tail) · `agy/tail-objective` | `x2-tail-1211` 5/5 完成（`W` 3.758→1.576、`AgSc` 1.856→1.027、`InPd` 3.083→2.507、`Cu4Sc2` 4.596→3.824，`O2Pb2` 4.407→4.627）；`x2b-tail-1211` 双作业触 6h walltime 共完成 7/44（`TBG148` 26.90→16.06 假带 33→23、`Si` 10.39→7.00、`Bi2Se3_SOC` 0.597→0.187、`InP` 0.727→0.163、`ZnPS3` 0.204→0.193；`MoS2`/`MoTe2_SOC` 由选择集安全退回起点）；`w003` 复测 `test_tail_grad.jl` 全过（`exit=0`） | **已作为 opt-in 合入主线**（`tail_objective.jl` + `experiments/x2_tail/`），不改动默认 spread 目标，仅作带选择集兜底的可选精炼 |
+| [X3 数据引擎](../experiments/data-engine) · `agy/data-engine` | `x3-data-1211` `batch1` 25 例已完成（22/25 通过 5 meV；未过：`TBG148` 26.90、`Fe_NC_111` 10.40、`Si` 10.39 meV）；`records_KMV.jsonl` 319 行、`records_x3_batch1.jsonl` 118 行；`w003` 核查 `batch1` 25/25 与冻结盲测 `blind-new-1211.json` 16/16 路径全存在、零重叠（新盲测未运行） | **已合入主线**（`experiments/data-engine/`），并在 `tools/check_repository.py` 与 `tools/experiment-artifacts.txt` 登记 |
+| 六类评价指标 · `feat/six-metrics-1212` | `cc63882`：`w003` 实测 `runtests.jl` PASS、`structured` 26/26、`cli` 80/80（含真实 `wannier90.x`）、`hBN` 端到端通过（`target_rms=0.432 meV`，0 假带，`spread_mean=0.847`） | **已合入主线** |
+| 物性框架与原型 · `agy/aw-next-property-framework`（含 `agy/aw-next-prototype`） | `7d1a1c7`（含 `ae73f31`）：40 项物性计算器、精确重叠 CSR/缓存/g 壳层、统一 `property` CLI、服务器脚本；`w003` 实测 `runtests.jl` PASS、`structured` 26/26、`cli` 80/80、`wt.x` Haldane AHC `193.70 S/cm` 与 `HopTB.jl 0.8.2` `-193.71 S/cm` 吻合理论 `e²/(hc)=193.70 S/cm`；Python 原型 `aw_next build` 在 `MoS2` 通过（1.61 meV），但在默认粗网格下 `hBN`/`MoTe2`/`MoTe2_soc` 为 15.6–26.2 meV，定位为次代原型与物性引擎，不替代 Julia 主求解器 | **已合入主线**（同步修复 2 项集群环境变量测试隔离与 4 项集群外部后端/脚本适配） |
+| [Meta-agent](https://github.com/yydslws/AutoWannier-research/tree/da364586/experiments/meta-agent) · `exp/meta-agent` | 42 个独有提交，含窗口策略、固定初值重叠对照、ZrS2/GaS 调度和 SMV 重启记录 | 保留分支与历史调度证据，按需单点移植，不整支合并 |
+| UMM 对照 · `experiment/umm-1209` | 本地保全 `2952bb4`，4 个独有提交 | 保留独立分支作对照，不并入主线 |
 
 新盲测清单仍只在 X3 分支。开发、验证和盲测按[基准协议](benchmark-protocol.md)隔离。旧盲测集的使用次数按该协议登记。
 
