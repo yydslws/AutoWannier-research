@@ -688,6 +688,7 @@ def property_command(
     formats: Sequence[str] = ("json", "csv", "hdf5"),
     strict: bool = False,
     compare_ao: Optional[str | Path] = None,
+    backend: str = "auto",
     **kwargs: Any,
 ) -> tuple[int, dict[str, Any]]:
     """Unified property calculation, AO cross-validation, and structured export pipeline."""
@@ -736,6 +737,56 @@ def property_command(
         if out_json is not None:
             Path(out_json).write_text(json.dumps(payload, indent=2), encoding="utf-8")
         return EXIT_FAILED, payload
+
+    backend_req = str(backend or "auto").strip().lower()
+    if backend_req not in ("auto", "external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack", "native"):
+        return EXIT_USAGE, {"status": "usage_error", "error_code": ERR_USAGE, "reason": f"Unsupported --backend {backend!r}"}
+
+    external_backend_report: Optional[dict[str, Any]] = None
+    if backend_req in ("external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack"):
+        from .backends.external import detect_external_backends, run_external_backend
+
+        det = detect_external_backends(probe_versions=False)
+        if backend_req == "external":
+            pref_order = ("wannierberri", "postw90", "hoptb", "wanniertools", "z2pack")
+            chosen_ext = next((b for b in pref_order if det["backends"][b]["available"]), "wannierberri")
+        else:
+            chosen_ext = backend_req
+        ext_out = (Path(out_dir) / f"external_{chosen_ext}") if out_dir is not None else None
+        task_hint = "dos" if any("dos" in p for p in prop_list) else "ahc"
+        ext_res = run_external_backend(
+            chosen_ext,
+            model,
+            out_dir=ext_out,
+            fermi_energy_eV=model.fermi_energy_eV,
+            kmesh=kmesh,
+            task=task_hint,
+        )
+        external_backend_report = {
+            "requested": backend_req,
+            "selected": chosen_ext,
+            "detection": det["summary"],
+            "result": ext_res,
+        }
+        if backend_req != "auto":
+            report_ext = json_sanitize({
+                "model_dir": str(Path(model_dir).resolve()),
+                "num_wann": model.num_wann,
+                "dimension": model.dimension,
+                "periodic_axes": list(model.periodic_axes),
+                "spin_mode": model.spin_mode.value,
+                "fermi_energy_eV": model.fermi_energy_eV,
+                "backend": chosen_ext,
+                "external_backend": external_backend_report,
+                "status": ext_res["status"],
+            })
+            if out_json is not None:
+                Path(out_json).write_text(json.dumps(report_ext, indent=2), encoding="utf-8")
+            st_ext = PropertyStatus(**ext_res["status"])
+            rc_ext = 0
+            if strict and st_ext.execution in ("failed", "unsupported"):
+                rc_ext = EXIT_QUALITY_FAILED
+            return rc_ext, report_ext
 
     results: dict[str, dict[str, Any]] = {}
     statuses: list[PropertyStatus] = []
@@ -893,6 +944,8 @@ def property_command(
     report: dict[str, Any] = json_sanitize({
         "model_dir": str(Path(model_dir).resolve()),
         "ao_dir": str(Path(ao_dir).resolve()) if ao_dir is not None else None,
+        "backend": backend_req,
+        "external_backend": external_backend_report,
         "num_wann": model.num_wann,
         "dimension": model.dimension,
         "periodic_axes": list(model.periodic_axes),

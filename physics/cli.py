@@ -64,6 +64,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_prop.add_argument("--out-dir", dest="out_dir", default=None, help="Export structured JSON/CSV/HDF5/plot_data/repro_config into directory")
     p_prop.add_argument("--out", dest="out_json", default=None, help="Write JSON report path")
     p_prop.add_argument("--formats", default="json,csv,hdf5", help="Comma-separated export formats: json,csv,hdf5")
+    p_prop.add_argument(
+        "--backend",
+        default="auto",
+        choices=["auto", "external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack", "native"],
+        help="Property backend: prefer mature external packages (wannierberri/postw90/wanniertools/hoptb/z2pack) over native diagnostics",
+    )
     p_prop.add_argument("--strict", action="store_true", help="Exit 3 if any property has missing_operators, not_converged, failed, or validation failure")
 
     return parser
@@ -118,6 +124,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             formats=formats,
             strict=args.strict,
             compare_ao=args.compare_ao,
+            backend=args.backend,
             cli_argv=list(sys.argv[1:]) if argv is None else list(argv),
         )
         if rc == EXIT_USAGE:

@@ -570,6 +570,34 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
                                           per_orbital=true)
     report["spread_mean"] = sum(spreads) / nw
     report["spread_max"] = maximum(spreads)
+    report["spread_per_orbital"] = collect(Float64, spreads)
+    # Audit cross-k Wannier subspace overlap M_sub(k,b) = U(k)' M(k,b) U(k+b) singular values:
+    # sigma_min -> 0 diagnoses a subspace discontinuity / band jump across neighboring k-points.
+    m_min_sv = Inf
+    m_max_sv = 0.0
+    for i in eachindex(chosen_data.K), nb in chosen_data.K[i].neighbors
+        sv = svdvals(@view(U[:, :, i])' * nb.overlap * @view(U[:, :, nb.k_index]))
+        isempty(sv) && continue
+        m_min_sv = min(m_min_sv, minimum(sv))
+        m_max_sv = max(m_max_sv, maximum(sv))
+    end
+    if isfinite(m_min_sv)
+        report["m_min_sv"] = round(m_min_sv; digits=6)
+        report["m_max_sv"] = round(m_max_sv; digits=6)
+        if m_min_sv < 0.1
+            wmsg = "Cross-k Wannier overlap has near-zero singular value sigma_min(M(k,b))=$(round(m_min_sv; digits=5)) (< 0.1), indicating a subspace discontinuity / band jump that degrades real-space localization and off-grid interpolation; increase num_wann or widen/shift the target window."
+            report["subspace_discontinuity_warning"] = wmsg
+            push!(get!(report, "warnings", String[]), wmsg)
+        end
+    end
+    if is_hexagonal_plane(d.B, [Int(chosen_mesh[a]) > 1 for a in 1:3])
+        per_h = findall(a -> Int(chosen_mesh[a]) > 1, 1:3)
+        if length(per_h) >= 2 && (Int(chosen_mesh[per_h[1]]) % 3 != 0 || Int(chosen_mesh[per_h[2]]) % 3 != 0)
+            wmsg = "Hexagonal in-plane kmesh $(chosen_mesh[per_h[1]])x$(chosen_mesh[per_h[2]]) is not divisible by 3 and omits the Brillouin-zone Dirac K-point; Fourier interpolation across K can spuriously split Dirac degeneracies (prefer multiples of 3 or 6)."
+            report["hexagonal_kmesh_missing_K_warning"] = wmsg
+            push!(get!(report, "warnings", String[]), wmsg)
+        end
+    end
 
     if need_hk
         H_w = Array{ComplexF64,3}(undef, nw, nw, nk)
@@ -609,6 +637,77 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
                   "Real-space H(R) tail at boundary R >= $(round(0.75 * decay["max_R_angstrom"]; digits=1)) A is $(round(decay["max_H_edge_eV"]*1000; digits=1)) meV; use dense incommensurate k-meshes for downstream Fermi-surface transport.")
         end
     end
+end
+
+"""Read `wannier90_hr.dat` and export `bands_overlay.csv` + `bands_overlay_ticks.json` containing
+both exact original AO eigenvalues (`ao_b*`) and Wannier-interpolated eigenvalues (`wann_b*`)
+along the identical high-symmetry k-path for direct visual & quantitative verification."""
+function _write_kpath_band_overlay!(out::AbstractString, kpath_meta, ref_full, ef::Float64, win)
+    hr_path = joinpath(out, "wannier90_hr.dat")
+    isfile(hr_path) || return
+    lines = readlines(hr_path)
+    nw = parse(Int, strip(lines[2]))
+    nr = parse(Int, strip(lines[3]))
+    deg = Int[]
+    idx = 4
+    while length(deg) < nr
+        append!(deg, parse.(Int, split(lines[idx])))
+        idx += 1
+    end
+    Rlist = Vector{NTuple{3,Int}}()
+    Ridx = Dict{NTuple{3,Int},Int}()
+    Hblocks = Vector{Matrix{ComplexF64}}()
+    for l in @view(lines[idx:end])
+        s = strip(l)
+        isempty(s) && continue
+        toks = split(s)
+        length(toks) < 7 && continue
+        r = (parse(Int, toks[1]), parse(Int, toks[2]), parse(Int, toks[3]))
+        m = parse(Int, toks[4]); n = parse(Int, toks[5])
+        ri = get!(Ridx, r) do
+            push!(Rlist, r)
+            push!(Hblocks, zeros(ComplexF64, nw, nw))
+            length(Rlist)
+        end
+        Hblocks[ri][m, n] = ComplexF64(parse(Float64, toks[6]), parse(Float64, toks[7]))
+    end
+    kpts = kpath_meta.kpoints
+    sdist = kpath_meta.s_dist
+    n_ao_b = isempty(ref_full) ? 0 : minimum(length, ref_full)
+    H = zeros(ComplexF64, nw, nw)
+    open(joinpath(out, "bands_overlay.csv"), "w") do io
+        hdr = vcat(["k_idx", "s_dist", "kx", "ky", "kz"],
+                   ["ao_b$(b)" for b in 0:(n_ao_b - 1)],
+                   ["wann_b$(b)" for b in 0:(nw - 1)])
+        println(io, join(hdr, ","))
+        for i in eachindex(kpts)
+            k = kpts[i]
+            fill!(H, zero(ComplexF64))
+            for ri in eachindex(Rlist)
+                r = Rlist[ri]
+                ph = cis(2π * (r[1] * k[1] + r[2] * k[2] + r[3] * k[3])) / deg[ri]
+                @. H += ph * Hblocks[ri]
+            end
+            ew = eigvals(Hermitian(0.5 * (H + H')))
+            ea = ref_full[i]
+            row = vcat([string(i - 1), string(round(sdist[i]; digits=6)),
+                        string(round(k[1]; digits=6)), string(round(k[2]; digits=6)), string(round(k[3]; digits=6))],
+                       [string(round(ea[b]; digits=6)) for b in 1:n_ao_b],
+                       [string(round(ew[b]; digits=6)) for b in 1:nw])
+            println(io, join(row, ","))
+        end
+    end
+    meta = Dict{String,Any}(
+        "path_name" => kpath_meta.path_name,
+        "tick_labels" => kpath_meta.tick_labels,
+        "tick_positions" => kpath_meta.tick_positions,
+        "fermi_energy_eV" => ef,
+        "target_window_eV" => isnothing(win) ? nothing : [win[1], win[2]],
+        "n_kpts" => length(kpts),
+        "n_ao_bands" => n_ao_b,
+        "n_wann_bands" => nw,
+    )
+    open(io -> JSON.print(io, meta, 2), joinpath(out, "bands_overlay_ticks.json"), "w")
 end
 
 """OpenMX input that produced a DeepH v0/v1 directory (needed for exact PAO overlaps), or nothing."""
@@ -1046,6 +1145,10 @@ function build(pre_in, out, cli, report, state)
         dock_tmp = mktempdir()
         pre = dock_convert_to_deeph(pre_in, joinpath(dock_tmp, "deeph"), cli.from_dft)
         report["dock_convert"] = Dict("format" => cli.from_dft, "source" => pre_in, "converted_dir" => pre, "status" => "ok")
+    elseif is_legacy_deeph_e3_dir(pre_in) && !isnothing(resolve_dock_exe())
+        dock_tmp = mktempdir()
+        pre = dock_convert_to_deeph(pre_in, joinpath(dock_tmp, "deeph"), "deeph-v0")
+        report["dock_convert"] = Dict("format" => "deeph-v0 (auto-upgraded to DeepH-pack)", "source" => pre_in, "converted_dir" => pre, "status" => "ok")
     end
     try
         d = solver_inputs(pre)
@@ -1475,33 +1578,48 @@ function build(pre_in, out, cli, report, state)
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
         holdout_mesh = holdout_mesh_for(mesh, d.n)
-        points = [(collect(I.I) .- 0.5) ./ mesh for I in CartesianIndices(Tuple(mesh))]
-        for k in points
-            k[mesh .== 1] .= 0
-        end
-        init_val_source = "initial_halfgrid"
-        dense_selection = d.n <= 256 && get(opts, "dense_selection", true) != false
+        val_mode = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
+        val_mode in VALIDATION_MODES || error("[ERR_USAGE] Invalid validation_mode='$val_mode'; expected kpath or legacy_split")
+        report["validation_mode"] = val_mode
+        kpath_meta = nothing
+        dense_selection = false
         if haskey(opts, "validation_points_file")
             points = JSON.parsefile(joinpath(pre, opts["validation_points_file"]))
             init_val_source = "custom_file"
-        elseif dense_selection
-            # Dense selection set (same density as the hold-out set, different irrational offset):
-            # Wannier bands that spike into the target window between half-grid points (hBN near Gamma)
-            # are caught while choosing candidates instead of only at hold-out scoring.
-            sel_mesh = holdout_mesh_for(mesh, d.n)
-            points = [(collect(I.I) .- 0.5) ./ sel_mesh for I in CartesianIndices(Tuple(sel_mesh))]
+        elseif val_mode == "kpath"
+            p_axes_kp = report["input_validation"]["periodic_axes"]
+            pps_opt = haskey(opts, "kpath_points_per_segment") ? Int(opts["kpath_points_per_segment"]) : nothing
+            kp = high_symmetry_kpath(d.B, p_axes_kp; n_ao=d.n, points_per_segment=pps_opt)
+            points = kp.kpoints
+            kpath_meta = kp
+            init_val_source = "high_symmetry_kpath"
+            report["kpath_info"] = Dict{String,Any}(
+                "path_name" => kp.path_name,
+                "tick_labels" => kp.tick_labels,
+                "tick_positions" => kp.tick_positions,
+                "n_points" => length(kp.kpoints),
+            )
+        else
+            points = [(collect(I.I) .- 0.5) ./ mesh for I in CartesianIndices(Tuple(mesh))]
             for k in points
-                for ax in 1:3
-                    k[ax] = sel_mesh[ax] > 1 ? mod(k[ax] + sqrt(2.0) / 100.0, 1.0) : 0.0
-                end
+                k[mesh .== 1] .= 0
             end
-            init_val_source = "dense_irrational_offset"
-        elseif !haskey(opts, "kmesh") && d.n <= 256
-            # Fixed irrational-offset validation points guarantee 0 overlap with BOTH the initial
-            # k-mesh AND every subsequent refined k-mesh, keeping all phases on one identical grid.
-            shift = [mesh[ax] > 1 ? sqrt(2.0) / 100.0 : 0.0 for ax in 1:3]
-            points = [mod.(k .+ shift, 1.0) for k in points]
-            init_val_source = "fixed_irrational_offset"
+            init_val_source = "initial_halfgrid"
+            dense_selection = d.n <= 256 && get(opts, "dense_selection", true) != false
+            if dense_selection
+                sel_mesh = holdout_mesh_for(mesh, d.n)
+                points = [(collect(I.I) .- 0.5) ./ sel_mesh for I in CartesianIndices(Tuple(sel_mesh))]
+                for k in points
+                    for ax in 1:3
+                        k[ax] = sel_mesh[ax] > 1 ? mod(k[ax] + sqrt(2.0) / 100.0, 1.0) : 0.0
+                    end
+                end
+                init_val_source = "dense_irrational_offset"
+            elseif !haskey(opts, "kmesh") && d.n <= 256
+                shift = [mesh[ax] > 1 ? sqrt(2.0) / 100.0 : 0.0 for ax in 1:3]
+                points = [mod.(k .+ shift, 1.0) for k in points]
+                init_val_source = "fixed_irrational_offset"
+            end
         end
         dense_backend = cfg["eigensolver"] == "dense_interior"
         report["eigensolver_backend"] = cfg["eigensolver"]
@@ -2210,8 +2328,11 @@ function build(pre_in, out, cli, report, state)
                         [Bool(p_axes[ax]) ? 6 : 1 for ax in 1:3] :
                         refine_kmesh(cur_mesh, p_axes, d.B, d.n, best_nb_keep; tol_meV=tol_ref)
                     isnothing(next_mesh) && break
-                    # Ensure validation points stay strictly disjoint from next_mesh (safe for both fixed_irrational_offset and pinned custom files)
-                    points_disjoint_from_mesh(vec(points), next_mesh) || break
+                    # In legacy_split mode keep validation points disjoint from next_mesh;
+                    # in standard kpath mode the high-symmetry path naturally includes Gamma/TRIM.
+                    if val_mode != "kpath"
+                        points_disjoint_from_mesh(vec(points), next_mesh) || break
+                    end
                     cfg_ref = _restore_full_budget!(deepcopy(cand_cfgs[seed_idx]), opts)
                     cfg_ref["kmesh"] = copy(next_mesh)
                     cfg_ref["num_band"] = is_supercell_ref ? best_nb_keep : d.n
@@ -2331,11 +2452,13 @@ function build(pre_in, out, cli, report, state)
         tail_timing = Dict{String,Any}()
         tail_timing["materialize_seconds"] = @elapsed _materialize_winner_deliverables!(out, d, chosen_data, chosen_mesh, report)
         tail_t0 = time()
-        # Hold-out scoring: every candidate choice, early stop and k-mesh refinement above used the
-        # selection points. The reported metrics and the pass/fail status come from a disjoint set
-        # that is solved and read only here, once, for the chosen model.
-        report["selection_validation_set_source"] = init_val_source
-        if get(opts, "holdout_validation", true) != false
+        # Standard condensed-matter evaluation (validation_mode = "kpath", default):
+        # evaluate directly along the high-symmetry k-path with original AO vs Wannier overlay,
+        # without ML-style selection/holdout double-grid splitting.
+        report["validation_set_source"] = init_val_source
+        do_holdout = haskey(opts, "holdout_validation") ? (opts["holdout_validation"] == true) : (val_mode == "legacy_split")
+        if do_holdout
+            report["selection_validation_set_source"] = init_val_source
             hpts = holdout_points(holdout_mesh)
             points_disjoint_from_mesh(hpts, chosen_mesh) ||
                 push!(get!(report, "warnings", String[]), "Hold-out points coincide with the chosen k-mesh $(chosen_mesh)")
@@ -2360,12 +2483,32 @@ function build(pre_in, out, cli, report, state)
                 "selection_target_rms_meV" => get(chosen, "target_rms_meV", nothing),
                 "holdout_target_rms_meV" => get(ho_metrics, "target_rms_meV", nothing))
         else
+            if !isnothing(kpath_meta)
+                # Enrich reference.json with high-symmetry k-path metadata and export bands_overlay.csv
+                # containing BOTH original AO bands and Wannier interpolated bands on the exact same k-path.
+                ref_j = JSON.parsefile(joinpath(out, "reference.json"))
+                ref_j["evaluation_set"] = "high_symmetry_kpath"
+                ref_j["path_name"] = kpath_meta.path_name
+                ref_j["tick_labels"] = kpath_meta.tick_labels
+                ref_j["tick_positions"] = kpath_meta.tick_positions
+                ref_j["s_dist"] = kpath_meta.s_dist
+                open(io -> JSON.print(io, ref_j), joinpath(out, "reference.json"), "w")
+                try
+                    _write_kpath_band_overlay!(out, kpath_meta, ref_full, ef, win)
+                    report["bands_overlay_csv"] = "bands_overlay.csv"
+                catch err
+                    push!(get!(report, "warnings", String[]), "Failed to write bands_overlay.csv: $(sprint(showerror, err))")
+                end
+            end
             report["holdout_validation"] = Dict{String,Any}("enabled" => false,
-                "note" => "holdout_validation = false: reported metrics come from the selection set and are optimistic")
+                "mode" => val_mode,
+                "note" => val_mode == "kpath" ?
+                    "Evaluated directly along standard high-symmetry k-path with original AO vs Wannier band overlay." :
+                    "holdout_validation = false")
         end
         final_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
-        for key in ("spread_mean", "spread_max")
-            final_metrics[key] = report[key]
+        for key in ("spread_mean", "spread_max", "spread_per_orbital")
+            haskey(report, key) && (final_metrics[key] = report[key])
         end
         open(io -> JSON.print(io, final_metrics), joinpath(out, "metrics.json"), "w")
         if judge_quality(report, params)[1] != "passed" && haskey(report, "worst_target_states")

@@ -1,8 +1,10 @@
 # Subprocess-only bridge to DeepH-dock (`dock convert ...`) to preserve MIT licensing of core AutoWannier.
 
 function resolve_dock_exe()
-    env_dock = strip(get(ENV, "AW_DOCK", ""))
-    !isempty(env_dock) && isfile(env_dock) && return env_dock
+    if haskey(ENV, "AW_DOCK")
+        env_dock = strip(ENV["AW_DOCK"])
+        return (!isempty(env_dock) && isfile(env_dock)) ? env_dock : nothing
+    end
     found = Sys.which("dock")
     !isnothing(found) && return found
     default_venv = expanduser("~/liwensheng/software/autowannier-research/dock-venv/bin/dock")

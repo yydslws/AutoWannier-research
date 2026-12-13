@@ -225,6 +225,33 @@ class EndToEnd(unittest.TestCase):
         self.assertLess(du_min["total_bytes"], du_res["total_bytes"])
         self.assertLess(du_res["total_bytes"], du_dbg["total_bytes"])
 
+    def test_kpath_default_overlay_and_deeph_pack_only(self):
+        cfg = "num_band = 6\ntarget_count = 2\ntolerance_meV = 1e9\nexport_wannier90 = false\n"
+        rc, report, proc = self.run_cli("kpath-def", cfg)
+        self.assertEqual(rc, 0, proc.stderr[-2000:])
+        out = self.root / "kpath-def"
+        self.assertEqual(report["validation_mode"], "kpath")
+        self.assertEqual(report["validation_set_source"], "high_symmetry_kpath")
+        self.assertFalse(report["holdout_validation"]["enabled"])
+        self.assertFalse((out / "reference_selection.json").exists())
+        self.assertTrue((out / "bands_overlay.csv").is_file())
+        self.assertTrue((out / "bands_overlay_ticks.json").is_file())
+        self.assertIsInstance(report.get("spread_per_orbital"), list)
+        self.assertEqual(len(report["spread_per_orbital"]), report["model_dimension"])
+
+        # Legacy DeepH-E3 dir without POSCAR must fail with ERR_LEGACY_FORMAT when dock is absent
+        leg = self.root / "legacy_e3_dummy"
+        leg.mkdir(parents=True, exist_ok=True)
+        (leg / "orbital_types.dat").write_text("0\n")
+        (leg / "hamiltonians.h5").write_bytes(b"")
+        env = dict(os.environ, AW_JULIA=JULIA, AW_DOCK="/nonexistent/dock", AW_ALLOW_LEGACY_E3="0")
+        env.pop("AW_CONFIG", None)
+        p_leg = subprocess.run([str(ROOT / "autowannier"), str(leg), "-o", str(self.root / "leg-out"), "--target", "auto"],
+                               env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(p_leg.returncode, 1)
+        rep_leg = json.loads((self.root / "leg-out/report.json").read_text())
+        self.assertEqual(rep_leg["error_code"], "ERR_LEGACY_FORMAT")
+
 
 if __name__ == "__main__":
     unittest.main()

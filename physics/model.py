@@ -724,6 +724,7 @@ class WannierModel:
             model.provenance["trs_subspace_defect"] = rep["trs_subspace_defect"]
         if "spin_channel" in rep:
             model.provenance["spin_channel"] = rep["spin_channel"]
+        model.provenance["source_dir"] = str(d.resolve())
         if "report" not in model.provenance and rep:
             model.provenance["report_present"] = True
         return model

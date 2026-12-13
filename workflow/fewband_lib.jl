@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -15,6 +15,8 @@ const EXIT_FILES_INCOMPLETE = 4
 const REQUIRED_FILES = ("wannier90_hr.dat", "wannier90_tb.dat", "wannier90_centres.xyz", "reference.json", "metrics.json")
 const OUTPUT_POLICIES = ("minimal", "research", "debug")
 const DEFAULT_OUTPUT_POLICY = "research"
+const VALIDATION_MODES = ("kpath", "legacy_split")
+const DEFAULT_VALIDATION_MODE = "kpath"
 const AUTOWANNIER_VERSION = "0.1.0"
 
 const DEFAULTS = Dict{String,Any}(
@@ -183,6 +185,15 @@ function parse_cli(args)
             val = lowercase(strip(split(a, "=", limit=2)[2]))
             val in OUTPUT_POLICIES || throw(ArgumentError("Invalid --output-policy '$val'; expected minimal, research, or debug"))
             output_policy = val; i += 1
+        elseif a == "--validation-mode"
+            i < n || throw(ArgumentError("Missing value for --validation-mode"))
+            val = replace(lowercase(strip(args[i + 1])), "-" => "_")
+            val in VALIDATION_MODES || throw(ArgumentError("Invalid --validation-mode '$val'; expected kpath or legacy_split"))
+            overrides["validation_mode"] = val; i += 2
+        elseif startswith(a, "--validation-mode=")
+            val = replace(lowercase(strip(split(a, "=", limit=2)[2])), "-" => "_")
+            val in VALIDATION_MODES || throw(ArgumentError("Invalid --validation-mode '$val'; expected kpath or legacy_split"))
+            overrides["validation_mode"] = val; i += 1
         elseif a == "--keep-cache"
             keep_cache = true; i += 1
         elseif a == "--no-keep-cache"
@@ -353,6 +364,19 @@ function recommend_large_supercell_defaults!(params::Dict{String,Any}, sources::
     return params
 end
 
+"""Return true iff the two periodic in-plane reciprocal axes form a hexagonal (60° or 120°) lattice."""
+function is_hexagonal_plane(B::AbstractMatrix{<:Real}, periodic_axes)
+    per = findall(x -> Bool(x), periodic_axes)
+    length(per) >= 2 || return false
+    a, b = per[1], per[2]
+    b1 = Float64[B[1, a], B[2, a], B[3, a]]
+    b2 = Float64[B[1, b], B[2, b], B[3, b]]
+    n1 = sqrt(sum(abs2, b1)); n2 = sqrt(sum(abs2, b2))
+    (n1 > 1e-12 && n2 > 1e-12) || return false
+    cos12 = sum(b1 .* b2) / (n1 * n2)
+    return abs(abs(cos12) - 0.5) < 0.02 && abs(n1 - n2) / max(n1, n2) < 0.02
+end
+
 """Choose a physics-based default k-mesh from detected periodic axes, reciprocal lengths |b_i| (1/A), and AO size n."""
 function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
     active = [Bool(periodic_axes[i]) for i in 1:3]
@@ -465,6 +489,132 @@ function recommend_sigma(target_span_eV::Real)
     return clamp(max(2.0, 0.5 * Float64(target_span_eV)), 2.0, 6.0)
 end
 
+"""Generate a standard condensed-matter high-symmetry k-path from reciprocal lattice `B` (columns are b1,b2,b3)
+and `periodic_axes` (`[px, py, pz]`). Used as the default Wannier band-interpolation evaluation path
+(replacing non-standard ML selection/holdout grid splitting)."""
+function high_symmetry_kpath(B::AbstractMatrix{<:Real}, periodic_axes; n_ao::Int=64,
+                             points_per_segment::Union{Nothing,Int}=nothing)
+    active = [Bool(periodic_axes[i]) for i in 1:3]
+    ndim = count(active)
+    Bmat = Float64.(Matrix(B))
+    _norm(v) = sqrt(sum(abs2, v))
+
+    # Build canonical nodes (label, fractional k-coord) in active periodic subspace
+    nodes = Tuple{String,Vector{Float64}}[]
+    path_name = "gamma_only"
+    if ndim == 0
+        nodes = [("G", [0.0, 0.0, 0.0])]
+        path_name = "0D_gamma"
+    elseif ndim == 1
+        ax = findfirst(active)
+        kX = zeros(Float64, 3); kX[ax] = 0.5
+        nodes = [("G", [0.0, 0.0, 0.0]), ("X", kX)]
+        path_name = "1D_G-X"
+    elseif ndim == 2
+        axes2 = findall(active)
+        a1, a2 = axes2[1], axes2[2]
+        b1, b2 = @view(Bmat[:, a1]), @view(Bmat[:, a2])
+        cos12 = sum(b1 .* b2) / max(_norm(b1) * _norm(b2), 1e-12)
+        ratio12 = _norm(b1) / max(_norm(b2), 1e-12)
+        is_hex = (abs(ratio12 - 1.0) < 0.05) && (abs(abs(cos12) - 0.5) < 0.08)
+        if is_hex
+            kG = [0.0, 0.0, 0.0]
+            kM = zeros(Float64, 3); kM[a1] = 0.5
+            kK = zeros(Float64, 3)
+            # First-BZ right triangle G-M-K-G:
+            # angle(b1,b2)=60 deg (cos12 > 0) => M=(1/2,0), K=(1/3,1/3)
+            # angle(b1,b2)=120 deg (cos12 < 0) => M=(1/2,0), K=(2/3,1/3)
+            if cos12 >= 0
+                kK[a1] = 1.0 / 3.0; kK[a2] = 1.0 / 3.0
+            else
+                kK[a1] = 2.0 / 3.0; kK[a2] = 1.0 / 3.0
+            end
+            nodes = [("G", kG), ("M", kM), ("K", kK), ("G", kG)]
+            path_name = "2D_hex_G-M-K-G"
+        else
+            kG = [0.0, 0.0, 0.0]
+            kX = zeros(Float64, 3); kX[a1] = 0.5
+            kM = zeros(Float64, 3); kM[a1] = 0.5; kM[a2] = 0.5
+            kY = zeros(Float64, 3); kY[a2] = 0.5
+            nodes = [("G", kG), ("X", kX), ("M", kM), ("Y", kY), ("G", kG)]
+            path_name = "2D_rect_G-X-M-Y-G"
+        end
+    else
+        # 3D: check hexagonal basal plane vs general cubic/orthorhombic
+        b1, b2, b3 = @view(Bmat[:, 1]), @view(Bmat[:, 2]), @view(Bmat[:, 3])
+        cos12 = sum(b1 .* b2) / max(_norm(b1) * _norm(b2), 1e-12)
+        cos13 = sum(b1 .* b3) / max(_norm(b1) * _norm(b3), 1e-12)
+        cos23 = sum(b2 .* b3) / max(_norm(b2) * _norm(b3), 1e-12)
+        ratio12 = _norm(b1) / max(_norm(b2), 1e-12)
+        is_hex3d = (abs(ratio12 - 1.0) < 0.05) && (abs(abs(cos12) - 0.5) < 0.08) && (abs(cos13) < 0.05) && (abs(cos23) < 0.05)
+        if is_hex3d
+            kK = cos12 >= 0 ? [1.0/3.0, 1.0/3.0, 0.0] : [2.0/3.0, 1.0/3.0, 0.0]
+            kH = [kK[1], kK[2], 0.5]
+            nodes = [
+                ("G", [0.0, 0.0, 0.0]),
+                ("M", [0.5, 0.0, 0.0]),
+                ("K", kK),
+                ("G", [0.0, 0.0, 0.0]),
+                ("A", [0.0, 0.0, 0.5]),
+                ("L", [0.5, 0.0, 0.5]),
+                ("H", kH),
+                ("A", [0.0, 0.0, 0.5]),
+            ]
+            path_name = "3D_hex_G-M-K-G-A-L-H-A"
+        else
+            nodes = [
+                ("G", [0.0, 0.0, 0.0]),
+                ("X", [0.5, 0.0, 0.0]),
+                ("M", [0.5, 0.5, 0.0]),
+                ("G", [0.0, 0.0, 0.0]),
+                ("Z", [0.0, 0.0, 0.5]),
+                ("R", [0.5, 0.0, 0.5]),
+                ("A", [0.5, 0.5, 0.5]),
+                ("G", [0.0, 0.0, 0.0]),
+            ]
+            path_name = "3D_G-X-M-G-Z-R-A-G"
+        end
+    end
+
+    if length(nodes) == 1
+        return (; kpoints=[nodes[1][2]], s_dist=[0.0], tick_positions=[0.0], tick_labels=[nodes[1][1]], path_name)
+    end
+
+    n_segs = length(nodes) - 1
+    seg_counts = if !isnothing(points_per_segment)
+        fill(max(Int(points_per_segment), 2), n_segs)
+    elseif n_ao > 5000
+        # Ultra-large supercells (e.g. TBG1084/3676/11164): sparse exact AO points on G-M-K-G
+        n_segs == 3 ? [4, 2, 4] : fill(3, n_segs)
+    elseif n_ao > 256
+        fill(8, n_segs)
+    else
+        ndim == 1 ? [40] : (ndim == 2 ? fill(24, n_segs) : fill(16, n_segs))
+    end
+
+    kpoints = Vector{Vector{Float64}}()
+    s_dist = Float64[]
+    tick_positions = Float64[0.0]
+    tick_labels = String[nodes[1][1]]
+    s_acc = 0.0
+    for si in 1:n_segs
+        k0 = nodes[si][2]
+        k1 = nodes[si + 1][2]
+        ns = seg_counts[si]
+        dk_cart = _norm(Bmat * (k1 - k0))
+        last_j = (si == n_segs) ? ns : (ns - 1)
+        for j in 0:last_j
+            t = j / ns
+            push!(kpoints, (1.0 - t) .* k0 .+ t .* k1)
+            push!(s_dist, s_acc + t * dk_cart)
+        end
+        s_acc += dk_cart
+        push!(tick_positions, s_acc)
+        push!(tick_labels, nodes[si + 1][1])
+    end
+    return (; kpoints, s_dist, tick_positions, tick_labels, path_name)
+end
+
 """Irrational offset of the hold-out set. Differs irrationally from the selection-set offset
 (sqrt(2)/100 or 0), so the hold-out points never coincide with the selection points or with any
 rational Gamma-centred training / refined k-mesh."""
@@ -545,13 +695,23 @@ function refine_kmesh(mesh::AbstractVector{<:Integer}, periodic_axes, B::Abstrac
     dks = [active[i] ? b_norms[i] / max(Int(mesh[i]), 1) : 0.0 for i in 1:3]
     target_dk = 0.80 * maximum(dks)
     next_mesh = Int[Int(mesh[i]) for i in 1:3]
+    hex_plane = is_hexagonal_plane(B, active)
+    hex_axes = hex_plane ? findall(active)[1:2] : Int[]
     even_up(v) = 2 * cld(Int(v), 2)
+    hex_up(v) = 6 * cld(Int(v), 6)
     for i in 1:3
         active[i] || continue
         cur = Int(mesh[i])
         cur >= cap && continue
-        prop = target_dk > 0 ? even_up(ceil(Int, b_norms[i] / target_dk)) : (cur + 2)
-        next_mesh[i] = clamp(max(cur + 2, prop), cur, cap)
+        if i in hex_axes
+            # Hexagonal lattices require multiples of 3 (and 6 for both M and K) to avoid splitting Dirac K-points.
+            prop = target_dk > 0 ? hex_up(ceil(Int, b_norms[i] / target_dk)) : hex_up(cur + 1)
+            step = max(hex_up(cur + 1), prop)
+            next_mesh[i] = clamp(step, cur, 6 * fld(cap, 6) > cur ? 6 * fld(cap, 6) : cap)
+        else
+            prop = target_dk > 0 ? even_up(ceil(Int, b_norms[i] / target_dk)) : (cur + 2)
+            next_mesh[i] = clamp(max(cur + 2, prop), cur, cap)
+        end
     end
     next_mesh == Int.(mesh) && return nothing
     # Analytic memory estimate: eigenvectors (n*nb) + neighbor overlaps (~14*nb^2) + workspace (~32 B/complex entry)
@@ -649,7 +809,7 @@ function classify_error_code(status, err)
     status == "quality_failed" && return "ERR_QUALITY_FAILED"
     status == "files_incomplete" && return "ERR_FILES_INCOMPLETE"
     msg = isnothing(err) ? "" : string(err)
-    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_INPUT_INVALID", "ERR_DOCK_UNAVAILABLE")
+    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_LEGACY_FORMAT", "ERR_INPUT_INVALID", "ERR_DOCK_UNAVAILABLE")
         occursin(tag, msg) && return tag
     end
     occursin("Missing configuration", msg) && return "ERR_CONFIG_MISSING"

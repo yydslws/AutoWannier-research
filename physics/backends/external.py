@@ -130,6 +130,10 @@ def detect_external_backends(
     }
 
     pw90_ok, pw90_path, pw90_blk = _check_executable(("postw90.x",), "AW_POSTW90", env_map, which_fn)
+    if not pw90_ok and w90_ok and w90_path:
+        sib = Path(w90_path).resolve().parent / "postw90.x"
+        if sib.is_file():
+            pw90_ok, pw90_path, pw90_blk = True, str(sib), None
     backends["postw90"] = {
         "available": pw90_ok,
         "kind": "executable",
@@ -800,6 +804,15 @@ def _parse_postw90_outputs(work_dir: Path, seedname: str) -> dict[str, Any]:
         vals = [ln.split() for ln in ahc_dat.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#")]
         if vals:
             parsed["ahc_fermi_table"] = [[float(x) for x in row] for row in vals]
+    dos_dat = work_dir / f"{seedname}-dos.dat"
+    if dos_dat.is_file():
+        dvals = [ln.split() for ln in dos_dat.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#")]
+        if dvals:
+            arr = np.asarray([[float(x) for x in row[:2]] for row in dvals], dtype=float)
+            parsed["dos_energies_eV"] = arr[:, 0].tolist()
+            parsed["dos_states_per_eV_per_cell"] = arr[:, 1].tolist()
+            if len(arr) >= 2:
+                parsed["dos_integral_states"] = float(np.trapezoid(arr[:, 1], arr[:, 0]))
     return parsed
 
 
@@ -812,6 +825,26 @@ def _parse_wanniertools_outputs(work_dir: Path) -> dict[str, Any]:
         m_z2 = re.search(r"Z2\s+index.*?([01])\s*;\s*([01])\s+([01])\s+([01])", txt, re.I)
         if m_z2:
             parsed["z2_3d"] = [int(m_z2.group(i)) for i in range(1, 5)]
+    bulkek = work_dir / "bulkek.dat"
+    if bulkek.is_file():
+        blocks, cur = [], []
+        for ln in bulkek.read_text(encoding="utf-8", errors="replace").splitlines():
+            s = ln.strip()
+            if not s or s.startswith("#"):
+                if cur:
+                    blocks.append(cur)
+                    cur = []
+            else:
+                parts = s.split()
+                if len(parts) >= 2:
+                    cur.append(float(parts[1]))
+        if cur:
+            blocks.append(cur)
+        if blocks:
+            parsed["bulk_bands_present"] = True
+            parsed["bulk_n_bands"] = len(blocks)
+            parsed["bulk_n_kpoints"] = len(blocks[0])
+            parsed["bulk_gamma_energies_rel_ef_eV"] = [float(b[0]) for b in blocks]
     for ahc_name in ("sigma_ahc.txt", "sigma_ahc.dat"):
         ahc_dat = work_dir / ahc_name
         if ahc_dat.is_file():
@@ -900,7 +933,42 @@ def run_external_backend(
                 if bname == "wannier90":
                     proc = subprocess.run([exe, "-pp", "wannier90"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
                 else:
+                    seed_run = "wannier90"
+                    # Reuse AutoWannier's exported wannier90/aw.{chk,eig,win} when available
                     if not ((work_dir / "wannier90.chk").is_file() and (work_dir / "wannier90.eig").is_file()):
+                        src_dir_raw = model.provenance.get("source_dir")
+                        if src_dir_raw:
+                            src_dir = Path(str(src_dir_raw))
+                            for cand_dir, cand_seed in ((src_dir / "wannier90", "aw"), (src_dir, "wannier90"), (src_dir, "aw")):
+                                chk_src = cand_dir / f"{cand_seed}.chk"
+                                eig_src = cand_dir / f"{cand_seed}.eig"
+                                win_src = cand_dir / f"{cand_seed}.win"
+                                if chk_src.is_file() and eig_src.is_file() and win_src.is_file():
+                                    shutil.copy2(chk_src, work_dir / f"{cand_seed}.chk")
+                                    shutil.copy2(eig_src, work_dir / f"{cand_seed}.eig")
+                                    mesh_pw = [max(1, int(x)) for x in (kmesh if kmesh is not None else _default_kmesh_for_model(model))]
+                                    win_txt = win_src.read_text(encoding="utf-8", errors="replace")
+                                    extra = ["", "# Added by AutoWannier postw90 runner"]
+                                    if "dos" in task.lower():
+                                        extra.extend([
+                                            "dos = .true.",
+                                            f"dos_kmesh = {mesh_pw[0]} {mesh_pw[1]} {mesh_pw[2]}",
+                                            "adpt_smr = .false.",
+                                            "smr_fixed_en_width = 0.15",
+                                        ])
+                                    else:
+                                        extra.extend([
+                                            "berry = .true.",
+                                            f"berry_task = {task.lower()}",
+                                            f"berry_kmesh = {mesh_pw[0]} {mesh_pw[1]} {mesh_pw[2]}",
+                                        ])
+                                        ef_pw = fermi_energy_eV if fermi_energy_eV is not None else model.fermi_energy_eV
+                                        if ef_pw is not None:
+                                            extra.append(f"fermi_energy = {float(ef_pw):.8f}")
+                                    (work_dir / f"{cand_seed}.win").write_text(win_txt + "\n".join(extra) + "\n", encoding="utf-8")
+                                    seed_run = cand_seed
+                                    break
+                    if not ((work_dir / f"{seed_run}.chk").is_file() and (work_dir / f"{seed_run}.eig").is_file()):
                         blocker = "postw90.x requires wannier90.chk and wannier90.eig from a full wannier90.x run (not present in standalone TB export)"
                         st = PropertyStatus(
                             execution="unsupported",
@@ -917,10 +985,12 @@ def run_external_backend(
                             "prepared": prepared,
                             "data": None,
                         })
-                    proc = subprocess.run([exe, "wannier90"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                    run_env = dict(os.environ if env is None else env)
+                    run_env.setdefault("I_MPI_FABRICS", "shm")
+                    proc = subprocess.run([exe, seed_run], cwd=work_dir, env=run_env, capture_output=True, text=True, timeout=timeout, check=False)
                 if proc.returncode != 0:
                     raise RuntimeError(f"{bname} failed (rc={proc.returncode}): {proc.stderr[-400:]}")
-                parsed = _parse_postw90_outputs(work_dir, "wannier90")
+                parsed = _parse_postw90_outputs(work_dir, seed_run if bname == "postw90" else "wannier90")
                 st = PropertyStatus(
                     execution="computed",
                     integration="approximate",
@@ -934,7 +1004,9 @@ def run_external_backend(
                 if prepared is None:
                     prepared = prepare_wanniertools_inputs(model, work_dir, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV, task=task)
                 exe = str(info["path"])
-                proc = subprocess.run([exe, "wt.in"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                run_env = dict(os.environ if env is None else env)
+                run_env.setdefault("I_MPI_FABRICS", "shm")
+                proc = subprocess.run([exe], cwd=work_dir, env=run_env, capture_output=True, text=True, timeout=timeout, check=False)
                 if proc.returncode != 0:
                     raise RuntimeError(f"wt.x failed (rc={proc.returncode}): {proc.stderr[-400:]}")
                 parsed = _parse_wanniertools_outputs(work_dir)
