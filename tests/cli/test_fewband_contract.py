@@ -160,6 +160,71 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual((report["spin_mode"], report["spin_channel"], report["input_dimension"]), ("collinear", "dn", 8))
         self.assertEqual(report["n_occ"], 4)
 
+    def test_output_policy_modes_and_disk_usage(self):
+        cfg = (
+            "num_band = 6\n"
+            "target_count = 2\n"
+            "num_wann_candidates = [2, 4]\n"
+            "tolerance_meV = 1e9\n"
+            "export_wannier90 = false\n"
+        )
+        required = ("wannier90_hr.dat", "wannier90_tb.dat", "wannier90_centres.xyz", "reference.json", "metrics.json")
+        # Invalid --output-policy exits 2
+        rc_bad, _, _ = self.run_cli("pol-bad", cfg, "--output-policy", "bogus")
+        self.assertEqual(rc_bad, 2)
+
+        runs = {}
+        for name, flags in [
+            ("minimal", ("--output-policy", "minimal")),
+            ("research", ()),  # default policy must be research
+            ("debug", ("--output-policy", "debug")),
+        ]:
+            rc, report, proc = self.run_cli(f"pol-{name}", cfg, *flags)
+            self.assertEqual(rc, 0, proc.stderr[-2000:])
+            out = self.root / f"pol-{name}"
+            self.assertEqual(report["output_policy"]["policy"], name)
+            self.assertIn("software_version", report)
+            self.assertIn("disk_usage", report)
+            du = report["disk_usage"]
+            self.assertGreater(du["total_bytes"], 0)
+            self.assertGreaterEqual(du["before_cleanup_bytes"], du["total_bytes"])
+            # Policy flags must NOT inflate manual_parameter_count (num_band, num_wann_candidates, target_count, tolerance_meV)
+            self.assertEqual(report["manual_parameter_count"], 4)
+            # Every mode writes required deliverables + candidates_summary.json
+            for fname in required:
+                self.assertTrue((out / fname).is_file() and (out / fname).stat().st_size > 0, (name, fname))
+            summary_p = out / "candidates_summary.json"
+            self.assertTrue(summary_p.is_file())
+            summary = json.loads(summary_p.read_text())
+            self.assertGreaterEqual(summary["total_evaluated"], 2)
+            self.assertTrue(summary["selection_rationale"])
+            runs[name] = (out, report, du)
+
+        # minimal: no candidates/, no redundant winner .h5
+        out_min, rep_min, du_min = runs["minimal"]
+        self.assertFalse((out_min / "candidates").exists())
+        self.assertFalse((out_min / "W_AO.h5").exists())
+        self.assertGreater(du_min["reclaimed_bytes"], 0)
+
+        # research (default): winner .h5 kept, candidate large matrices pruned, metadata kept
+        out_res, rep_res, du_res = runs["research"]
+        self.assertTrue((out_res / "W_AO.h5").is_file())
+        cand_h5_res = list((out_res / "candidates").rglob("*.h5")) if (out_res / "candidates").is_dir() else []
+        self.assertEqual(cand_h5_res, [])
+        self.assertGreater(du_res["reclaimed_bytes"], 0)
+
+        # debug: candidate large matrices kept
+        out_dbg, rep_dbg, du_dbg = runs["debug"]
+        self.assertTrue((out_dbg / "W_AO.h5").is_file())
+        cand_h5_dbg = list((out_dbg / "candidates").rglob("*.h5"))
+        self.assertGreater(len(cand_h5_dbg), 0)
+
+        # Model accuracy identical across policies, disk usage strictly minimal < research < debug
+        self.assertAlmostEqual(rep_min["target_rms_meV"], rep_res["target_rms_meV"], places=6)
+        self.assertAlmostEqual(rep_res["target_rms_meV"], rep_dbg["target_rms_meV"], places=6)
+        self.assertLess(du_min["total_bytes"], du_res["total_bytes"])
+        self.assertLess(du_res["total_bytes"], du_dbg["total_bytes"])
+
 
 if __name__ == "__main__":
     unittest.main()

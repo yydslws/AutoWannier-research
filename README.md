@@ -52,10 +52,11 @@ python -m json.tool "$demo/model/report.json"
 ./autowannier ./input -o ./model-window --target window:-2,2 --tolerance-meV 5
 ```
 
-有完整模型后，可单独运行物性检查。检查结果默认写入输出目录的 `physics_check.json`。
+有完整模型后，可单独运行快速物性体检或完整下游物性计算（内部由 Python [`physics/`](physics/__init__.py) 引擎执行，用户只需使用统一入口 `./autowannier`）：
 
 ```sh
 ./autowannier check ./model-window
+./autowannier property ./model-window --properties electronic --out-dir ./prop-out
 ```
 
 ## 输入与参数
@@ -71,6 +72,9 @@ python -m json.tool "$demo/model/report.json"
 | `--spin-channel` | 共线磁性分别跑 `up` 和 `dn`，使用不同输出目录 |
 | `--kmesh` | 显式指定网格，如 `6,6,1` |
 | `--reference-dft` | 提供 DFT 参照，用于区分输入预测偏差和 Wannier 拟合误差 |
+| `--output-policy` | 输出保留策略：`minimal`、`research`（**默认**）、`debug`。默认仅长期保存入选模型大矩阵，候选方案保留参数、指标、选择依据与失败诊断，并在 `report.json` 记录 `disk_usage` |
+| `--keep-cache` / `--no-keep-cache` | 覆盖输出目录内本地缓存（如 `exact_pao/`）保留开关；不删除外部共享缓存 `AW_EIGEN_CACHE` |
+| `--keep-temp` / `--no-keep-temp` | 覆盖求解器临时目录（`<out>/temp/`）保留开关（默认清理） |
 
 必须通过参数或配置提供目标。命令行选项覆盖 TOML；配置文件按 `--config`、`AW_CONFIG`、输入目录的 `wannier.toml` 顺序选择。
 显式指定的配置文件不存在时会报错。重复计算可设置 `AW_EIGEN_CACHE` 复用缓存。
@@ -114,6 +118,7 @@ python -m json.tool "$demo/model/report.json"
 ```sh
 python3 tools/check_repository.py
 python3 -m unittest discover -s tests/cli -p 'test_check_repository.py'
+python3 -m pytest -v tests/physics tests/cli/test_exact_overlaps.py
 ```
 
 - [实际数据流与代码入口](docs/architecture.md) · [完整测试与集群环境](docs/testing.md)

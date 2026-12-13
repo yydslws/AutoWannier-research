@@ -1051,6 +1051,20 @@ function build(pre_in, out, cli, report, state)
         d = solver_inputs(pre)
         report["input_validation"] = validate_ao_inputs(d)
         opts, path, source = load_options(pre; config_path=cli.config_path)
+        policy_cfg = resolve_output_policy(opts;
+            cli_policy=hasproperty(cli, :output_policy) ? cli.output_policy : nothing,
+            cli_keep_cache=hasproperty(cli, :keep_cache) ? cli.keep_cache : nothing,
+            cli_keep_temp=hasproperty(cli, :keep_temp) ? cli.keep_temp : nothing)
+        state[:policy_cfg] = policy_cfg
+        state[:explicit_export_w90] = (haskey(opts, "export_wannier90") && opts["export_wannier90"] == true)
+        report["output_policy"] = output_policy_to_dict(policy_cfg)
+        report["software_version"] = detect_software_version(ROOT)
+        if !isnothing(dock_tmp) && policy_cfg.keep_temp
+            temp_dest = joinpath(out, "temp", "dock_converted")
+            mkpath(dirname(temp_dest))
+            cp(pre, temp_dest; force=true)
+            report["dock_convert"]["retained_temp_dir"] = "temp/dock_converted"
+        end
         if haskey(opts, "max_match_delta_meV")
             policy = get!(opts, "evaluation", Dict{String,Any}())
             haskey(policy, "max_match_delta_meV") && error("Specify max_match_delta_meV only once")
@@ -1195,6 +1209,7 @@ function build(pre_in, out, cli, report, state)
         cache_root = get(cfg, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
         directory = job.eigen_cache_directory(cache_root, pre; channel)
         report["cache"] = isnothing(directory) ? nothing : directory
+        state[:external_cache_dir] = directory
         # Exact finite-b overlaps from the OpenMX PAOs when the run that produced the input is at hand.
         # The midpoint approximation leaves M(k,b) far from unitary for high AO states (Fe: max singular
         # value 2.6 at the 18 bands an spd model needs, CaO: 157 at +36 eV), which forces tight outer
@@ -1504,6 +1519,8 @@ function build(pre_in, out, cli, report, state)
             end
         end
         results = Dict{String,Any}[]
+        failed_candidates = Dict{String,Any}[]
+        cand_ids = String[]
         cand_dirs = String[]
         cand_datas = Any[]
         cand_cfgs = Dict{String,Any}[]
@@ -1559,6 +1576,7 @@ function build(pre_in, out, cli, report, state)
                                   true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
                                   screening=!single_direct)
                     end
+                    metrics["candidate_id"] = single_direct ? "$(phase_tag)-nw-$(nw_try)" : basename(dir_try)
                     metrics["phase"] = phase_tag
                     metrics["kmesh"] = copy(mesh_p)
                     metrics["outer_nb"] = length(data_p.E[1])
@@ -1568,6 +1586,7 @@ function build(pre_in, out, cli, report, state)
                         push!(get!(report, "warnings", String[]), "Candidate $(phase_tag)-nw-$(nw_try): $bw")
                     end
                     push!(results, metrics)
+                    push!(cand_ids, metrics["candidate_id"])
                     push!(cand_dirs, dir_try)
                     push!(cand_datas, used_data)
                     push!(cand_cfgs, cfg_p)
@@ -1581,8 +1600,22 @@ function build(pre_in, out, cli, report, state)
                     end
                 catch err
                     last_err = err
+                    err_msg = sprint(showerror, err)
+                    bt_str = sprint(showerror, err, catch_backtrace())
+                    push!(failed_candidates, Dict{String,Any}(
+                        "candidate_id" => "$(phase_tag)-nw-$(nw_try)",
+                        "phase" => phase_tag,
+                        "num_wann" => nw_try,
+                        "kmesh" => copy(mesh_p),
+                        "outer_nb" => length(data_p.E[1]),
+                        "parameters" => FewbandLib._extract_candidate_params(cfg_p),
+                        "error_type" => string(typeof(err)),
+                        "error_message" => err_msg,
+                        "backtrace" => bt_str,
+                        "candidate_dir" => single_direct ? nothing : joinpath("candidates", "$(phase_tag)-nw-$(nw_try)"),
+                    ))
                     push!(get!(report, "warnings", String[]),
-                          "Candidate $(phase_tag)-nw-$(nw_try) failed and was skipped: $(sprint(showerror, err))")
+                          "Candidate $(phase_tag)-nw-$(nw_try) failed and was skipped: $err_msg")
                 end
             end
             isempty(results) && !isnothing(last_err) && rethrow(last_err)
@@ -1632,6 +1665,7 @@ function build(pre_in, out, cli, report, state)
                                   win, isspinful, opts, auto_erfc_mu=auto_erfc, true_ef=ef,
                                   ref_ef2=ref_ef2_p, ref_full=ref_full_p, screening=true)
                     end
+                    metrics["candidate_id"] = basename(dir_try)
                     metrics["phase"] = phase_tag
                     metrics["kmesh"] = copy(mesh_p)
                     metrics["outer_nb"] = length(data_p.E[1])
@@ -1641,6 +1675,7 @@ function build(pre_in, out, cli, report, state)
                         push!(get!(report, "warnings", String[]), "Candidate $(phase_tag)-s$(idx)-nw-$(nw_i): $bw")
                     end
                     push!(results, metrics)
+                    push!(cand_ids, metrics["candidate_id"])
                     push!(cand_dirs, dir_try)
                     push!(cand_datas, used_data)
                     push!(cand_cfgs, cfg_i)
@@ -1654,8 +1689,22 @@ function build(pre_in, out, cli, report, state)
                     end
                 catch err
                     last_err = err
+                    err_msg = sprint(showerror, err)
+                    bt_str = sprint(showerror, err, catch_backtrace())
+                    push!(failed_candidates, Dict{String,Any}(
+                        "candidate_id" => "$(phase_tag)-s$(idx)-nw-$(nw_i)",
+                        "phase" => phase_tag,
+                        "num_wann" => nw_i,
+                        "kmesh" => copy(mesh_p),
+                        "outer_nb" => length(data_p.E[1]),
+                        "parameters" => FewbandLib._extract_candidate_params(cfg_i),
+                        "error_type" => string(typeof(err)),
+                        "error_message" => err_msg,
+                        "backtrace" => bt_str,
+                        "candidate_dir" => joinpath("candidates", "$(phase_tag)-s$(idx)-nw-$(nw_i)"),
+                    ))
                     push!(get!(report, "warnings", String[]),
-                          "Candidate $(phase_tag)-nw-$(nw_i) failed and was skipped: $(sprint(showerror, err))")
+                          "Candidate $(phase_tag)-nw-$(nw_i) failed and was skipped: $err_msg")
                 end
             end
             isempty(results) && !isnothing(last_err) && rethrow(last_err)
@@ -2253,9 +2302,19 @@ function build(pre_in, out, cli, report, state)
         chosen_idx = something(findfirst(r -> r === chosen, results), 1)
         src = cand_dirs[chosen_idx]
         if src != out
+            moved_files = String[]
             for f in readdir(src)
                 # Use same-filesystem atomic mv instead of cp to avoid libuv sendfile >2 GiB overflow on large W_AO.h5 (TBG11164)
                 mv(joinpath(src, f), joinpath(out, f); force=true)
+                push!(moved_files, f)
+            end
+            if policy_cfg.keep_candidate_metadata && isdir(src)
+                open(io -> JSON.print(io, Dict{String,Any}(
+                    "candidate_id" => cand_ids[chosen_idx],
+                    "selected" => true,
+                    "note" => "Winner deliverables were moved to the run output root directory.",
+                    "moved_files" => sort!(moved_files),
+                ), 2), joinpath(src, "winner_moved_to_root.json"), "w")
             end
         end
         nw = chosen["num_wann"]
@@ -2348,12 +2407,22 @@ function build(pre_in, out, cli, report, state)
         pos_qual = has_exact_pos ? "exact" : "finite_difference_approx_only"
         pos_note = has_exact_pos ? "Computed from position_matrix.h5" :
             "No position_matrix.h5 provided; suitable for bands/DOS/Fermi surface only, not validated for Berry curvature or optical properties"
+        cand_summary = build_candidates_summary(results, failed_candidates, chosen_idx, params, policy_cfg;
+                                                cand_cfgs=cand_cfgs, cand_ids=cand_ids)
+        open(f -> JSON.print(f, cand_summary, 2), joinpath(out, "candidates_summary.json"), "w")
+        ctrl_results = policy_cfg.policy == "minimal" ? cand_summary["candidates"] : results
         merge!(report, Dict("fermi_energy_eV" => ef, "input_dimension" => d.n, "model_dimension" => nw, "target_policy" => cfg["target_policy"], "max_target_count" => nf,
             "dimension_ratio" => d.n / nw, "elapsed_seconds" => time() - start, "peak_julia_rss_bytes" => Sys.maxrss(),
             "solve_seconds" => data.solve_seconds, "overlap_seconds" => data.overlap_seconds, "inertia_seconds" => inertia_seconds, "reference_seconds" => reference_seconds,
             "cache_stats" => copy(job.CACHE_STATS),
-            "controller" => Dict("num_wann_candidates" => candidates, "results" => results, "chosen_num_wann" => nw,
-                                 "chosen_phase" => get(chosen, "phase", "default"), "phases_run" => phases_run,
+            "controller" => Dict("num_wann_candidates" => candidates, "results" => ctrl_results,
+                                 "failed_candidates" => cand_summary["failed_candidates"],
+                                 "chosen_candidate_id" => cand_summary["chosen_candidate_id"],
+                                 "chosen_num_wann" => nw,
+                                 "chosen_phase" => get(chosen, "phase", "default"),
+                                 "selection_rationale" => cand_summary["selection_rationale"],
+                                 "candidates_summary_file" => "candidates_summary.json",
+                                 "phases_run" => phases_run,
                                  "auto_escalate" => auto_esc, "recovery_triggered" => length(phases_run) > 1),
             "position_operator" => pos_op, "position_operator_quality" => pos_qual, "position_operator_note" => pos_note))
         return report
@@ -2376,8 +2445,14 @@ function main(args)
     end
     mkpath(dirname(out))
     stage = mktempdir(dirname(out))
-    report = Dict{String,Any}("input" => cli.pre)
-    state = Dict{Symbol,Any}(:params => nothing)
+    report = Dict{String,Any}("input" => cli.pre, "software_version" => detect_software_version(ROOT))
+    state = Dict{Symbol,Any}(
+        :params => nothing,
+        :policy_cfg => resolve_output_policy(Dict{String,Any}();
+            cli_policy=cli.output_policy, cli_keep_cache=cli.keep_cache, cli_keep_temp=cli.keep_temp),
+        :external_cache_dir => nothing,
+        :explicit_export_w90 => false,
+    )
     try
         failure = try
             build(cli.pre, stage, cli, report, state)
@@ -2387,7 +2462,11 @@ function main(args)
             println(stderr)
             sprint(showerror, err)
         end
-        rc = FewbandLib.finalize!(report, stage, state[:params]; error=failure)
+        rc = FewbandLib.finalize!(report, stage, state[:params];
+            error=failure,
+            policy_cfg=state[:policy_cfg],
+            external_cache_dir=state[:external_cache_dir],
+            explicit_export_w90=state[:explicit_export_w90])
         mkpath(out)
         for name in readdir(stage)
             mv(joinpath(stage, name), joinpath(out, name); force=true)

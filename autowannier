@@ -22,6 +22,11 @@ Options:
   --backend <name>           Solver backend: auto|dense_interior|sparse_interior|petsc_slepc
   --from-dft <fmt>           Convert raw DFT directory via DeepH-dock subprocess first
                              (openmx|abacus|fhi-aims|qe|siesta|vasp|deeph-v0)
+  --output-policy <mode>     Output retention policy: minimal|research|debug (default: research)
+  --keep-cache               Retain output-local reusable caches (e.g. exact_pao/)
+  --no-keep-cache            Remove output-local reusable caches after build
+  --keep-temp                Retain solver temporary directories under <out_dir>/temp/
+  --no-keep-temp             Remove solver temporary files after build (default)
 USAGE
     exit 2
 }
@@ -35,8 +40,8 @@ fi
 if [ "${1:-}" = "property" ]; then
     shift
     [ "$#" -ge 1 ] || usage
-    export PYTHONPATH="$root/autowannier_prototype:$root${PYTHONPATH:+:$PYTHONPATH}"
-    exec "${AW_PYTHON:-python3}" -m aw_next property "$@"
+    export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
+    exec "${AW_PYTHON:-python3}" -m physics property "$@"
 fi
 [ "$#" -ge 3 ] || usage
 exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$@"

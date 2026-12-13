@@ -3,7 +3,7 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict
+export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -13,6 +13,9 @@ const EXIT_QUALITY_FAILED = 3
 const EXIT_FILES_INCOMPLETE = 4
 
 const REQUIRED_FILES = ("wannier90_hr.dat", "wannier90_tb.dat", "wannier90_centres.xyz", "reference.json", "metrics.json")
+const OUTPUT_POLICIES = ("minimal", "research", "debug")
+const DEFAULT_OUTPUT_POLICY = "research"
+const AUTOWANNIER_VERSION = "0.1.0"
 
 const DEFAULTS = Dict{String,Any}(
     "kmesh" => [4, 4, 1],
@@ -108,6 +111,9 @@ function parse_cli(args)
     config_path = nothing
     from_dft = nothing
     reference_dft = nothing
+    output_policy = nothing
+    keep_cache = nothing
+    keep_temp = nothing
     overrides = Dict{String,Any}()
     i = 1
     n = length(args)
@@ -168,6 +174,23 @@ function parse_cli(args)
             reference_dft = args[i + 1]; i += 2
         elseif startswith(a, "--reference-dft=")
             reference_dft = split(a, "=", limit=2)[2]; i += 1
+        elseif a == "--output-policy"
+            i < n || throw(ArgumentError("Missing value for --output-policy"))
+            val = lowercase(strip(args[i + 1]))
+            val in OUTPUT_POLICIES || throw(ArgumentError("Invalid --output-policy '$val'; expected minimal, research, or debug"))
+            output_policy = val; i += 2
+        elseif startswith(a, "--output-policy=")
+            val = lowercase(strip(split(a, "=", limit=2)[2]))
+            val in OUTPUT_POLICIES || throw(ArgumentError("Invalid --output-policy '$val'; expected minimal, research, or debug"))
+            output_policy = val; i += 1
+        elseif a == "--keep-cache"
+            keep_cache = true; i += 1
+        elseif a == "--no-keep-cache"
+            keep_cache = false; i += 1
+        elseif a == "--keep-temp"
+            keep_temp = true; i += 1
+        elseif a == "--no-keep-temp"
+            keep_temp = false; i += 1
         elseif startswith(a, "-")
             throw(ArgumentError("Unknown option(s): $a"))
         else
@@ -183,7 +206,9 @@ function parse_cli(args)
     end
     return (pre=abspath(pre), out=abspath(out_dir), auto_target=auto_target,
             config_path=config_path, from_dft=from_dft,
-            reference_dft=isnothing(reference_dft) ? nothing : abspath(reference_dft), overrides=overrides)
+            reference_dft=isnothing(reference_dft) ? nothing : abspath(reference_dft),
+            output_policy=output_policy, keep_cache=keep_cache, keep_temp=keep_temp,
+            overrides=overrides)
 end
 
 """Read explicit config_path, else AW_CONFIG if set (must exist), else `<pre>/wannier.toml` if present."""
@@ -700,7 +725,8 @@ function diagnose_quality_failure(report, params)
     return diag, unique(recs)
 end
 
-function finalize!(report, dir, params; error=nothing)
+function finalize!(report, dir, params; error=nothing, policy_cfg=nothing,
+                   external_cache_dir=nothing, explicit_export_w90::Bool=false)
     files, missing = check_files(dir)
     report["files"] = Dict("status" => files, "missing" => missing, "required" => collect(REQUIRED_FILES))
     if !isnothing(error)
@@ -730,7 +756,32 @@ function finalize!(report, dir, params; error=nothing)
     report["error_code"] = classify_error_code(report["status"], error)
     isnothing(params) || (report["tolerance_meV"] = params["tolerance_meV"])
     report["exit_code"] = rc
-    open(f -> JSON.print(f, report, 2), joinpath(dir, "report.json"), "w")
+    if !isnothing(policy_cfg)
+        report["output_policy"] = output_policy_to_dict(policy_cfg)
+        du = apply_output_policy!(dir, policy_cfg, report;
+                                  external_cache_dir=external_cache_dir,
+                                  explicit_export_w90=explicit_export_w90)
+        report["disk_usage"] = du
+    else
+        report["disk_usage"] = measure_disk_usage(dir; external_cache_dir=external_cache_dir)
+    end
+    report_path = joinpath(dir, "report.json")
+    open(f -> JSON.print(f, report, 2), report_path, "w")
+    # Update total_bytes / file_count / metrics_and_reports to include report.json's own size cleanly
+    final_du = measure_disk_usage(dir; external_cache_dir=external_cache_dir)
+    if haskey(report, "disk_usage") && report["disk_usage"] isa AbstractDict
+        reclaimed_b = Int64(get(report["disk_usage"], "reclaimed_bytes", 0))
+        before_b = Int64(final_du["total_bytes"]) + reclaimed_b
+        pruned_cnt = get(report["disk_usage"], "pruned_files_count", 0)
+        final_du["before_cleanup_bytes"] = before_b
+        final_du["before_cleanup_mb"] = round(Float64(before_b) / (1024.0 * 1024.0); digits=4)
+        final_du["reclaimed_bytes"] = reclaimed_b
+        final_du["reclaimed_mb"] = round(Float64(reclaimed_b) / (1024.0 * 1024.0); digits=4)
+        final_du["reclaimed_ratio"] = before_b > 0 ? round(Float64(reclaimed_b) / Float64(before_b); digits=4) : 0.0
+        final_du["pruned_files_count"] = pruned_cnt
+    end
+    report["disk_usage"] = final_du
+    open(f -> JSON.print(f, report, 2), report_path, "w")
     return rc
 end
 
@@ -999,6 +1050,436 @@ function finalize_iteration_budget!(budget_plan::Dict{String,Any}, convergence_s
     end
     budget_plan["any_fallback_hit"] = any_hit
     return warnings
+end
+
+# ==============================================================================
+# Configurable Output Retention Policy (minimal | research [default] | debug)
+# and Per-Run Disk Usage Accounting
+# ==============================================================================
+
+const CANDIDATE_LARGE_FILES = Set([
+    "W_AO.h5", "H_k_wann.h5", "U_optimized.h5",
+    "wannier90_hr.dat", "wannier90_tb.dat", "wannier_hr.dat",
+    "wannier90_centres.xyz", "wannier90.spn", "wannier90_spin.npz",
+    "reference.json",
+])
+const CANDIDATE_LARGE_EXTS = (".h5", ".hdf5", ".npz", ".mmn", ".amn", ".eig", ".chk", ".spn", ".wout")
+const WINNER_REDUNDANT_MINIMAL_FILES = (
+    "W_AO.h5", "H_k_wann.h5", "U_optimized.h5",
+    "reference_selection.json", "metrics_selection.json", "disentangle-report.json",
+)
+
+"""Resolve effective output retention policy (`minimal`, `research`, or `debug`) and
+cache/temp retention flags. Precedence: CLI flags > TOML config > policy defaults.
+Not counted as manual solver parameters."""
+function resolve_output_policy(opts::AbstractDict=Dict{String,Any}();
+                               cli_policy::Union{Nothing,AbstractString}=nothing,
+                               cli_keep_cache::Union{Nothing,Bool}=nothing,
+                               cli_keep_temp::Union{Nothing,Bool}=nothing)
+    raw_pol = if !isnothing(cli_policy)
+        lowercase(strip(String(cli_policy)))
+    elseif haskey(opts, "output_policy")
+        lowercase(strip(String(opts["output_policy"])))
+    else
+        DEFAULT_OUTPUT_POLICY
+    end
+    raw_pol in OUTPUT_POLICIES ||
+        error("[ERR_USAGE] Invalid output_policy '$raw_pol'; expected minimal, research, or debug")
+
+    pol_source = !isnothing(cli_policy) ? "cli" : (haskey(opts, "output_policy") ? "config" : "default")
+
+    keep_winner_matrices = (raw_pol != "minimal")
+    keep_candidate_matrices = (raw_pol == "debug")
+    keep_candidate_metadata = (raw_pol != "minimal")
+    failed_diag_level = raw_pol == "minimal" ? "summary" : (raw_pol == "research" ? "detailed" : "full")
+    keep_cache_default = (raw_pol == "debug")
+    keep_temp_default = false
+    keep_external_export = (raw_pol != "minimal")
+
+    function _resolve_bool_opt(cli_v, key, def_v)
+        if !isnothing(cli_v)
+            return Bool(cli_v), "cli"
+        elseif haskey(opts, key)
+            v = opts[key]
+            v isa Bool || error("[ERR_USAGE] $key must be a boolean (true/false)")
+            return Bool(v), "config"
+        else
+            return def_v, "policy_default"
+        end
+    end
+
+    keep_cache, keep_cache_src = _resolve_bool_opt(cli_keep_cache, "keep_cache", keep_cache_default)
+    keep_temp, keep_temp_src = _resolve_bool_opt(cli_keep_temp, "keep_temp", keep_temp_default)
+
+    return (
+        policy=raw_pol,
+        policy_source=pol_source,
+        keep_winner_matrices=keep_winner_matrices,
+        keep_candidate_matrices=keep_candidate_matrices,
+        keep_candidate_metadata=keep_candidate_metadata,
+        failed_diagnostics_level=failed_diag_level,
+        keep_cache=keep_cache,
+        keep_cache_source=keep_cache_src,
+        keep_temp=keep_temp,
+        keep_temp_source=keep_temp_src,
+        keep_external_export=keep_external_export,
+    )
+end
+
+function output_policy_to_dict(p)
+    return Dict{String,Any}(
+        "policy" => p.policy,
+        "policy_source" => p.policy_source,
+        "keep_winner_matrices" => p.keep_winner_matrices,
+        "keep_candidate_matrices" => p.keep_candidate_matrices,
+        "keep_candidate_metadata" => p.keep_candidate_metadata,
+        "failed_diagnostics_level" => p.failed_diagnostics_level,
+        "keep_cache" => p.keep_cache,
+        "keep_cache_source" => p.keep_cache_source,
+        "keep_temp" => p.keep_temp,
+        "keep_temp_source" => p.keep_temp_source,
+        "keep_external_export" => p.keep_external_export,
+        "candidate_summary_file" => "candidates_summary.json",
+    )
+end
+
+"""Best-effort software version and git commit capture for run provenance."""
+function detect_software_version(root_dir::AbstractString)
+    commit = nothing
+    branch = nothing
+    dirty = nothing
+    try
+        commit = strip(read(Cmd(`git -C $root_dir rev-parse --short=12 HEAD`; ignorestatus=false), String))
+        branch = strip(read(Cmd(`git -C $root_dir rev-parse --abbrev-ref HEAD`; ignorestatus=false), String))
+        st = strip(read(Cmd(`git -C $root_dir status --porcelain`; ignorestatus=false), String))
+        dirty = !isempty(st)
+    catch
+    end
+    return Dict{String,Any}(
+        "autowannier_version" => AUTOWANNIER_VERSION,
+        "runtime" => "julia-$(VERSION)",
+        "git_commit" => commit,
+        "git_branch" => branch,
+        "git_dirty" => dirty,
+    )
+end
+
+function _is_candidate_large_file(name::AbstractString)
+    name in CANDIDATE_LARGE_FILES && return true
+    low = lowercase(name)
+    return any(ext -> endswith(low, ext), CANDIDATE_LARGE_EXTS)
+end
+
+function _classify_output_file(rel_path::AbstractString)
+    norm = replace(String(rel_path), '\\' => '/')
+    parts = split(norm, '/')
+    top = first(parts)
+    base = last(parts)
+    if top == "candidates"
+        return _is_candidate_large_file(base) ? "candidate_matrices" : "candidate_metadata"
+    elseif top == "wannier90" || top == "external"
+        return "external_export"
+    elseif top == "exact_pao" || top == "cache"
+        return "local_cache"
+    elseif top == "temp" || startswith(top, "jl_")
+        return "temp_files"
+    elseif base in ("wannier90_hr.dat", "wannier90_tb.dat", "wannier90_centres.xyz",
+                    "wannier90_spin.npz", "wannier90.spn", "W_AO.h5", "H_k_wann.h5", "U_optimized.h5")
+        return "final_model"
+    elseif endswith(lowercase(base), ".json") || endswith(lowercase(base), ".md") ||
+           endswith(lowercase(base), ".jsonl") || endswith(lowercase(base), ".csv")
+        return "metrics_and_reports"
+    else
+        return "other"
+    end
+end
+
+function _dir_bytes_and_count(root::AbstractString)
+    isdir(root) || return Int64(0), 0
+    total = Int64(0)
+    cnt = 0
+    for (r, _, files) in walkdir(root; follow_symlinks=false)
+        for f in files
+            p = joinpath(r, f)
+            if isfile(p) && !islink(p)
+                total += Int64(filesize(p))
+                cnt += 1
+            end
+        end
+    end
+    return total, cnt
+end
+
+"""Recursively measure disk usage under `dir`, broken down by artifact category and largest files."""
+function measure_disk_usage(dir::AbstractString; external_cache_dir::Union{Nothing,AbstractString}=nothing)
+    cats = Dict{String,Int64}(
+        "final_model" => 0,
+        "metrics_and_reports" => 0,
+        "candidate_metadata" => 0,
+        "candidate_matrices" => 0,
+        "external_export" => 0,
+        "local_cache" => 0,
+        "temp_files" => 0,
+        "other" => 0,
+    )
+    file_entries = Tuple{String,Int64}[]
+    total = Int64(0)
+    if isdir(dir)
+        for (r, _, files) in walkdir(dir; follow_symlinks=false)
+            for f in files
+                p = joinpath(r, f)
+                (isfile(p) && !islink(p)) || continue
+                sz = Int64(filesize(p))
+                rel = replace(relpath(p, dir), '\\' => '/')
+                cat = _classify_output_file(rel)
+                cats[cat] = get(cats, cat, Int64(0)) + sz
+                total += sz
+                push!(file_entries, (rel, sz))
+            end
+        end
+    end
+    sort!(file_entries; by=x -> -x[2])
+    top_n = min(10, length(file_entries))
+    largest = [Dict{String,Any}(
+        "path" => file_entries[i][1],
+        "bytes" => file_entries[i][2],
+        "mb" => round(Float64(file_entries[i][2]) / (1024.0 * 1024.0); digits=4),
+    ) for i in 1:top_n]
+    cats_mb = Dict{String,Float64}(k => round(Float64(v) / (1024.0 * 1024.0); digits=4) for (k, v) in cats)
+    out = Dict{String,Any}(
+        "total_bytes" => total,
+        "total_mb" => round(Float64(total) / (1024.0 * 1024.0); digits=4),
+        "file_count" => length(file_entries),
+        "by_category_bytes" => cats,
+        "by_category_mb" => cats_mb,
+        "largest_files" => largest,
+    )
+    if !isnothing(external_cache_dir) && isdir(external_cache_dir)
+        abs_out = rstrip(abspath(dir), '/')
+        abs_ext = rstrip(abspath(external_cache_dir), '/')
+        if abs_ext != abs_out && !startswith(abs_ext, abs_out * "/")
+            ext_b, ext_n = _dir_bytes_and_count(abs_ext)
+            out["external_cache_dir"] = abs_ext
+            out["external_cache_bytes"] = ext_b
+            out["external_cache_mb"] = round(Float64(ext_b) / (1024.0 * 1024.0); digits=4)
+            out["external_cache_file_count"] = ext_n
+        end
+    end
+    return out
+end
+
+function _extract_candidate_params(cfg::AbstractDict)
+    keys_keep = ("kmesh", "num_band", "num_wann", "scdm_entanglement", "scdm_basis", "scdm_mu",
+                 "scdm_sigma", "scdm_frozen", "init_method", "subspace_opt_mode",
+                 "subspace_opt_optimizer", "subspace_opt_iters", "spread_form", "overlap_mode",
+                 "use_MLWF", "mlwf_iterations", "target_policy")
+    out = Dict{String,Any}()
+    for k in keys_keep
+        haskey(cfg, k) && (out[k] = cfg[k])
+    end
+    return out
+end
+
+"""Build structured `candidates_summary.json` capturing per-candidate parameters, metrics,
+selection rationale, and failed-candidate diagnostics according to `policy_cfg`."""
+function build_candidates_summary(results::AbstractVector,
+                                  failed_candidates::AbstractVector,
+                                  chosen_idx::Union{Nothing,Int},
+                                  params,
+                                  policy_cfg;
+                                  cand_cfgs::AbstractVector=Any[],
+                                  cand_ids::AbstractVector=String[])
+    diag_lvl = policy_cfg.failed_diagnostics_level
+    entries = Dict{String,Any}[]
+    n_qual_failed = 0
+    for (idx, r) in enumerate(results)
+        is_sel = (!isnothing(chosen_idx) && idx == chosen_idx)
+        cid = idx <= length(cand_ids) ? String(cand_ids[idx]) :
+              string(get(r, "candidate_id", "$(get(r, "phase", "default"))-nw-$(get(r, "num_wann", 0))"))
+        q_status, q_reasons = isnothing(params) ? ("not_evaluated", String[]) : judge_quality(r, params)
+        q_status == "failed" && (n_qual_failed += 1)
+        g_cnt = ghost_count(r)
+        unm = something(get(r, "unmatched_targets", 0), 0)
+        entry = Dict{String,Any}(
+            "candidate_id" => cid,
+            "index" => idx,
+            "phase" => get(r, "phase", "default"),
+            "num_wann" => get(r, "num_wann", nothing),
+            "kmesh" => get(r, "kmesh", nothing),
+            "outer_nb" => get(r, "outer_nb", get(r, "effective_nb", nothing)),
+            "selected" => is_sel,
+            "quality_status" => q_status,
+            "quality_reasons" => q_reasons,
+            "target_rms_meV" => get(r, "target_rms_meV", nothing),
+            "target_max_meV" => get(r, "target_max_meV", nothing),
+            "ghost_count" => g_cnt,
+            "unmatched_targets" => unm,
+            "Omega" => get(r, "Omega", nothing),
+            "spread_mean" => get(r, "spread_mean", nothing),
+            "spread_max" => get(r, "spread_max", nothing),
+            "large_matrices_retained" => (is_sel ? policy_cfg.keep_winner_matrices : policy_cfg.keep_candidate_matrices),
+        )
+        if idx <= length(cand_cfgs) && cand_cfgs[idx] isa AbstractDict
+            entry["parameters"] = _extract_candidate_params(cand_cfgs[idx])
+        end
+        if q_status == "failed" && !isnothing(params)
+            if diag_lvl == "summary"
+                entry["failure_summary"] = isempty(q_reasons) ? "quality acceptance failed" : join(q_reasons, "; ")
+            else
+                diag, recs = diagnose_quality_failure(r, params)
+                entry["failure_diagnostics"] = Dict{String,Any}(
+                    "reasons" => q_reasons,
+                    "diagnosis" => diag,
+                    "recommendations" => recs,
+                )
+            end
+        end
+        push!(entries, entry)
+    end
+
+    # Rank candidates by selection key (unmatched + ghosts, target_rms_meV, num_wann)
+    rank_key(e) = (
+        isnothing(e["target_rms_meV"]) ? 1 : 0,
+        something(e["unmatched_targets"], 0) + something(e["ghost_count"], 0),
+        isnothing(e["target_rms_meV"]) ? Inf : Float64(e["target_rms_meV"]),
+        something(e["num_wann"], typemax(Int)),
+    )
+    ranked = sort(collect(1:length(entries)); by=i -> rank_key(entries[i]))
+    for (rk, i) in enumerate(ranked)
+        entries[i]["selection_rank"] = rk
+    end
+
+    rationale = if isnothing(chosen_idx) || isempty(entries)
+        "No valid candidate succeeded."
+    else
+        w = entries[chosen_idx]
+        w_pen = something(w["unmatched_targets"], 0) + something(w["ghost_count"], 0)
+        w_rms = isnothing(w["target_rms_meV"]) ? "N/A" : string(round(Float64(w["target_rms_meV"]); digits=4))
+        base_msg = "Selected '$(w["candidate_id"])' (phase=$(w["phase"]), nw=$(w["num_wann"]), penalty=$(w_pen), selection_rms=$(w_rms) meV) by lexicographic rule (unmatched+ghosts, target_rms_meV, num_wann)."
+        if length(ranked) >= 2
+            r2 = entries[ranked[2]]
+            r2_pen = something(r2["unmatched_targets"], 0) + something(r2["ghost_count"], 0)
+            r2_rms = isnothing(r2["target_rms_meV"]) ? "N/A" : string(round(Float64(r2["target_rms_meV"]); digits=4))
+            base_msg * " Runner-up: '$(r2["candidate_id"])' (nw=$(r2["num_wann"]), penalty=$(r2_pen), selection_rms=$(r2_rms) meV)."
+        else
+            base_msg
+        end
+    end
+
+    failed_out = Dict{String,Any}[]
+    for fc in failed_candidates
+        if diag_lvl == "summary"
+            push!(failed_out, Dict{String,Any}(
+                "candidate_id" => get(fc, "candidate_id", "unknown"),
+                "phase" => get(fc, "phase", "default"),
+                "num_wann" => get(fc, "num_wann", nothing),
+                "error_summary" => first(string(get(fc, "error_message", "unknown error")), 200),
+            ))
+        elseif diag_lvl == "detailed"
+            d_copy = Dict{String,Any}(k => v for (k, v) in fc if k != "backtrace")
+            push!(failed_out, d_copy)
+        else
+            push!(failed_out, Dict{String,Any}(fc))
+        end
+    end
+
+    chosen_entry = (!isnothing(chosen_idx) && 1 <= chosen_idx <= length(entries)) ? entries[chosen_idx] : nothing
+    return Dict{String,Any}(
+        "policy" => policy_cfg.policy,
+        "selection_rule" => "(unmatched_targets + ghost_count, target_rms_meV, num_wann)",
+        "chosen_candidate_id" => isnothing(chosen_entry) ? nothing : chosen_entry["candidate_id"],
+        "chosen_phase" => isnothing(chosen_entry) ? nothing : chosen_entry["phase"],
+        "chosen_num_wann" => isnothing(chosen_entry) ? nothing : chosen_entry["num_wann"],
+        "selection_rationale" => rationale,
+        "total_evaluated" => length(entries),
+        "total_failed_quality" => n_qual_failed,
+        "total_failed_runtime" => length(failed_out),
+        "candidates" => entries,
+        "failed_candidates" => failed_out,
+    )
+end
+
+function _prune_empty_dirs!(root::AbstractString)
+    isdir(root) || return
+    for (r, dirs, files) in walkdir(root; topdown=false, follow_symlinks=false)
+        if isempty(readdir(r))
+            rm(r; force=true)
+        end
+    end
+end
+
+"""Apply the configured output retention policy to output directory `dir` and return
+the exact disk-usage accounting record (including bytes before/after cleanup and reclaimed bytes)."""
+function apply_output_policy!(dir::AbstractString, policy_cfg, report::AbstractDict;
+                              external_cache_dir::Union{Nothing,AbstractString}=nothing,
+                              explicit_export_w90::Bool=false)
+    before = measure_disk_usage(dir; external_cache_dir=external_cache_dir)
+    pruned = 0
+
+    function _rm_file!(p)
+        if isfile(p) || islink(p)
+            rm(p; force=true)
+            pruned += 1
+        end
+    end
+
+    function _rm_dir!(p)
+        if isdir(p)
+            _, n = _dir_bytes_and_count(p)
+            rm(p; recursive=true, force=true)
+            pruned += n
+        end
+    end
+
+    # 1. Candidate directory retention
+    cand_root = joinpath(dir, "candidates")
+    if isdir(cand_root)
+        if !policy_cfg.keep_candidate_metadata
+            _rm_dir!(cand_root)
+        elseif !policy_cfg.keep_candidate_matrices
+            for (r, _, files) in walkdir(cand_root; follow_symlinks=false)
+                for f in files
+                    if _is_candidate_large_file(f)
+                        _rm_file!(joinpath(r, f))
+                    end
+                end
+            end
+            _prune_empty_dirs!(cand_root)
+        end
+    end
+
+    # 2. Winner redundant large files & extra reports in `minimal` policy
+    #    (REQUIRED_FILES + spin deliverables + scdm_config.json + candidates_summary.json + report.json are ALWAYS kept)
+    if !policy_cfg.keep_winner_matrices
+        for fname in WINNER_REDUNDANT_MINIMAL_FILES
+            _rm_file!(joinpath(dir, fname))
+        end
+    end
+    if !policy_cfg.keep_external_export && !explicit_export_w90
+        _rm_dir!(joinpath(dir, "wannier90"))
+    end
+
+    # 3. Output-local reusable cache cleanup (NEVER deletes external AW_EIGEN_CACHE / eigen_cache_dir)
+    if !policy_cfg.keep_cache
+        for cname in ("exact_pao", "cache")
+            _rm_dir!(joinpath(dir, cname))
+        end
+    end
+
+    # 4. Output-local solver temporary files cleanup
+    if !policy_cfg.keep_temp
+        _rm_dir!(joinpath(dir, "temp"))
+    end
+
+    after = measure_disk_usage(dir; external_cache_dir=external_cache_dir)
+    reclaimed = max(Int64(0), before["total_bytes"] - after["total_bytes"])
+    after["before_cleanup_bytes"] = before["total_bytes"]
+    after["before_cleanup_mb"] = before["total_mb"]
+    after["reclaimed_bytes"] = reclaimed
+    after["reclaimed_mb"] = round(Float64(reclaimed) / (1024.0 * 1024.0); digits=4)
+    after["reclaimed_ratio"] = before["total_bytes"] > 0 ? round(Float64(reclaimed) / Float64(before["total_bytes"]); digits=4) : 0.0
+    after["pruned_files_count"] = pruned
+    return after
 end
 
 end

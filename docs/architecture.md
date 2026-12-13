@@ -2,9 +2,15 @@
 
 以下按 `a5c3940` 集成后的调用顺序描述，供定位代码和排查失败。历史方案与设计取舍见[原架构草案](archive/2026-12-11/architecture.md)。
 
-## 1. 入口与输入
+## 1. 入口与分层分工
 
-[命令行包装](../autowannier)将建模请求交给 [fewband.jl](../workflow/fewband.jl)，将 `check` 单独交给 [physics_check.py](../tools/physics_check.py)。[fewband_lib.jl](../workflow/fewband_lib.jl) 负责解析参数、选择配置文件、定义目标和判定验收。显式 CLI 参数优先，旧版 JSON 配置不参与此路径。
+仓库坚持**唯一主力建模器（Julia）+ 统一下游物性引擎（Python `physics/`）+ 统一用户入口（`./autowannier`）**：
+
+- `./autowannier <deeph_dir> -o <out_dir> ...` → [fewband.jl](../workflow/fewband.jl)（Julia 建模引擎：自动选带、稀疏求解、解纠缠、局域化、独立 k 点验收、输出保留策略与磁盘占用统计）
+- `./autowannier check <out_dir> ...` → [physics_check.py](../tools/physics_check.py)（基于 `physics/` 的快速物理体检）
+- `./autowannier property <model_dir> ...` → [physics/cli.py](../physics/cli.py)（40 项下游物性计算、AO 交叉验证与外部后端对接）
+
+[fewband_lib.jl](../workflow/fewband_lib.jl) 负责解析参数、选择配置文件、定义目标、判定验收以及执行 `--output-policy`（`minimal`/`research`/`debug`，默认 `research`）与 `disk_usage` 统计。显式 CLI 参数优先，旧版 JSON 配置不参与此路径。
 
 - [dock_bridge.jl](../workflow/dock_bridge.jl) 通过外部命令处理 `--from-dft`；直接提供 DeepH 数据时跳过转换。
 - [input_validate.jl](../workflow/input_validate.jl) 检查厄米性、Γ 点重叠矩阵正定性和周期方向。Γ 点检查不能证明全网格正定。
@@ -27,8 +33,10 @@
 | 网格精化 | 在受限预算内加密，比较相同选择点上的误差 | 查看 `controller`、候选记录和警告 |
 | 独立验收 | 固定入选模型，再于留出点计分 | 对比 `selection_metrics` 与 `holdout_validation`，核实 `validation_set_source` |
 
-## 4. 输出与诊断
+## 4. 输出保留策略、磁盘统计与诊断
 
-`judge_quality` 检查目标 RMS、未匹配目标态和假带，`check_files` 检查五项非空文件。`report.json` 区分计算过程、文件完整性和物理验收。退出码见[首页](../README.md)。关闭留出验证时不得将选择集成绩标成独立验证。
+`judge_quality` 检查目标 RMS、未匹配目标态和假带，`check_files` 检查五项非空文件。`report.json` 区分计算过程、文件完整性和物理验收，同时记录 `software_version`、`output_policy`、`controller.selection_rationale` 与 `disk_usage`（含清理前后字节数、回收比例及分类统计）；所有候选方案参数、指标、选择依据与失败诊断另写入 `candidates_summary.json`。
 
-[Wannier90 桥接](../workflow/w90_bridge.jl) 是可选复核。默认在存在 `wannier90.x` 时触发；强制导出不保证外部程序可运行。`check` 是独立的下游诊断，不能代替模型验收。
+默认采用 `research` 策略：完整保留最终入选方案的大型矩阵（`W_AO.h5`、`H_k_wann.h5`、`U_optimized.h5` 及 `wannier90_*`）和候选方案轻量元数据，自动清理未入选候选的大型矩阵与临时文件；`minimal` 进一步精简为最小交付集；`debug` 完整保留全部候选矩阵。外部共享缓存（`AW_EIGEN_CACHE`）只做只读统计，永不被策略删除。退出码见[首页](../README.md)。关闭留出验证时不得将选择集成绩标成独立验证。
+
+[Wannier90 桥接](../workflow/w90_bridge.jl) 是可选复核。默认在存在 `wannier90.x` 时触发；强制导出不保证外部程序可运行。`check` 和 `property` 是基于 [`physics/`](../physics/__init__.py) 的下游物性分析，不能代替模型验收。
