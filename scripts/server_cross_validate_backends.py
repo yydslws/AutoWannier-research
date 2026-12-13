@@ -23,12 +23,11 @@ from pathlib import Path
 from typing import Any, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-PROTO_ROOT = REPO_ROOT / "autowannier_prototype"
-if str(PROTO_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROTO_ROOT))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-from aw_next.adapters.deeph import DeepHAdapter, detect_spin_mode  # noqa: E402
-from aw_next.analytical_models import (  # noqa: E402
+from physics.adapters.deeph import DeepHAdapter, detect_spin_mode  # noqa: E402
+from physics.analytical_models import (  # noqa: E402
     make_1d_chain,
     make_haldane_2d,
     make_kane_mele_2d,
@@ -36,15 +35,15 @@ from aw_next.analytical_models import (  # noqa: E402
     make_qwz_2d,
     make_rashba_2d,
 )
-from aw_next.backends.external import (  # noqa: E402
+from physics.backends.external import (  # noqa: E402
     cross_validate_ao_vs_wannier,
     detect_external_backends,
     run_external_backend,
 )
-from aw_next.ir import SpinMode  # noqa: E402
-from aw_next.model import WannierModel  # noqa: E402
-from aw_next.operators import build_ao_spin_operators  # noqa: E402
-from aw_next.properties.registry import json_sanitize  # noqa: E402
+from physics.ir import SpinMode  # noqa: E402
+from physics.model import WannierModel  # noqa: E402
+from physics.operators import build_ao_spin_operators  # noqa: E402
+from physics.properties.registry import json_sanitize  # noqa: E402
 
 DEFAULT_BACKENDS = ("wannier90", "postw90", "wannierberri", "wanniertools", "hoptb", "z2pack")
 DEFAULT_PROPERTIES = ("bands", "band_edges_and_gaps", "dos", "berry_curvature_grid", "ahc", "z2")

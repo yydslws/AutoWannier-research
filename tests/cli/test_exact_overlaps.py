@@ -12,9 +12,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-sys.path.insert(0, str(ROOT / "autowannier_prototype"))
+sys.path.insert(0, str(ROOT))
 import exact_overlaps as ex
-from aw_next.adapters.deeph import load_exact_overlaps_h5
+from physics.adapters.deeph import load_exact_overlaps_h5
 
 
 def _write_gaussian_pao(path: Path, alpha_s: float = 0.8, alpha_p: float = 0.7, r_max_bohr: float = 5.0) -> None:

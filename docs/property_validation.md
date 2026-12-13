@@ -1,12 +1,12 @@
 # AutoWannier Property Validation Report (P0–P1)
 
-Comprehensive validation summary for Phase 0 (`tools/physics_check.py` and `tools/exact_overlaps.py` regression coverage) and Milestone P1 (`aw_next/properties/*` Level 1 analytical models and Level 2 `MoTe2` / `MoTe2_soc` material checks).
+Comprehensive validation summary for Phase 0 (`tools/physics_check.py` and `tools/exact_overlaps.py` regression coverage) and Milestone P1 (`physics/properties/*` Level 1 analytical models and Level 2 `MoTe2` / `MoTe2_soc` material checks).
 
 See also: [Development Plan](property_development_plan.md) · [Conventions & Status Taxonomy](property_conventions.md) · [Progress Log](property_progress.md)
 
 ## Level 1 Analytical Model Specifications & Verified Thresholds
 
-All Level 1 analytical models are implemented in `autowannier_prototype/aw_next/analytical_models.py` (plus targeted P1 analytical Hamiltonians in `autowannier_prototype/tests/test_p1_*.py`) and verified in `test_p0_analytical_models.py`, `test_p1_electronic_and_transport.py`, and `test_p1_topology_and_magnetism.py`.
+All Level 1 analytical models are implemented in `physics/analytical_models.py` (plus targeted P1 analytical Hamiltonians in `tests/physics/test_p1_*.py`) and verified in `tests/physics/test_p0_analytical_models.py`, `tests/physics/test_p1_electronic_and_transport.py`, and `tests/physics/test_p1_topology_and_magnetism.py`.
 
 | Model | Dimension & Operators | Exact Analytical Reference | Verified Threshold / Outcome |
 |---|---|---|---|
@@ -30,7 +30,7 @@ Additional robustness checks verified in `test_p0_analytical_models.py` and `tes
 
 ## P0 Regression Coverage (`physics_check.py` & `exact_overlaps.py`)
 
-### `tools/physics_check.py` & `aw_next/metrics.py` (`tests/cli/test_physics_check.py` 7/7, `test_p0_physics_check_regressions.py` 12/12)
+### `tools/physics_check.py` & `physics/metrics.py` (`tests/cli/test_physics_check.py` 7/7, `tests/physics/test_p0_physics_check_regressions.py` 12/12)
 
 Every confirmed Phase 0 defect has dedicated regression coverage:
 1. **Incomplete/zero position blocks**: `test_incomplete_and_zero_pos_never_computed` verifies truncated `r(R)` raises `AWError`, omitted or all-zero `r(R)` remains `None` with `operator_quality="missing_operators"`, and legacy `kubo_berry_z` refuses all-zero `pos` without explicit TB declaration.

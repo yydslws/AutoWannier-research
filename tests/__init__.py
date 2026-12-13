@@ -1,0 +1,1 @@
+"""AutoWannier test suite."""

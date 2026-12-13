@@ -1,6 +1,6 @@
 # Property-Aware Wannierization & Outer Refinement Controller
 
-This document specifies the design and mathematical formulation of AutoWannier's property-aware Wannierization pipeline implemented in [`aw_next/refine.py`](../autowannier_prototype/aw_next/refine.py) and its cross-validation with [`aw_next/backends/external.py`](../autowannier_prototype/aw_next/backends/external.py).
+This document specifies the design and mathematical formulation of AutoWannier's property-aware target selection, error decomposition, and gauge-invariant objective implemented in [`physics/error_analysis.py`](../physics/error_analysis.py) and its cross-validation with [`physics/backends/external.py`](../physics/backends/external.py). Wannier model construction itself runs through the canonical Julia builder (`./autowannier` → `workflow/fewband.jl`); the earlier prototype Python builder loop is archived at Git tag `archive/pre-physics-split-1213`.
 
 See also: [Theory & Derivations](property_theory.md) · [Conventions](property_conventions.md) · [Validation Report](property_validation.md) · [Development Plan](property_development_plan.md)
 
@@ -16,7 +16,7 @@ AutoWannier addresses all three challenges via property-aware target selection, 
 
 ## 2. Property-Aware Target Selection (`select_property_targets`)
 
-Given an input `TightBindingIR` or `WannierModel` and a `target_property`, [`select_property_targets`](../autowannier_prototype/aw_next/refine.py) probes the reference AO dispersion and produces a `PropertyTargetSpec`:
+Given an input `TightBindingIR` or `WannierModel` and a `target_property`, [`select_property_targets`](../physics/error_analysis.py) probes the reference AO dispersion and produces a `PropertyTargetSpec`:
 
 | Target Property | Energy Window & Manifold | Emphasized $k$-Regions | Required Operators | Weighting / Mesh Strategy |
 |---|---|---|---|---|
@@ -35,7 +35,7 @@ Missing `fermi_energy_eV` is **never** silently defaulted to `0.0` eV: Fermi-dep
 
 ## 3. Error-Decomposition Feedback Loop (`decompose_property_error`)
 
-To separate the three error channels cleanly, [`decompose_property_error`](../autowannier_prototype/aw_next/refine.py) evaluates both the $S$-metric AO reference (`ao_model`) and the Wannier model (`wannier_model`) across coarse and fine $k$-meshes:
+To separate the three error channels cleanly, [`decompose_property_error`](../physics/error_analysis.py) evaluates both the $S$-metric AO reference (`ao_model`) and the Wannier model (`wannier_model`) across coarse and fine $k$-meshes:
 
 1. **Modeling Error ($\varepsilon_{\text{model}}$)**:
    Evaluates AO ($S$-metric) vs Wannier discrepancy on the **fine** mesh under **matching operator mode** (e.g., comparing $\Omega^{\text{DD}}$ when either model lacks `r_R`), measuring band RMS $\Delta E_{\text{RMS}}$, matched velocity relative error $\|\mathbf{v}_{\text{W}} - \mathbf{v}_{\text{AO}}\|/\|\mathbf{v}_{\text{AO}}\|$, and fine-grid observable mismatch $|\mathcal{P}^{\text{fine}}_{\text{W}} - \mathcal{P}^{\text{fine}}_{\text{AO}}|$.
@@ -61,20 +61,13 @@ where:
 - $J_H(W) = \frac{\sum_{\mathbf{R}\ne \mathbf{0}} \|\mathbf{R}_{\text{cart}}\|^2 \|H_W(\mathbf{R})\|_F^2}{a_{\text{char}}^2 \sum_{\mathbf{R}} \|H_W(\mathbf{R})\|_F^2}$ measures real-space Hamiltonian localization/smoothness.
 - $\varepsilon_{\mathcal{P}}$ is the normalized target property residual between AO and Wannier models.
 
-## 5. Outer Refinement Controller (`refine_model_for_property`)
+## 5. Outer Refinement Architecture (Julia Builder + `physics/error_analysis.py`)
 
-[`refine_model_for_property`](../autowannier_prototype/aw_next/refine.py) orchestrates candidate generation (`CandidateGenerator`), multi-fidelity tournament search (`SuccessiveHalvingScheduler`), property-aware objective ranking (`evaluate_property_aware_objective`), and the outer error-decomposition loop:
+In the unified repository architecture (since `2026-12-13`), [`physics/error_analysis.py`](../physics/error_analysis.py) retains target selection (`select_property_targets`), three-channel error decomposition (`decompose_property_error`), and the gauge-invariant objective (`evaluate_property_aware_objective`), while actual Wannier construction is handled solely by the Julia builder (`./autowannier` → `workflow/fewband.jl`). The earlier Python-only outer loop (`refine_model_for_property`) is preserved in Git tag `archive/pre-physics-split-1213`.
 
-1. **Round $r$**: Constructs candidate Wannier models (projecting exact `spin_R` and `R_pos` when available in `TightBindingIR`, or recording honest `finite_diff_fallback` / `missing` status), ranks them by $\mathcal{J}_{\text{prop}}$, and runs `decompose_property_error` on the leading candidate.
-2. **Feedback Action** (when `auto_refine=True` and `dominant_error_source != "none"`):
-   - `"modeling"`: expands `num_wann` (respecting spinor parity), increases `hamiltonian_weight`, pads the outer energy window, and increases `subspace_opt_iters`.
-   - `"integration"`: refines `kmesh` by $1.5\times$ along periodic axes.
-   - `"operator"`: refines `kmesh` to enlarge the Wigner–Seitz $\mathbf{R}$-cell support if $R$-truncation dominates, or halts cleanly with explicit blocker status if local PAO `R_pos` is absent.
-3. **Deliverables**: Outputs the optimal `WannierModel`, `candidate_ranking`, `error_history`, `objective_breakdown`, multi-axis `PropertyStatus`, and (when `out_dir` is provided) Wannier90 files plus `refine_report.json` and `candidate_ranking.csv`.
+## 6. External Backend Cross-Validation (`physics/backends/external.py`)
 
-## 6. External Backend Cross-Validation (`aw_next/backends/external.py`)
-
-[`aw_next/backends/external.py`](../autowannier_prototype/aw_next/backends/external.py) provides:
+[`physics/backends/external.py`](../physics/backends/external.py) provides:
 
 - `detect_external_backends()`: live availability, version, and blocker detection for `wannier90.x`, `postw90.x`, `wannierberri`, `wt.x`, `julia`+`HopTB.jl`, `z2pack`, and optional `pythtb`, `tbmodels`, `ase`.
 - Reproducible input preparation (`prepare_wannier90_inputs`, `prepare_wanniertools_inputs`, `prepare_hoptb_inputs`, `prepare_z2pack_inputs`) matching `workflow/w90_bridge.jl` lattice, Fourier, and `.spn` conventions without ever zero-filling missing `r_R` or defaulting `fermi_energy_eV` to `0.0`.

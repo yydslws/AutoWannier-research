@@ -1,4 +1,4 @@
-"""Level 3 performance and scaling benchmark suite for AutoWannier (`aw_next` & `tools/exact_overlaps.py`).
+"""Level 3 performance and scaling benchmark suite for AutoWannier (`physics` & `tools/exact_overlaps.py`).
 
 Measures genuine wall-clock runtime (`time.perf_counter`) and peak Python heap memory (`tracemalloc`)
 across:
@@ -28,17 +28,16 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-PROTO_ROOT = REPO_ROOT / "autowannier_prototype"
 TOOLS_ROOT = REPO_ROOT / "tools"
-for _p in (str(PROTO_ROOT), str(TOOLS_ROOT)):
+for _p in (str(REPO_ROOT), str(TOOLS_ROOT)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from aw_next.analytical_models import make_massive_dirac_2d  # noqa: E402
-from aw_next.interpolation import WannierInterpolator  # noqa: E402
-from aw_next.ir import SpinMode  # noqa: E402
-from aw_next.model import WannierModel  # noqa: E402
-from aw_next.properties import compute_property  # noqa: E402
+from physics.analytical_models import make_massive_dirac_2d  # noqa: E402
+from physics.interpolation import WannierInterpolator  # noqa: E402
+from physics.ir import SpinMode  # noqa: E402
+from physics.model import WannierModel  # noqa: E402
+from physics.properties import compute_property  # noqa: E402
 
 try:
     import h5py  # noqa: F401
@@ -163,8 +162,7 @@ def benchmark_interpolation_scaling(*, quick: bool, skip_mote2: bool) -> list[di
                 )
 
     if not skip_mote2 and _HAS_H5PY:
-        from aw_next.adapters.deeph import DeepHAdapter, detect_spin_mode
-        from aw_next.pipeline import build_command
+        from physics.adapters.deeph import DeepHAdapter, detect_spin_mode
 
         mote2_dir = REPO_ROOT / "tests" / "MoTe2" / "preprocessed"
         mote2_soc_dir = REPO_ROOT / "tests" / "MoTe2_soc" / "preprocessed"
@@ -197,16 +195,28 @@ def benchmark_interpolation_scaling(*, quick: bool, skip_mote2: bool) -> list[di
 
             with tempfile.TemporaryDirectory() as tmp:
                 w_out = Path(tmp) / "mote2_w"
-                rc, _ = build_command(
-                    mote2_dir,
-                    w_out,
-                    cli_overrides={
-                        "kmesh": [6, 6, 1],
-                        "target_window_relative_eV": [-2.0, 2.0],
-                        "subspace_opt_iters": 120 if quick else 300,
-                        "tolerance_meV": 15.0,
-                    },
-                )
+                aw_bin = REPO_ROOT / "autowannier"
+                if aw_bin.is_file() and os.access(aw_bin, os.X_OK):
+                    try:
+                        subprocess.run(
+                            [
+                                str(aw_bin),
+                                str(mote2_dir),
+                                "-o",
+                                str(w_out),
+                                "--target",
+                                "window:-2,2",
+                                "--kmesh",
+                                "6,6,1",
+                                "--tolerance-meV",
+                                "15",
+                            ],
+                            check=False,
+                            capture_output=True,
+                            timeout=180,
+                        )
+                    except Exception:
+                        pass
                 if (w_out / "wannier90_hr.dat").is_file():
                     m_w = WannierModel.from_wannier_dir(w_out)
                     interp_w = WannierInterpolator(m_w)
@@ -425,7 +435,7 @@ def benchmark_property_calculators(*, quick: bool, skip_mote2: bool) -> list[dic
         )
 
     if not skip_mote2 and _HAS_H5PY:
-        from aw_next.adapters.deeph import DeepHAdapter
+        from physics.adapters.deeph import DeepHAdapter
 
         mote2_dir = REPO_ROOT / "tests" / "MoTe2" / "preprocessed"
         if mote2_dir.is_dir():

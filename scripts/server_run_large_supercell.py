@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Reproducible HPC driver for large supercell / TBG / moire Wannierization, band unfolding,
-flat-band analysis, QGT / form-factors, and compression-vs-accuracy sweeps.
+"""Reproducible HPC driver for large supercell / TBG / moire Wannierization (via Julia `./autowannier`),
+band unfolding, flat-band analysis, QGT / form-factors, and compression-vs-accuracy sweeps (via `physics`).
 
 Example (server):
   python3 scripts/server_run_large_supercell.py \
@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -30,17 +32,14 @@ from typing import Any, Optional
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-PROTO_ROOT = REPO_ROOT / "autowannier_prototype"
-if str(PROTO_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROTO_ROOT))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-from aw_next.adapters.deeph import DeepHAdapter  # noqa: E402
-from aw_next.interpolation import generate_high_symmetry_kpath  # noqa: E402
-from aw_next.model import WannierModel  # noqa: E402
-from aw_next.pipeline import build_command  # noqa: E402
-from aw_next.properties import compute_property  # noqa: E402
-from aw_next.properties.registry import json_sanitize  # noqa: E402
-from aw_next.refine import refine_model_for_property  # noqa: E402
+from physics.adapters.deeph import DeepHAdapter  # noqa: E402
+from physics.interpolation import generate_high_symmetry_kpath  # noqa: E402
+from physics.model import WannierModel  # noqa: E402
+from physics.properties import compute_property  # noqa: E402
+from physics.properties.registry import json_sanitize  # noqa: E402
 
 
 def _parse_int_list(raw: str, *, expected_len: Optional[int] = None, name: str = "list") -> list[int]:
@@ -52,9 +51,68 @@ def _parse_int_list(raw: str, *, expected_len: Optional[int] = None, name: str =
     return vals
 
 
+def _run_julia_build(
+    deeph_dir: Path,
+    out_dir: Path,
+    *,
+    num_wann: int,
+    kmesh: list[int],
+    backend: str,
+    tolerance_meV: float,
+    subspace_iters: int,
+    output_policy: str,
+    target_halfwidth_eV: Optional[float] = None,
+    fermi_energy_eV: Optional[float] = None,
+) -> tuple[int, dict[str, Any]]:
+    """Invoke the canonical Julia `./autowannier` builder with an explicit TOML config."""
+    aw_bin = REPO_ROOT / "autowannier"
+    toml_lines = [
+        f"num_wann = {int(num_wann)}",
+        f"kmesh = [{kmesh[0]}, {kmesh[1]}, {kmesh[2]}]",
+        f"tolerance_meV = {float(tolerance_meV)}",
+        f"subspace_opt_iters = {int(subspace_iters)}",
+        f'output_policy = "{output_policy}"',
+    ]
+    if target_halfwidth_eV is not None:
+        toml_lines.append(f"target_halfwidth_eV = {float(target_halfwidth_eV)}")
+    else:
+        cnt = int(num_wann) if int(num_wann) % 2 == 0 else int(num_wann) + 1
+        toml_lines.append(f"target_count = {cnt}")
+    if fermi_energy_eV is not None:
+        toml_lines.append(f"fermi_energy_eV = {float(fermi_energy_eV)}")
+
+    with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False, encoding="utf-8") as tf:
+        tf.write("\n".join(toml_lines) + "\n")
+        cfg_path = Path(tf.name)
+
+    try:
+        cmd = [
+            str(aw_bin),
+            str(deeph_dir),
+            "-o",
+            str(out_dir),
+            "--config",
+            str(cfg_path),
+            "--backend",
+            backend,
+            "--output-policy",
+            output_policy,
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        rep: dict[str, Any] = {}
+        rep_path = out_dir / "report.json"
+        if rep_path.is_file():
+            rep = json.loads(rep_path.read_text(encoding="utf-8"))
+        elif proc.stderr.strip():
+            rep = {"error": proc.stderr.strip()}
+        return int(proc.returncode), rep
+    finally:
+        cfg_path.unlink(missing_ok=True)
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="Server-scale supercell / TBG / moire Wannierization & quantum-geometry sweep driver",
+        description="Server-scale supercell / TBG / moire Wannierization (Julia) & quantum-geometry sweep driver",
     )
     ap.add_argument("--deeph-dir", required=True, help="Input DeepH v0/v1 supercell directory")
     ap.add_argument("--out-dir", required=True, help="Output directory for Wannier models and JSON/CSV reports")
@@ -63,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--target-halfwidth-eV",
         type=float,
         default=None,
-        help="Optional halfwidth around Ef (eV) for inertia-free sparse_shift_invert targeting (defaults to 0.5 eV when backend=sparse_shift_invert)",
+        help="Optional halfwidth around Ef (eV); defaults to target_count when omitted",
     )
     ap.add_argument("--kmesh", default="3,3,1", help="Training k-mesh nx,ny,nz (default: 3,3,1)")
     ap.add_argument("--kmesh-qgt", default="9,9,1", help="Evaluation k-mesh for flat-band/QGT/form-factors (default: 9,9,1)")
@@ -71,14 +129,19 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--reference-dir", default=None, help="Optional pre-built reference Wannier directory for compression sweep")
     ap.add_argument(
         "--backend",
-        choices=("auto", "dense_scipy", "sparse_shift_invert", "external_subprocess"),
-        default="sparse_shift_invert",
-        help="Eigensolver backend for large supercells (default: sparse_shift_invert)",
+        choices=("auto", "dense_interior", "sparse_interior", "petsc_slepc"),
+        default="auto",
+        help="Julia eigensolver backend (default: auto)",
+    )
+    ap.add_argument(
+        "--output-policy",
+        choices=("minimal", "research", "debug"),
+        default="research",
+        help="Output retention policy passed to ./autowannier (default: research)",
     )
     ap.add_argument("--fermi-energy", type=float, default=None, help="Optional Fermi energy override (eV)")
     ap.add_argument("--tolerance-meV", type=float, default=2.0, help="Target band RMS tolerance in meV (default: 2.0)")
     ap.add_argument("--subspace-iters", type=int, default=300, help="Subspace optimization iterations (default: 300)")
-    ap.add_argument("--auto-refine", action="store_true", help="Enable outer property-aware refinement loop")
     ap.add_argument("--unfold-supercell", default=None, help="Optional diagonal supercell repetition sx,sy,sz for band unfolding")
     ap.add_argument("--dry-run", action="store_true", help="Print resolved plan and inspect inputs without heavy execution")
     return ap
@@ -106,6 +169,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
 
     plan: dict[str, Any] = {
+        "builder": str(REPO_ROOT / "autowannier"),
         "deeph_dir": str(deeph_dir),
         "deeph_exists": deeph_dir.is_dir(),
         "out_dir": str(out_dir),
@@ -113,8 +177,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         "kmesh": kmesh,
         "kmesh_qgt": kmesh_qgt,
         "backend": args.backend,
+        "output_policy": args.output_policy,
         "tolerance_meV": float(args.tolerance_meV),
-        "auto_refine": bool(args.auto_refine),
         "compression_sweep_num_wann": sweep_counts,
         "unfold_supercell": unfold_sc,
         "reference_dir": args.reference_dir,
@@ -146,72 +210,34 @@ def main(argv: Optional[list[str]] = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
 
-    ir = DeepHAdapter.load(deeph_dir)
-    if args.fermi_energy is not None:
-        ir.fermi_energy_eV = float(args.fermi_energy)
-
-    extra_cli_overrides: dict[str, Any] = {}
-    if args.fermi_energy is not None:
-        extra_cli_overrides["fermi_energy_eV"] = float(args.fermi_energy)
-
-    def _build_overrides(nw_val: int) -> dict[str, Any]:
-        ov: dict[str, Any] = {
-            "num_wann": nw_val,
-            "kmesh": kmesh,
-            "eigensolver_backend": args.backend,
-            "tolerance_meV": float(args.tolerance_meV),
-            "subspace_opt_iters": int(args.subspace_iters),
-            **extra_cli_overrides,
-        }
-        if args.target_halfwidth_eV is not None:
-            ov["target_halfwidth_eV"] = float(args.target_halfwidth_eV)
-        elif args.backend == "sparse_shift_invert":
-            # SparseShiftInvertBackend does not expose Sylvester inertia above dense_threshold;
-            # use energy halfwidth around Ef so large supercells (n_ao > 512) run out of the box.
-            ov["target_halfwidth_eV"] = 0.5
-        else:
-            ov["target_count"] = nw_val if nw_val % 2 == 0 else nw_val + 1
-        return ov
-
-    # 1. Primary flat-band Wannierization (property-aware refinement or direct build)
+    # 1. Primary flat-band Wannierization via Julia ./autowannier
     primary_dir = out_dir / f"wannier_nw{target_bands}"
-    if args.auto_refine:
-        ref_res = refine_model_for_property(
-            ir,
-            "flat_band",
-            out_dir=primary_dir,
-            base_kmesh=kmesh,
-            fermi_energy_eV=ir.fermi_energy_eV,
-            auto_refine=True,
-            tolerance_meV=float(args.tolerance_meV),
-            subspace_opt_iters=args.subspace_iters,
-            backend=args.backend,
-        )
-        w_primary = ref_res.best_model
-        build_summary: dict[str, Any] = {
-            "mode": "refine_model_for_property",
-            "status": ref_res.status.to_dict(),
-            "error_history": ref_res.error_history,
-            "num_wann": w_primary.num_wann,
-        }
-    else:
-        rc, rep = build_command(
-            deeph_dir,
-            primary_dir,
-            cli_overrides=_build_overrides(target_bands),
-        )
-        if not (primary_dir / "wannier90_hr.dat").is_file():
-            sys.stderr.write(f"Wannier build failed with exit code {rc}: {rep.get('error') or rep.get('process', {}).get('reason')}\n")
-            (out_dir / "supercell_report.json").write_text(json.dumps(json_sanitize(rep), indent=2), encoding="utf-8")
-            return rc or 1
-        w_primary = WannierModel.from_wannier_dir(primary_dir)
-        build_summary = {
-            "mode": "build_command",
-            "exit_code": rc,
-            "status": rep.get("status"),
-            "target_rms_meV": rep.get("target_rms_meV"),
-            "num_wann": w_primary.num_wann,
-        }
+    rc, rep = _run_julia_build(
+        deeph_dir,
+        primary_dir,
+        num_wann=target_bands,
+        kmesh=kmesh,
+        backend=args.backend,
+        tolerance_meV=float(args.tolerance_meV),
+        subspace_iters=int(args.subspace_iters),
+        output_policy=args.output_policy,
+        target_halfwidth_eV=args.target_halfwidth_eV,
+        fermi_energy_eV=args.fermi_energy,
+    )
+    if not (primary_dir / "wannier90_hr.dat").is_file():
+        sys.stderr.write(f"Julia Wannier build failed with exit code {rc}: {rep.get('error') or rep.get('process', {}).get('reason')}\n")
+        (out_dir / "supercell_report.json").write_text(json.dumps(json_sanitize(rep), indent=2), encoding="utf-8")
+        return rc or 1
+
+    w_primary = WannierModel.from_wannier_dir(primary_dir, fermi_energy_eV=args.fermi_energy)
+    build_summary: dict[str, Any] = {
+        "mode": "julia_autowannier",
+        "exit_code": rc,
+        "status": rep.get("status"),
+        "target_rms_meV": rep.get("target_rms_meV"),
+        "num_wann": w_primary.num_wann,
+        "disk_usage": rep.get("disk_usage"),
+    }
 
     # 2. Flat-band, QGT, and form-factor diagnostics on primary model
     flat_res = compute_property(
@@ -248,20 +274,27 @@ def main(argv: Optional[list[str]] = None) -> int:
     # 4. Reference model for compression-vs-accuracy sweep
     ref_model: Optional[WannierModel] = None
     if args.reference_dir is not None:
-        ref_model = WannierModel.from_wannier_dir(args.reference_dir)
+        ref_model = WannierModel.from_wannier_dir(args.reference_dir, fermi_energy_eV=args.fermi_energy)
     else:
         ref_nw = max(sweep_counts)
         if ref_nw == w_primary.num_wann:
             ref_model = w_primary
         else:
             ref_dir = out_dir / f"wannier_ref_nw{ref_nw}"
-            rc_r, _ = build_command(
+            _run_julia_build(
                 deeph_dir,
                 ref_dir,
-                cli_overrides=_build_overrides(ref_nw),
+                num_wann=ref_nw,
+                kmesh=kmesh,
+                backend=args.backend,
+                tolerance_meV=float(args.tolerance_meV),
+                subspace_iters=int(args.subspace_iters),
+                output_policy=args.output_policy,
+                target_halfwidth_eV=args.target_halfwidth_eV,
+                fermi_energy_eV=args.fermi_energy,
             )
             if (ref_dir / "wannier90_hr.dat").is_file():
-                ref_model = WannierModel.from_wannier_dir(ref_dir)
+                ref_model = WannierModel.from_wannier_dir(ref_dir, fermi_energy_eV=args.fermi_energy)
 
     compression_sweep: list[dict[str, Any]] = []
     for nw_c in sweep_counts:
@@ -270,15 +303,22 @@ def main(argv: Optional[list[str]] = None) -> int:
         else:
             c_dir = out_dir / f"wannier_nw{nw_c}"
             if not (c_dir / "wannier90_hr.dat").is_file():
-                rc_c, _ = build_command(
+                rc_c, _ = _run_julia_build(
                     deeph_dir,
                     c_dir,
-                    cli_overrides=_build_overrides(nw_c),
+                    num_wann=nw_c,
+                    kmesh=kmesh,
+                    backend=args.backend,
+                    tolerance_meV=float(args.tolerance_meV),
+                    subspace_iters=int(args.subspace_iters),
+                    output_policy=args.output_policy,
+                    target_halfwidth_eV=args.target_halfwidth_eV,
+                    fermi_energy_eV=args.fermi_energy,
                 )
                 if not (c_dir / "wannier90_hr.dat").is_file():
                     compression_sweep.append({"num_wann": nw_c, "status": "build_failed", "exit_code": rc_c})
                     continue
-            m_c = WannierModel.from_wannier_dir(c_dir)
+            m_c = WannierModel.from_wannier_dir(c_dir, fermi_energy_eV=args.fermi_energy)
 
         comp_res = compute_property(
             "moire_compression",

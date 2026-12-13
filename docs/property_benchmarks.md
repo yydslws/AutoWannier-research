@@ -8,11 +8,11 @@ See also: [Development Plan](property_development_plan.md) · [Validation Report
 
 - **Command (full local mode)**:
   ```bash
-  autowannier_prototype/.venv/bin/python tools/property_benchmark.py --out-json bench.json --out-md bench.md
+  python3 tools/property_benchmark.py --out-json bench.json --out-md bench.md
   ```
 - **Command (compact `--quick` mode)**:
   ```bash
-  autowannier_prototype/.venv/bin/python tools/property_benchmark.py --quick
+  python3 tools/property_benchmark.py --quick
   ```
 - **Measured host**: `macOS-15.7.7-arm64-arm-64bit` · Python `3.12.8` · 10 CPUs · Git commit `732e79b` (`--quick` total wall time: `~30 s`; full mode total wall time: `~65 s`).
 

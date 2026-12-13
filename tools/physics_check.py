@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Downstream condensed-matter physics checker for AutoWannier deliverables.
 
-Delegates to the canonical `aw_next` physics engine while supporting standalone
+Delegates to the canonical `physics` engine while supporting standalone
 invocation without PYTHONPATH (e.g., via `./autowannier check ...`).
 
 Usage:
@@ -19,14 +19,13 @@ from typing import Any, Optional
 
 import numpy as np
 
-# Bootstrap autowannier_prototype on sys.path for standalone execution without PYTHONPATH
+# Bootstrap repository root on sys.path for standalone execution without PYTHONPATH
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_PROTO_DIR = _REPO_ROOT / "autowannier_prototype"
-if str(_PROTO_DIR) not in sys.path:
-    sys.path.insert(0, str(_PROTO_DIR))
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
-from aw_next.constants import E2_OVER_EPS0, HBAR2_OVER_M0  # noqa: E402
-from aw_next.ir import (  # noqa: E402
+from physics.constants import E2_OVER_EPS0, HBAR2_OVER_M0  # noqa: E402
+from physics.ir import (  # noqa: E402
     AWError,
     ERR_FILES_INCOMPLETE,
     EXIT_FAILED,
@@ -35,7 +34,7 @@ from aw_next.ir import (  # noqa: E402
     EXIT_QUALITY_FAILED,
     EXIT_USAGE,
 )
-from aw_next.metrics import (  # noqa: E402
+from physics.metrics import (  # noqa: E402
     audit_hr_decay as _audit_hr_decay_rows,
     effective_mass_at as _effective_mass_at_brows,
     fhs_chern_2d,
@@ -43,9 +42,9 @@ from aw_next.metrics import (  # noqa: E402
     run_physics_check,
     wilson_loop_z2_2d,
 )
-from aw_next.model import WannierModel  # noqa: E402
-from aw_next.status import PropertyStatus  # noqa: E402
-from aw_next.wannier.export import eval_hr_bloch, read_wannier_hr, read_wannier_tb  # noqa: E402
+from physics.model import WannierModel  # noqa: E402
+from physics.status import PropertyStatus  # noqa: E402
+from physics.wannier_io import eval_hr_bloch, read_wannier_hr, read_wannier_tb  # noqa: E402
 
 
 def read_hr(hr_path: str | Path) -> tuple[int, np.ndarray, np.ndarray, np.ndarray]:
@@ -64,7 +63,7 @@ def eval_H_batch(k_fracs: np.ndarray, R: np.ndarray, deg: np.ndarray, H: np.ndar
 
 
 def eval_E_vel_batch(k_fracs: np.ndarray, R: np.ndarray, deg: np.ndarray, H: np.ndarray, A_rows: np.ndarray, chunk: int = 1024):
-    from aw_next.metrics import _eval_E_vel_batch
+    from physics.metrics import _eval_E_vel_batch
 
     return _eval_E_vel_batch(k_fracs, R, deg, H, A_rows, chunk=chunk)
 

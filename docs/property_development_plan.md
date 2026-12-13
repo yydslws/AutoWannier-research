@@ -1,6 +1,6 @@
 # AutoWannier Property-Aware Framework Development Plan
 
-This document records the Phase 0 codebase audit, verified capability matrix, target architecture, and milestone roadmap (`P0 -> P1 -> P2 -> P3`) on branch `agy/aw-next-prototype`.
+This document records the Phase 0 codebase audit, verified capability matrix, target architecture, and milestone roadmap (`P0 -> P1 -> P2 -> P3`). Since `2026-12-13` (post-`archive/pre-physics-split-1213`), Wannier model construction is consolidated exclusively in the Julia builder (`./autowannier` → `workflow/fewband.jl`), while all downstream physics calculators, operators, adapters, external backends, and error decomposition live cleanly in top-level `physics/`.
 
 See also: [Conventions & Status Taxonomy](property_conventions.md) · [Theory & Derivations](property_theory.md) · [Validation Report](property_validation.md) · [Property-Aware Wannierization](property_wannierization.md) · [Benchmarks](property_benchmarks.md) · [Limitations & Blockers](property_limitations.md) · [Progress Log](property_progress.md) · [Existing Capability Matrix](capability-matrix.md) · [Known Limitations](KNOWN-LIMITATIONS.md)
 
@@ -18,26 +18,27 @@ See also: [Conventions & Status Taxonomy](property_conventions.md) · [Theory & 
 | **External Backends (W90/WB/WT/Z2Pack/HopTB)** | Partial (Julia W90 bridge only) | Adapters & Server Script Ready (`P2`, `P3`) | `aw_next/backends/external.py` + `scripts/server_cross_validate_backends.py` (cleanly skips unavailable tools locally) | `wannier90.x`, `postw90.x`, `wt.x`, `wannierberri`, `z2pack`, `julia` missing |
 | **Property-Aware Wannierization & `property` CLI** | Missing | Implemented (`P2`, `P3`) | `aw_next/refine.py`, unified `aw_next property` CLI, `tools/property_benchmark.py`, and HPC scripts under `scripts/server_*` | Large DFT/supercell workloads require remote HPC server |
 
-## Implemented Module Architecture (`autowannier_prototype/aw_next/` & Tools)
+## Implemented Module Architecture (`physics/` & Tools)
 
 1. **Core & Conventions (`P0`)**:
-   - `autowannier_prototype/aw_next/constants.py` — Physical constants, unit conversions, Fourier/sign conventions.
-   - `autowannier_prototype/aw_next/status.py` — 8-value status taxonomy (`STATUS_VALUES`) & `PropertyStatus`.
-   - `autowannier_prototype/aw_next/model.py` — Unified `WannierModel` & `ProjectedOperatorRecord` without silent zero-filling or `0.0` eV Fermi energy defaults.
-   - `autowannier_prototype/aw_next/interpolation.py` — Shared `WannierInterpolator` supporting $S=I$ Wannier and $S(\mathbf{k})\ne I$ AO models, degenerate clustering, $\tilde{D}_\alpha$, 4-term Berry curvature, signed effective mass tensor, FHS Chern, Wilson loop $\mathbb{Z}_2$, lattice-agnostic TRIMs & $k$-paths.
-   - `autowannier_prototype/aw_next/operators.py` — $S$-metric AO-to-Wannier projection with dual-grid (training + off-grid) verification, spin/atom/orbital/layer/sublattice/symmetry/energy-weighted/covariant/orbital-moment builders, `.spn` I/O.
-   - `autowannier_prototype/aw_next/analytical_models.py` — Level 1 analytical tight-binding and non-orthogonal $S \ne I$ toy models with exact reference functions.
+   - `physics/constants.py` — Physical constants, unit conversions, Fourier/sign conventions.
+   - `physics/status.py` — 8-value status taxonomy (`STATUS_VALUES`) & `PropertyStatus`.
+   - `physics/model.py` — Unified `WannierModel` & `ProjectedOperatorRecord` without silent zero-filling or `0.0` eV Fermi energy defaults.
+   - `physics/interpolation.py` — Shared `WannierInterpolator` supporting $S=I$ Wannier and $S(\mathbf{k})\ne I$ AO models, degenerate clustering, $\tilde{D}_\alpha$, 4-term Berry curvature, signed effective mass tensor, FHS Chern, Wilson loop $\mathbb{Z}_2$, lattice-agnostic TRIMs & $k$-paths.
+   - `physics/operators.py` — $S$-metric AO-to-Wannier projection with dual-grid (training + off-grid) verification, spin/atom/orbital/layer/sublattice/symmetry/energy-weighted/covariant/orbital-moment builders, `.spn` I/O.
+   - `physics/wannier_io.py` — Wannier90 `hr.dat`, `tb.dat`, `centres.xyz`, `.spn` I/O and Wigner–Seitz cell utilities.
+   - `physics/analytical_models.py` — Level 1 analytical tight-binding and non-orthogonal $S \ne I$ toy models with exact reference functions.
    - `tools/physics_check.py` & `tools/exact_overlaps.py` — Canonical downstream check CLI and PAO exact overlap generator (`--format csr`, `AW_PAO_DIR`, `l <= 4`).
 2. **Core Property Calculators (`P1`)**:
-   - `autowannier_prototype/aw_next/properties/{__init__,registry,electronic,transport,topology,magnetism}.py` (27 calculators).
-3. **Optics, Quantum Geometry, External Backends & Refinement (`P2`)**:
-   - `autowannier_prototype/aw_next/properties/{optics,quantum_geometry}.py` (13 calculators, 40 total).
-   - `autowannier_prototype/aw_next/backends/external.py` & `autowannier_prototype/aw_next/refine.py`.
+   - `physics/properties/{__init__,registry,electronic,transport,topology,magnetism}.py` (27 calculators).
+3. **Optics, Quantum Geometry, External Backends & Error Analysis (`P2`)**:
+   - `physics/properties/{optics,quantum_geometry}.py` (13 calculators, 40 total).
+   - `physics/backends/external.py` & `physics/error_analysis.py` (`select_property_targets`, `decompose_property_error`, `evaluate_property_aware_objective`).
 4. **Unified `property` CLI, Level 3 Benchmarks & Server Scripts (`P3`)**:
-   - `autowannier_prototype/aw_next/{cli,config,pipeline}.py` & `autowannier` — Unified `property` CLI, `--target-property`, and `--auto-refine`.
+   - `physics/{cli,property_runner}.py` & `./autowannier` — Unified `./autowannier property` and `./autowannier check` entrypoints (Wannier construction via Julia `./autowannier` → `workflow/fewband.jl`).
    - `tools/property_benchmark.py` — Level 3 wall-clock and `tracemalloc` scaling benchmark suite.
-   - `scripts/server_run_dft_properties.sh` — PBS/SLURM-ready DFT/DeepH -> exact CSR overlaps -> property-aware Wannier -> strict property validation runner.
-   - `scripts/server_run_large_supercell.py` — Server-scale supercell / TBG / moire Wannierization, unfolding, flat-band/QGT/form-factors, and compression-vs-accuracy sweeps.
+   - `scripts/server_run_dft_properties.sh` — PBS/SLURM-ready DFT/DeepH -> exact CSR overlaps -> Julia `./autowannier` build -> strict property validation runner.
+   - `scripts/server_run_large_supercell.py` — Server-scale supercell / TBG / moire Julia Wannierization, unfolding, flat-band/QGT/form-factors, and compression-vs-accuracy sweeps.
    - `scripts/server_cross_validate_backends.py` — External-backend (`wannier90`/`postw90`, `wannierberri`, `wanniertools`, `hoptb`, `z2pack`) & dual AO-vs-Wannier cross-validation runner.
 
 ## Milestone Status (`P0 -> P3`)

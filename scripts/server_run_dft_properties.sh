@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # AutoWannier Server-Ready End-to-End DFT/DeepH -> Exact PAO Overlaps ->
-# Property-Aware Wannierization -> Strict Property Verification Runner.
+# Julia Wannierization (`./autowannier`) -> Python `physics` Verification Runner.
 #
 # Supports direct bash execution, PBS (`qsub`), and SLURM (`sbatch`):
 #PBS -N aw-dft-properties
@@ -31,10 +31,11 @@ PAO_DIR="${AW_PAO_DIR:-}"
 BVECS_JSON=""
 OVERLAP_FORMAT="csr"
 OUT_DIR="${AW_OUT_DIR:-}"
-TARGET_PROPERTY="boltzmann_crta"
+TARGET_SPEC="auto"
+TARGET_PROPERTY=""
 PROPERTIES="bands,band_edges_and_gaps,dos,boltzmann_crta,berry_curvature_grid,ahc,linear_optics,quantum_metric_qgt"
 KMESH=""
-AUTO_REFINE=1
+OUTPUT_POLICY="research"
 STRICT=1
 DRY_RUN=0
 WORKERS="${AW_WORKERS:-16}"
@@ -55,12 +56,13 @@ Optional:
   --pao-dir <DIR>            OpenMX .pao search directory (defaults to AW_PAO_DIR / DATA.PATH)
   --bvecs <JSON>             Cartesian b-vectors JSON (auto-generated from lattice if omitted)
   --format <csr|dense>       Exact overlap HDF5 format (default: csr)
-  --target-property <PROP>   Target property for aw_next build (default: boltzmann_crta)
-  --properties <LIST>        Comma-separated properties for aw_next property
+  --target <SPEC>            Target specification passed to ./autowannier (default: auto)
+  --target-property <PROP>   Optional property hint to derive a target window via physics.error_analysis
+  --properties <LIST>        Comma-separated properties for ./autowannier property
   --kmesh <nx,ny,nz>         Optional k-point mesh override (e.g. 12,12,1)
+  --output-policy <MODE>     Output retention policy for ./autowannier (minimal|research|debug, default: research)
   --workers <N>              Worker processes for tools/exact_overlaps.py (default: 16)
-  --no-auto-refine           Disable --auto-refine during aw_next build
-  --no-strict                Omit --strict on aw_next property and physics_check.py
+  --no-strict                Omit --strict on ./autowannier property and ./autowannier check
   --dry-run                  Validate configuration/paths and print planned commands only
   -h, --help                 Show this help message and exit
 USAGE
@@ -75,11 +77,12 @@ while [[ $# -gt 0 ]]; do
     --bvecs) BVECS_JSON="${2:?Missing value for --bvecs}"; shift 2 ;;
     --format) OVERLAP_FORMAT="${2:?Missing value for --format}"; shift 2 ;;
     --out-dir) OUT_DIR="${2:?Missing value for --out-dir}"; shift 2 ;;
+    --target) TARGET_SPEC="${2:?Missing value for --target}"; shift 2 ;;
     --target-property) TARGET_PROPERTY="${2:?Missing value for --target-property}"; shift 2 ;;
     --properties) PROPERTIES="${2:?Missing value for --properties}"; shift 2 ;;
     --kmesh) KMESH="${2:?Missing value for --kmesh}"; shift 2 ;;
+    --output-policy) OUTPUT_POLICY="${2:?Missing value for --output-policy}"; shift 2 ;;
     --workers) WORKERS="${2:?Missing value for --workers}"; shift 2 ;;
-    --no-auto-refine) AUTO_REFINE=0; shift ;;
     --no-strict) STRICT=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -87,18 +90,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Pick Python interpreter (prefer AW_PYTHON, then workspace .venv, then python3)
+# Pick Python interpreter (prefer AW_PYTHON, then python3)
 if [[ -n "${AW_PYTHON:-}" ]]; then
   PY_BIN="${AW_PYTHON}"
-elif [[ -x "${REPO_ROOT}/../autowannier_prototype/.venv/bin/python" ]]; then
-  PY_BIN="${REPO_ROOT}/../autowannier_prototype/.venv/bin/python"
-elif [[ -x "${REPO_ROOT}/autowannier_prototype/.venv/bin/python" ]]; then
-  PY_BIN="${REPO_ROOT}/autowannier_prototype/.venv/bin/python"
 else
   PY_BIN="python3"
 fi
 
-export PYTHONPATH="${REPO_ROOT}/autowannier_prototype:${REPO_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
+export PYTHONPATH="${REPO_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
 export MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}"
@@ -143,7 +142,7 @@ if [[ -z "${OPENMX_DAT}" ]]; then
   done
 fi
 
-echo "=== AutoWannier Server DFT -> Properties Pipeline ==="
+echo "=== AutoWannier Server DFT -> Julia Build -> Physics Properties Pipeline ==="
 echo "Repository        : ${REPO_ROOT}"
 echo "Python            : ${PY_BIN}"
 echo "data-locations    : ${DATA_LOCATIONS} ($([[ -f "${DATA_LOCATIONS}" ]] && echo present || echo missing))"
@@ -151,18 +150,19 @@ echo "DeepH input dir   : ${DEEPH_DIR} ($([[ -d "${DEEPH_DIR}" ]] && echo presen
 echo "OpenMX input      : ${OPENMX_DAT:-<not found>}"
 echo "AW_PAO_DIR/--pao  : ${PAO_DIR:-<unset; relies on DATA.PATH inside openmx.dat>}"
 echo "Overlap format    : ${OVERLAP_FORMAT}"
-echo "Target property   : ${TARGET_PROPERTY} (auto_refine=${AUTO_REFINE})"
+echo "Build target      : ${TARGET_SPEC}${TARGET_PROPERTY:+ (property hint: ${TARGET_PROPERTY})}"
+echo "Output policy     : ${OUTPUT_POLICY}"
 echo "Properties suite  : ${PROPERTIES} (strict=${STRICT})"
 echo "Output directory  : ${OUT_DIR}"
 
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   echo ""
   echo "[dry-run] Planned execution steps:"
-  echo "  1. ${PY_BIN} -m aw_next validate '${DEEPH_DIR}' --out '${OUT_DIR}/validate.json'"
+  echo "  1. ${PY_BIN} -m physics validate '${DEEPH_DIR}' --out '${OUT_DIR}/validate.json'"
   echo "  2. ${PY_BIN} '${REPO_ROOT}/tools/exact_overlaps.py' '${DEEPH_DIR}' '${OPENMX_DAT:-<openmx.dat>}' '${BVECS_JSON:-${OUT_DIR}/bvecs.json}' '${OUT_DIR}/exact_overlaps.h5' --format '${OVERLAP_FORMAT}' --workers '${WORKERS}'${PAO_DIR:+ --pao-dir '${PAO_DIR}'}"
-  echo "  3. ${PY_BIN} -m aw_next build '${DEEPH_DIR}' -o '${OUT_DIR}/wannier' --target-property '${TARGET_PROPERTY}'$([[ "${AUTO_REFINE}" -eq 1 ]] && echo ' --auto-refine')${KMESH:+ --kmesh '${KMESH}'}"
-  echo "  4. ${PY_BIN} -m aw_next property '${OUT_DIR}/wannier' --properties '${PROPERTIES}' --compare-ao '${DEEPH_DIR}'$([[ "${STRICT}" -eq 1 ]] && echo ' --strict') --out-dir '${OUT_DIR}/properties' --out '${OUT_DIR}/properties/properties_report.json'"
-  echo "  5. ${PY_BIN} '${REPO_ROOT}/tools/physics_check.py' '${OUT_DIR}/wannier'$([[ "${STRICT}" -eq 1 ]] && echo ' --strict') --out '${OUT_DIR}/physics_check.json'"
+  echo "  3. '${REPO_ROOT}/autowannier' '${DEEPH_DIR}' -o '${OUT_DIR}/wannier' --target '${TARGET_SPEC}' --output-policy '${OUTPUT_POLICY}'${KMESH:+ --kmesh '${KMESH}'}"
+  echo "  4. '${REPO_ROOT}/autowannier' property '${OUT_DIR}/wannier' --properties '${PROPERTIES}' --compare-ao '${DEEPH_DIR}'$([[ "${STRICT}" -eq 1 ]] && echo ' --strict') --out-dir '${OUT_DIR}/properties' --out '${OUT_DIR}/properties/properties_report.json'"
+  echo "  5. '${REPO_ROOT}/autowannier' check '${OUT_DIR}/wannier'$([[ "${STRICT}" -eq 1 ]] && echo ' --strict') --out '${OUT_DIR}/physics_check.json'"
   exit 0
 fi
 
@@ -178,7 +178,7 @@ PROP_DIR="${OUT_DIR}/properties"
 EXACT_H5="${OUT_DIR}/exact_overlaps.h5"
 
 echo "[1/5] Validating DeepH input..."
-"${PY_BIN}" -m aw_next validate "${DEEPH_DIR}" --out "${OUT_DIR}/validate.json"
+"${PY_BIN}" -m physics validate "${DEEPH_DIR}" --out "${OUT_DIR}/validate.json"
 
 if [[ -n "${OPENMX_DAT}" && -f "${OPENMX_DAT}" ]]; then
   if [[ -z "${BVECS_JSON}" ]]; then
@@ -187,7 +187,7 @@ if [[ -n "${OPENMX_DAT}" && -f "${OPENMX_DAT}" ]]; then
 import json, sys
 from pathlib import Path
 import numpy as np
-from aw_next.adapters.deeph import DeepHAdapter
+from physics.adapters.deeph import DeepHAdapter
 
 deeph = Path(sys.argv[1])
 if (deeph / "rlat.dat").is_file():
@@ -198,7 +198,6 @@ elif (deeph / "lat.dat").is_file():
 else:
     ir = DeepHAdapter.load(deeph)
     rlat = np.asarray(ir.rlat, dtype=np.float64)
-# Standard 3-axis finite-difference shell vectors scaled by 1/4 reciprocal lattice step
 bvecs = [
     (0.25 * rlat[:, 0]).tolist(),
     (0.25 * rlat[:, 1]).tolist(),
@@ -223,19 +222,36 @@ else
   echo "[2/5] Skipping tools/exact_overlaps.py (openmx.dat not found; position operator may fall back to finite differences)."
 fi
 
-echo "[3/5] Running property-aware Wannierization..."
-BUILD_ARGS=(build "${DEEPH_DIR}" -o "${WANNIER_DIR}" --target-property "${TARGET_PROPERTY}")
-if [[ "${AUTO_REFINE}" -eq 1 ]]; then
-  BUILD_ARGS+=(--auto-refine)
+# Optionally derive target energy window from property hint when --target was left at default
+if [[ -n "${TARGET_PROPERTY}" && "${TARGET_SPEC}" == "auto" ]]; then
+  TARGET_SPEC="$("${PY_BIN}" -c '
+import sys
+from physics.adapters.deeph import DeepHAdapter
+from physics.error_analysis import select_property_targets
+
+ir = DeepHAdapter.load(sys.argv[1])
+spec = select_property_targets(ir, sys.argv[2])
+if spec.relative_window_eV is not None:
+    lo, hi = spec.relative_window_eV
+    print(f"window:{lo:.4f},{hi:.4f}")
+elif spec.energy_window_eV is not None:
+    lo, hi = spec.energy_window_eV
+    print(f"abs-window:{lo:.4f},{hi:.4f}")
+else:
+    print("auto")
+' "${DEEPH_DIR}" "${TARGET_PROPERTY}")"
 fi
+
+echo "[3/5] Running Julia AutoWannier build (--target ${TARGET_SPEC}, --output-policy ${OUTPUT_POLICY})..."
+BUILD_ARGS=("${DEEPH_DIR}" -o "${WANNIER_DIR}" --target "${TARGET_SPEC}" --output-policy "${OUTPUT_POLICY}")
 if [[ -n "${KMESH}" ]]; then
   BUILD_ARGS+=(--kmesh "${KMESH}")
 fi
 BUILD_RC=0
-"${PY_BIN}" -m aw_next "${BUILD_ARGS[@]}" || BUILD_RC=$?
+"${REPO_ROOT}/autowannier" "${BUILD_ARGS[@]}" || BUILD_RC=$?
 if [[ "${BUILD_RC}" -ne 0 ]]; then
   if [[ "${BUILD_RC}" -eq 3 && "${STRICT}" -eq 0 && -f "${WANNIER_DIR}/wannier90_hr.dat" ]]; then
-    echo "Warning: aw_next build exited with code 3 (quality_failed); continuing diagnostics because --no-strict was specified." >&2
+    echo "Warning: ./autowannier exited with code 3 (quality_failed); continuing diagnostics because --no-strict was specified." >&2
   else
     exit "${BUILD_RC}"
   fi
@@ -246,13 +262,13 @@ PROP_ARGS=(property "${WANNIER_DIR}" --properties "${PROPERTIES}" --compare-ao "
 if [[ "${STRICT}" -eq 1 ]]; then
   PROP_ARGS+=(--strict)
 fi
-"${PY_BIN}" -m aw_next "${PROP_ARGS[@]}"
+"${REPO_ROOT}/autowannier" "${PROP_ARGS[@]}"
 
-echo "[5/5] Running standalone physics_check.py..."
-CHK_ARGS=("${WANNIER_DIR}" --out "${OUT_DIR}/physics_check.json")
+echo "[5/5] Running standalone physics check..."
+CHK_ARGS=(check "${WANNIER_DIR}" --out "${OUT_DIR}/physics_check.json")
 if [[ "${STRICT}" -eq 1 ]]; then
   CHK_ARGS+=(--strict)
 fi
-"${PY_BIN}" "${REPO_ROOT}/tools/physics_check.py" "${CHK_ARGS[@]}"
+"${REPO_ROOT}/autowannier" "${CHK_ARGS[@]}"
 
 echo "Completed successfully. Outputs in: ${OUT_DIR}"

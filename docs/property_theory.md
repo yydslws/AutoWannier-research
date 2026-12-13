@@ -1,6 +1,6 @@
 # AutoWannier Property Theory & Mathematical Derivations
 
-This document presents the mathematical derivations underlying the AutoWannier property framework (`aw_next`), consistent with the single-source conventions in [`aw_next/constants.py`](../autowannier_prototype/aw_next/constants.py) and [`docs/property_conventions.md`](property_conventions.md).
+This document presents the mathematical derivations underlying the AutoWannier downstream physics framework (`physics/`), consistent with the single-source conventions in [`physics/constants.py`](../physics/constants.py) and [`docs/property_conventions.md`](property_conventions.md).
 
 See also: [Conventions](property_conventions.md) · [Property-Aware Wannierization](property_wannierization.md) · [Validation Report](property_validation.md) · [Development Plan](property_development_plan.md)
 
@@ -28,7 +28,7 @@ $$P_{I,\text{AO}}(\mathbf{R}) = \frac{1}{2}\bigl(D_I S(\mathbf{R}) + S(\mathbf{R
 
 while the Löwdin-orthogonalized partition uses $S^{1/2}(\mathbf{k}) D_I S^{1/2}(\mathbf{k})$, both satisfying exact sum-rule conservation $\sum_I \langle \psi_{n\mathbf{k}} | P_I | \psi_{n\mathbf{k}} \rangle = 1$.
 
-Every projected real-space operator $O_W(\mathbf{R})$ in [`aw_next/operators.py`](../autowannier_prototype/aw_next/operators.py) is verified on both the training mesh and independent off-grid $k$-points by comparing the Fourier-reconstructed $O_W^{\text{interp}}(\mathbf{k})$ against direct AO projection $W_{\mathbf{k}}^\dagger O_{\text{AO}}(\mathbf{k}) W_{\mathbf{k}}$.
+Every projected real-space operator $O_W(\mathbf{R})$ in [`physics/operators.py`](../physics/operators.py) is verified on both the training mesh and independent off-grid $k$-points by comparing the Fourier-reconstructed $O_W^{\text{interp}}(\mathbf{k})$ against direct AO projection $W_{\mathbf{k}}^\dagger O_{\text{AO}}(\mathbf{k}) W_{\mathbf{k}}$.
 
 ## 2. Generalized Non-Orthogonal $\tilde{D}_\alpha$ & Degenerate Subspaces
 

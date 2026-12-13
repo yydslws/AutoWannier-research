@@ -1,36 +1,36 @@
 # AutoWannier Property Framework Limitations & Blockers
 
-Verified physics boundaries, software approximations, local environment blockers, and non-production caveats for the `aw_next` property-aware framework on branch `agy/aw-next-prototype`.
+Verified physics boundaries, software approximations, local environment blockers, and non-production caveats for the AutoWannier `physics/` downstream property engine on `dev-lws` (extracted from `archive/pre-physics-split-1213`).
 
 See also: [Development Plan](property_development_plan.md) · [Conventions & Status Taxonomy](property_conventions.md) · [Validation Report](property_validation.md) · [Benchmarks](property_benchmarks.md) · [Legacy Limitations](KNOWN-LIMITATIONS.md)
 
 ## 1. Verified Physics & Algorithmic Boundaries
 
 1. **Optics in the Independent-Particle Approximation (IPA)**:
-   - `jdos`, `linear_optics`, `shift_current`, `injection_current`, `shg`, `nonlinear_hall`, `cpge`, and `magneto_optics` (`aw_next/properties/optics.py`) evaluate single-particle Bloch matrix elements with phenomenological broadening $\eta$.
+   - `jdos`, `linear_optics`, `shift_current`, `injection_current`, `shg`, `nonlinear_hall`, `cpge`, and `magneto_optics` (`physics/properties/optics.py`) evaluate single-particle Bloch matrix elements with phenomenological broadening $\eta$.
    - Excitonic (Bethe–Salpeter), local-field (RPA/TDDFT), electron–phonon, and dynamical screening effects are **not** included; all optical payloads explicitly record IPA assumptions.
 2. **Boltzmann CRTA Transport (No Fabricated Absolute Mobilities)**:
-   - `boltzmann_crta` and `transport_scan` (`aw_next/properties/transport.py`) compute $\sigma/\tau$, $\kappa_e/(\tau T)$, and Seebeck tensor $S$ in the constant relaxation-time approximation.
+   - `boltzmann_crta` and `transport_scan` (`physics/properties/transport.py`) compute $\sigma/\tau$, $\kappa_e/(\tau T)$, and Seebeck tensor $S$ in the constant relaxation-time approximation.
    - When `tau_s is None`, `sigma_absolute` and `mobility_absolute` are strictly returned as `None` (`status.notes` records `CRTA_tau_unspecified`). Absolute conductivities and mobilities are never fabricated without an explicit scattering rate.
 3. **Tight-Binding vs Continuum Completeness ($Q_W$) in Berry Curvature & QGT**:
-   - In WYSV06 Berry curvature (`aw_next/interpolation.py`), models with `position_operator_mode == "exact_continuum_ao"` (from DeepH v1 `position_matrix.h5` or `tools/exact_overlaps.py` `X`) absorb continuum completeness $Q_W$ into $\Omega^{\bar{\Omega}}$ ($\Omega_{\text{total}} = \Omega^{\bar{\Omega}} + \Omega^{\text{DA+AD}} + \Omega^{\text{DD}}$).
+   - In WYSV06 Berry curvature (`physics/interpolation.py`), models with `position_operator_mode == "exact_continuum_ao"` (from DeepH v1 `position_matrix.h5` or `tools/exact_overlaps.py` `X`) absorb continuum completeness $Q_W$ into $\Omega^{\bar{\Omega}}$ ($\Omega_{\text{total}} = \Omega^{\bar{\Omega}} + \Omega^{\text{DA+AD}} + \Omega^{\text{DD}}$).
    - Analytical tight-binding models (`tight_binding_diagonal_or_tb_only`) use diagonal orbital centers and must include $\Omega^{\text{AA}}$ explicitly ($\Omega^{\bar{\Omega}} + \Omega^{\text{DA+AD}} + \Omega^{\text{DD}} + \Omega^{\text{AA}}$).
    - Models built with `finite_diff_fallback` or missing `r_R` (`position_operator_mode == "missing"`) cannot capture intra-atomic dipole/continuum completeness $Q_W$ and are strictly tagged `operator_quality = "approximate"` or `"missing_operators"`.
 4. **Spin-Dependent Overlap Approximation**:
-   - For standard spin-independent spatial overlaps $S_{\text{spatial}}(\mathbf{R})$, `build_ao_spin_operators` (`aw_next/operators.py`) constructs exact AO spin matrices $\mathbf{S}(\mathbf{R}) = \frac{1}{2}\boldsymbol{\sigma}\otimes S_{\text{spatial}}(\mathbf{R})$ (`spin_operator_mode = "exact_ao_projected"`).
+   - For standard spin-independent spatial overlaps $S_{\text{spatial}}(\mathbf{R})$, `build_ao_spin_operators` (`physics/operators.py`) constructs exact AO spin matrices $\mathbf{S}(\mathbf{R}) = \frac{1}{2}\boldsymbol{\sigma}\otimes S_{\text{spatial}}(\mathbf{R})$ (`spin_operator_mode = "exact_ao_projected"`).
    - When $S(\mathbf{R})$ already has spin-dependent or spin-flip blocks ($S_{\uparrow\uparrow}\neq S_{\downarrow\downarrow}$ or $S_{\uparrow\downarrow}\neq 0$), the Hermitian overlap-symmetrized approximation $\frac{1}{4}(\Sigma_\alpha S + S \Sigma_\alpha)$ is used and strictly marked `spin_operator_mode = "approx_spin_channel"` (`operator_quality = "approximate"`).
 5. **Non-Orthogonal Form Factors & Intra-Atomic Orbital Moments**:
-   - `form_factors` (`aw_next/properties/quantum_geometry.py`) evaluates non-orthogonal AO Bloch overlaps via the $S$-metric midpoint $S(\mathbf{k}+\mathbf{q}/2)$ rather than full finite-$\mathbf{q}$ PAO integrals $I_R(\mathbf{q})$, marking `operator_quality = "approximate"`.
+   - `form_factors` (`physics/properties/quantum_geometry.py`) evaluates non-orthogonal AO Bloch overlaps via the $S$-metric midpoint $S(\mathbf{k}+\mathbf{q}/2)$ rather than full finite-$\mathbf{q}$ PAO integrals $I_R(\mathbf{q})$, marking `operator_quality = "approximate"`.
    - Raw `orbital_moment_R` alone omits itinerant inter-site Berry-curvature magnetization and reports `approximate` unless evaluated through modern-theory `orbital_magnetization`.
 6. **Memory & Solver Scaling Limits**:
-   - `DenseScipyBackend` (`la.eigh`) scales as $O(n_k n_{\text{ao}}^3)$. Large supercells ($n_{\text{ao}} \gg 500$) require `SparseShiftInvertBackend` or `ExternalSubprocessBackend` (PETSc/SLEPc) on HPC nodes.
+   - Wannier model construction for large supercells ($n_{\text{ao}} \gg 500$) runs exclusively through the Julia builder (`./autowannier` → `workflow/fewband.jl`) with sparse interior / PETSc-SLEPc backends on HPC nodes.
    - `tools/exact_overlaps.py --format dense` allocates $O(n_b n_R n_{\text{ao}}^2)$ memory; large systems must use `--format csr` (block-sparse HDF5).
 
 ## 2. Verified Local Environment Blockers
 
 | Component | Local Status (macOS) | Exact Blocker & Impact | Mitigation / Server Path |
 |---|---|---|---|
-| **Julia & HopTB.jl** | Blocked (`0/1`) | `julia` executable not on `PATH` / `AW_JULIA`; blocks `./autowannier` Julia entrypoint (`tests/cli/test_fewband_contract.py:53` exits `127`) and `HopTB.jl` backend | Use `python3 -m aw_next` locally; run `scripts/server_cross_validate_backends.py` on HPC node with Julia + `HopTB.jl` |
+| **Julia & HopTB.jl** | Blocked (`0/1`) | `julia` / Intel MKL Pardiso unavailable locally on Apple Silicon; blocks `./autowannier` Julia builder and `HopTB.jl` backend | Run `./autowannier` and `scripts/server_cross_validate_backends.py` on `w003` HPC nodes with Julia + MKL + `HopTB.jl`; run `python3 -m physics property` / `pytest tests/physics` locally |
 | **Wannier90 / postw90** | Blocked (`0/2`) | `wannier90.x` and `postw90.x` not installed locally; `run_external_backend` prepares `.win`/`.hr`/`.tb`/`.spn` and returns `execution="unsupported"` | Run `scripts/server_cross_validate_backends.py` on server with `AW_WANNIER90` / `AW_POSTW90` |
 | **WannierTools (`wt.x`)** | Blocked | `wt.x` not installed locally; `prepare_wanniertools_inputs` writes `wt.in` and returns `execution="unsupported"` | Execute on HPC node via `scripts/server_cross_validate_backends.py` |
 | **WannierBerri / Z2Pack / PythTB / TBmodels / ASE** | Blocked (`0/5`) | Python packages not installed in `.venv` or system Python (`ModuleNotFoundError`) | Install in server environment and run `scripts/server_cross_validate_backends.py` |

@@ -45,20 +45,20 @@
 
 ---
 
-## 快速指向：原型软件 `autowannier_prototype/`
+## 快速指向：历史原型归档与现行 `physics/` 引擎
 
-与本蓝图配套的可运行软件原型位于仓库根目录 [`autowannier_prototype/`](../../../autowannier_prototype/README.md)（包名 `aw_next`），通过 `uv` 管理独立虚拟环境 `.venv`，支持纯 Python/NumPy/SciPy/HDF5 跨平台运行（无 Julia/MKL 亦可完整执行并在缺 `h5py` 时自动支持 `.npz`/JSON 回退）：
+> **2026-12-13 架构整理说明**：为消除“Julia 与 Python 两套并存建模器”的分裂，重复的 Python 建模原型（原 `autowannier_prototype/`）已完整归档至 Git 标签 `archive/pre-physics-split-1213`；现行主线统一为**唯一 Julia 建模引擎（`./autowannier` → `workflow/fewband.jl`）+ Python 下游物性引擎（[`physics/`](../../../physics/__init__.py)，供 `./autowannier check` 与 `./autowannier property` 调用）**。
+
+现行下游物性测试与统一 CLI 入口：
 
 ```sh
-# 1. 进入原型目录、同步依赖并运行完整自动化测试
-cd autowannier_prototype
-uv venv .venv && uv pip install --python .venv/bin/python -e ".[dev]"
-.venv/bin/python -m pytest -v tests
+# 1. 运行 Python 物性、算符、外部后端与精确重叠回归测试
+python3 -m pytest -v tests/physics tests/cli/test_exact_overlaps.py
 
-# 2. 统一 CLI 三大子命令（与原 ./autowannier 退出码 0/1/2/3/4 契约对齐）
-.venv/bin/python -m aw_next validate <deeph_dir> [--config wannier.toml] [--out validate.json]
-.venv/bin/python -m aw_next build <deeph_dir> -o <out_dir> --target auto --tolerance-meV 5
-.venv/bin/python -m aw_next check <out_dir> [--spin-down <dn_dir>] [--kgrid 24] [--out physics_check.json]
+# 2. 统一三大入口（内部语言对用户透明）
+./autowannier <deeph_dir> -o <out_dir> --target auto --tolerance-meV 5 --output-policy research
+./autowannier check <out_dir> [--spin-down <dn_dir>] [--kgrid 24] [--out physics_check.json]
+./autowannier property <out_dir> --properties electronic --out-dir <prop_out>
 ```
 
 关于原型模块与蓝图设计、CLI 参数、TOML 字段及错误码的逐项映射，请参阅 [03_software_architecture_and_deeph.md](03_software_architecture_and_deeph.md) 第 4 节及 [04_verification_checklist.md](04_verification_checklist.md)。

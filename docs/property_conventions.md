@@ -1,6 +1,6 @@
 # AutoWannier Property Conventions & Status Taxonomy
 
-Single-source reference for physical units, Fourier transforms, $k$-derivatives, Berry curvature, spinor conventions, `WannierModel`, and the 4-axis status taxonomy (`aw_next/constants.py`, `aw_next/status.py`, `aw_next/model.py`, `aw_next/interpolation.py`, `aw_next/operators.py`).
+Single-source reference for physical units, Fourier transforms, $k$-derivatives, Berry curvature, spinor conventions, `WannierModel`, and the 4-axis status taxonomy (`physics/constants.py`, `physics/status.py`, `physics/model.py`, `physics/interpolation.py`, `physics/operators.py`).
 
 ## Units & Physical Constants
 
