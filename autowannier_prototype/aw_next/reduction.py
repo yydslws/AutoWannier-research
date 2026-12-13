@@ -194,10 +194,10 @@ def reduce_deeph_hamiltonian(
     target_halfwidth_eV: Optional[float] = None,
     num_band: Optional[int] = None,
     backend_name: str = "auto",
-    scdm_kernel: str = "auto",
-    scdm_sigma: float = 2.0,
+    scdm_kernel: str = "erfc",
+    scdm_sigma: float = 4.0,
     optimize_mode: str = "joint_manifold",
-    smv_warmup_iters: int = 40,
+    smv_warmup_iters: int = 50,
     opt_iters: int = 120,
     opt_seconds: float = 30.0,
     hamiltonian_weight: float = 0.05,
@@ -306,33 +306,16 @@ def reduce_deeph_hamiltonian(
         U_init: list[np.ndarray] = []
         for ik in range(nk):
             if reference_S_k is not None:
-                SW_raw = S_k_sp[ik] @ reference_W_k[ik]
-                G_m = reference_W_k[ik].conj().T @ SW_raw
-                G_m = 0.5 * (G_m + G_m.conj().T)
-                gv, gu = la.eigh(G_m)
-                g_inv = gu @ ((1.0 / np.sqrt(np.maximum(gv, 1e-12)))[:, None] * gu.conj().T)
-                A_ref = (C_k[ik].conj().T @ SW_raw) @ g_inv
+                SW = 0.5 * (S_k_sp[ik] @ reference_W_k[ik] + reference_S_k[ik] @ reference_W_k[ik])
             else:
-                A_ref = C_k[ik].conj().T @ (S_k_sp[ik] @ reference_W_k[ik])
+                SW = S_k_sp[ik] @ reference_W_k[ik]
+            A_ref = C_k[ik].conj().T @ SW
             U_init.append(_complete_frozen_subspace(A_ref, frozen_list[ik], nw, active_indices=active_ids[ik]))
         init_method = "sparse_s_reference"
     else:
-        # Auto kernel: if deep non-semicore bands extend > 5 eV below win_lo (e.g., hBN/Si s-bands),
-        # use Gaussian centered on the target window so SCDM does not waste orbitals on deep bands.
-        min_act_e = min(float(E_k[ik][active_ids[ik][0]]) for ik in range(nk) if active_ids[ik])
-        if scdm_kernel == "auto":
-            if (win_lo - min_act_e) > 5.0:
-                kernel_use = "gaussian"
-                mu_scdm = 0.5 * (win_lo + win_hi)
-                sigma_use = max(float(scdm_sigma), 0.75 * (win_hi - win_lo))
-            else:
-                kernel_use = "erfc"
-                mu_scdm = win_hi
-                sigma_use = float(scdm_sigma)
-        else:
-            kernel_use = scdm_kernel
-            mu_scdm = 0.5 * (win_lo + win_hi) if kernel_use == "gaussian" else win_hi
-            sigma_use = float(scdm_sigma)
+        kernel_use = "erfc" if scdm_kernel == "auto" else scdm_kernel
+        mu_scdm = 0.5 * (win_lo + win_hi) if kernel_use == "gaussian" else win_hi
+        sigma_use = float(scdm_sigma)
 
         X_list: list[np.ndarray] = []
         for ik in range(nk):

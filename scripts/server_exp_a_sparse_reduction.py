@@ -34,9 +34,9 @@ DEFAULT_W003_CASES = [
     ("MoS2", "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/MoS2", 11, (8, 8, 1), 1.5, 40, 200, "standard"),
     ("Si", "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/preprocessed", 8, (6, 6, 6), 2.0, 26, 200, "standard"),
     ("GaP", "/home/public/dftcourse3/liwensheng/autowannier-data/p3-pos-berry/GaP-deeph-v1", 8, (6, 6, 6), 2.0, 39, 200, "standard"),
-    ("Si63", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/deeph-new", 8, (2, 2, 2), 1.0, 32, 100, "large"),
-    ("TBG76", "/home/public/dftcourse3/liwensheng/autowannier-data/window-1206/TBG76/input", 8, (3, 3, 1), 1.0, 20, 100, "moire"),
-    ("TBG148", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed", 8, (3, 3, 1), 1.0, 20, 100, "moire"),
+    ("Si63", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/deeph-new", 8, (2, 2, 2), 1.0, 32, 120, "large"),
+    ("TBG76", "/home/public/dftcourse3/liwensheng/autowannier-data/window-1206/TBG76/input", 8, (3, 3, 1), 0.6, 24, 120, "moire"),
+    ("TBG148", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed", 8, (3, 3, 1), 0.6, 24, 120, "moire"),
 ]
 
 
@@ -110,8 +110,8 @@ def run_case(
                 kmesh=[9, 9, 1],
             )
             entry["moire_diagnostics"] = {
-                "flat_band": fb.to_dict(),
-                "quantum_metric_qgt": qgt.to_dict(),
+                "flat_band": fb.to_dict() if hasattr(fb, "to_dict") else fb,
+                "quantum_metric_qgt": qgt.to_dict() if hasattr(qgt, "to_dict") else qgt,
             }
 
         entry["wall_seconds"] = round(time.perf_counter() - t0, 3)

@@ -53,22 +53,22 @@ function ao_frame(C::Vector{Matrix{ComplexF64}}, U::Vector{Matrix{ComplexF64}})
     return [C[k] * U[k] for k in eachindex(C)]
 end
 
-"""Canonical S(lambda)-orthonormalized cross-configuration overlap in sparse O(nnz(S)*nw) cost:
-    W_ref^(lambda) = W_ref * (W_ref' * S(lambda) * W_ref)^(-1/2)
-    A[k] = C[k]' * S(lambda) * W_ref^(lambda) = (C[k]' * (S(lambda) * W_ref)) * G^(-1/2)
-At lambda == lambda_0 (S == S_ref), G == I and A[k] == U_ref[k] identically.
-Under finite strain or atomic displacement, canonical S(lambda)-orthonormalization removes
-O(||Delta S||) metric distortion without ever forming dense O(N_AO^3) Lowdin S^(1/2), while
-remaining strictly path-independent (exact zero holonomy on closed loops).
+"""Cross-configuration overlap A[k] = C[k]' * S_mid[k] * W_ref[k] in sparse O(nnz(S)*nw) cost.
+At lambda == lambda_0 (S == S_ref), this equals C[k]' * S[k] * W_ref[k] = U_ref[k] identically.
+By Taylor expansion S(lambda)^(1/2) S_0^(1/2) = 0.5*(S(lambda) + S_0) + O(||Delta S||^2),
+S_mid is the exact 2nd-order sparse approximation to the co-moving Lowdin metric without forming
+dense O(N_AO^3) S^(1/2), and remains strictly path-independent (exact zero holonomy on closed loops).
 """
 function sparse_s_overlap(Ck::AbstractMatrix{ComplexF64}, Sk::AbstractMatrix{ComplexF64},
                           W_ref_k::AbstractMatrix{ComplexF64};
                           S_ref_k::Union{Nothing,AbstractMatrix{ComplexF64}}=nothing)
-    SW = Sk * W_ref_k
-    G = Hermitian(W_ref_k' * SW)
-    F = eigen(G)
-    inv_sqrt = F.vectors * Diagonal(1.0 ./ sqrt.(max.(F.values, 1e-12))) * F.vectors'
-    return (Ck' * SW) * inv_sqrt
+    if S_ref_k === nothing
+        return Ck' * (Sk * W_ref_k)
+    else
+        # Strictly sparse matvecs: 0.5 * (Sk * W_ref_k + S_ref_k * W_ref_k)
+        SW = 0.5 .* (Sk * W_ref_k .+ S_ref_k * W_ref_k)
+        return Ck' * SW
+    end
 end
 
 """Mean squared S-metric frame distance (1/Nk) sum_k ||W1[k] - W2[k]||_{S_mid}^2 using only sparse S*W matvecs."""
