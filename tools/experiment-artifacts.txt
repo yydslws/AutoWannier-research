@@ -11,6 +11,11 @@ campaign-20261128/task3-subspace/registration.json
 campaign-20261128/task3-subspace/summary-26mat.json
 campaign-20261128/task4-autotarget/summary.json
 campaign-20261128/task5-3d/summary.json
+data-engine/blind-new-1211.json
+data-engine/dataset-batch1.json
+data-engine/inventory.json
+data-engine/records_KMV.jsonl
+data-engine/records_x3_batch1.jsonl
 entangled-auto/frozen-tier-ridge.json
 final-validation/continuous-gauge-crac/continuous-gauge-summary.png
 final-validation/continuous-gauge-crac/full_summary.json

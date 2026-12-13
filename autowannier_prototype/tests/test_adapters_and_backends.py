@@ -149,7 +149,7 @@ def test_validation_catches_non_hermitian_and_non_pd_and_spin_modes(tmp_path: Pa
     assert trs_s <= 1e-6
 
 
-def test_dock_bridge_protocol_mock_and_errors(tmp_path: Path) -> None:
+def test_dock_bridge_protocol_mock_and_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     src = tmp_path / "v0_pred"
     src.mkdir()
     with h5py.File(src / "hamiltonians_pred.h5", "w") as f:
@@ -174,6 +174,8 @@ def test_dock_bridge_protocol_mock_and_errors(tmp_path: Path) -> None:
     assert recorded_cmds[0][-1] == "--export-r"
     assert recorded_cmds[0][1:4] == ["convert", "openmx", "to-deeph"]
 
+    monkeypatch.delenv("AW_DOCK", raising=False)
+    monkeypatch.setattr("shutil.which", lambda _: None)
     with pytest.raises(AWError) as exc_unavail:
         dock_convert_to_deeph(src, dst, "openmx", dock_exe="")
     assert exc_unavail.value.code == ERR_DOCK_UNAVAILABLE

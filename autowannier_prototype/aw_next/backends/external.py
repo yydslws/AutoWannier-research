@@ -161,19 +161,30 @@ def detect_external_backends(
         "optional": False,
     }
 
-    # 4. HopTB.jl (julia + HopTB package)
+    # 4. HopTB.jl (julia + HopTB package; honor AW_JULIA_PROJECT or repo Project.toml)
     jl_ok, jl_path, jl_blk = _check_executable(("julia",), "AW_JULIA", env_map, which_fn)
     hoptb_ok = False
     hoptb_ver: Optional[str] = None
     hoptb_blk = jl_blk
+    jl_project: Optional[str] = None
     if jl_ok and jl_path is not None:
+        env_proj = env_map.get("AW_JULIA_PROJECT", "").strip()
+        repo_root = Path(__file__).resolve().parents[3]
+        if env_proj and Path(env_proj).exists():
+            jl_project = env_proj
+        elif (repo_root / "Project.toml").is_file():
+            jl_project = str(repo_root)
         jl_ver = _probe_exe_version(jl_path, ("--version",)) if probe_versions else None
         try:
+            jl_cmd = [jl_path]
+            if jl_project is not None:
+                jl_cmd.append(f"--project={jl_project}")
+            jl_cmd.extend(["-e", 'using Pkg; pkg = Base.identify_package("HopTB"); println(isnothing(pkg) ? "MISSING" : "OK")'])
             proc = subprocess.run(
-                [jl_path, "-e", 'using Pkg; pkg = Base.identify_package("HopTB"); println(isnothing(pkg) ? "MISSING" : "OK")'],
+                jl_cmd,
                 capture_output=True,
                 text=True,
-                timeout=15,
+                timeout=20,
                 check=False,
             )
             out = (proc.stdout or "").strip()
@@ -189,6 +200,7 @@ def detect_external_backends(
         "available": hoptb_ok,
         "kind": "julia_package",
         "path": jl_path,
+        "project": jl_project,
         "version": hoptb_ver,
         "blocker": hoptb_blk,
         "optional": False,
@@ -681,8 +693,8 @@ def prepare_hoptb_inputs(
         '    "gamma_energies_eV" => collect(Float64, e_gamma),',
         ")",
         "if !isnothing(ef)",
-        "    ahc_z = HopTB.Topology.get_ahc(tm, 1, 2, ef; nkmesh=Tuple(kmesh))",
-        '    result["ahc_xy_S_per_cm"] = ahc_z',
+        "    ahc_mat = HopTB.Hall.getahc(tm, 1, 2, kmesh; Ts=[0.0], μs=[Float64(ef)])",
+        '    result["ahc_xy_S_per_cm"] = Float64(ahc_mat[1])',
         "end",
         'open(joinpath(@__DIR__, "hoptb_result.json"), "w") do io',
         "    JSON.print(io, result, 2)",
@@ -800,11 +812,14 @@ def _parse_wanniertools_outputs(work_dir: Path) -> dict[str, Any]:
         m_z2 = re.search(r"Z2\s+index.*?([01])\s*;\s*([01])\s+([01])\s+([01])", txt, re.I)
         if m_z2:
             parsed["z2_3d"] = [int(m_z2.group(i)) for i in range(1, 5)]
-    ahc_dat = work_dir / "sigma_ahc.dat"
-    if ahc_dat.is_file():
-        rows = [ln.split() for ln in ahc_dat.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#")]
-        if rows:
-            parsed["ahc_table"] = [[float(x) for x in row] for row in rows]
+    for ahc_name in ("sigma_ahc.txt", "sigma_ahc.dat"):
+        ahc_dat = work_dir / ahc_name
+        if ahc_dat.is_file():
+            rows = [ln.split() for ln in ahc_dat.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#")]
+            if rows:
+                parsed["ahc_table"] = [[float(x) for x in row] for row in rows]
+                parsed["ahc_file"] = ahc_name
+                break
     return parsed
 
 
@@ -885,6 +900,23 @@ def run_external_backend(
                 if bname == "wannier90":
                     proc = subprocess.run([exe, "-pp", "wannier90"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
                 else:
+                    if not ((work_dir / "wannier90.chk").is_file() and (work_dir / "wannier90.eig").is_file()):
+                        blocker = "postw90.x requires wannier90.chk and wannier90.eig from a full wannier90.x run (not present in standalone TB export)"
+                        st = PropertyStatus(
+                            execution="unsupported",
+                            integration="unsupported",
+                            operator_quality=op_qual,
+                            reference_validation="unsupported",
+                            notes=[f"blocker: {blocker}"],
+                        )
+                        return json_sanitize({
+                            "backend": bname,
+                            "available": True,
+                            "blocker": blocker,
+                            "status": st,
+                            "prepared": prepared,
+                            "data": None,
+                        })
                     proc = subprocess.run([exe, "wannier90"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
                 if proc.returncode != 0:
                     raise RuntimeError(f"{bname} failed (rc={proc.returncode}): {proc.stderr[-400:]}")
@@ -919,7 +951,11 @@ def run_external_backend(
                 if prepared is None:
                     prepared = prepare_hoptb_inputs(model, work_dir, kmesh=kmesh, fermi_energy_eV=fermi_energy_eV)
                 exe = str(info["path"])
-                proc = subprocess.run([exe, "run_hoptb_check.jl"], cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
+                jl_cmd = [exe]
+                if info.get("project"):
+                    jl_cmd.append(f"--project={info['project']}")
+                jl_cmd.append("run_hoptb_check.jl")
+                proc = subprocess.run(jl_cmd, cwd=work_dir, capture_output=True, text=True, timeout=timeout, check=False)
                 if proc.returncode != 0:
                     raise RuntimeError(f"HopTB.jl failed (rc={proc.returncode}): {proc.stderr[-400:]}")
                 res_p = work_dir / "hoptb_result.json"

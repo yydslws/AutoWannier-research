@@ -7,9 +7,9 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = set("""
 agent ao-target-coverage bulk-3d campaign-20261128 capacity-selection
-disentanglement entangled-auto final-validation gap-capacity-audit
+data-engine disentanglement entangled-auto final-validation gap-capacity-audit
 joint-checkpoints log-spread reproduction restart restart-e3 sparse-m0
-sparse-m1 training-band-overlap
+sparse-m1 training-band-overlap x2_tail
 """.split())
 SOURCE = {".md", ".csv", ".jl", ".py", ".sh", ".pbs", ".toml"}
 

@@ -59,6 +59,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--deeph-dir", required=True, help="Input DeepH v0/v1 supercell directory")
     ap.add_argument("--out-dir", required=True, help="Output directory for Wannier models and JSON/CSV reports")
     ap.add_argument("--target-bands", type=int, default=4, help="Target flat-band manifold size (default: 4)")
+    ap.add_argument(
+        "--target-halfwidth-eV",
+        type=float,
+        default=None,
+        help="Optional halfwidth around Ef (eV) for inertia-free sparse_shift_invert targeting (defaults to 0.5 eV when backend=sparse_shift_invert)",
+    )
     ap.add_argument("--kmesh", default="3,3,1", help="Training k-mesh nx,ny,nz (default: 3,3,1)")
     ap.add_argument("--kmesh-qgt", default="9,9,1", help="Evaluation k-mesh for flat-band/QGT/form-factors (default: 9,9,1)")
     ap.add_argument("--band-sweep", default=None, help="Comma-separated Wannier band counts for compression sweep (e.g. 4,8,12)")
@@ -148,6 +154,25 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.fermi_energy is not None:
         extra_cli_overrides["fermi_energy_eV"] = float(args.fermi_energy)
 
+    def _build_overrides(nw_val: int) -> dict[str, Any]:
+        ov: dict[str, Any] = {
+            "num_wann": nw_val,
+            "kmesh": kmesh,
+            "eigensolver_backend": args.backend,
+            "tolerance_meV": float(args.tolerance_meV),
+            "subspace_opt_iters": int(args.subspace_iters),
+            **extra_cli_overrides,
+        }
+        if args.target_halfwidth_eV is not None:
+            ov["target_halfwidth_eV"] = float(args.target_halfwidth_eV)
+        elif args.backend == "sparse_shift_invert":
+            # SparseShiftInvertBackend does not expose Sylvester inertia above dense_threshold;
+            # use energy halfwidth around Ef so large supercells (n_ao > 512) run out of the box.
+            ov["target_halfwidth_eV"] = 0.5
+        else:
+            ov["target_count"] = nw_val if nw_val % 2 == 0 else nw_val + 1
+        return ov
+
     # 1. Primary flat-band Wannierization (property-aware refinement or direct build)
     primary_dir = out_dir / f"wannier_nw{target_bands}"
     if args.auto_refine:
@@ -173,18 +198,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         rc, rep = build_command(
             deeph_dir,
             primary_dir,
-            cli_overrides={
-                "target_count": target_bands if target_bands % 2 == 0 else target_bands + 1,
-                "num_wann": target_bands,
-                "kmesh": kmesh,
-                "eigensolver_backend": args.backend,
-                "tolerance_meV": float(args.tolerance_meV),
-                "subspace_opt_iters": int(args.subspace_iters),
-                **extra_cli_overrides,
-            },
+            cli_overrides=_build_overrides(target_bands),
         )
         if not (primary_dir / "wannier90_hr.dat").is_file():
-            sys.stderr.write(f"Wannier build failed with exit code {rc}: {rep.get('error')}\n")
+            sys.stderr.write(f"Wannier build failed with exit code {rc}: {rep.get('error') or rep.get('process', {}).get('reason')}\n")
             (out_dir / "supercell_report.json").write_text(json.dumps(json_sanitize(rep), indent=2), encoding="utf-8")
             return rc or 1
         w_primary = WannierModel.from_wannier_dir(primary_dir)
@@ -241,17 +258,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             rc_r, _ = build_command(
                 deeph_dir,
                 ref_dir,
-                cli_overrides={
-                    "target_count": ref_nw if ref_nw % 2 == 0 else ref_nw + 1,
-                    "num_wann": ref_nw,
-                    "kmesh": kmesh,
-                    "eigensolver_backend": args.backend,
-                    "tolerance_meV": float(args.tolerance_meV),
-                    "subspace_opt_iters": int(args.subspace_iters),
-                    **extra_cli_overrides,
-                },
+                cli_overrides=_build_overrides(ref_nw),
             )
-            if rc_r == 0 and (ref_dir / "wannier90_hr.dat").is_file():
+            if (ref_dir / "wannier90_hr.dat").is_file():
                 ref_model = WannierModel.from_wannier_dir(ref_dir)
 
     compression_sweep: list[dict[str, Any]] = []
@@ -264,17 +273,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                 rc_c, _ = build_command(
                     deeph_dir,
                     c_dir,
-                    cli_overrides={
-                        "target_count": nw_c if nw_c % 2 == 0 else nw_c + 1,
-                        "num_wann": nw_c,
-                        "kmesh": kmesh,
-                        "eigensolver_backend": args.backend,
-                        "tolerance_meV": float(args.tolerance_meV),
-                        "subspace_opt_iters": int(args.subspace_iters),
-                        **extra_cli_overrides,
-                    },
+                    cli_overrides=_build_overrides(nw_c),
                 )
-                if rc_c != 0 or not (c_dir / "wannier90_hr.dat").is_file():
+                if not (c_dir / "wannier90_hr.dat").is_file():
                     compression_sweep.append({"num_wann": nw_c, "status": "build_failed", "exit_code": rc_c})
                     continue
             m_c = WannierModel.from_wannier_dir(c_dir)

@@ -114,7 +114,17 @@ def test_prepare_external_inputs_and_w90_roundtrip_parity(tmp_path: Path):
 
     htb_info = prepare_hoptb_inputs(m_rashba, tmp_path / "hoptb")
     assert Path(htb_info["files"]["jl_script"]).is_file()
-    assert "HopTB.Interface.createmodelwannier" in Path(htb_info["files"]["jl_script"]).read_text(encoding="utf-8")
+    htb_txt = Path(htb_info["files"]["jl_script"]).read_text(encoding="utf-8")
+    assert "HopTB.Interface.createmodelwannier" in htb_txt
+    assert "HopTB.Hall.getahc" in htb_txt
+
+    # Verify WannierTools parser reads both sigma_ahc.txt (wt.x 2.2.x) and sigma_ahc.dat
+    wt_txt_dir = tmp_path / "wt_parse_txt"
+    wt_txt_dir.mkdir()
+    (wt_txt_dir / "sigma_ahc.txt").write_text("# E sigma_xy sigma_yz sigma_zx\n0.0 193.7029 0.0 0.0\n", encoding="utf-8")
+    parsed_wt = _parse_wanniertools_outputs(wt_txt_dir)
+    assert parsed_wt["ahc_file"] == "sigma_ahc.txt"
+    assert abs(parsed_wt["ahc_table"][0][1] - 193.7029) < 1e-6
 
     z2_info = prepare_z2pack_inputs(m_rashba, tmp_path / "z2pack")
     assert Path(z2_info["files"]["py_script"]).is_file()
@@ -129,6 +139,7 @@ def test_run_external_backend_honest_unsupported_when_missing(tmp_path: Path):
             bname,
             m_hal,
             out_dir=out_b,
+            env={},
             which_fn=lambda _: None,
             import_fn=lambda pkg: (_ for _ in ()).throw(ImportError(f"missing {pkg}")),
         )

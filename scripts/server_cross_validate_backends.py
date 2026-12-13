@@ -179,12 +179,24 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     ao_vs_wannier: Optional[dict[str, Any]] = None
     if ao_model is not None and w_model is not None:
+        window_eV: Optional[tuple[float, float]] = None
+        if args.model_dir is not None:
+            rep_p = Path(args.model_dir) / "report.json"
+            if rep_p.is_file():
+                try:
+                    rep_d = json.loads(rep_p.read_text(encoding="utf-8"))
+                    tw = rep_d.get("target_window_eV")
+                    if isinstance(tw, (list, tuple)) and len(tw) == 2 and all(isinstance(v, (int, float)) for v in tw):
+                        window_eV = (float(tw[0]), float(tw[1]))
+                except Exception:
+                    window_eV = None
         ao_vs_wannier = cross_validate_ao_vs_wannier(
             ao_model,
             w_model,
             properties=properties,
             kmesh=kmesh,
             fermi_energy_eV=args.fermi_energy,
+            window_eV=window_eV,
         )
 
     report = {

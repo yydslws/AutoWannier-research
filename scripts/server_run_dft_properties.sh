@@ -187,6 +187,7 @@ if [[ -n "${OPENMX_DAT}" && -f "${OPENMX_DAT}" ]]; then
 import json, sys
 from pathlib import Path
 import numpy as np
+from aw_next.adapters.deeph import DeepHAdapter
 
 deeph = Path(sys.argv[1])
 if (deeph / "rlat.dat").is_file():
@@ -195,7 +196,8 @@ elif (deeph / "lat.dat").is_file():
     lat = np.loadtxt(deeph / "lat.dat")
     rlat = 2.0 * np.pi * np.linalg.inv(lat).T
 else:
-    raise FileNotFoundError("Cannot infer reciprocal lattice: neither rlat.dat nor lat.dat present")
+    ir = DeepHAdapter.load(deeph)
+    rlat = np.asarray(ir.rlat, dtype=np.float64)
 # Standard 3-axis finite-difference shell vectors scaled by 1/4 reciprocal lattice step
 bvecs = [
     (0.25 * rlat[:, 0]).tolist(),
@@ -229,7 +231,15 @@ fi
 if [[ -n "${KMESH}" ]]; then
   BUILD_ARGS+=(--kmesh "${KMESH}")
 fi
-"${PY_BIN}" -m aw_next "${BUILD_ARGS[@]}"
+BUILD_RC=0
+"${PY_BIN}" -m aw_next "${BUILD_ARGS[@]}" || BUILD_RC=$?
+if [[ "${BUILD_RC}" -ne 0 ]]; then
+  if [[ "${BUILD_RC}" -eq 3 && "${STRICT}" -eq 0 && -f "${WANNIER_DIR}/wannier90_hr.dat" ]]; then
+    echo "Warning: aw_next build exited with code 3 (quality_failed); continuing diagnostics because --no-strict was specified." >&2
+  else
+    exit "${BUILD_RC}"
+  fi
+fi
 
 echo "[4/5] Computing property suite and AO-vs-Wannier cross-validation..."
 PROP_ARGS=(property "${WANNIER_DIR}" --properties "${PROPERTIES}" --compare-ao "${DEEPH_DIR}" --out-dir "${PROP_DIR}" --out "${PROP_DIR}/properties_report.json")
