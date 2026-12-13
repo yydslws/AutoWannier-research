@@ -46,7 +46,7 @@ from .wannier.init import (
     select_columns,
 )
 from .wannier.kmesh import build_kpoints, clamp_overlaps, construct_kmesh
-from .wannier.optimize import optimize_joint_manifold, optimize_mlwf
+from .wannier.optimize import optimize_damped_smv, optimize_joint_manifold, optimize_mlwf
 from .wannier.spread import per_orbital_spreads
 
 
@@ -194,9 +194,10 @@ def reduce_deeph_hamiltonian(
     target_halfwidth_eV: Optional[float] = None,
     num_band: Optional[int] = None,
     backend_name: str = "auto",
-    scdm_kernel: str = "erfc",
+    scdm_kernel: str = "auto",
     scdm_sigma: float = 2.0,
     optimize_mode: str = "joint_manifold",
+    smv_warmup_iters: int = 40,
     opt_iters: int = 120,
     opt_seconds: float = 30.0,
     hamiltonian_weight: float = 0.05,
@@ -289,8 +290,8 @@ def reduce_deeph_hamiltonian(
     # pulls -30..-60 eV core bands into the low-energy subspace.
     active_ids, semicore_cutoff_eV, semicore_excluded = detect_semicore_exclusion(E_k, frozen_list)
 
-    # Check if an isolated composite band manifold of exact size nw encloses the target window
-    iso_manifold = detect_isolated_manifold(E_k, frozen_list, max_nw=max(64, nw))
+    # Check if a cleanly gapped isolated composite band manifold of exact size nw encloses the target window
+    iso_manifold = detect_isolated_manifold(E_k, frozen_list, min_direct_gap_eV=0.45, max_nw=max(64, nw))
     used_isolated_manifold = False
     if iso_manifold is not None and (iso_manifold[1] - iso_manifold[0] + 1) == nw:
         iso_list = list(range(iso_manifold[0], iso_manifold[1] + 1))
@@ -305,21 +306,41 @@ def reduce_deeph_hamiltonian(
         U_init: list[np.ndarray] = []
         for ik in range(nk):
             if reference_S_k is not None:
-                SW = 0.5 * (S_k_sp[ik] @ reference_W_k[ik] + reference_S_k[ik] @ reference_W_k[ik])
+                SW_raw = S_k_sp[ik] @ reference_W_k[ik]
+                G_m = reference_W_k[ik].conj().T @ SW_raw
+                G_m = 0.5 * (G_m + G_m.conj().T)
+                gv, gu = la.eigh(G_m)
+                g_inv = gu @ ((1.0 / np.sqrt(np.maximum(gv, 1e-12)))[:, None] * gu.conj().T)
+                A_ref = (C_k[ik].conj().T @ SW_raw) @ g_inv
             else:
-                SW = S_k_sp[ik] @ reference_W_k[ik]
-            A_ref = C_k[ik].conj().T @ SW  # (nb, nw)
+                A_ref = C_k[ik].conj().T @ (S_k_sp[ik] @ reference_W_k[ik])
             U_init.append(_complete_frozen_subspace(A_ref, frozen_list[ik], nw, active_indices=active_ids[ik]))
         init_method = "sparse_s_reference"
     else:
-        mu_scdm = win_hi
+        # Auto kernel: if deep non-semicore bands extend > 5 eV below win_lo (e.g., hBN/Si s-bands),
+        # use Gaussian centered on the target window so SCDM does not waste orbitals on deep bands.
+        min_act_e = min(float(E_k[ik][active_ids[ik][0]]) for ik in range(nk) if active_ids[ik])
+        if scdm_kernel == "auto":
+            if (win_lo - min_act_e) > 5.0:
+                kernel_use = "gaussian"
+                mu_scdm = 0.5 * (win_lo + win_hi)
+                sigma_use = max(float(scdm_sigma), 0.75 * (win_hi - win_lo))
+            else:
+                kernel_use = "erfc"
+                mu_scdm = win_hi
+                sigma_use = float(scdm_sigma)
+        else:
+            kernel_use = scdm_kernel
+            mu_scdm = 0.5 * (win_lo + win_hi) if kernel_use == "gaussian" else win_hi
+            sigma_use = float(scdm_sigma)
+
         X_list: list[np.ndarray] = []
         for ik in range(nk):
             if used_isolated_manifold:
                 w_k = np.zeros(nb_common, dtype=np.float64)
                 w_k[frozen_list[ik]] = 1.0
             else:
-                w_k = scdm_weights(E_k[ik], scdm_kernel, mu_scdm, scdm_sigma)
+                w_k = scdm_weights(E_k[ik], kernel_use, mu_scdm, sigma_use)
                 if semicore_excluded > 0:
                     act_mask = np.zeros(nb_common, dtype=bool)
                     act_mask[active_ids[ik]] = True
@@ -333,7 +354,7 @@ def reduce_deeph_hamiltonian(
         U_init = []
         for ik in range(nk):
             U_init.append(_complete_frozen_subspace(X_list[ik][:, cols], frozen_list[ik], nw, active_indices=active_ids[ik]))
-        init_method = "sparse_dual_scdm_isolated" if used_isolated_manifold else "sparse_dual_scdm"
+        init_method = "sparse_dual_scdm_isolated" if used_isolated_manifold else f"sparse_dual_scdm_{kernel_use}"
     init_seconds = time.perf_counter() - t_init0
 
     # 3. Build midpoint finite-difference overlaps M(k, b) strictly via sparse S(k) matvecs
@@ -366,10 +387,23 @@ def reduce_deeph_hamiltonian(
             seconds=float(opt_seconds),
         )
     else:
+        U_start = U_init
+        smv_audit: Optional[dict[str, Any]] = None
+        if not used_isolated_manifold and int(smv_warmup_iters) > 0:
+            U_start, smv_audit = optimize_damped_smv(
+                K_pts,
+                U_init,
+                frozen_list,
+                frozen_list,
+                energies=E_k,
+                active_ids=active_ids,
+                iterations=int(smv_warmup_iters),
+                seconds=min(15.0, float(opt_seconds) * 0.25),
+            )
         eff_hw = 0.0 if used_isolated_manifold else float(hamiltonian_weight)
         U_opt, opt_audit = optimize_joint_manifold(
             K_pts,
-            U_init,
+            U_start,
             frozen_list,
             frozen_list,
             energies=E_k,
@@ -378,6 +412,8 @@ def reduce_deeph_hamiltonian(
             iterations=int(opt_iters),
             seconds=float(opt_seconds),
         )
+        if smv_audit is not None:
+            opt_audit["smv_warmup"] = smv_audit
     opt_seconds_actual = time.perf_counter() - t_opt0
 
     # 5. Construct S-orthonormal AO projection basis W(k) = C(k) U(k) & project H_eff, operators

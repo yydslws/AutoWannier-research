@@ -30,13 +30,13 @@ from aw_next.reduction import reduce_deeph_hamiltonian  # noqa: E402
 
 DEFAULT_W003_CASES = [
     # (name, path, num_wann, kmesh, halfwidth_eV, num_band, opt_iters, mode)
-    ("hBN", "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed", 8, (6, 6, 1), 3.0, 26, 120, "standard"),
-    ("MoS2", "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/MoS2", 11, (6, 6, 1), 1.5, 44, 120, "standard"),
-    ("Si", "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/preprocessed", 8, (4, 4, 4), 2.5, 26, 120, "standard"),
-    ("GaP", "/home/public/dftcourse3/liwensheng/autowannier-data/p3-pos-berry/GaP-deeph-v1", 8, (4, 4, 4), 2.5, 26, 120, "standard"),
-    ("Si63", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/deeph-new", 8, (2, 2, 2), 1.0, 16, 80, "large"),
-    ("TBG76", "/home/public/dftcourse3/liwensheng/autowannier-data/window-1206/TBG76/input", 8, (3, 3, 1), 1.0, 16, 80, "moire"),
-    ("TBG148", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed", 8, (3, 3, 1), 1.0, 16, 80, "moire"),
+    ("hBN", "/home/public/dftcourse3/liwensheng/autowannier-data/plus-six-gate-seven-20261122/dft/hBN/preprocessed", 8, (8, 8, 1), 3.0, 26, 200, "standard"),
+    ("MoS2", "/home/public/dftcourse3/liwensheng/autowannier-data/frozen-scdm-extension-20261119/incoming/MoS2", 11, (8, 8, 1), 1.5, 40, 200, "standard"),
+    ("Si", "/home/public/dftcourse3/liwensheng/autowannier-data/campaign-20261128/task5-3d/dft/Si/preprocessed", 8, (6, 6, 6), 2.0, 26, 200, "standard"),
+    ("GaP", "/home/public/dftcourse3/liwensheng/autowannier-data/p3-pos-berry/GaP-deeph-v1", 8, (6, 6, 6), 2.0, 39, 200, "standard"),
+    ("Si63", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/Si63/deeph-new", 8, (2, 2, 2), 1.0, 32, 100, "large"),
+    ("TBG76", "/home/public/dftcourse3/liwensheng/autowannier-data/window-1206/TBG76/input", 8, (3, 3, 1), 1.0, 20, 100, "moire"),
+    ("TBG148", "/home/public/dftcourse3/liwensheng/autowannier-data/large-system-compare-20261202/TBG148/preprocessed", 8, (3, 3, 1), 1.0, 20, 100, "moire"),
 ]
 
 
@@ -105,7 +105,7 @@ def run_case(
             qgt = compute_property(
                 "quantum_metric_qgt",
                 res.model,
-                n_flat_bands=min(4, res.model.num_wann),
+                band_indices=list(range(min(4, res.model.num_wann))),
                 fermi_energy_eV=res.model.fermi_energy_eV,
                 kmesh=[9, 9, 1],
             )

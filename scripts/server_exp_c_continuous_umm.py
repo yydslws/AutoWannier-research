@@ -51,8 +51,8 @@ from aw_next.wannier.kmesh import construct_kmesh  # noqa: E402
 CG_DFT_ROOT = Path("/home/public/dftcourse3/liwensheng/autowannier-data/continuous-gauge-20261127/dft")
 
 MATERIAL_SPECS: dict[str, dict[str, Any]] = {
-    "AlN": {"num_wann": 8, "kmesh": (4, 4, 1), "win_rel": (-2.5, 2.5)},
-    "WS2": {"num_wann": 11, "kmesh": (4, 4, 1), "win_rel": (-2.0, 2.0)},
+    "AlN": {"num_wann": 8, "kmesh": (4, 4, 1), "win_rel": (-2.5, 2.5), "val_nw": 4, "val_win_rel": (-14.0, 0.0)},
+    "WS2": {"num_wann": 11, "kmesh": (4, 4, 1), "win_rel": (-2.0, 2.0), "val_nw": 7, "val_win_rel": (-6.5, 0.0)},
 }
 
 Z_TO_SYMBOL = {7: "N", 13: "Al", 16: "S", 74: "W"}
@@ -292,6 +292,44 @@ def _evaluate_trajectory(
             "gaps_eV": gap_info["gaps_eV"],
             "n_interior_derivatives": len(traj.derivatives),
         }
+
+    # 3. Isolated valence-manifold covariant-derivative check (zero subspace leakage)
+    if traj_name != "loop" and "val_nw" in spec:
+        val_nw = int(spec["val_nw"])
+        val_win_rel = tuple(spec["val_win_rel"])
+        val_win_ref = (ef_ref + val_win_rel[0], ef_ref + val_win_rel[1])
+        try:
+            traj_val = build_continuous_gauge_trajectory(
+                irs,
+                params,
+                num_wann=val_nw,
+                kmesh=kmesh,
+                ref_index=ref_idx,
+                target_window_eV=val_win_ref,
+                num_band=irs[0].n_ao,
+                metric="sparse_s",
+                subspace_mode="ref_direct",
+                compute_derivatives=False,
+            )
+            mid = ref_idx if 0 < ref_idx < len(irs) - 1 else (len(irs) // 2)
+            dp = 0.5 * ((params[mid] - params[mid - 1]) + (params[mid + 1] - params[mid]))
+            dres_v = compute_covariant_parameter_derivative(
+                traj_val.H_k_sp_list[mid - 1], traj_val.H_k_sp_list[mid], traj_val.H_k_sp_list[mid + 1],
+                traj_val.S_k_sp_list[mid - 1], traj_val.S_k_sp_list[mid], traj_val.S_k_sp_list[mid + 1],
+                traj_val.W_k_list[mid - 1], traj_val.W_k_list[mid], traj_val.W_k_list[mid + 1],
+                delta_lambda=dp,
+            )
+            out["isolated_valence_covariant_check"] = {
+                "num_wann": val_nw,
+                "continuity": traj_val.continuity,
+                "max_pulay_norm": float(np.max(np.abs(dres_v.pulay_term))),
+                "max_gauge_drift_commutator": dres_v.audit["max_raw_gauge_drift_commutator"],
+                "max_hellmann_feynman_err": dres_v.audit["max_hellmann_feynman_err"],
+                "max_ao_vs_cov_subspace_diff": dres_v.audit["max_ao_vs_cov_subspace_diff"],
+                "max_orthonormality_deriv_residual": dres_v.audit["max_orthonormality_deriv_residual"],
+            }
+        except Exception as exc:
+            out["isolated_valence_covariant_check"] = {"error": f"{type(exc).__name__}: {exc}"}
 
     return out
 

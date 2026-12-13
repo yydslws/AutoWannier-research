@@ -182,11 +182,16 @@ def construct_smooth_subspace_and_gauge(
         Sk = S_k[ik]
         nb = Ck.shape[1]
         if metric == "sparse_s":
-            if S_ref_k is not None:
-                SW_ref = 0.5 * (Sk @ W_ref_k[ik] + S_ref_k[ik] @ W_ref_k[ik])
-            else:
-                SW_ref = Sk @ W_ref_k[ik]
-            A_ref = Ck.conj().T @ SW_ref
+            # Canonical S(lambda)-orthonormalized sparse anchor in O(nnz(S)*nw):
+            # W_ref^(lambda) = W_ref (W_ref^H S(lambda) W_ref)^(-1/2)
+            # Eliminates O(||Delta S||) metric distortion without dense O(N_AO^3) S^(1/2),
+            # while remaining strictly path-independent (exact zero holonomy).
+            SW_raw = Sk @ W_ref_k[ik]
+            G_met = W_ref_k[ik].conj().T @ SW_raw
+            G_met = 0.5 * (G_met + G_met.conj().T)
+            g_vals, g_vecs = la.eigh(G_met)
+            g_inv_sqrt = g_vecs @ ((1.0 / np.sqrt(np.maximum(g_vals, 1e-12)))[:, None] * g_vecs.conj().T)
+            A_ref = (Ck.conj().T @ SW_raw) @ g_inv_sqrt
         else:
             Ssqrt = lowdin_sqrt(Sk)
             A_ref = Ck.conj().T @ (Ssqrt @ W_ref_k[ik])

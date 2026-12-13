@@ -234,7 +234,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     qgt_res = compute_property(
         "quantum_metric_qgt",
         w_primary,
-        n_flat_bands=min(target_bands, w_primary.num_wann),
+        band_indices=list(range(min(target_bands, w_primary.num_wann))),
         fermi_energy_eV=w_primary.fermi_energy_eV,
         kmesh=kmesh_qgt,
     )
