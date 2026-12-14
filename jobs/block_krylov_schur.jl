@@ -118,8 +118,10 @@ Parametric over `T <: Union{Float64, ComplexF64}` so real TRIM points run in pur
 (2x less memory and ~2x faster linear algebra + SpMM) while non-TRIM/SOC points run in `ComplexF64`.
 
 `solve_fn!(Z, RHS)` must solve `(H - sigma * S) Z = RHS` for `b` right-hand sides simultaneously
-(e.g. MKL Pardiso FP64, or FP32-Pardiso + FP64-IR/GMRES).
+(e.g. MKL Pardiso FP64, or FP32-Pardiso + FP64-IR/FGMRES).
 
+Optional `outer_res_ref` receives the live outer Ritz residual estimate before each block solve
+(enabling adaptive-tolerance inexact shift-invert mixed-precision linear solves).
 Optional `V0` seeds the initial Krylov block with adjacent-k / symmetry-rotated Ritz vectors.
 Returns `(evals, evecs, converged::Bool, residual::Float64)`.
 """
@@ -130,6 +132,8 @@ function block_krylov_schur_solve(
     residual_tol::Float64=1e-7, max_restarts::Int=12,
     V0::Union{Nothing,AbstractMatrix}=nothing,
     stats::Union{Nothing,Dict{String,Any}}=nothing,
+    outer_res_ref::Union{Nothing,Base.RefValue{Float64}}=nothing,
+    early_check::Bool=true,
 ) where {T<:Union{Float64,ComplexF64}}
     n = size(H, 1)
     b = block_size > 0 ? block_size : min(16, max(4, nev ÷ 2))
@@ -156,6 +160,9 @@ function block_krylov_schur_solve(
     n_rhs_total = 0
     restarts_used = 0
     warm_used = false
+    if !isnothing(outer_res_ref)
+        outer_res_ref[] = 1.0
+    end
 
     try
         rng = MersenneTwister(20261209)
@@ -219,8 +226,10 @@ function block_krylov_schur_solve(
                     m = m_next
                 end
 
-                # Early convergence check when warm-started (avoid expanding to full md if already converged!)
-                if warm_used && m >= max(nev + 2 * b, 2 * nev) && m < md
+                # Cheap projected Ritz residual estimate on tiny m x m Tmat:
+                # 1) updates outer_res_ref for adaptive-tolerance inexact shift-invert solves
+                # 2) exits early if converged before hitting full md (saves wasted block solves!)
+                if (early_check || !isnothing(outer_res_ref)) && m >= max(nev + b, 2 * b) && m < md
                     Tm_chk = Hermitian(@view Tmat[1:m, 1:m])
                     F_chk = eigen(Tm_chk)
                     ord_chk = sortperm(abs.(F_chk.values), rev=true)
@@ -228,7 +237,10 @@ function block_krylov_schur_solve(
                     U_chk = F_chk.vectors[:, ord_chk[1:nev]]
                     BU_chk = B * U_chk
                     est_chk = maximum(norm(@view(BU_chk[:, j])) / max(abs(mu_chk[j])^2, 1e-30) for j in 1:nev)
-                    if est_chk < 0.5 * residual_tol
+                    if !isnothing(outer_res_ref) && isfinite(est_chk)
+                        outer_res_ref[] = est_chk
+                    end
+                    if (warm_used || early_check) && m >= max(nev + 2 * b, 2 * nev) && est_chk < 0.35 * residual_tol
                         break
                     end
                 end
@@ -242,6 +254,9 @@ function block_krylov_schur_solve(
 
             BU_sel = B * U_sel
             est_res = maximum(norm(@view(BU_sel[:, j])) / max(abs(mu_sel[j])^2, 1e-30) for j in 1:nev)
+            if !isnothing(outer_res_ref) && isfinite(est_res)
+                outer_res_ref[] = est_res
+            end
 
             if est_res < 5.0 * residual_tol || _restart == max_restarts
                 X = Matrix{T}(undef, n, nev)
