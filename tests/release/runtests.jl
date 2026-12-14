@@ -74,3 +74,6 @@ module _ReleaseTestArchWave2
     include(joinpath(@__DIR__, "arch_wave2.jl"))
 end
 include(joinpath(@__DIR__, "unfold_defect.jl"))
+
+isdefined(Main, :ConfigDerivatives) || include(joinpath(@__DIR__, "..", "..", "workflow", "config_derivatives.jl"))
+include(joinpath(@__DIR__, "config_derivatives.jl"))

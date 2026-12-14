@@ -4,7 +4,7 @@
 module FewbandLib
 using TOML, JSON
 using LinearAlgebra: svdvals
-export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
+export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, EXECUTION_MODES, DEFAULT_EXECUTION_MODE, SOLVER_PRECISIONS, DEFAULT_SOLVER_PRECISION, DISTRIBUTED_SOLVERS, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -18,6 +18,11 @@ const OUTPUT_POLICIES = ("minimal", "research", "debug")
 const DEFAULT_OUTPUT_POLICY = "research"
 const VALIDATION_MODES = ("kpath", "legacy_split")
 const DEFAULT_VALIDATION_MODE = "kpath"
+const EXECUTION_MODES = ("auto", "wannier", "primitive-unfold", "defect-extract")
+const DEFAULT_EXECUTION_MODE = "wannier"
+const SOLVER_PRECISIONS = ("fp64", "fp32-ir", "fp32-ir-gmres", "auto-ram-relief")
+const DEFAULT_SOLVER_PRECISION = "fp64"
+const DISTRIBUTED_SOLVERS = ("mumps", "superlu_dist", "petsc")
 const AUTOWANNIER_VERSION = "0.1.0"
 
 const DEFAULTS = Dict{String,Any}(
@@ -77,6 +82,9 @@ function _parse_target_flag(spec::AbstractString, overrides::Dict{String,Any})
         overrides["auto_target"] = true
         overrides["auto_target_mode"] = "valence"
         return
+    elseif s == "defect"
+        overrides["target_defect"] = true
+        return
     elseif startswith(s, "window:")
         parts = split(s[8:end], ",")
         length(parts) == 2 || throw(ArgumentError("--target window:a,b expects two numbers"))
@@ -101,7 +109,7 @@ function _parse_target_flag(spec::AbstractString, overrides::Dict{String,Any})
         overrides["target_count"] = cnt
         return
     end
-    throw(ArgumentError("Invalid --target '$spec'; expected window:a,b, abs-window:a,b, halfwidth:x, count:N, auto, auto:fermi, or auto:valence"))
+    throw(ArgumentError("Invalid --target '$spec'; expected window:a,b, abs-window:a,b, halfwidth:x, count:N, defect, auto, auto:fermi, or auto:valence"))
 end
 
 """Parse CLI arguments. Supports both:
@@ -119,6 +127,16 @@ function parse_cli(args)
     keep_temp = nothing
     save_w_ao = nothing
     benchmark_external = nothing
+    mode = nothing
+    incremental_from = nothing
+    gauge_anchor_gamma = nothing
+    warm_solve = nothing
+    solver_precision = nothing
+    adaptive_k_audit = nothing
+    distributed_nodes = nothing
+    distributed_ranks_per_node = nothing
+    distributed_solver = nothing
+    unfold_tol_H = nothing
     overrides = Dict{String,Any}()
     i = 1
     n = length(args)
@@ -247,6 +265,82 @@ function parse_cli(args)
             overrides["snap_degenerate_target"] = false; i += 1
         elseif a == "--snap-degeneracy"
             overrides["snap_degenerate_target"] = true; i += 1
+        elseif a == "--mode"
+            i < n || throw(ArgumentError("Missing value for --mode"))
+            val = lowercase(strip(args[i + 1]))
+            val in EXECUTION_MODES || throw(ArgumentError("Invalid --mode '$val'; expected auto, wannier, primitive-unfold, or defect-extract"))
+            mode = val; i += 2
+        elseif startswith(a, "--mode=")
+            val = lowercase(strip(split(a, "=", limit=2)[2]))
+            val in EXECUTION_MODES || throw(ArgumentError("Invalid --mode '$val'; expected auto, wannier, primitive-unfold, or defect-extract"))
+            mode = val; i += 1
+        elseif a == "--incremental-from"
+            i < n || throw(ArgumentError("Missing value for --incremental-from"))
+            incremental_from = args[i + 1]; i += 2
+        elseif startswith(a, "--incremental-from=")
+            incremental_from = split(a, "=", limit=2)[2]; i += 1
+        elseif a == "--gauge-anchor-gamma"
+            i < n || throw(ArgumentError("Missing value for --gauge-anchor-gamma"))
+            gv = parse(Float64, strip(args[i + 1]))
+            gv >= 0.0 || throw(ArgumentError("--gauge-anchor-gamma must be >= 0 (or Inf)"))
+            gauge_anchor_gamma = gv; i += 2
+        elseif startswith(a, "--gauge-anchor-gamma=")
+            gv = parse(Float64, strip(split(a, "=", limit=2)[2]))
+            gv >= 0.0 || throw(ArgumentError("--gauge-anchor-gamma must be >= 0 (or Inf)"))
+            gauge_anchor_gamma = gv; i += 1
+        elseif a == "--warm-solve"
+            warm_solve = true; i += 1
+        elseif a == "--no-warm-solve"
+            warm_solve = false; i += 1
+        elseif a == "--solver-precision"
+            i < n || throw(ArgumentError("Missing value for --solver-precision"))
+            val = replace(lowercase(strip(args[i + 1])), "_" => "-")
+            val in SOLVER_PRECISIONS || throw(ArgumentError("Invalid --solver-precision '$val'; expected fp64, fp32-ir, fp32-ir-gmres, or auto-ram-relief"))
+            solver_precision = val; i += 2
+        elseif startswith(a, "--solver-precision=")
+            val = replace(lowercase(strip(split(a, "=", limit=2)[2])), "_" => "-")
+            val in SOLVER_PRECISIONS || throw(ArgumentError("Invalid --solver-precision '$val'; expected fp64, fp32-ir, fp32-ir-gmres, or auto-ram-relief"))
+            solver_precision = val; i += 1
+        elseif a == "--adaptive-k-audit"
+            adaptive_k_audit = true; i += 1
+        elseif a == "--no-adaptive-k-audit"
+            adaptive_k_audit = false; i += 1
+        elseif a == "--distributed-nodes"
+            i < n || throw(ArgumentError("Missing value for --distributed-nodes"))
+            dn = parse(Int, strip(args[i + 1]))
+            dn >= 1 || throw(ArgumentError("--distributed-nodes must be >= 1"))
+            distributed_nodes = dn; i += 2
+        elseif startswith(a, "--distributed-nodes=")
+            dn = parse(Int, strip(split(a, "=", limit=2)[2]))
+            dn >= 1 || throw(ArgumentError("--distributed-nodes must be >= 1"))
+            distributed_nodes = dn; i += 1
+        elseif a == "--distributed-ranks-per-node"
+            i < n || throw(ArgumentError("Missing value for --distributed-ranks-per-node"))
+            dr = parse(Int, strip(args[i + 1]))
+            dr >= 1 || throw(ArgumentError("--distributed-ranks-per-node must be >= 1"))
+            distributed_ranks_per_node = dr; i += 2
+        elseif startswith(a, "--distributed-ranks-per-node=")
+            dr = parse(Int, strip(split(a, "=", limit=2)[2]))
+            dr >= 1 || throw(ArgumentError("--distributed-ranks-per-node must be >= 1"))
+            distributed_ranks_per_node = dr; i += 1
+        elseif a == "--distributed-solver"
+            i < n || throw(ArgumentError("Missing value for --distributed-solver"))
+            val = lowercase(strip(args[i + 1]))
+            val in DISTRIBUTED_SOLVERS || throw(ArgumentError("Invalid --distributed-solver '$val'; expected mumps, superlu_dist, or petsc"))
+            distributed_solver = val; i += 2
+        elseif startswith(a, "--distributed-solver=")
+            val = lowercase(strip(split(a, "=", limit=2)[2]))
+            val in DISTRIBUTED_SOLVERS || throw(ArgumentError("Invalid --distributed-solver '$val'; expected mumps, superlu_dist, or petsc"))
+            distributed_solver = val; i += 1
+        elseif a == "--unfold-tol-H"
+            i < n || throw(ArgumentError("Missing value for --unfold-tol-H"))
+            th = parse(Float64, strip(args[i + 1]))
+            th > 0.0 || throw(ArgumentError("--unfold-tol-H must be > 0"))
+            unfold_tol_H = th; i += 2
+        elseif startswith(a, "--unfold-tol-H=")
+            th = parse(Float64, strip(split(a, "=", limit=2)[2]))
+            th > 0.0 || throw(ArgumentError("--unfold-tol-H must be > 0"))
+            unfold_tol_H = th; i += 1
         elseif startswith(a, "-")
             throw(ArgumentError("Unknown option(s): $a"))
         else
@@ -265,6 +359,16 @@ function parse_cli(args)
             reference_dft=isnothing(reference_dft) ? nothing : abspath(reference_dft),
             output_policy=output_policy, keep_cache=keep_cache, keep_temp=keep_temp,
             save_w_ao=save_w_ao, benchmark_external=benchmark_external,
+            mode=mode,
+            incremental_from=isnothing(incremental_from) ? nothing : abspath(incremental_from),
+            gauge_anchor_gamma=gauge_anchor_gamma,
+            warm_solve=warm_solve,
+            solver_precision=solver_precision,
+            adaptive_k_audit=adaptive_k_audit,
+            distributed_nodes=distributed_nodes,
+            distributed_ranks_per_node=distributed_ranks_per_node,
+            distributed_solver=distributed_solver,
+            unfold_tol_H=unfold_tol_H,
             overrides=overrides)
 end
 
@@ -952,8 +1056,8 @@ function judge_quality(metrics, params)
 end
 
 """Check the deliverable files: present and non-empty."""
-function check_files(dir)
-    missing = [f for f in REQUIRED_FILES if !(isfile(joinpath(dir, f)) && filesize(joinpath(dir, f)) > 0)]
+function check_files(dir; required=REQUIRED_FILES)
+    missing = [f for f in required if !(isfile(joinpath(dir, f)) && filesize(joinpath(dir, f)) > 0)]
     return isempty(missing) ? "complete" : "incomplete", missing
 end
 
@@ -962,7 +1066,7 @@ function classify_error_code(status, err)
     status == "quality_failed" && return "ERR_QUALITY_FAILED"
     status == "files_incomplete" && return "ERR_FILES_INCOMPLETE"
     msg = isnothing(err) ? "" : string(err)
-    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_LEGACY_FORMAT", "ERR_INPUT_INVALID", "ERR_DOCK_UNAVAILABLE", "ERR_MISSING_PHYSICS_INPUTS", "ERR_INCONSISTENT_PHYSICS_INPUTS")
+    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_LEGACY_FORMAT", "ERR_INPUT_INVALID", "ERR_DOCK_UNAVAILABLE", "ERR_MISSING_PHYSICS_INPUTS", "ERR_INCONSISTENT_PHYSICS_INPUTS", "ERR_SYMMETRY_BROKEN", "ERR_NO_DEFECT_STATES", "ERR_INCREMENTAL_REF", "ERR_DISTRIBUTED_SOLVE")
         occursin(tag, msg) && return tag
     end
     occursin("Missing configuration", msg) && return "ERR_CONFIG_MISSING"
@@ -1040,8 +1144,10 @@ end
 
 function finalize!(report, dir, params; error=nothing, policy_cfg=nothing,
                    external_cache_dir=nothing, explicit_export_w90::Bool=false)
-    files, missing = check_files(dir)
-    report["files"] = Dict("status" => files, "missing" => missing, "required" => collect(REQUIRED_FILES))
+    req_files = haskey(report, "required_files") ? Tuple(String.(report["required_files"])) : REQUIRED_FILES
+    files, missing = check_files(dir; required=req_files)
+    report["files"] = Dict("status" => files, "missing" => missing, "required" => collect(req_files))
+    exec_mode = String(get(report, "execution_mode", "wannier"))
     if !isnothing(error)
         report["process"] = Dict("status" => "error", "reason" => error)
         report["quality"] = Dict("status" => "not_evaluated", "reasons" => ["build did not complete"])
@@ -1052,6 +1158,13 @@ function finalize!(report, dir, params; error=nothing, policy_cfg=nothing,
         report["quality"] = Dict("status" => "not_evaluated", "reasons" => ["missing files: $(join(missing, ", "))"])
         report["status"] = "files_incomplete"
         rc = EXIT_FILES_INCOMPLETE
+    elseif exec_mode in ("primitive-unfold", "defect-extract") && haskey(report, "mode_quality")
+        report["process"] = Dict("status" => "completed")
+        mq = report["mode_quality"]
+        q = String(get(mq, "status", "passed"))
+        report["quality"] = mq
+        report["status"] = q == "passed" ? "passed" : "quality_failed"
+        rc = q == "passed" ? EXIT_PASSED : EXIT_QUALITY_FAILED
     else
         report["process"] = Dict("status" => "completed")
         q, reasons = judge_quality(report, params)
