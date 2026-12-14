@@ -260,5 +260,143 @@ end
     end
 end
 
+@testset "hexagonal K-point commensurability in recommend_kmesh" begin
+    # 2D hexagonal reciprocal lattice (|b1| == |b2|, cos(b1, b2) = -0.5)
+    B_hex_2d = [1.0 -0.5 0.0;
+                0.0 sqrt(3)/2 0.0;
+                0.0 0.0 0.5]
+    # Small 2D hex cell: in-plane axes snapped to multiples of 6
+    m_small = recommend_kmesh([true, true, false], B_hex_2d, 100)
+    @test m_small[1] == m_small[2] && m_small[1] % 6 == 0 && m_small[1] >= 6 && m_small[3] == 1
+    # Medium & large 2D/Moire hex cells (TBG148, TBG3676, TBG11164): always [6, 6, 1]
+    @test recommend_kmesh([true, true, false], B_hex_2d, 1924) == [6, 6, 1]
+    @test recommend_kmesh([true, true, false], B_hex_2d, 47788) == [6, 6, 1]
+    @test recommend_kmesh([true, true, false], B_hex_2d, 145132) == [6, 6, 1]
 
+    # Non-hexagonal 2D square lattice keeps [4, 4, 1] for large supercells
+    B_sq_2d = [1.0 0.0 0.0;
+               0.0 1.0 0.0;
+               0.0 0.0 0.5]
+    @test recommend_kmesh([true, true, false], B_sq_2d, 47788) == [4, 4, 1]
 
+    # 3D hexagonal lattice: in-plane axes multiples of 6 (<=2048) or 3 (>2048), c-axis unchanged
+    B_hex_3d = [1.0 -0.5 0.0;
+                0.0 sqrt(3)/2 0.0;
+                0.0 0.0 0.8]
+    m_3d_sm = recommend_kmesh([true, true, true], B_hex_3d, 100)
+    @test m_3d_sm[1] % 6 == 0 && m_3d_sm[2] % 6 == 0 && iseven(m_3d_sm[3])
+    @test recommend_kmesh([true, true, true], B_hex_3d, 1000) == [6, 6, 4]
+    @test recommend_kmesh([true, true, true], B_hex_3d, 4000) == [3, 3, 2]
+
+    # 3D cubic lattice unaffected
+    B_cub = Matrix{Float64}(I, 3, 3)
+    @test recommend_kmesh([true, true, true], B_cub, 1000) == [4, 4, 4]
+    @test recommend_kmesh([true, true, true], B_cub, 4000) == [2, 2, 2]
+end
+
+@testset "degenerate cluster boundary snapping (snap_target_bands_to_gap)" begin
+    # TBG11164-like spectrum: lower remote bands, 4-fold lower cluster, 4 flat bands,
+    # 4-fold upper cluster (0.03 meV internal splitting), upper remote bands (~160 meV gaps).
+    e_gamma = [-0.400, -0.200,
+               -0.0240, -0.0238, -0.0234, -0.0228,
+               -0.0020, -0.0005,  0.0005,  0.0020,
+                0.02255, 0.02258, 0.02261, 0.02264,
+                0.1920,  0.3500]
+    e_k = [-0.410, -0.195,
+           -0.0300, -0.0294, -0.0280, -0.0270,
+           -0.0010, -0.0002,  0.0002,  0.0010,
+            0.02500, 0.02503, 0.02600, 0.02650,
+            0.1960,  0.3600]
+    E_list = [e_gamma, e_k]
+    offsets = [100, 100]
+
+    # count:8 centered on the 4 flat bands (local indices 5:12 -> global 105:112) slices
+    # through both 4-fold remote clusters -> must snap cleanly to the full 12-band manifold (103:114).
+    sn = snap_target_bands_to_gap(E_list, offsets, 105:112; min_gap_eV=0.002, max_expand=8)
+    @test sn.snapped
+    @test sn.bands == 103:114
+    @test length(sn.bands) == 12
+    @test sn.lo_gap_before < 0.002
+    @test sn.hi_gap_before < 0.002
+    @test sn.lo_gap_after > 0.15
+    @test sn.hi_gap_after > 0.15
+
+    # Clean isolated manifold (local 7:10 = central 4 flat bands, >20 meV gaps): no-op
+    sn_noop = snap_target_bands_to_gap(E_list, offsets, 107:110; min_gap_eV=0.002, max_expand=8)
+    @test !sn_noop.snapped
+    @test sn_noop.bands == 107:110
+
+    # Respects max_expand ceiling when spectrum is densely spaced everywhere
+    e_dense = collect(0.0:0.0005:0.015)
+    sn_cap = snap_target_bands_to_gap([e_dense], [0], 10:13; min_gap_eV=0.002, max_expand=3)
+    @test sn_cap.snapped
+    @test length(sn_cap.bands) == 7
+
+    # CLI flags --no-snap-degeneracy / --snap-degeneracy
+    c_off = parse_cli(["in_dir", "-o", "out_dir", "--target", "count:8", "--no-snap-degeneracy"])
+    @test c_off.overrides["snap_degenerate_target"] == false
+    c_on = parse_cli(["in_dir", "-o", "out_dir", "--target", "count:8", "--snap-degeneracy"])
+    @test c_on.overrides["snap_degenerate_target"] == true
+end
+
+@testset "subspace overlap singular values and discontinuity-aware candidate ranking" begin
+    # Synthetic 2-kpoint neighbor graph
+    nb_smooth = [(; k_index=2, overlap=Matrix{ComplexF64}(I, 4, 4))]
+    nb_back = [(; k_index=1, overlap=Matrix{ComplexF64}(I, 4, 4))]
+    K_syn = [(; neighbors=nb_smooth), (; neighbors=nb_back)]
+
+    # Continuous subspace: U(k1) == U(k2) spans bands 1:2 -> sigma_min = sigma_max = 1.0
+    U_smooth = zeros(ComplexF64, 4, 2, 2)
+    U_smooth[1, 1, 1] = 1.0; U_smooth[2, 2, 1] = 1.0
+    U_smooth[1, 1, 2] = 1.0; U_smooth[2, 2, 2] = 1.0
+    smin, smax = compute_subspace_overlap_sv(K_syn, U_smooth)
+    @test isapprox(smin, 1.0; atol=1e-12)
+    @test isapprox(smax, 1.0; atol=1e-12)
+
+    # Discontinuous subspace jump: k1 spans bands {1,2}, k2 jumps to {1,3} -> sigma_min = 0.0
+    U_jump = zeros(ComplexF64, 4, 2, 2)
+    U_jump[1, 1, 1] = 1.0; U_jump[2, 2, 1] = 1.0
+    U_jump[1, 1, 2] = 1.0; U_jump[3, 2, 2] = 1.0
+    jmin, jmax = compute_subspace_overlap_sv(K_syn, U_jump)
+    @test jmin < SUBSPACE_DISCONTINUITY_SV_MIN
+    @test isapprox(jmin, 0.0; atol=1e-12)
+    @test isapprox(jmax, 1.0; atol=1e-12)
+
+    # Empty neighbors -> (nothing, nothing)
+    K_empty = [(; neighbors=NamedTuple[])]
+    @test compute_subspace_overlap_sv(K_empty, U_smooth[:, :, 1:1]) == (nothing, nothing)
+
+    # choose_candidate prefers continuous subspace over lower-RMS discontinuous subspace
+    cands = [
+        Dict("num_wann"=>56, "target_rms_meV"=>1.2, "unmatched_targets"=>0, "excess_window_states"=>0, "m_min_sv"=>0.0),
+        Dict("num_wann"=>56, "target_rms_meV"=>3.8, "unmatched_targets"=>0, "excess_window_states"=>0, "m_min_sv"=>0.74),
+    ]
+    @test choose_candidate(cands)["m_min_sv"] == 0.74
+
+    # Among continuous candidates, lower RMS still wins
+    cands_cont = [
+        Dict("num_wann"=>48, "target_rms_meV"=>4.2, "unmatched_targets"=>0, "excess_window_states"=>0, "m_min_sv"=>0.85),
+        Dict("num_wann"=>40, "target_rms_meV"=>2.1, "unmatched_targets"=>0, "excess_window_states"=>0, "m_min_sv"=>0.70),
+    ]
+    @test choose_candidate(cands_cont)["num_wann"] == 40
+
+    # Zero ghosts still outranks a continuous candidate with ghosts
+    cands_ghost = [
+        Dict("num_wann"=>48, "target_rms_meV"=>1.0, "unmatched_targets"=>0, "excess_window_states"=>2, "m_min_sv"=>0.90),
+        Dict("num_wann"=>56, "target_rms_meV"=>5.0, "unmatched_targets"=>0, "excess_window_states"=>0, "m_min_sv"=>0.05),
+    ]
+    @test choose_candidate(cands_ghost)["num_wann"] == 56
+
+    # When both candidates have ghosts, continuous subspace outranks discontinuous subspace
+    cands_both_ghost = [
+        Dict("num_wann"=>56, "target_rms_meV"=>25.8, "unmatched_targets"=>0, "excess_window_states"=>21, "m_min_sv"=>4e-6),
+        Dict("num_wann"=>40, "target_rms_meV"=>6.5, "unmatched_targets"=>0, "excess_window_states"=>24, "m_min_sv"=>0.66),
+    ]
+    @test choose_candidate(cands_both_ghost)["num_wann"] == 40
+
+    # continuous_outer_rank detects raw outer-manifold singular values >= 0.5
+    M_rank3 = Diagonal(ComplexF64[1.0, 0.9, 0.6, 0.0]) |> Matrix
+    K_rank = [(; neighbors=[(; k_index=1, overlap=M_rank3)])]
+    @test continuous_outer_rank(K_rank) == 3
+    @test continuous_outer_rank(K_empty) === nothing
+end

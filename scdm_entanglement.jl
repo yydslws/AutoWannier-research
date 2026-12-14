@@ -17,6 +17,25 @@ function weights(energies,kind,mu,sigma;mix=0.5)
  return mix .* (.5 .* erfc.((energies.-mu)./sigma)) .+ (1-mix) .* exp.(-((energies.-mu)./sigma).^2)
 end
 
+struct _LazySMul{S}
+ store::S
+ k::Int
+end
+function Base.:*(op::_LazySMul, C::AbstractMatrix{ComplexF64})
+ kv = @view op.store.ks[:, op.k]
+ Y = zeros(ComplexF64, size(C))
+ for (r, v) in op.store.S_R
+  ph = cis(2π * (kv[1]*r[1] + kv[2]*r[2] + kv[3]*r[3]))
+  mul!(Y, v, C, 0.5 * ph, one(ComplexF64))
+  mul!(Y, adjoint(v), C, 0.5 * conj(ph), one(ComplexF64))
+ end
+ return Y
+end
+_overlap_for_k(overlaps, k::Int, basis::AbstractString) =
+ (overlaps === nothing) ? nothing :
+ (basis in ("dual", "mulliken") && hasproperty(overlaps, :S_R) && hasproperty(overlaps, :ks)) ?
+ _LazySMul(overlaps, k) : overlaps[k]
+
 function weighted_adjoint(C,w;overlap=nothing,basis="pao")
  size(C,2)==length(w) || throw(DimensionMismatch("Weights and eigenstates differ"))
  basis in ("pao","lowdin","dual","mulliken") || throw(ArgumentError("scdm_basis must be pao, dual or lowdin"))
@@ -185,7 +204,7 @@ end
 """Choose common AO columns of the completed subspace, changing only its gauge."""
 function reselect_frozen_gauge(U,C;overlaps,anchor="optimal",basis="lowdin")
  # Z[k] is the adjoint of the completed orthonormal-AO Wannier frame.
- Z=[U[k]'*weighted_adjoint(C[k],ones(size(C[k],2));basis=basis,overlap=overlaps[k]) for k in eachindex(U)]
+ Z=[U[k]'*weighted_adjoint(C[k],ones(size(C[k],2));basis=basis,overlap=_overlap_for_k(overlaps,k,basis)) for k in eachindex(U)]
  selected,candidates=select_columns(Z,size(U[1],2);anchor=anchor)
  result=Matrix{ComplexF64}[];singular=Float64[]
  for k in eachindex(U)
@@ -333,7 +352,7 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
  mix_val=get(config,"scdm_weight_mix",0.5)
  foreach_k(length(C)) do k,_
   X[k]=weighted_adjoint(C[k],weights(E[k],kind,centers[k],sigma;mix=mix_val);basis=basis,
-       overlap=overlaps===nothing ? nothing : overlaps[k])
+       overlap=_overlap_for_k(overlaps,k,basis))
  end
  pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
  pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&

@@ -224,3 +224,31 @@ end
  @test a["freeze_projector_error"]<1e-12
  @test norm(U'*U-I)<1e-12
 end
+
+struct _TestNoAssembleLazyS <: AbstractVector{SparseMatrixCSC{ComplexF64,Int}}
+ S_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}}
+ ks::Matrix{Float64}
+end
+Base.size(L::_TestNoAssembleLazyS) = (size(L.ks, 2),)
+Base.getindex(L::_TestNoAssembleLazyS, i::Int) = error("Must not assemble sparse S(k)!")
+
+@testset "SCDM Mulliken streaming overlap avoids sparse S(k) assembly" begin
+ rng = MersenneTwister(2026121401)
+ n, nb, nk = 24, 6, 4
+ S0 = sprand(rng, ComplexF64, n, n, 0.25); S0 = (S0 + S0') / 2 + 2I
+ S1 = sprand(rng, ComplexF64, n, n, 0.2) * 0.2
+ S_R = Dict([0,0,0] => S0, [1,0,0] => S1, [-1,0,0] => sparse(S1'))
+ ks = [0.0 0.25 0.5 0.33; 0.0 0.5 0.25 0.67; 0.0 0.0 0.0 0.0]
+ C = [randn(rng, ComplexF64, n, nb) for _ in 1:nk]
+ E = [sort(randn(rng, nb)) for _ in 1:nk]
+ S_dense = [let a = sum(cis(2π * dot(ks[:, k], r)) * v for (r, v) in S_R); (a + a') / 2; end for k in 1:nk]
+ lazy = _TestNoAssembleLazyS(S_R, ks)
+ for k in 1:nk
+  op = scdm_entanglement._LazySMul(lazy, k)
+  @test maximum(abs, op * C[k] - S_dense[k] * C[k]) < 1e-13
+ end
+ cfg = Dict{String,Any}("scdm_basis"=>"mulliken","scdm_entanglement"=>"gaussian","scdm_mu"=>0.0,"scdm_sigma"=>1.0,"num_wann"=>4)
+ U_ref, _ = scdm_entanglement.construct(E, C, cfg; overlaps=S_dense)
+ U_str, _ = scdm_entanglement.construct(E, C, cfg; overlaps=lazy)
+ @test maximum(k -> maximum(abs, U_ref[k] - U_str[k]), 1:nk) < 1e-13
+end

@@ -3,7 +3,8 @@
 # Kept free of solver includes so tests/release/fewband_status.jl can load it alone.
 module FewbandLib
 using TOML, JSON
-export parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
+using LinearAlgebra: svdvals
+export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -202,6 +203,10 @@ function parse_cli(args)
             keep_temp = true; i += 1
         elseif a == "--no-keep-temp"
             keep_temp = false; i += 1
+        elseif a == "--no-snap-degeneracy"
+            overrides["snap_degenerate_target"] = false; i += 1
+        elseif a == "--snap-degeneracy"
+            overrides["snap_degenerate_target"] = true; i += 1
         elseif startswith(a, "-")
             throw(ArgumentError("Unknown option(s): $a"))
         else
@@ -377,19 +382,31 @@ function is_hexagonal_plane(B::AbstractMatrix{<:Real}, periodic_axes)
     return abs(abs(cos12) - 0.5) < 0.02 && abs(n1 - n2) / max(n1, n2) < 0.02
 end
 
-"""Choose a physics-based default k-mesh from detected periodic axes, reciprocal lengths |b_i| (1/A), and AO size n."""
+"""Choose a physics-based default k-mesh from detected periodic axes, reciprocal lengths |b_i| (1/A), and AO size n.
+For hexagonal planes (e.g. graphene, hBN, MoS2, twisted bilayer graphene), in-plane meshes are snapped
+to multiples of 6 (or 3 for ultra-large 3D cells) so both M=(1/2,0) and Dirac K=(2/3,1/3) lie on-grid."""
 function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
     active = [Bool(periodic_axes[i]) for i in 1:3]
     ndim = count(active)
     ndim == 0 && return [1, 1, 1]
     b_norms = [sqrt(sum(abs2, @view(B[:, i]))) for i in 1:3]
     even_clamp(v, lo, hi) = clamp(2 * cld(Int(v), 2), lo, hi)
+    hex_clamp(v, lo, hi) = clamp(6 * cld(Int(v), 6), lo, hi)
+    hex = is_hexagonal_plane(B, active)
     if ndim == 1
         dk = n <= 256 ? 0.16 : 0.30
         lo, hi = n <= 256 ? (8, 16) : (4, 8)
         return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), lo, hi) : 1 for i in 1:3]
     elseif ndim == 2
-        if n <= 256
+        if hex
+            if n <= 256
+                dk = 0.20
+                return [active[i] ? hex_clamp(ceil(Int, b_norms[i] / dk), 6, 12) : 1 for i in 1:3]
+            else
+                # Always keep 6x6 on hexagonal 2D/Moire lattices so both M and Dirac K lie on-grid.
+                return [active[i] ? 6 : 1 for i in 1:3]
+            end
+        elseif n <= 256
             dk = 0.20
             return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), 6, 12) : 1 for i in 1:3]
         elseif n <= 2048
@@ -398,13 +415,15 @@ function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
             return [active[i] ? 4 : 1 for i in 1:3]
         end
     else
+        per_h = hex ? findall(active)[1:2] : Int[]
         if n <= 256
             dk = 0.28
-            return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), 6, 10) : 1 for i in 1:3]
+            return [active[i] ? (i in per_h ? hex_clamp(ceil(Int, b_norms[i] / dk), 6, 12) :
+                                 even_clamp(ceil(Int, b_norms[i] / dk), 6, 10)) : 1 for i in 1:3]
         elseif n <= 2048
-            return [active[i] ? 4 : 1 for i in 1:3]
+            return [active[i] ? (i in per_h ? 6 : 4) : 1 for i in 1:3]
         else
-            return [active[i] ? 2 : 1 for i in 1:3]
+            return [active[i] ? (i in per_h ? 3 : 2) : 1 for i in 1:3]
         end
     end
 end
@@ -772,11 +791,104 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
     return length(out) > 4 ? out[1:4] : out
 end
 
-"""Pick the best candidate: fewest ghost/unmatched states, then lowest RMS, then smaller nw."""
+const SUBSPACE_DISCONTINUITY_SV_MIN = 0.1
+
+"""Compute minimum and maximum singular values of cross-k Wannier subspace overlaps
+M_sub(k, b) = U(k)' M(k, b) U(k + b). A near-zero sigma_min (< 0.1) signals a subspace jump."""
+function compute_subspace_overlap_sv(K, U::AbstractArray{<:Number,3})
+    m_min = Inf
+    m_max = 0.0
+    for i in eachindex(K)
+        Ui = @view U[:, :, i]
+        for nb in K[i].neighbors
+            sv = svdvals(Ui' * nb.overlap * @view(U[:, :, nb.k_index]))
+            isempty(sv) && continue
+            m_min = min(m_min, minimum(sv))
+            m_max = max(m_max, maximum(sv))
+        end
+    end
+    return isfinite(m_min) ? (m_min, m_max) : (nothing, nothing)
+end
+
+"""Protect a band-count target range `bands` from slicing through a near-degenerate multiplet
+(e.g. TBG11164's +22.6 meV 4-fold remote cluster with 0.03 meV internal splitting).
+When either boundary has minimum k-space gap < `min_gap_eV`, expands that boundary across the
+near-degenerate cluster (up to `max_expand` total added bands) to the nearest spectral gap."""
+function snap_target_bands_to_gap(E_list, offsets, bands::UnitRange{Int};
+                                  min_gap_eV::Float64=0.002, max_expand::Int=8)
+    lo = first(bands)
+    hi = last(bands)
+    function boundary_gaps(l::Int, h::Int)
+        lg = Inf
+        hg = Inf
+        for (e, off) in zip(E_list, offsets)
+            li = l - off
+            hi_i = h - off
+            if li > 1 && li <= length(e)
+                lg = min(lg, e[li] - e[li - 1])
+            end
+            if hi_i >= 1 && hi_i < length(e)
+                hg = min(hg, e[hi_i + 1] - e[hi_i])
+            end
+        end
+        return lg, hg
+    end
+    lo_before, hi_before = boundary_gaps(lo, hi)
+    lo_cur, hi_cur = lo_before, hi_before
+    added = 0
+    while added < max_expand && min(lo_cur, hi_cur) < min_gap_eV
+        can_lo = all(((e, off),) -> (lo - 1 - off) >= 1, zip(E_list, offsets))
+        can_hi = all(((e, off),) -> (hi + 1 - off) <= length(e), zip(E_list, offsets))
+        if lo_cur <= hi_cur && lo_cur < min_gap_eV && can_lo
+            lo -= 1
+            added += 1
+        elseif hi_cur < min_gap_eV && can_hi
+            hi += 1
+            added += 1
+        elseif lo_cur < min_gap_eV && can_lo
+            lo -= 1
+            added += 1
+        else
+            break
+        end
+        lo_cur, hi_cur = boundary_gaps(lo, hi)
+    end
+    snapped = (lo != first(bands) || hi != last(bands))
+    return (; bands=lo:hi, snapped,
+              lo_gap_before=lo_before, hi_gap_before=hi_before,
+              lo_gap_after=lo_cur, hi_gap_after=hi_cur)
+end
+
+"""Return the minimum number of raw outer-manifold overlap singular values >= `sv_min`
+across all BZ neighbor edges. Any subspace with nw > continuous_outer_rank(K) is forced
+by interlacing to inherit an outer-boundary discontinuity."""
+function continuous_outer_rank(K; sv_min::Float64=0.5)
+    ranks = Int[]
+    for i in eachindex(K)
+        for nb in K[i].neighbors
+            sv = svdvals(nb.overlap)
+            isempty(sv) && continue
+            push!(ranks, count(>=(sv_min), sv))
+        end
+    end
+    return isempty(ranks) ? nothing : minimum(ranks)
+end
+
+"""Pick the best candidate: zero ghost/unmatched states first, then continuous subspace
+(sigma_min(M) >= 0.1), then fewest ghost/unmatched states, then lowest RMS, then smaller nw."""
 function choose_candidate(results)
     ok = filter(r -> !isnothing(get(r, "target_rms_meV", nothing)), results)
     isempty(ok) && return nothing
-    key(r) = (something(get(r, "unmatched_targets", 0), 0) + ghost_count(r), r["target_rms_meV"], r["num_wann"])
+    function discont(r)
+        sv = get(r, "m_min_sv", nothing)
+        return (!isnothing(sv) && Float64(sv) < SUBSPACE_DISCONTINUITY_SV_MIN) ? 1 : 0
+    end
+    bad_count(r) = something(get(r, "unmatched_targets", 0), 0) + ghost_count(r)
+    key(r) = (bad_count(r) > 0 ? 1 : 0,
+              discont(r),
+              bad_count(r),
+              r["target_rms_meV"],
+              r["num_wann"])
     return argmin(key, ok)
 end
 

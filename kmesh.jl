@@ -83,8 +83,8 @@ function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
     dim = length(b_vector)
     delta = rlat[1:dim, 1:dim] \ b_vector
     mid = copy(ks[:, i]); mid[1:dim] .+= delta / 2
-    P = phase_b_matrix(b_vector / 2, orbital_positions)
-    Vj = P * egvec_vec[j]
+    ph_b = cis.(-0.5 .* (transpose(view(orbital_positions, 1:dim, :)) * b_vector))
+    Vj = ph_b .* egvec_vec[j]
     # Matrix-free Hermitianized midpoint product: ((S_mid + S_mid')/2) * Vj
     # avoids allocating a full N x N complex sparse matrix per neighbor edge.
     Y = zeros(ComplexF64, size(Vj))
@@ -93,7 +93,9 @@ function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
         mul!(Y, block, Vj, 0.5 * ph, 1.0)
         mul!(Y, adjoint(block), Vj, 0.5 * conj(ph), 1.0)
     end
-    return (P' * egvec_vec[i])' * Y
+    # Reuse Vj buffer for (P' * egvec_vec[i]) so peak memory stays 2x(n_ao, nb) instead of 3x.
+    @. Vj = conj(ph_b) * egvec_vec[i]
+    return Vj' * Y
 end
 
 """Exact finite-b AO overlaps I_R(b) = <phi_mu,0|exp(-i b.r)|phi_nu,R> from OpenMX PAOs

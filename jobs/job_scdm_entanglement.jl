@@ -480,7 +480,10 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  # PDWF disentangles without any knowledge of our target bands.
  target_ids_vec=pdwf ? [Int[] for _ in 1:nk] : [get(config,"target_policy","fixed")=="nearest_fermi" ? nearest_fermi_ids(E[k],config) : collect(first_target_idx:first_target_idx+target_cnt-1) for k in 1:nk]
  if get(config,"target_policy","fixed") in ("frozen_window","global_band_indices")
-  target_ids_vec=deepcopy(frozen_ids_vec)
+  target_ids_vec = get(config,"scdm_frozen",false) ? deepcopy(frozen_ids_vec) :
+   [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),
+    kramers_trs ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) :
+                  scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk]
   target_cnt=maximum(length,target_ids_vec)
  end
  sub_frozen_ids_vec=[begin

@@ -69,9 +69,8 @@ function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
         end
         for k in 1:nk
             Wk = @view W_arr[:, :, k]
-            Sk = data.S[k]
             kv = data.ks[:, k]
-            SWk = Sk * Wk
+            SWk = _apply_bloch_S(data.S, data.ks, k, Wk)
             grad_term = if use_spectral
                 [im .* (SWk' * @view(dW_spec[axis][:, :, k])) for axis in 1:3]
             else
@@ -133,12 +132,28 @@ function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
 end
 
 """Write Wannier function centres in XYZ format (Angstrom), derived from AO orbital weights."""
+function _apply_bloch_S(S_store, ks, k::Int, W::AbstractMatrix{ComplexF64})
+    if hasproperty(S_store, :S_R)
+        kv = @view ks[:, k]
+        SW = zeros(ComplexF64, size(W))
+        # Stream S(k) * W = 0.5 * sum_R [exp(i 2pi k.R) S_R W + exp(-i 2pi k.R) S_R' W]
+        # without ever allocating a dense or assembled sparse S(k) matrix!
+        for (r, v) in S_store.S_R
+            ph = cis(2π * (kv[1] * r[1] + kv[2] * r[2] + kv[3] * r[3]))
+            mul!(SW, v, W, 0.5 * ph, one(ComplexF64))
+            mul!(SW, adjoint(v), W, 0.5 * conj(ph), one(ComplexF64))
+        end
+        return SW
+    end
+    return S_store[k] * W
+end
+
 function write_centres_xyz(path, data, frames, pos)
     _, nw, nk = size(frames)
     centres = zeros(Float64, 3, nw)
     for k in 1:nk
         W = data.C[k] * frames[:, :, k]
-        SW = data.S[k] * W
+        SW = _apply_bloch_S(data.S, data.ks, k, W)
         weights = real.(conj.(W) .* SW)
         for m in 1:nw
             w = @view weights[:, m]
@@ -855,6 +870,12 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     !isempty(budget_warnings) && (metrics["budget_warnings"] = budget_warnings)
     metrics["Omega"] = stats["Omega"]
     metrics["hr_roundtrip_max_diff_eV"] = hr_rt_diff
+    cand_m_min, cand_m_max = compute_subspace_overlap_sv(use_data.K, U)
+    if !isnothing(cand_m_min)
+        metrics["m_min_sv"] = round(cand_m_min; digits=6)
+        metrics["m_max_sv"] = round(cand_m_max; digits=6)
+        metrics["subspace_discontinuous"] = (cand_m_min < SUBSPACE_DISCONTINUITY_SV_MIN)
+    end
     # Cross-gap training-grid #(E < ef) conservation diagnostic (catches intermediate-value ghost bands)
     if !isnothing(win) && win[1] < ef < win[2] && all(e -> minimum(abs.(e .- ef)) > 0.05, use_data.E)
         occ_w = Int[]
@@ -1430,6 +1451,29 @@ function build(pre_in, out, cli, report, state)
                 best_kind = "config"
                 target_src_str = "config"
             end
+            req_bands = bands
+            snap_info = nothing
+            if get(opts, "snap_degenerate_target", true) != false && isnothing(auto_sel)
+                snap_thr = Float64(get(opts, "cluster_snap_gap_eV", 0.002))
+                snap_max = Int(get(opts, "cluster_snap_max_expand", 8))
+                sn = snap_target_bands_to_gap(data.E, offsets, bands; min_gap_eV=snap_thr, max_expand=snap_max)
+                if sn.snapped
+                    bands = sn.bands
+                    nf = length(bands)
+                    snap_info = Dict{String,Any}(
+                        "requested_bands" => collect(req_bands),
+                        "snapped_bands" => collect(bands),
+                        "requested_count" => length(req_bands),
+                        "snapped_count" => nf,
+                        "lower_gap_before_meV" => isfinite(sn.lo_gap_before) ? round(sn.lo_gap_before * 1000; digits=3) : nothing,
+                        "upper_gap_before_meV" => isfinite(sn.hi_gap_before) ? round(sn.hi_gap_before * 1000; digits=3) : nothing,
+                        "lower_gap_after_meV" => isfinite(sn.lo_gap_after) ? round(sn.lo_gap_after * 1000; digits=3) : nothing,
+                        "upper_gap_after_meV" => isfinite(sn.hi_gap_after) ? round(sn.hi_gap_after * 1000; digits=3) : nothing,
+                        "gap_threshold_meV" => round(snap_thr * 1000; digits=3),
+                    )
+                    report["target_cluster_snap"] = snap_info
+                end
+            end
             ids = [collect(bands .- off) for off in offsets]
             all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids)) || error("Increase num_band")
             cfg["target_local_ids"] = ids
@@ -1448,6 +1492,7 @@ function build(pre_in, out, cli, report, state)
                                     "ef_min_distance_eV" => ef_min_dist,
                                     "lower_boundary_min_gap_eV" => isfinite(lo_gap) ? lo_gap : nothing,
                                     "upper_boundary_min_gap_eV" => isfinite(hi_gap) ? hi_gap : nothing)
+            !isnothing(snap_info) && (cfg["selection"]["cluster_snap"] = snap_info)
             if !isnothing(auto_sel)
                 merge!(cfg["selection"], auto_sel.selection_info)
                 cfg["selection"]["auto_target_mode"] = spec.auto_mode
@@ -2174,6 +2219,36 @@ function build(pre_in, out, cli, report, state)
                                                  auto_erfc=true, val_source=init_val_source, contracted=do_contract)
                         end
                     end
+                end
+
+                # Phase 2d-bis: Subspace-continuity recovery for rigid frozen-window jumps (sigma_min(M) < 0.1, e.g. TBG148).
+                # When a frozen energy window crosses bands across the BZ, releasing the rigid freeze and using smooth
+                # erfc/entanglement split_joint_manifold recovers a smooth periodic Wannier gauge.
+                best_disc = choose_candidate(results)
+                if !passed && !isnothing(win) && !isnothing(best_disc) &&
+                   something(get(best_disc, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
+                    nw_disc = Int(best_disc["num_wann"])
+                    cont_rank = continuous_outer_rank(data.K)
+                    nw_cap = isnothing(cont_rank) ? max(nf, nb_cur - 4) : max(nf, min(nb_cur - 4, cont_rank - 2))
+                    raw_uf = Int[nf + 8, nf + 12, nf + 16]
+                    nw_disc <= nw_cap && push!(raw_uf, nw_disc)
+                    unfreeze_nws = unique(filter(w -> nf <= w <= nw_cap && (!isspinful || iseven(w)),
+                                                 [isspinful ? w + (w % 2) : w for w in raw_uf]))
+                    isempty(unfreeze_nws) && (unfreeze_nws = Int[min(nb_cur, nf)])
+                    cfg_uf = deepcopy(cfg)
+                    cfg_uf["scdm_frozen"] = false
+                    cfg_uf["subspace_opt_freeze_targets_when_extra"] = false
+                    cfg_uf["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 20.0)), 20.0)
+                    cfg_uf["scdm_allow_rank_deficient_init"] = true
+                    cfg_uf["subspace_opt_mode"] = "joint_manifold"
+                    cfg_uf["subspace_opt_optimizer"] = "lbfgs"
+                    cfg_uf["subspace_opt_iters"] = d.n > 2048 ? 1500 : 500
+                    cfg_uf["subspace_opt_seconds"] = d.n > 2048 ? 360.0 : 180.0
+                    cfg_uf["subspace_opt_post_mlwf_iters"] = 400
+                    cfg_uf["subspace_opt_post_mlwf_seconds"] = 60.0
+                    push!(phases_run, "recovery_subspace_unfreeze")
+                    passed = _run_phase!("recovery_subspace_unfreeze", cfg_uf, data, unfreeze_nws, mesh, points, ref;
+                                         auto_erfc=(d.n <= 512), val_source=init_val_source)
                 end
 
                 # Phase 2e: Closed-loop AO-character shell feedback repair
