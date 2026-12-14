@@ -1497,7 +1497,7 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
             count(==(maximum(freq)), freq) == 1 || return nothing, "tied"
             return modes[argmax(freq)], "Ef count mode"
         else
-            occ = (spin == "collinear" || isspinful) ? Int(electrons) : Int(electrons / 2)
+            occ = (spin == "collinear" || isspinful) ? Int(electrons) : ceil(Int, electrons / 2)
             return occ, (haskey(opts, "n_valence") ? "config" : "DeepH")
         end
     end
@@ -3044,7 +3044,7 @@ function build(pre_in, out, cli, report, state)
                     source = "Ef count mode"
                 else
                     # Spin-degenerate inputs hold two electrons per band; spinful/collinear one.
-                    occ = (spin == "collinear" || isspinful) ? Int(electrons) : Int(electrons / 2)
+                    occ = (spin == "collinear" || isspinful) ? Int(electrons) : ceil(Int, electrons / 2)
                     source = haskey(opts, "n_valence") ? "config" : "DeepH"
                 end
                 gaps = Union{Float64,Nothing}[]
