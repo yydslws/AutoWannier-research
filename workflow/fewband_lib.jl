@@ -117,6 +117,8 @@ function parse_cli(args)
     output_policy = nothing
     keep_cache = nothing
     keep_temp = nothing
+    save_w_ao = nothing
+    benchmark_external = nothing
     overrides = Dict{String,Any}()
     i = 1
     n = length(args)
@@ -203,6 +205,14 @@ function parse_cli(args)
             keep_temp = true; i += 1
         elseif a == "--no-keep-temp"
             keep_temp = false; i += 1
+        elseif a == "--save-w-ao"
+            save_w_ao = true; i += 1
+        elseif a == "--no-save-w-ao"
+            save_w_ao = false; i += 1
+        elseif a == "--benchmark-external"
+            benchmark_external = true; i += 1
+        elseif a == "--no-benchmark-external"
+            benchmark_external = false; i += 1
         elseif a == "--no-snap-degeneracy"
             overrides["snap_degenerate_target"] = false; i += 1
         elseif a == "--snap-degeneracy"
@@ -224,6 +234,7 @@ function parse_cli(args)
             config_path=config_path, from_dft=from_dft,
             reference_dft=isnothing(reference_dft) ? nothing : abspath(reference_dft),
             output_policy=output_policy, keep_cache=keep_cache, keep_temp=keep_temp,
+            save_w_ao=save_w_ao, benchmark_external=benchmark_external,
             overrides=overrides)
 end
 
@@ -1347,7 +1358,8 @@ Not counted as manual solver parameters."""
 function resolve_output_policy(opts::AbstractDict=Dict{String,Any}();
                                cli_policy::Union{Nothing,AbstractString}=nothing,
                                cli_keep_cache::Union{Nothing,Bool}=nothing,
-                               cli_keep_temp::Union{Nothing,Bool}=nothing)
+                               cli_keep_temp::Union{Nothing,Bool}=nothing,
+                               cli_save_w_ao::Union{Nothing,Bool}=nothing)
     raw_pol = if !isnothing(cli_policy)
         lowercase(strip(String(cli_policy)))
     elseif haskey(opts, "output_policy")
@@ -1382,6 +1394,8 @@ function resolve_output_policy(opts::AbstractDict=Dict{String,Any}();
 
     keep_cache, keep_cache_src = _resolve_bool_opt(cli_keep_cache, "keep_cache", keep_cache_default)
     keep_temp, keep_temp_src = _resolve_bool_opt(cli_keep_temp, "keep_temp", keep_temp_default)
+    save_w_ao_default = (raw_pol == "debug")
+    save_w_ao, save_w_ao_src = _resolve_bool_opt(cli_save_w_ao, "save_w_ao", save_w_ao_default)
 
     return (
         policy=raw_pol,
@@ -1395,6 +1409,8 @@ function resolve_output_policy(opts::AbstractDict=Dict{String,Any}();
         keep_temp=keep_temp,
         keep_temp_source=keep_temp_src,
         keep_external_export=keep_external_export,
+        save_w_ao=save_w_ao,
+        save_w_ao_source=save_w_ao_src,
     )
 end
 
@@ -1411,6 +1427,8 @@ function output_policy_to_dict(p)
         "keep_temp" => p.keep_temp,
         "keep_temp_source" => p.keep_temp_source,
         "keep_external_export" => p.keep_external_export,
+        "save_w_ao" => hasproperty(p, :save_w_ao) ? p.save_w_ao : (p.policy == "debug"),
+        "save_w_ao_source" => hasproperty(p, :save_w_ao_source) ? p.save_w_ao_source : "policy_default",
         "candidate_summary_file" => "candidates_summary.json",
     )
 end
@@ -1722,8 +1740,13 @@ function apply_output_policy!(dir::AbstractString, policy_cfg, report::AbstractD
 
     # 2. Winner redundant large files & extra reports in `minimal` policy
     #    (REQUIRED_FILES + spin deliverables + scdm_config.json + candidates_summary.json + report.json are ALWAYS kept)
+    save_wao_eff = hasproperty(policy_cfg, :save_w_ao) ? policy_cfg.save_w_ao : (policy_cfg.policy == "debug")
+    if !save_wao_eff
+        _rm_file!(joinpath(dir, "W_AO.h5"))
+    end
     if !policy_cfg.keep_winner_matrices
         for fname in WINNER_REDUNDANT_MINIMAL_FILES
+            (fname == "W_AO.h5" && save_wao_eff) && continue
             _rm_file!(joinpath(dir, fname))
         end
     end

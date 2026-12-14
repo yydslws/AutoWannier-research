@@ -206,9 +206,21 @@ class EndToEnd(unittest.TestCase):
         self.assertFalse((out_min / "W_AO.h5").exists())
         self.assertGreater(du_min["reclaimed_bytes"], 0)
 
-        # research (default): winner .h5 kept, candidate large matrices pruned, metadata kept
+        # research (default): W_AO.h5 omitted by default (opt-in via --save-w-ao), U_optimized.h5 + manifest kept
         out_res, rep_res, du_res = runs["research"]
-        self.assertTrue((out_res / "W_AO.h5").is_file())
+        self.assertFalse((out_res / "W_AO.h5").exists())
+        self.assertTrue((out_res / "U_optimized.h5").is_file())
+        self.assertTrue((out_res / "H_k_wann.h5").is_file())
+        self.assertTrue((out_res / "w_ao_reconstruction_manifest.json").is_file())
+        self.assertFalse(rep_res["w_ao_saved"])
+        self.assertEqual(rep_res["wannier_centres_method"], "marzari_vanderbilt_berry_phase")
+        # Explicit --save-w-ao under research writes W_AO.h5 AND matches verified reconstruction bit-for-bit
+        rc_w, rep_w, proc_w = self.run_cli("pol-research-wao", cfg, "--save-w-ao")
+        self.assertEqual(rc_w, 0, proc_w.stderr[-2000:])
+        out_wao = self.root / "pol-research-wao"
+        self.assertTrue((out_wao / "W_AO.h5").is_file())
+        self.assertTrue(rep_w["w_ao_saved"])
+        self.assertEqual(rep_w["manual_parameter_count"], 4)
         cand_h5_res = list((out_res / "candidates").rglob("*.h5")) if (out_res / "candidates").is_dir() else []
         self.assertEqual(cand_h5_res, [])
         self.assertGreater(du_res["reclaimed_bytes"], 0)

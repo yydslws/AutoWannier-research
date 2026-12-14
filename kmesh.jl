@@ -7,7 +7,7 @@ import JSON, HDF5
 
 export KPoints
 export constructmeshkpts, get_kpoints, precompute_S_k
-export k_chunks, foreach_k
+export k_chunks, foreach_k, is_hermitian_R_dict
 
 """Contiguous index chunks over 1:nk, at most one per Julia thread (a single chunk when single-threaded)."""
 function k_chunks(nk::Int)
@@ -59,8 +59,91 @@ function phase_b_matrix(b::Vector{Float64}, orbital_positions::Matrix{Float64})
     return Diagonal(cis.(-phases))
 end
 
+function _csc_is_adjoint(A::SparseMatrixCSC, B::SparseMatrixCSC, tol::Float64)
+    size(A) == size(B) || return false
+    m, n = size(A)
+    m == n || return false
+    cursor = copy(B.colptr)
+    rvA = rowvals(A); nzA = nonzeros(A)
+    rvB = rowvals(B); nzB = nonzeros(B)
+    @inbounds for c in 1:n
+        for idx in nzrange(A, c)
+            vA = nzA[idx]
+            abs(vA) <= tol && continue
+            r = rvA[idx]
+            q = cursor[r]
+            q_end = B.colptr[r + 1]
+            while q < q_end && rvB[q] < c
+                abs(nzB[q]) <= tol || return false
+                q += 1
+            end
+            if q < q_end && rvB[q] == c
+                abs(vA - conj(nzB[q])) <= tol || return false
+                cursor[r] = q + 1
+            else
+                return false
+            end
+        end
+    end
+    @inbounds for r in 1:n
+        for q in cursor[r]:(B.colptr[r + 1] - 1)
+            abs(nzB[q]) <= tol || return false
+        end
+    end
+    return true
+end
+
+"""Return true iff S(-R) == S(R)' within `tol` for every R in `S_R` (O(nnz), O(n) scratch).
+When true, sum_R exp(i 2π k·R) S(R) is already Hermitian, eliminating the redundant second
+adjoint SpMM in midpoint overlaps and lazy S(k)*C products."""
+function is_hermitian_R_dict(S_R::AbstractDict; tol::Float64=1e-12)
+    isempty(S_R) && return true
+    seen = Set{Vector{Int}}()
+    for (R, A) in S_R
+        R in seen && continue
+        mR = -R
+        haskey(S_R, mR) || return false
+        B = S_R[mR]
+        if A isa SparseMatrixCSC && B isa SparseMatrixCSC
+            _csc_is_adjoint(A, B, tol) || return false
+        else
+            size(A) == size(B) || return false
+            maximum(abs, A - B'; init=0.0) <= tol || return false
+        end
+        push!(seen, R)
+        push!(seen, mR)
+    end
+    return true
+end
+
+function _phase_b_vec(b_vector::AbstractVector{Float64}, orbital_positions::Matrix{Float64})
+    dim = length(b_vector)
+    n = size(orbital_positions, 2)
+    ph = Vector{ComplexF64}(undef, n)
+    if dim == 2
+        b1, b2 = b_vector[1], b_vector[2]
+        @inbounds for μ in 1:n
+            ph[μ] = cis(-0.5 * (orbital_positions[1, μ] * b1 + orbital_positions[2, μ] * b2))
+        end
+    elseif dim == 3
+        b1, b2, b3 = b_vector[1], b_vector[2], b_vector[3]
+        @inbounds for μ in 1:n
+            ph[μ] = cis(-0.5 * (orbital_positions[1, μ] * b1 + orbital_positions[2, μ] * b2 + orbital_positions[3, μ] * b3))
+        end
+    else
+        @inbounds for μ in 1:n
+            s = 0.0
+            for d in 1:dim
+                s += orbital_positions[d, μ] * b_vector[d]
+            end
+            ph[μ] = cis(-0.5 * s)
+        end
+    end
+    return ph
+end
+
 function precompute_S_k(
-    S_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}},
+    S_R::Dict{Vector{Int64}, <:SparseMatrixCSC},
     ks::Matrix{Float64}
 )
     norbits = size(first(values(S_R)), 1)
@@ -79,23 +162,52 @@ function precompute_S_k(
 end
 
 function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
-                     orbital_positions, b_vector)
+                     orbital_positions, b_vector;
+                     symR::Union{Nothing,Bool}=nothing,
+                     ph_b::Union{Nothing,Vector{ComplexF64}}=nothing,
+                     Vj_buf::Union{Nothing,Matrix{ComplexF64}}=nothing,
+                     Y_buf::Union{Nothing,Matrix{ComplexF64}}=nothing)
     dim = length(b_vector)
     delta = rlat[1:dim, 1:dim] \ b_vector
-    mid = copy(ks[:, i]); mid[1:dim] .+= delta / 2
-    ph_b = cis.(-0.5 .* (transpose(view(orbital_positions, 1:dim, :)) * b_vector))
-    Vj = ph_b .* egvec_vec[j]
-    # Matrix-free Hermitianized midpoint product: ((S_mid + S_mid')/2) * Vj
-    # avoids allocating a full N x N complex sparse matrix per neighbor edge.
-    Y = zeros(ComplexF64, size(Vj))
-    for (R, block) in S_R
-        ph = cis(2π * dot(mid, R))
-        mul!(Y, block, Vj, 0.5 * ph, 1.0)
-        mul!(Y, adjoint(block), Vj, 0.5 * conj(ph), 1.0)
+    mid1 = ks[1, i] + (dim >= 1 ? 0.5 * delta[1] : 0.0)
+    mid2 = ks[2, i] + (dim >= 2 ? 0.5 * delta[2] : 0.0)
+    mid3 = ks[3, i] + (dim >= 3 ? 0.5 * delta[3] : 0.0)
+    phv = ph_b === nothing ? _phase_b_vec(b_vector, orbital_positions) : ph_b
+    Cj = egvec_vec[j]
+    Ci = egvec_vec[i]
+    n_ao, nb = size(Cj)
+    Vj = (Vj_buf !== nothing && size(Vj_buf) == (n_ao, nb)) ? Vj_buf : Matrix{ComplexF64}(undef, n_ao, nb)
+    Y  = (Y_buf  !== nothing && size(Y_buf)  == (n_ao, nb)) ? Y_buf  : Matrix{ComplexF64}(undef, n_ao, nb)
+    @inbounds for col in 1:nb, row in 1:n_ao
+        Vj[row, col] = phv[row] * Cj[row, col]
+    end
+    fill!(Y, zero(ComplexF64))
+    is_sym = symR === nothing ? is_hermitian_R_dict(S_R) : symR
+    if is_sym
+        for (R, block) in S_R
+            ph = cis(2π * (mid1 * R[1] + mid2 * R[2] + mid3 * R[3]))
+            mul!(Y, block, Vj, ph, one(ComplexF64))
+        end
+    else
+        for (R, block) in S_R
+            ph = cis(2π * (mid1 * R[1] + mid2 * R[2] + mid3 * R[3]))
+            mul!(Y, block, Vj, 0.5 * ph, one(ComplexF64))
+            mul!(Y, adjoint(block), Vj, 0.5 * conj(ph), one(ComplexF64))
+        end
     end
     # Reuse Vj buffer for (P' * egvec_vec[i]) so peak memory stays 2x(n_ao, nb) instead of 3x.
-    @. Vj = conj(ph_b) * egvec_vec[i]
-    return Vj' * Y
+    if size(Ci) == (n_ao, nb)
+        @inbounds for col in 1:nb, row in 1:n_ao
+            Vj[row, col] = conj(phv[row]) * Ci[row, col]
+        end
+        return Vj' * Y
+    else
+        Vi = Matrix{ComplexF64}(undef, size(Ci))
+        @inbounds for col in axes(Ci, 2), row in 1:n_ao
+            Vi[row, col] = conj(phv[row]) * Ci[row, col]
+        end
+        return Vi' * Y
+    end
 end
 
 """Exact finite-b AO overlaps I_R(b) = <phi_mu,0|exp(-i b.r)|phi_nu,R> from OpenMX PAOs
@@ -207,7 +319,7 @@ function get_kpoints(
     nkmesh::Vector{Int64},
     rlat::Array{Float64,2},
     egvec_vec::Vector{Matrix{ComplexF64}},
-    S_R::Dict{Vector{Int64}, SparseMatrixCSC{ComplexF64, Int64}},
+    S_R::Dict{Vector{Int64}, <:SparseMatrixCSC},
     orbital_positions::Matrix{Float64}; config=Dict(), deeph_dir=nothing
 )
     mode=get(config,"overlap_mode","midpoint")
@@ -278,9 +390,16 @@ function get_kpoints(
         exact_pao_blocks(deeph_dir, config["exact_pao_openmx"], b_vectors;
                          cache_dir=get(config, "exact_pao_cache", nothing), spin_counts=get(config, "exact_pao_spin_counts", nothing),
                          quality=Tuple(get(config, "exact_pao_quality", [100, 60, 32]))) : nothing
-    foreach_k(length(tasks)) do t, _
+    symR = isnothing(I_exact) ? is_hermitian_R_dict(S_R) : false
+    ph_b_list = isnothing(I_exact) ? [_phase_b_vec(b_vectors[j], orbital_positions) for j in 1:nn] : nothing
+    nchunks = length(k_chunks(length(tasks)))
+    n_ao0, nb0 = size(egvec_vec[1])
+    Vj_bufs = isnothing(I_exact) ? [Matrix{ComplexF64}(undef, n_ao0, nb0) for _ in 1:nchunks] : nothing
+    Y_bufs  = isnothing(I_exact) ? [Matrix{ComplexF64}(undef, n_ao0, nb0) for _ in 1:nchunks] : nothing
+    foreach_k(length(tasks)) do t, c
         ik, j, jk, oj = tasks[t]
-        M = isnothing(I_exact) ? get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j]) :
+        M = isnothing(I_exact) ? get_overlap(egvec_vec, ik, jk, S_R, ks, rlat, orbital_positions, b_vectors[j];
+                                             symR=symR, ph_b=ph_b_list[j], Vj_buf=Vj_bufs[c], Y_buf=Y_bufs[c]) :
                                  exact_overlap(egvec_vec, ik, jk, I_exact[j], ks, rlat, b_vectors[j])
         ov_mat[ik, j] = M
         if oj > 0 && !(ik == jk && j == oj)

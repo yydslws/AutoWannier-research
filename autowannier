@@ -27,6 +27,10 @@ Options:
   --no-keep-cache            Remove output-local reusable caches after build
   --keep-temp                Retain solver temporary directories under <out_dir>/temp/
   --no-keep-temp             Remove solver temporary files after build (default)
+  --save-w-ao                Materialize full W_AO.h5 (opt-in for minimal/research; on by default for debug)
+  --no-save-w-ao             Skip W_AO.h5 materialization (always writes w_ao_reconstruction_manifest.json)
+  --benchmark-external       Run external wannier90.x SMV / Wannier.jl max_localize benchmark baselines
+  --no-benchmark-external    Skip external benchmark baselines (default)
 USAGE
     exit 2
 }

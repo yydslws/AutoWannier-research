@@ -77,6 +77,10 @@ def run(args):
     write = lambda: (work / 'run-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     for stage in stages:
         cfg = dict(normalized, calc_job=stage)
+        if getattr(args, 'save_w_ao', None) is not None:
+            cfg['save_w_ao'] = bool(args.save_w_ao)
+        if getattr(args, 'benchmark_external', False):
+            cfg['benchmark_external'] = True
         if stage == 'anchor' and args.anchor == 'search' and normalized['selection_rule'] != 'c2' and 'anchor_point' not in config:
             # Without this the anchor job silently falls back to Gamma and the
             # find_valid_anchors result is unused. c2 reads selection.json itself.
@@ -162,6 +166,12 @@ def main(argv=None):
     r.add_argument('--anchor', choices=['search', 'gamma'], default='search',
                    help='min_eig rule without anchor_point in config: use best_anchor.dat (search) or Gamma (old default)')
     r.add_argument('--stage-seconds', type=float, default=None, help='wall-clock limit per stage')
+    r.add_argument('--save-w-ao', dest='save_w_ao', action='store_true', default=None,
+                   help='materialize full W_AO.h5 (opt-in; omitted by default outside debug policy)')
+    r.add_argument('--no-save-w-ao', dest='save_w_ao', action='store_false',
+                   help='omit W_AO.h5 materialization')
+    r.add_argument('--benchmark-external', dest='benchmark_external', action='store_true', default=False,
+                   help='run external wannier90.x SMV / Wannier.jl benchmark baselines')
     sel = sub.add_parser('select', help='14 candidates, development selection, four seeds, minimum log Omega')
     sel.add_argument('--config', required=True, help='target (offset/count, orbitals or energy) and optional reference/expanded presets')
     sel.add_argument('--deeph_dir', required=True)

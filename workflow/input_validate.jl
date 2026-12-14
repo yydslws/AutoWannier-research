@@ -3,7 +3,7 @@
 # and detects periodicity dimension (1D/2D/3D) from non-zero real-space hopping range.
 using LinearAlgebra, SparseArrays
 
-function _hermitian_residual(blocks::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}})
+function _hermitian_residual(blocks::Dict{Vector{Int}, <:SparseMatrixCSC})
     max_diff = 0.0
     missing_pair = false
     for (r, mat) in blocks
@@ -19,7 +19,7 @@ function _hermitian_residual(blocks::Dict{Vector{Int}, SparseMatrixCSC{ComplexF6
     return max_diff, missing_pair
 end
 
-function detect_dimensionality(H_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}};
+function detect_dimensionality(H_R::Dict{Vector{Int}, <:SparseMatrixCSC};
                                S_R=nothing, n::Int=0, tol::Float64=1e-4)
     periodic = [false, false, false]
     for (r, mat) in H_R
@@ -53,9 +53,10 @@ function detect_dimensionality(H_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64
     return count(periodic), axes_tuple
 end
 
-function _check_overlap_pd(S_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}}, n::Int)
+function _check_overlap_pd(S_R::Dict{Vector{Int}, <:SparseMatrixCSC}, n::Int)
     # Build S(Gamma) = sum_R S(R)
-    S0 = spzeros(ComplexF64, n, n)
+    T0 = isempty(S_R) ? Float64 : eltype(first(values(S_R)))
+    S0 = spzeros(T0, n, n)
     for (_, mat) in S_R
         S0 = S0 + mat
     end
@@ -70,8 +71,8 @@ function _check_overlap_pd(S_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int
     end
     # For large sparse matrices, avoid dense conversion; check sparse Cholesky / diagonal dominance guard.
     # Sparse real-part Cholesky on S(Gamma) (which is real symmetric for real-space S(R)).
-    if n <= 50_000 && maximum(x -> abs(imag(x)), nonzeros(S0); init=0.0) <= 1e-12
-        F = cholesky(Symmetric(real.(S0)); check=false)
+    if n <= 50_000 && (T0 <: Real || maximum(x -> abs(imag(x)), nonzeros(S0); init=0.0) <= 1e-12)
+        F = cholesky(Symmetric(T0 <: Real ? S0 : real.(S0)); check=false)
         return issuccess(F), Float64(diag_min), "sparse_cholesky"
     end
     return true, Float64(diag_min), "diagonal_only"
