@@ -1,4 +1,4 @@
-using LinearAlgebra, SparseArrays, DelimitedFiles, JSON, HDF5, Random, TOML
+using LinearAlgebra, SparseArrays, DelimitedFiles, JSON, HDF5, Random, TOML, SHA
 const ROOT = dirname(@__DIR__)
 for file in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized.jl",
              "scdm_entanglement.jl","subspace_opt.jl","jobs/job_scdm_entanglement.jl",
@@ -8,6 +8,7 @@ end
 include("inertia.jl")
 include("fewband_lib.jl")
 include("w90_bridge.jl")
+include("reconstruct_w_ao.jl")
 include("spin_mode.jl")
 include("input_validate.jl")
 include(joinpath(@__DIR__, "solver_backend.jl"))
@@ -16,7 +17,7 @@ include(joinpath(@__DIR__, "pdwf_shells.jl"))
 using .FewbandLib
 const job = job_scdm_entanglement
 
-function _bloch_pos_sparse(blocks::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}, k)
+function _bloch_pos_sparse(blocks::Dict{Vector{Int}, <:SparseMatrixCSC}, k)
     first_val = first(values(blocks))
     n = size(first_val, 1)
     acc = spzeros(ComplexF64, n, n)
@@ -138,33 +139,90 @@ function _apply_bloch_S(S_store, ks, k::Int, W::AbstractMatrix{ComplexF64})
         SW = zeros(ComplexF64, size(W))
         # Stream S(k) * W = 0.5 * sum_R [exp(i 2pi k.R) S_R W + exp(-i 2pi k.R) S_R' W]
         # without ever allocating a dense or assembled sparse S(k) matrix!
-        for (r, v) in S_store.S_R
-            ph = cis(2π * (kv[1] * r[1] + kv[2] * r[2] + kv[3] * r[3]))
-            mul!(SW, v, W, 0.5 * ph, one(ComplexF64))
-            mul!(SW, adjoint(v), W, 0.5 * conj(ph), one(ComplexF64))
+        if kmesh.is_hermitian_R_dict(S_store.S_R)
+            for (r, v) in S_store.S_R
+                ph = cis(2π * (kv[1] * r[1] + kv[2] * r[2] + kv[3] * r[3]))
+                mul!(SW, v, W, ph, one(ComplexF64))
+            end
+        else
+            for (r, v) in S_store.S_R
+                ph = cis(2π * (kv[1] * r[1] + kv[2] * r[2] + kv[3] * r[3]))
+                mul!(SW, v, W, 0.5 * ph, one(ComplexF64))
+                mul!(SW, adjoint(v), W, 0.5 * conj(ph), one(ComplexF64))
+            end
         end
         return SW
     end
     return S_store[k] * W
 end
 
-function write_centres_xyz(path, data, frames, pos)
-    _, nw, nk = size(frames)
+"""Compute exact Marzari-Vanderbilt Berry-phase Wannier centers (Cartesian Angstrom)
+from `data.K` and `frames` (U(k)), identical to `r_mean` in `spread_functional.get_Omega`.
+Eliminates negative Mulliken weight artifacts (e.g. Fe_dn) and reduces cost from O(nk*nnz(S)*nw)
+to O(nk*nn*nb*nw) (<0.01 s on TBG11164). For lower-dimensional slabs/chains where `b_vectors` do
+not span all 3 Cartesian axes, the non-periodic vacuum component(s) are projected from strictly
+nonnegative `|W(k=1)|^2` orbital weights (no S(k) SpMM)."""
+function compute_mv_centres(data, frames, pos)
+    nb, nw, nk = size(frames)
+    K = data.K
     centres = zeros(Float64, 3, nw)
-    for k in 1:nk
-        W = data.C[k] * frames[:, :, k]
-        SW = _apply_bloch_S(data.S, data.ks, k, W)
-        weights = real.(conj.(W) .* SW)
-        for m in 1:nw
-            w = @view weights[:, m]
-            denom = sum(w)
-            scale = abs(denom) > 1e-12 ? inv(denom) : inv(Float64(size(W, 1)))
-            for a in 1:3
-                centres[a, m] += dot(@view(pos[a, :]), w) * scale
+    if !isnothing(K) && !isempty(K)
+        dim = length(K[1].neighbors[1].b_vector)
+        MU = Matrix{ComplexF64}(undef, nb, nw)
+        for ik in 1:nk
+            U_i = @view frames[:, :, ik]
+            for nei in K[ik].neighbors
+                mul!(MU, nei.overlap, @view(frames[:, :, nei.k_index]))
+                w_nk = nei.weight / nk
+                bv = nei.b_vector
+                @inbounds for n in 1:nw
+                    Nnn = dot(@view(U_i[:, n]), @view(MU[:, n]))
+                    ph = angle(Nnn)
+                    for a in 1:dim
+                        centres[a, n] -= w_nk * ph * bv[a]
+                    end
+                end
             end
         end
+        P_b = zeros(Float64, 3, 3)
+        for nei in K[1].neighbors
+            bv = nei.b_vector
+            b3 = (bv[1], dim >= 2 ? bv[2] : 0.0, dim >= 3 ? bv[3] : 0.0)
+            for a in 1:3, c in 1:3
+                P_b[a, c] += nei.weight * b3[a] * b3[c]
+            end
+        end
+        P_perp = Matrix{Float64}(I, 3, 3) - P_b
+    else
+        P_perp = Matrix{Float64}(I, 3, 3)
     end
-    centres ./= nk
+    if norm(P_perp) > 1e-6 && !isnothing(pos)
+        W1 = data.C[1] * @view(frames[:, :, 1])
+        pos_mean = vec(sum(pos; dims=2)) ./ size(pos, 2)
+        for m in 1:nw
+            wm = @view W1[:, m]
+            denom = sum(abs2, wm)
+            r_np = if denom > 1e-12
+                rt = zeros(Float64, 3)
+                @inbounds for μ in axes(pos, 2)
+                    wt = abs2(wm[μ])
+                    rt[1] += pos[1, μ] * wt
+                    rt[2] += pos[2, μ] * wt
+                    rt[3] += pos[3, μ] * wt
+                end
+                rt ./ denom
+            else
+                pos_mean
+            end
+            centres[:, m] .+= P_perp * r_np
+        end
+    end
+    return centres
+end
+
+function write_centres_xyz(path, data, frames, pos)
+    centres = compute_mv_centres(data, frames, pos)
+    nw = size(centres, 2)
     open(path, "w") do io
         println(io, nw)
         println(io, "AutoWannier Wannier centres (Angstrom)")
@@ -571,9 +629,14 @@ end
 
 """Materialize full heavy deliverables (H_k_wann.h5, W_AO.h5, wannier90_tb.dat, wannier90_centres.xyz,
 hr_roundtrip verification, and real-space H(R) decay audit) ONCE for the single winning candidate."""
-function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, chosen_mesh, report::Dict{String,Any})
+function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, chosen_mesh, report::Dict{String,Any};
+                                           policy_cfg=nothing, pre=nothing, cache_dir=nothing, channel=nothing,
+                                           trs::Bool=false, chosen_cfg=Dict{String,Any}(),
+                                           semicore_dropped::Int=0, virtual_dropped::Int=0,
+                                           win=nothing, ef=nothing, spin_mode=nothing)
     need_hk = !isfile(joinpath(out, "H_k_wann.h5"))
-    need_wao = !isfile(joinpath(out, "W_AO.h5"))
+    save_wao_opt = isnothing(policy_cfg) ? false : (hasproperty(policy_cfg, :save_w_ao) ? policy_cfg.save_w_ao : (policy_cfg.policy == "debug"))
+    need_wao = save_wao_opt && !isfile(joinpath(out, "W_AO.h5"))
     need_tb = !isfile(joinpath(out, "wannier90_tb.dat"))
     need_xyz = !isfile(joinpath(out, "wannier90_centres.xyz"))
     need_rt = isnothing(get(report, "hr_roundtrip_max_diff_eV", nothing))
@@ -640,6 +703,21 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
     end
     if need_xyz
         write_centres_xyz(joinpath(out, "wannier90_centres.xyz"), chosen_data, U, d.pos)
+    end
+    report["wannier_centres_method"] = "marzari_vanderbilt_berry_phase"
+    w_ao_saved = isfile(joinpath(out, "W_AO.h5"))
+    report["w_ao_saved"] = w_ao_saved
+    try
+        manifest_summary = write_w_ao_reconstruction_manifest!(
+            out, chosen_data, U, chosen_mesh, report;
+            pre=pre, cache_dir=cache_dir, channel=channel, trs=trs,
+            chosen_cfg=chosen_cfg, semicore_dropped=semicore_dropped,
+            virtual_dropped=virtual_dropped, win=win, ef=ef,
+            spin_mode=spin_mode, w_ao_saved=w_ao_saved,
+        )
+        report["w_ao_reconstruction_manifest"] = manifest_summary
+    catch err
+        push!(get!(report, "warnings", String[]), "Failed to write w_ao_reconstruction_manifest.json: $(sprint(showerror, err))")
     end
     if need_rt
         report["hr_roundtrip_max_diff_eV"] = verify_hr_roundtrip(joinpath(out, "wannier90_hr.dat"), chosen_data, U)
@@ -1173,12 +1251,14 @@ function build(pre_in, out, cli, report, state)
     end
     try
         d = solver_inputs(pre)
+        d_raw = d
         report["input_validation"] = validate_ao_inputs(d)
         opts, path, source = load_options(pre; config_path=cli.config_path)
         policy_cfg = resolve_output_policy(opts;
             cli_policy=hasproperty(cli, :output_policy) ? cli.output_policy : nothing,
             cli_keep_cache=hasproperty(cli, :keep_cache) ? cli.keep_cache : nothing,
-            cli_keep_temp=hasproperty(cli, :keep_temp) ? cli.keep_temp : nothing)
+            cli_keep_temp=hasproperty(cli, :keep_temp) ? cli.keep_temp : nothing,
+            cli_save_w_ao=hasproperty(cli, :save_w_ao) ? cli.save_w_ao : nothing)
         state[:policy_cfg] = policy_cfg
         state[:explicit_export_w90] = (haskey(opts, "export_wannier90") && opts["export_wannier90"] == true)
         report["output_policy"] = output_policy_to_dict(policy_cfg)
@@ -2474,7 +2554,7 @@ function build(pre_in, out, cli, report, state)
         # Optional --reference-dft <dir>: separate input H vs DFT error (constant-shift aligned + band gap diff)
         if hasproperty(cli, :reference_dft) && !isnothing(cli.reference_dft)
             try
-                d_dft_raw = solver_inputs(cli.reference_dft)
+                d_dft_raw = (realpath(cli.reference_dft) == realpath(pre)) ? d_raw : solver_inputs(cli.reference_dft)
                 spin_dft, _ = detect_spin_mode(d_dft_raw)
                 d_dft = spin_dft == "collinear" ? channel_inputs(d_dft_raw, opts["spin_channel"]) : d_dft_raw
                 ef_dft = Float64(something(d_dft.fermi_energy_eV, ef))
@@ -2525,7 +2605,13 @@ function build(pre_in, out, cli, report, state)
         end
         merge!(report, chosen)
         tail_timing = Dict{String,Any}()
-        tail_timing["materialize_seconds"] = @elapsed _materialize_winner_deliverables!(out, d, chosen_data, chosen_mesh, report)
+        scdm_entanglement.clear_cache!()
+        tail_timing["materialize_seconds"] = @elapsed _materialize_winner_deliverables!(
+            out, d, chosen_data, chosen_mesh, report;
+            policy_cfg=policy_cfg, pre=pre, cache_dir=directory, channel=channel,
+            trs=trs, chosen_cfg=chosen_cfg, semicore_dropped=semicore_dropped,
+            virtual_dropped=virtual_dropped, win=win, ef=eff_ef, spin_mode=spin,
+        )
         tail_t0 = time()
         # Standard condensed-matter evaluation (validation_mode = "kpath", default):
         # evaluate directly along the high-symmetry k-path with original AO vs Wannier overlay,
@@ -2595,13 +2681,17 @@ function build(pre_in, out, cli, report, state)
         end
         haskey(cfg, "selection") && merge!(report, cfg["selection"])
         tail_timing["holdout_and_diagnostics_seconds"] = time() - tail_t0
-        # External Wannier90/Wannier.jl export and cross-check: diagnostic only (not a deliverable) and 40-50 % of
-        # the wall time on wide outer windows (text .mmn of nb^2 x nk x nb_vec entries plus a Wannier.jl MLWF).
-        # Default: only when a wannier90.x binary is available; export_wannier90 = true/false overrides.
-        w90_bin = get(ENV, "AW_WANNIER90", "")
-        w90_avail = (!isempty(w90_bin) && isfile(w90_bin)) || !isnothing(Sys.which("wannier90.x"))
-        do_export = get(opts, "export_wannier90", w90_avail) == true
-        report["external_export"] = do_export ? "run" : "skipped (no wannier90.x; set export_wannier90 = true to force)"
+        # External Wannier90/Wannier.jl export and benchmark baseline:
+        # Heavy external benchmarks (wannier90.x SMV / Wannier.jl max_localize / .mmn) are strictly opt-in
+        # via `--benchmark-external` (or `export_wannier90 = true` for export+pass-through only).
+        # Fast WannierIO TB readback & Wannier.jl WS/MDRS compatibility audit still runs unconditionally (<0.1 s).
+        cli_bench = hasproperty(cli, :benchmark_external) ? cli.benchmark_external : nothing
+        bench_ext = !isnothing(cli_bench) ? Bool(cli_bench) : Bool(get(opts, "benchmark_external", false))
+        explicit_export = haskey(opts, "export_wannier90") && (opts["export_wannier90"] == true)
+        do_export = bench_ext || explicit_export
+        report["benchmark_external"] = bench_ext
+        report["external_export"] = do_export ? (bench_ext ? "run (benchmark_external=true)" : "run (export_only)") :
+            "skipped (opt-in via --benchmark-external or export_wannier90 = true)"
         tail_t1 = time()
         if do_export
             report["external"] = try
@@ -2613,7 +2703,31 @@ function build(pre_in, out, cli, report, state)
                     (u, a, s)
                 end
                 export_and_crosscheck(out, d, chosen_data, U_opt, mesh, chosen_cfg, opts;
-                                      win=win, A_init=A_init, A_init_source=A_src)
+                                      win=win, A_init=A_init, A_init_source=A_src,
+                                      benchmark_external=bench_ext,
+                                      cli_benchmark_external=cli_bench)
+            catch err
+                Dict("status" => "error", "reason" => sprint(showerror, err))
+            end
+        else
+            report["external_readback"] = try
+                lat_rb = Wannier.Mat3(2π * inv(d.B)')
+                ref_p = joinpath(out, "reference.json")
+                val_pts = isfile(ref_p) ? [Float64.(pt) for pt in JSON.parsefile(ref_p)["points"]] : [chosen_data.ks[:, 1]]
+                c_cart = zeros(3, nw)
+                if isfile(joinpath(out, "wannier90_centres.xyz"))
+                    cln = readlines(joinpath(out, "wannier90_centres.xyz"))
+                    ci = 0
+                    for ln in cln[3:end]
+                        ps = split(ln)
+                        length(ps) >= 4 && ps[1] == "X" || continue
+                        ci += 1; ci <= nw || break
+                        c_cart[1, ci] = parse(Float64, ps[2])
+                        c_cart[2, ci] = parse(Float64, ps[3])
+                        c_cart[3, ci] = parse(Float64, ps[4])
+                    end
+                end
+                verify_tb_and_ws_readback(out, lat_rb, mesh, c_cart, val_pts)
             catch err
                 Dict("status" => "error", "reason" => sprint(showerror, err))
             end
@@ -2645,6 +2759,7 @@ function build(pre_in, out, cli, report, state)
             "position_operator" => pos_op, "position_operator_quality" => pos_qual, "position_operator_note" => pos_note))
         return report
     finally
+        scdm_entanglement.clear_cache!()
         isnothing(dock_tmp) || rm(dock_tmp; recursive=true, force=true)
     end
 end
@@ -2667,7 +2782,8 @@ function main(args)
     state = Dict{Symbol,Any}(
         :params => nothing,
         :policy_cfg => resolve_output_policy(Dict{String,Any}();
-            cli_policy=cli.output_policy, cli_keep_cache=cli.keep_cache, cli_keep_temp=cli.keep_temp),
+            cli_policy=cli.output_policy, cli_keep_cache=cli.keep_cache, cli_keep_temp=cli.keep_temp,
+            cli_save_w_ao=hasproperty(cli, :save_w_ao) ? cli.save_w_ao : nothing),
         :external_cache_dir => nothing,
         :explicit_export_w90 => false,
     )

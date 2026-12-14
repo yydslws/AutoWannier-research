@@ -93,7 +93,8 @@ end
 
 """Read back wannier90_tb.dat using WannierIO.read_w90_tbdat and verify interpolation parity
 against wannier90_hr.dat, plus audit Wannier.jl Wigner-Seitz and MDRS R-vectors."""
-function verify_tb_and_ws_readback(out::AbstractString, lattice, mesh, centers::AbstractMatrix, points)
+function verify_tb_and_ws_readback(out::AbstractString, lattice, mesh, centers::AbstractMatrix, points;
+                                   run_mdrs::Union{Nothing,Bool}=nothing)
     audit = Dict{String,Any}()
     tb_path = joinpath(out, "wannier90_tb.dat")
     hr_path = joinpath(out, "wannier90_hr.dat")
@@ -122,12 +123,19 @@ function verify_tb_and_ws_readback(out::AbstractString, lattice, mesh, centers::
     end
     try
         R_ws = _quiet(() -> Wannier.get_Rvectors_ws(lattice, Vector{Int}(mesh)))
-        R_mdrs = _quiet(() -> Wannier.get_Rvectors_mdrs(lattice, Vector{Int}(mesh), Matrix{Float64}(centers)))
-        audit["wannierjl_rspace"] = Dict(
+        nw_c = size(centers, 2)
+        do_mdrs = isnothing(run_mdrs) ? (size(R_ws.R, 2) * nw_c * nw_c <= 5_000) : run_mdrs
+        rspace_info = Dict{String,Any}(
             "status" => "ok",
             "ws_nR" => size(R_ws.R, 2),
-            "mdrs_nR" => size(R_mdrs.Rvectors.R, 2),
         )
+        if do_mdrs
+            R_mdrs = _quiet(() -> Wannier.get_Rvectors_mdrs(lattice, Vector{Int}(mesh), Matrix{Float64}(centers)))
+            rspace_info["mdrs_nR"] = size(R_mdrs.Rvectors.R, 2)
+        else
+            rspace_info["mdrs_skipped"] = true
+        end
+        audit["wannierjl_rspace"] = rspace_info
     catch err
         audit["wannierjl_rspace"] = Dict("status" => "error", "reason" => sprint(showerror, err))
     end
@@ -191,7 +199,9 @@ function _fair_smv_overlaps(M::Array{ComplexF64,4}, ks, bvecs, shift_frac::Vecto
 end
 
 function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
-                               win=nothing, A_init=nothing, A_init_source::String="U_optimized")
+                               win=nothing, A_init=nothing, A_init_source::String="U_optimized",
+                               benchmark_external::Bool=false,
+                               cli_benchmark_external::Union{Nothing,Bool}=nothing)
     audit = Dict{String,Any}()
     lattice = Wannier.Mat3(2π * inv(d.B)')
     recip = Wannier.Mat3(Float64.(d.B))
@@ -256,16 +266,23 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
         end
         model = Wannier.Model(lattice, frac, labels, Wannier.Vec3{Int}(mesh), ks, bvecs, falses(nw, nk), Msub, Uid, Esub)
         before = Wannier.omega(model)
-        Uml = _quiet(() -> Wannier.max_localize(model; max_iter=get(opts, "wannierjl_max_iter", 200)))
-        after = Wannier.omega(model, Uml)
+        run_wjl_ml = (cli_benchmark_external === false) ? false : (benchmark_external || Bool(get(opts, "run_wannierjl_max_localize", false)))
         wjl_info = Dict{String,Any}(
             "status" => "completed",
             "Omega_MV_initial" => before.Ω,
             "Omega_I" => before.ΩI,
-            "Omega_MV_max_localize" => after.Ω,
-            "centers_max_localize" => [collect(c) for c in after.r],
+            "centers_initial" => [collect(c) for c in before.r],
+            "benchmark_external" => benchmark_external,
+            "max_localize_skipped" => !run_wjl_ml,
         )
-        if get(opts, "run_wannierjl_disentangle", false) && nb > nw
+        if run_wjl_ml
+            Uml = _quiet(() -> Wannier.max_localize(model; max_iter=get(opts, "wannierjl_max_iter", 200)))
+            after = Wannier.omega(model, Uml)
+            wjl_info["Omega_MV_max_localize"] = after.Ω
+            wjl_info["centers_max_localize"] = [collect(c) for c in after.r]
+        end
+        run_wjl_dis = (cli_benchmark_external === false) ? false : Bool(get(opts, "run_wannierjl_disentangle", false))
+        if run_wjl_dis && nb > nw
             # Full Wannier.jl disentangle + max_localize baseline starting from the same initial gauge U.
             frozen = falses(nb, nk)
             if haskey(cfg, "scdm_frozen_bounds")
@@ -335,8 +352,10 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
             "Omega_total" => isnothing(m) ? nothing : parse(Float64, m.captures[1]),
             "Omega_I" => (mi = match(r"Omega I\s*=\s*([-\d.Ee+]+)", wout); isnothing(mi) ? nothing : parse(Float64, mi.captures[1])),
         )
-        # Optional fair Wannier90 SMV + MLWF baseline (dis_num_iter > 0, num_iter > 0)
-        if get(opts, "run_w90_smv", false)
+        # Optional fair Wannier90 SMV + MLWF benchmark baseline (opt-in via --benchmark-external or run_w90_smv = true)
+        run_smv = (cli_benchmark_external === false) ? false : (benchmark_external || Bool(get(opts, "run_w90_smv", false)))
+        w90_info["smv_baseline_skipped"] = !run_smv
+        if run_smv
             smv_seed = joinpath(dir, "aw_smv")
             cp(seed * ".eig", smv_seed * ".eig"; force=true)
             # 1) Rigid vacuum-axis centering + Cauchy-Schwarz contraction clamp (sigma <= 1)
