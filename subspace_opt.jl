@@ -9,7 +9,7 @@ using ..kmesh: KPoints, k_chunks, foreach_k
 using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
 
 export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, optimize_split_joint_manifold, run_subspace_opt
-export band_connectivity_pinch_audit, select_k_selective_frozen_ids, trs_symmetrize_subspace!
+export band_connectivity_pinch_audit, select_k_selective_frozen_ids, trs_symmetrize_subspace!, compute_min_subspace_sv, smooth_outer_subspace_continuity!
 export TailWorkspace, build_tail_workspace, tail_value_direct, tail_and_grad!, get_L_tail, decompose_frozen_outer, try_decompose_split_outer, tail_joint_fg!, tail_split_fg!, optimize_tail_joint_manifold
 
 """Decompose U_init[k] (nb x nw) into exact frozen basis F_k and unfrozen complement Q0[k] (nu x nr),
@@ -202,9 +202,14 @@ function select_k_selective_frozen_ids(K::KPoints, energies::Vector{Vector{Float
                                        gap_pinch_eV::Float64=0.015,
                                        leak_thr::Float64=0.08,
                                        protect_core_gap_eV::Float64=0.050,
-                                       max_iter_peel::Int=3)
+                                       max_iter_peel::Int=2,
+                                       max_peel_per_side::Int=2,
+                                       kramers_trs::Bool=false,
+                                       trs_partners::Union{Nothing, Vector{Int}}=nothing,
+                                       soc_deg_tol_eV::Float64=0.005)
     nk = length(K)
-    cur_frozen = [sort(unique(f)) for f in frozen_ids]
+    orig_frozen = [sort(unique(f)) for f in frozen_ids]
+    cur_frozen = [copy(f) for f in orig_frozen]
     initial_audit = band_connectivity_pinch_audit(K, energies, cur_frozen; gap_pinch_eV=gap_pinch_eV, leak_thr=leak_thr)
     if !initial_audit["has_pinch"]
         return cur_frozen, Dict{String, Any}(
@@ -217,6 +222,19 @@ function select_k_selective_frozen_ids(K::KPoints, energies::Vector{Vector{Float
             "min_gap_after_eV" => initial_audit["min_gap_out_eV"],
         )
     end
+
+    # Record initial external states and protect interior core bands from inward peeling:
+    # ONLY bands on the outer boundary of cur_frozen[k] whose initial gap to ext_init[k] is
+    # < protect_core_gap_eV (and within max_peel_per_side of original frozen edge) may be unfrozen.
+    ext_init = [begin
+        fset = Set(orig_frozen[k])
+        [i for i in eachindex(energies[k]) if !(i in fset)]
+    end for k in 1:nk]
+    peeled_lo = zeros(Int, nk)
+    peeled_hi = zeros(Int, nk)
+    peel_step = kramers_trs ? 2 : 1
+    eff_max_side = kramers_trs ? max(2, 2 * cld(max_peel_per_side, 2)) : max_peel_per_side
+
     for _ in 1:max_iter_peel
         aud = band_connectivity_pinch_audit(K, energies, cur_frozen; gap_pinch_eV=gap_pinch_eV, leak_thr=leak_thr)
         !aud["has_pinch"] && break
@@ -224,16 +242,42 @@ function select_k_selective_frozen_ids(K::KPoints, energies::Vector{Vector{Float
         for k in 1:nk
             pinched = aud["pinched_per_k"][k]
             isempty(pinched) && continue
+            fk = cur_frozen[k]
+            # Always keep a protected core of interior bands (at least 2, or 4 when >= 6 bands)
+            min_keep = length(orig_frozen[k]) >= 6 ? 4 : min(length(orig_frozen[k]), 2)
+            length(fk) <= min_keep && continue
             ek = energies[k]
-            fset = Set(cur_frozen[k])
+            fset = Set(fk)
             ext_k = [i for i in eachindex(ek) if !(i in fset)]
             isempty(ext_k) && continue
+            ext0 = ext_init[k]
+            isempty(ext0) && continue
+
+            # Allowed boundary candidates: outermost 1 band (or Kramers pair) on lower/upper edge
+            lo_cand = Set{Int}()
+            hi_cand = Set{Int}()
+            if peeled_lo[k] + peel_step <= eff_max_side
+                for r in 1:min(peel_step, length(fk))
+                    push!(lo_cand, fk[r])
+                end
+            end
+            if peeled_hi[k] + peel_step <= eff_max_side
+                for r in max(1, length(fk) - peel_step + 1):length(fk)
+                    push!(hi_cand, fk[r])
+                end
+            end
+
             drop_k = Set{Int}()
             for b in pinched
-                g_out = minimum(abs(ek[b] - ek[j]) for j in ext_k)
-                if g_out < gap_pinch_eV
-                    push!(drop_k, b)
-                elseif g_out < protect_core_gap_eV || true
+                in_lo = b in lo_cand
+                in_hi = b in hi_cand
+                (in_lo || in_hi) || continue
+                g_out_cur = minimum(abs(ek[b] - ek[j]) for j in ext_k)
+                g_out_init = minimum(abs(ek[b] - ek[j]) for j in ext0)
+                # Core protection: never peel states deeply separated from initial exterior!
+                g_out_init < protect_core_gap_eV || continue
+                should_drop = (g_out_cur < gap_pinch_eV)
+                if !should_drop
                     leak_b = 0.0
                     for nbr in K[k].neighbors
                         fkp = Set(cur_frozen[nbr.k_index])
@@ -244,21 +288,59 @@ function select_k_selective_frozen_ids(K::KPoints, energies::Vector{Vector{Float
                         end
                         leak_b = max(leak_b, s_l)
                     end
-                    if leak_b > leak_thr
+                    should_drop = (leak_b > leak_thr)
+                end
+                if should_drop
+                    if kramers_trs
+                        # Peel entire outermost Kramers pair so frozen count stays strictly even!
+                        if in_lo
+                            for r in 1:min(2, length(fk)); push!(drop_k, fk[r]); end
+                        elseif in_hi
+                            for r in max(1, length(fk) - 1):length(fk); push!(drop_k, fk[r]); end
+                        end
+                    else
                         push!(drop_k, b)
+                        # If adjacent boundary band is nearly degenerate with b (< soc_deg_tol_eV), peel it only if within budget
+                        if in_lo && length(fk) >= 2 && fk[1] == b && abs(ek[fk[2]] - ek[b]) < soc_deg_tol_eV && peeled_lo[k] + 2 <= eff_max_side
+                            push!(drop_k, fk[2])
+                        elseif in_hi && length(fk) >= 2 && fk[end] == b && abs(ek[fk[end - 1]] - ek[b]) < soc_deg_tol_eV && peeled_hi[k] + 2 <= eff_max_side
+                            push!(drop_k, fk[end - 1])
+                        end
                     end
                 end
             end
-            if !isempty(drop_k)
-                cur_frozen[k] = [b for b in cur_frozen[k] if !(b in drop_k)]
+
+            if !isempty(drop_k) && (length(fk) - length(drop_k) >= min_keep)
+                n_lo_drop = count(b -> b in lo_cand && b in drop_k, fk)
+                n_hi_drop = count(b -> b in hi_cand && b in drop_k && !(b in lo_cand), fk)
+                peeled_lo[k] += n_lo_drop
+                peeled_hi[k] += n_hi_drop
+                cur_frozen[k] = [b for b in fk if !(b in drop_k)]
                 changed = true
+            end
+        end
+
+        # Enforce strict (k, -k) symmetry on frozen sets when Kramers TRS is active
+        if kramers_trs && !isnothing(trs_partners)
+            for k in 1:nk
+                ip = trs_partners[k]
+                if k < ip && cur_frozen[k] != cur_frozen[ip]
+                    common = sort(intersect(cur_frozen[k], cur_frozen[ip]))
+                    # Keep even cardinality
+                    if isodd(length(common)) && !isempty(common)
+                        pop!(common)
+                    end
+                    cur_frozen[k] = copy(common)
+                    cur_frozen[ip] = copy(common)
+                end
             end
         end
         !changed && break
     end
+
     final_audit = band_connectivity_pinch_audit(K, energies, cur_frozen; gap_pinch_eV=gap_pinch_eV, leak_thr=leak_thr)
-    n_states_unfrozen = sum(length(frozen_ids[k]) - length(cur_frozen[k]) for k in 1:nk)
-    n_k_unfrozen = count(k -> length(cur_frozen[k]) < length(frozen_ids[k]), 1:nk)
+    n_states_unfrozen = sum(length(orig_frozen[k]) - length(cur_frozen[k]) for k in 1:nk)
+    n_k_unfrozen = count(k -> length(cur_frozen[k]) < length(orig_frozen[k]), 1:nk)
     return cur_frozen, Dict{String, Any}(
         "modified" => n_states_unfrozen > 0,
         "n_k_unfrozen" => n_k_unfrozen,
@@ -267,6 +349,7 @@ function select_k_selective_frozen_ids(K::KPoints, energies::Vector{Vector{Float
         "min_gap_before_eV" => initial_audit["min_gap_out_eV"],
         "max_leak_after" => final_audit["max_leak_out"],
         "min_gap_after_eV" => final_audit["min_gap_out_eV"],
+        "kramers_trs_paired" => kramers_trs,
     )
 end
 
@@ -327,6 +410,482 @@ function trs_symmetrize_subspace!(U::Vector{Matrix{ComplexF64}},
         end
     end
     return U
+end
+
+"""Compute minimum cross-k subspace overlap singular value sigma_min(U[k]' M(k,b) U[k+b]) across all bonds."""
+function compute_min_subspace_sv(K::KPoints, U::Vector{Matrix{ComplexF64}})
+    min_sv = Inf
+    worst_k = 0
+    worst_kp = 0
+    for k in eachindex(K)
+        Uk = U[k]
+        for nbr in K[k].neighbors
+            kp = nbr.k_index
+            Mw = Uk' * (nbr.overlap * U[kp])
+            sv = minimum(svdvals(Mw))
+            if sv < min_sv
+                min_sv = sv
+                worst_k = k
+                worst_kp = kp
+            end
+        end
+    end
+    return min_sv, worst_k, worst_kp
+end
+
+"""Kramers-pair-aware continuity-regularized outer-subspace boundary smoothing.
+
+Strictly preserves all frozen states (`frozen_ids[k]`) to machine precision while optimizing ONLY the
+free outer-subspace orthogonal complement Q[k] in St(nu_k, nr_k) to minimize the gauge-invariant
+continuity-regularized functional:
+
+  L_cont(Q) = Omega_I(V(Q)) + gamma_eff * (1/nk) sum_{k,b} w_b sum_m max(0, target_sv - sigma_m(M_W(k,b)))^2
+
+where M_W(k,b) = V[k]' M(k,b) V[k+b]. When `trs_partners` and `trs_B_bloch` are supplied (TRS-protected
+SOC such as Bi2Se3_SOC / MoTe2_SOC), preserves exact Kramers TRS across (k, -k) pairs and TRIMs.
+When `trs_partners === nothing` (non-collinear magnetic SOC such as Fe_NC_111 or spinless systems),
+optimizes cleanly without imposing TRS.
+
+No-op when initial m_min_sv >= trigger_sv (zero perturbation on already-continuous models like MoTe2_SOC).
+Fail-closed: restores incoming U if m_min_sv does not improve or frozen states drift > 1e-10.
+"""
+function smooth_outer_subspace_continuity!(
+    K::KPoints,
+    U::Vector{Matrix{ComplexF64}},
+    frozen_ids::Vector{Vector{Int}};
+    energies::Union{Nothing, Vector{Vector{Float64}}}=nothing,
+    outer_pad_eV::Float64=25.0,
+    trigger_sv::Float64=0.20,
+    target_sv::Float64=0.35,
+    gamma_cont::Float64=80.0,
+    prox_weight::Float64=1.0,
+    oi_weight::Float64=0.05,
+    iters::Int=180,
+    seconds::Float64=45.0,
+    trs_partners::Union{Nothing, Vector{Int}}=nothing,
+    trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
+)
+    nk = length(K)
+    nb, nw = size(U[1])
+    sv_init, wk0, wkp0 = compute_min_subspace_sv(K, U)
+    has_free = any(k -> length(frozen_ids[k]) < nw, 1:nk)
+    if !has_free || sv_init >= trigger_sv
+        return Dict{String, Any}(
+            "performed" => false,
+            "reason" => !has_free ? "no_free_outer_dimensions" : "already_continuous",
+            "m_min_sv_before" => sv_init,
+            "m_min_sv_after" => sv_init,
+            "worst_bond_before" => [wk0, wkp0],
+        )
+    end
+
+    t0 = time()
+    U_orig = deepcopy(U)
+    has_trs = !isnothing(trs_partners) && !isnothing(trs_B_bloch) && iseven(nw)
+    has_froz = any(!isempty, frozen_ids)
+
+    K_use, _ = contract_kpoints(K, frozen_ids, frozen_ids; U_init=U, energies=energies, outer_pad_eV=outer_pad_eV)
+    unfrozen_ids, Q_full, _ = _decompose_frozen_checked(U, frozen_ids; max_proj_err=0.5)
+    nu = length.(unfrozen_ids)
+    nr = [size(q, 2) for q in Q_full]
+
+    # Try split-side (below-frozen valence vs above-frozen conduction) outer partitioning when energies are given!
+    # This strictly forbids mixing deep valence (E < E_froz_min) with high conduction (E > E_froz_max),
+    # mathematically preventing artificial mid-gap ghost states while still fixing outer-window discontinuities.
+    use_split = false
+    v_ids = Vector{Vector{Int}}(undef, nk)
+    c_ids = Vector{Vector{Int}}(undef, nk)
+    nrv = zeros(Int, nk)
+    nrc = zeros(Int, nk)
+    Qv = Vector{Matrix{ComplexF64}}(undef, nk)
+    Qc = Vector{Matrix{ComplexF64}}(undef, nk)
+
+    if !isnothing(energies) && has_froz && all(!isempty, frozen_ids)
+        can_split = true
+        w_v_est = zeros(Float64, nk)
+        for k in 1:nk
+            ek = energies[k]; fk = frozen_ids[k]; uf = unfrozen_ids[k]
+            f_min = minimum(ek[b] for b in fk)
+            f_max = maximum(ek[b] for b in fk)
+            vk = Int[]; ck = Int[]; v_loc = Int[]; c_loc = Int[]
+            for (li, b) in enumerate(uf)
+                if ek[b] <= f_min + 1e-12
+                    push!(vk, b); push!(v_loc, li)
+                elseif ek[b] >= f_max - 1e-12
+                    push!(ck, b); push!(c_loc, li)
+                else
+                    can_split = false; break
+                end
+            end
+            !can_split && break
+            v_ids[k] = vk; c_ids[k] = ck
+            if !isempty(v_loc) && nr[k] > 0
+                w_v_est[k] = sum(abs2, @view(Q_full[k][v_loc, :]))
+            end
+        end
+        has_global_gap = false
+        if can_split
+            # Search for a TRUE global band-index gap inside the frozen span across all k:
+            # max_k E[k][b] < min_k E[k][b+1] - 0.05 guarantees constant band count b below gap_mid everywhere!
+            gap_mid = nothing
+            best_gap = 0.05  # at least 50 meV fundamental gap
+            e_froz_lo_min = minimum(minimum(energies[k][b] for b in frozen_ids[k]) for k in 1:nk)
+            e_froz_hi_max = maximum(maximum(energies[k][b] for b in frozen_ids[k]) for k in 1:nk)
+            for b in 1:(nb - 1)
+                e_top = maximum(energies[k][b] for k in 1:nk)
+                e_bot = minimum(energies[k][b + 1] for k in 1:nk)
+                g_val = e_bot - e_top
+                (g_val > 0.05) || continue
+                mid = 0.5 * (e_top + e_bot)
+                (e_froz_lo_min < mid < e_froz_hi_max) || continue
+                has_global_gap = true
+                # Check feasibility of constant-occupation split for this global gap
+                nfb = [count(bi -> energies[k][bi] < mid, frozen_ids[k]) for k in 1:nk]
+                nfa = [length(frozen_ids[k]) - nfb[k] for k in 1:nk]
+                occ_lo = maximum(k -> max(nfb[k], nw - nfa[k] - length(c_ids[k])), 1:nk)
+                occ_hi = minimum(k -> min(nfb[k] + length(v_ids[k]), nw - nfa[k]), 1:nk)
+                if occ_lo <= occ_hi && g_val > best_gap
+                    best_gap = g_val
+                    gap_mid = mid
+                end
+            end
+
+            if !isnothing(gap_mid)
+                nf_below = [count(b -> energies[k][b] < gap_mid, frozen_ids[k]) for k in 1:nk]
+                nf_above = [length(frozen_ids[k]) - nf_below[k] for k in 1:nk]
+                n_occ_min = maximum(k -> max(nf_below[k], nw - nf_above[k] - length(c_ids[k])), 1:nk)
+                n_occ_max = minimum(k -> min(nf_below[k] + length(v_ids[k]), nw - nf_above[k]), 1:nk)
+                if n_occ_min <= n_occ_max
+                    raw_occ = sum(nf_below[k] + w_v_est[k] for k in 1:nk) / nk
+                    n_occ_W = clamp(round(Int, raw_occ), n_occ_min, n_occ_max)
+                    if has_trs && isodd(n_occ_W)
+                        cand_up = n_occ_W + 1 <= n_occ_max ? n_occ_W + 1 : n_occ_W - 1
+                        cand_dn = n_occ_W - 1 >= n_occ_min ? n_occ_W - 1 : n_occ_W + 1
+                        n_occ_W = abs(cand_up - raw_occ) <= abs(cand_dn - raw_occ) ? cand_up : cand_dn
+                    end
+                    if n_occ_min <= n_occ_W <= n_occ_max && (!has_trs || iseven(n_occ_W))
+                        ok_dims = true
+                        for k in 1:nk
+                            nrv[k] = n_occ_W - nf_below[k]
+                            nrc[k] = (nw - n_occ_W) - nf_above[k]
+                            if nrv[k] < 0 || nrc[k] < 0 || nrv[k] > length(v_ids[k]) || nrc[k] > length(c_ids[k]) || (has_trs && (isodd(nrv[k]) || isodd(nrc[k])))
+                                ok_dims = false; break
+                            end
+                        end
+                        use_split = ok_dims
+                    end
+                end
+            elseif !has_global_gap
+                # Metallic / gapless: per-k split matching incoming SCDM valence/conduction weight
+                ok_dims = true
+                for k in 1:nk
+                    nv = clamp(round(Int, w_v_est[k]), max(0, nr[k] - length(c_ids[k])), min(length(v_ids[k]), nr[k]))
+                    if has_trs && isodd(nv)
+                        nv = (nv + 1 <= min(length(v_ids[k]), nr[k])) ? nv + 1 : max(0, nv - 1)
+                    end
+                    nc = nr[k] - nv
+                    if nc < 0 || nc > length(c_ids[k]) || (has_trs && (isodd(nv) || isodd(nc)))
+                        ok_dims = false; break
+                    end
+                    nrv[k] = nv; nrc[k] = nc
+                end
+                use_split = ok_dims
+            end
+        end
+        # Never perform unsplit cross-gap valence-conduction mixing on a gapped system (prevents mid-gap ghosts!)
+        if has_global_gap && !use_split && any(!isempty, v_ids) && any(!isempty, c_ids)
+            return Dict{String, Any}(
+                "performed" => false,
+                "reason" => "split_side_infeasible_across_gap",
+                "m_min_sv_before" => sv_init,
+                "m_min_sv_after" => sv_init,
+                "worst_bond_before" => [wk0, wkp0],
+            )
+        end
+    end
+
+    if use_split
+        for k in 1:nk
+            uf = unfrozen_ids[k]
+            v_loc = Int[findfirst(==(b), uf) for b in v_ids[k]]
+            c_loc = Int[findfirst(==(b), uf) for b in c_ids[k]]
+            if nrv[k] > 0
+                sv_v = svd(Q_full[k][v_loc, :])
+                Qv[k] = Matrix{ComplexF64}(sv_v.U[:, 1:nrv[k]])
+            else
+                Qv[k] = zeros(ComplexF64, length(v_ids[k]), 0)
+            end
+            if nrc[k] > 0
+                sv_c = svd(Q_full[k][c_loc, :])
+                Qc[k] = Matrix{ComplexF64}(sv_c.U[:, 1:nrc[k]])
+            else
+                Qc[k] = zeros(ComplexF64, length(c_ids[k]), 0)
+            end
+        end
+    end
+
+    # Unified state representation: list of Stiefel blocks per k:
+    # - split mode: [(v_ids[k], Qv[k]), (c_ids[k], Qc[k])]
+    # - unsplit mode: [(unfrozen_ids[k], Q_full[k])]
+    Q_state = use_split ? vcat(Qv, Qc) : deepcopy(Q_full)
+    block_ids = use_split ? vcat(v_ids, c_ids) : unfrozen_ids
+    block_k = use_split ? vcat(collect(1:nk), collect(1:nk)) : collect(1:nk)
+    block_nr = [size(q, 2) for q in Q_state]
+    n_blocks = length(Q_state)
+
+    function build_V_all(Qs::Vector{Matrix{ComplexF64}})
+        V = Vector{Matrix{ComplexF64}}(undef, nk)
+        for k in 1:nk
+            Vk = zeros(ComplexF64, nb, nw)
+            fk = frozen_ids[k]; nf_k = length(fk)
+            for (j, r) in enumerate(fk); Vk[r, j] = 1.0; end
+            if use_split
+                nv = nrv[k]; nc = nrc[k]
+                if nv > 0; Vk[v_ids[k], (nf_k + 1):(nf_k + nv)] .= Qs[k]; end
+                if nc > 0; Vk[c_ids[k], (nf_k + nv + 1):nw] .= Qs[nk + k]; end
+            else
+                if nr[k] > 0; Vk[unfrozen_ids[k], (nf_k + 1):nw] .= Qs[k]; end
+            end
+            V[k] = Vk
+        end
+        return V
+    end
+
+    function symmetrize_state_trs!(Qs::Vector{Matrix{ComplexF64}})
+        has_trs || return Qs
+        V_tmp = build_V_all(Qs)
+        trs_symmetrize_subspace!(V_tmp, trs_partners, trs_B_bloch, frozen_ids; has_frozen=has_froz)
+        for k in 1:nk
+            if use_split
+                if nrv[k] > 0
+                    fv = svd(V_tmp[k][v_ids[k], :])
+                    Qn = fv.U[:, 1:nrv[k]]
+                    fa = svd(Qn' * Qs[k])
+                    Qs[k] .= Qn * (fa.U * fa.Vt)
+                end
+                if nrc[k] > 0
+                    fc = svd(V_tmp[k][c_ids[k], :])
+                    Qn = fc.U[:, 1:nrc[k]]
+                    fa = svd(Qn' * Qs[nk + k])
+                    Qs[nk + k] .= Qn * (fa.U * fa.Vt)
+                end
+            else
+                if nr[k] > 0
+                    fu = svd(V_tmp[k][unfrozen_ids[k], :])
+                    Qn = fu.U[:, 1:nr[k]]
+                    fa = svd(Qn' * Qs[k])
+                    Qs[k] .= Qn * (fa.U * fa.Vt)
+                end
+            end
+        end
+        return Qs
+    end
+
+    Q_init_ref = deepcopy(Q_state)
+    V0 = build_V_all(Q_state)
+    oi_init = get_Omega_I(K_use, V0)
+    W0_sum = sum(nb_j.weight for nb_j in K_use[1].neighbors)
+    gamma_eff = gamma_cont * max(1.0, (oi_weight * oi_init + prox_weight) / max(W0_sum, 1e-6))
+
+    function eval_fg(Qs::Vector{Matrix{ComplexF64}}; need_grad::Bool=true)
+        V = build_V_all(Qs)
+        GV = need_grad ? [zeros(ComplexF64, nb, nw) for _ in 1:nk] : nothing
+        oi_acc = 0.0
+        hinge_acc = 0.0
+        min_sv_loc = Inf
+        inv_nk = 1.0 / nk
+        for k in 1:nk
+            Vk = V[k]
+            for nbr in K_use[k].neighbors
+                kp = nbr.k_index
+                wb = nbr.weight
+                M = nbr.overlap
+                MVkp = M * V[kp]
+                Mw = Vk' * MVkp
+                if oi_weight > 0.0
+                    oi_acc += wb * (nw - real(dot(Mw, Mw)))
+                    if need_grad
+                        c_oi = -2.0 * oi_weight * inv_nk * wb
+                        mul!(GV[k], MVkp, Mw', ComplexF64(c_oi), one(ComplexF64))
+                        mul!(GV[kp], M' * Vk, Mw, ComplexF64(c_oi), one(ComplexF64))
+                    end
+                end
+                F = svd(Mw)
+                smin = F.S[end]
+                smin < min_sv_loc && (min_sv_loc = smin)
+                if smin < target_sv
+                    dphi = zeros(Float64, nw)
+                    @inbounds for m in 1:nw
+                        gap = target_sv - F.S[m]
+                        if gap > 0.0
+                            hinge_acc += wb * gap * gap
+                            dphi[m] = -2.0 * gap
+                        end
+                    end
+                    if need_grad
+                        Gamma = (F.U .* transpose(dphi)) * F.Vt
+                        c_h = gamma_eff * inv_nk * wb
+                        mul!(GV[k], MVkp, Gamma', ComplexF64(c_h), one(ComplexF64))
+                        mul!(GV[kp], M' * Vk, Gamma, ComplexF64(c_h), one(ComplexF64))
+                    end
+                end
+            end
+        end
+        # Gauge-invariant subspace proximity penalty: 0.5*||Q Q' - Q0 Q0'||_F^2 = r - ||Q0' Q||_F^2
+        # Keeps low-energy SCDM outer states anchored except where m_min_sv < target_sv!
+        prox_acc = 0.0
+        if prox_weight > 0.0
+            for bi in 1:n_blocks
+                nc_b = block_nr[bi]
+                nc_b == 0 && continue
+                Ov = Q_init_ref[bi]' * Qs[bi]
+                prox_acc += max(0.0, nc_b - real(dot(Ov, Ov)))
+            end
+        end
+        f_val = inv_nk * (oi_weight * oi_acc + gamma_eff * hinge_acc + prox_weight * prox_acc)
+        if !need_grad
+            return f_val, nothing, min_sv_loc
+        end
+        GQ = Vector{Matrix{ComplexF64}}(undef, n_blocks)
+        for bi in 1:n_blocks
+            k = block_k[bi]
+            ids = block_ids[bi]
+            nc_b = block_nr[bi]
+            if nc_b == 0
+                GQ[bi] = zeros(ComplexF64, length(ids), 0)
+            else
+                nf_k = length(frozen_ids[k])
+                col_rng = if use_split
+                    bi <= nk ? ((nf_k + 1):(nf_k + nrv[k])) : ((nf_k + nrv[k] + 1):nw)
+                else
+                    (nf_k + 1):nw
+                end
+                gk = GV[k][ids, col_rng]
+                if prox_weight > 0.0
+                    Ov = Q_init_ref[bi]' * Qs[bi]
+                    mul!(gk, Q_init_ref[bi], Ov, ComplexF64(-2.0 * prox_weight * inv_nk), one(ComplexF64))
+                end
+                _project_stiefel!(gk, Qs[bi])
+                GQ[bi] = gk
+            end
+        end
+        return f_val, GQ, min_sv_loc
+    end
+
+    f_cur, G_cur, sv_cur = eval_fg(Q_state; need_grad=true)
+    Q_best = deepcopy(Q_state)
+    sv_best = sv_cur
+    f_best = f_cur
+    step = 0.05
+    prev_Q = nothing
+    prev_G = nothing
+    iters_done = 0
+
+    for it in 1:iters
+        (time() - t0) > seconds && break
+        gnorm2 = sum(real(dot(g, g)) for g in G_cur)
+        gnorm2 < 1e-14 && break
+        iters_done = it
+
+        if !isnothing(prev_Q) && !isnothing(prev_G)
+            sy = 0.0; ss = 0.0
+            for bi in 1:n_blocks
+                block_nr[bi] == 0 && continue
+                sk = Q_state[bi] .- prev_Q[bi]
+                yk = G_cur[bi] .- prev_G[bi]
+                ss += real(dot(sk, sk))
+                sy += real(dot(sk, yk))
+            end
+            if sy > 1e-14 && ss > 1e-14
+                step = clamp(ss / sy, 1e-5, 2.0)
+            end
+        end
+
+        alpha = step
+        accepted = false
+        Q_try = [similar(q) for q in Q_state]
+        f_try = f_cur; sv_try = sv_cur
+        for _ in 1:14
+            for bi in 1:n_blocks
+                if block_nr[bi] == 0
+                    Q_try[bi] = copy(Q_state[bi])
+                else
+                    Q_try[bi] .= Q_state[bi] .- alpha .* G_cur[bi]
+                    _retract_stiefel!(Q_try[bi])
+                end
+            end
+            f_try, _, sv_try = eval_fg(Q_try; need_grad=false)
+            if f_try <= f_cur - 1e-4 * alpha * gnorm2
+                accepted = true
+                break
+            end
+            alpha *= 0.4
+        end
+        if !accepted
+            step = max(step * 0.25, 1e-6)
+            step <= 1e-6 && break
+            continue
+        end
+
+        prev_Q = deepcopy(Q_state)
+        prev_G = deepcopy(G_cur)
+        Q_state = Q_try
+        if has_trs && (it % 10 == 0)
+            symmetrize_state_trs!(Q_state)
+            prev_Q = nothing; prev_G = nothing
+        end
+        f_cur, G_cur, sv_cur = eval_fg(Q_state; need_grad=true)
+        if (sv_cur > sv_best + 1e-4) || (sv_cur >= target_sv && f_cur < f_best)
+            Q_best = deepcopy(Q_state)
+            sv_best = sv_cur
+            f_best = f_cur
+        end
+        if sv_cur >= target_sv && it >= 10 && sqrt(gnorm2) < 5e-3
+            break
+        end
+    end
+
+    if has_trs
+        symmetrize_state_trs!(Q_best)
+    end
+    V_fin = build_V_all(Q_best)
+    U_cand = Vector{Matrix{ComplexF64}}(undef, nk)
+    for k in 1:nk
+        fa = svd(V_fin[k]' * U_orig[k])
+        U_cand[k] = V_fin[k] * (fa.U * fa.Vt)
+    end
+
+    # Verify exact frozen state preservation (<1e-12 by construction of build_V_all!) and strict m_min_sv improvement
+    max_froz_err = 0.0
+    for k in 1:nk
+        ids = frozen_ids[k]
+        isempty(ids) && continue
+        Fmat = Matrix{ComplexF64}(I, nb, nb)[:, ids]
+        max_froz_err = max(max_froz_err, norm(Fmat - U_cand[k] * (U_cand[k]' * Fmat)))
+    end
+    sv_after, wk1, wkp1 = compute_min_subspace_sv(K, U_cand)
+    accepted_final = (max_froz_err <= 1e-10) && (sv_after > sv_init + 1e-4)
+    if accepted_final
+        for k in 1:nk
+            U[k] = U_cand[k]
+        end
+    end
+
+    return Dict{String, Any}(
+        "performed" => true,
+        "accepted" => accepted_final,
+        "split_side" => use_split,
+        "iterations" => iters_done,
+        "seconds" => round(time() - t0; digits=2),
+        "m_min_sv_before" => sv_init,
+        "m_min_sv_after" => accepted_final ? sv_after : sv_init,
+        "m_min_sv_candidate" => sv_after,
+        "worst_bond_before" => [wk0, wkp0],
+        "worst_bond_after" => accepted_final ? [wk1, wkp1] : [wk0, wkp0],
+        "max_frozen_err" => max_froz_err,
+        "trs_symmetrized" => has_trs,
+        "gamma_eff" => gamma_eff,
+    )
 end
 
 """Build a physical outer-window contraction-clamped copy of K for subspace optimization.

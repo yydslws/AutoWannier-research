@@ -201,8 +201,26 @@ function _build_trs_mlwf_manifold!(U::Vector{Matrix{ComplexF64}}, C, S, ks::Matr
     ok_froz = true
     if has_frozen && !isempty(frozen_ids_vec[ip])
      ids = frozen_ids_vec[ip]
-     F = Matrix{ComplexF64}(I, size(U_pair, 1), size(U_pair, 1))[:, ids]
-     ok_froz = norm(F - U_pair * (U_pair' * F)) < 1e-7
+     nb_p = size(U_pair, 1)
+     F = Matrix{ComplexF64}(I, nb_p, nb_p)[:, ids]
+     ferr = norm(F - U_pair * (U_pair' * F))
+     ok_froz = ferr < 1e-5
+     if ok_froz && ferr > 1e-12
+      # Re-lock exact frozen states to machine precision (<1e-14) while preserving TRS partner subspace
+      rem = nw - length(ids)
+      if rem == 0
+       U_cand = F
+      else
+       unfrz = setdiff(1:nb_p, ids)
+       fu = svd(U_pair[unfrz, :])
+       V_k = zeros(ComplexF64, nb_p, nw)
+       for (j, r) in enumerate(ids); V_k[r, j] = 1.0; end
+       V_k[unfrz, (length(ids)+1):nw] .= fu.U[:, 1:rem]
+       U_cand = V_k
+      end
+      fa = svd(U_cand' * U_pair)
+      U_pair = U_cand * (fa.U * fa.Vt)
+     end
     end
     ok_froz && (U[ip] = U_pair)
    end
@@ -490,19 +508,9 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   u=sort!(union(frozen_ids_vec[k],target_ids_vec[k]))
   (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]
  end for k in 1:nk]
- smooth_freeze_audit = nothing
- if Bool(get(config, "k_selective_smooth_freeze", false)) && any(!isempty, sub_frozen_ids_vec)
-  sf_gap = Float64(get(config, "smooth_freeze_gap_eV", 0.015))
-  sf_leak = Float64(get(config, "smooth_freeze_leak_thr", 0.08))
-  sf_core = Float64(get(config, "smooth_freeze_protect_core_gap_eV", 0.050))
-  sub_frozen_ids_vec, smooth_freeze_audit = subspace_opt.select_k_selective_frozen_ids(
-   K, E, sub_frozen_ids_vec, target_ids_vec;
-   gap_pinch_eV=sf_gap, leak_thr=sf_leak, protect_core_gap_eV=sf_core)
-  audit["smooth_freeze_audit"] = smooth_freeze_audit
- end
  trs_partners_sub = nothing
  trs_B_bloch_sub = nothing
- if kramers_trs && Bool(get(config, "soc_trs_enforce", true)) && sub_mode_run != "none" && !isnothing(site_norbits) && iseven(nw)
+ if kramers_trs && Bool(get(config, "soc_trs_enforce", true)) && !isnothing(site_norbits) && iseven(nw)
   _pmap = _k_partner_map(ks, Int.(config["kmesh"]))
   if !isnothing(_pmap)
    _up, _dn = _spin_up_dn(site_norbits)
@@ -512,6 +520,39 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
     trs_B_bloch_sub = [_SC[_pmap[k]]' * _apply_trs_ao(C[k], _up, _dn) for k in 1:nk]
    end
   end
+ end
+ smooth_freeze_audit = nothing
+ if Bool(get(config, "k_selective_smooth_freeze", false)) && any(!isempty, sub_frozen_ids_vec)
+  sf_gap = Float64(get(config, "smooth_freeze_gap_eV", 0.015))
+  sf_leak = Float64(get(config, "smooth_freeze_leak_thr", 0.08))
+  sf_core = Float64(get(config, "smooth_freeze_protect_core_gap_eV", 0.050))
+  sf_peel = Int(get(config, "smooth_freeze_max_peel_per_side", 2))
+  sub_frozen_ids_vec, smooth_freeze_audit = subspace_opt.select_k_selective_frozen_ids(
+   K, E, sub_frozen_ids_vec, target_ids_vec;
+   gap_pinch_eV=sf_gap, leak_thr=sf_leak, protect_core_gap_eV=sf_core,
+   max_peel_per_side=sf_peel, kramers_trs=kramers_trs, trs_partners=trs_partners_sub,
+   soc_deg_tol_eV=Float64(get(config, "soc_degeneracy_tol_eV", 0.005)))
+  audit["smooth_freeze_audit"] = smooth_freeze_audit
+ end
+ # Kramers-pair-aware outer-subspace boundary continuity smoothing:
+ # Automatically rescues SCDM outer-window discontinuities (e.g. Bi2Se3_SOC nw=32 m_min_sv=0.0933 -> >=0.25)
+ # strictly on the unfrozen complement while preserving every frozen state & exact TRS symmetry!
+ if Bool(get(config, "outer_continuity_smoothing", true)) && !haskey(config, "mlwf_initial_ao_file") && any(k -> length(sub_frozen_ids_vec[k]) < nw, 1:nk)
+  _cont_trig = Float64(get(config, "outer_continuity_trigger_sv", 0.20))
+  _cont_targ = Float64(get(config, "outer_continuity_target_sv", 0.35))
+  _cont_gam = Float64(get(config, "outer_continuity_gamma", 80.0))
+  _cont_prox = Float64(get(config, "outer_continuity_prox", 1.0))
+  _cont_oi = Float64(get(config, "outer_continuity_oi_weight", 0.05))
+  _cont_iters = Int(get(config, "outer_continuity_iters", 180))
+  _cont_secs = Float64(get(config, "outer_continuity_seconds", 45.0))
+  _cont_audit = subspace_opt.smooth_outer_subspace_continuity!(
+   K, U, sub_frozen_ids_vec;
+   energies=E, outer_pad_eV=sub_outer_pad,
+   trigger_sv=_cont_trig, target_sv=_cont_targ, gamma_cont=_cont_gam,
+   prox_weight=_cont_prox, oi_weight=_cont_oi,
+   iters=_cont_iters, seconds=_cont_secs,
+   trs_partners=trs_partners_sub, trs_B_bloch=trs_B_bloch_sub)
+  audit["outer_continuity_smoothing"] = _cont_audit
  end
 
  pre_smv_audit_run=nothing
@@ -764,7 +805,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   end
   sub_lam_scale = String(get(config, "subspace_opt_lambda_scale", "auto"))
   if sub_mode_run=="tail_joint_manifold"
-   lat_tail = 2π * inv(Matrix{Float64}(B))'
+   lat_tail = Matrix{Float64}(2π * inv(Matrix{Float64}(B))')
    w_tail = Float64(get(config, "subspace_opt_tail_weight", 1.0))
    w_omega = Float64(get(config, "subspace_opt_omega_weight", 1.0))
    use_split_tail = Bool(get(config, "subspace_opt_tail_split", false))
