@@ -8,11 +8,11 @@
 
 | 优先级 | 任务 | 具体目的 | 当前状态 |
 |---|---|---|---|
-| **P0** | **TBG 系列原始能带与 Wannier 直接叠加** | 使用原始稀疏 $H(\mathbf{k}),S(\mathbf{k})$ 在相同高对称路径 $\Gamma\text{–}M\text{–}K\text{–}\Gamma$ 逐点求解，回应能带正确性核验需求 | **已完成全系列及 35 点致密叠加**：TBG76 (DFT/UMM)、TBG148、TBG1084、TBG3676（$6\times 6$ `0.136 meV`）、**TBG11164（145,132 AO，35 点致密路径，`snap12` 32W：4 平带 `0.028/0.106 meV`，8 带 `0.041/0.146 meV`，12 带 `0.575/5.405 meV`）**，见[核验记录](research/tbg_original_ao_verification.md) |
+| **P0** | **TBG 系列原始能带与 Wannier 直接叠加** | 使用原始稀疏 $H(\mathbf{k}),S(\mathbf{k})$ 在相同高对称路径 $\Gamma\text{–}M\text{–}K\text{–}\Gamma$ 逐点求解，回应能带正确性核验需求 | **已完成全系列及 35 点致密叠加**：TBG76 (DFT/UMM)、TBG148、TBG1084、TBG3676（$6\times 6$ `0.136 meV`）、**TBG11164（145,132 AO，35 点致密路径，`snap12` 32W，28 离网点：4 平带 `0.028/0.106 meV`，8 请求带 `0.041/0.146 meV`，12 $\Gamma$-孤立带 `0.575/5.405 meV`，16 全局吸附带 `0.586/5.405 meV`；9 BZ 内部点 16 带 `0.102/0.550 meV`）**，见[核验记录](research/tbg_original_ao_verification.md) |
 | **P0** | **大体系计算中的数值问题排查** | 确保稀疏求解残差、$S$-正交性、跨 $k$ 点重叠 $M(\mathbf{k},\mathbf{b})$、六角网格 $K$ 点相称性、实空间衰减与内存安全全部受控 | **已完成主线合入与集群闭环验证（`bf53e8c`）**：六角 `recommend_kmesh` 6/3 倍数对齐、`snap_target_bands_to_gap`、`Phase 2d-bis` 子空间解冻（TBG148 $\sigma_{\min}(M): 4\times 10^{-6}\to 0.620$）、零组装流式重叠 `_LazySMul` / `_apply_bloch_S`（145k-AO 峰值内存 `48.4 → 22.84 GB`）；全套单测 208 + 116 + `runtests.jl` 全过 |
 | **P1** | **DeepH-pack 新版统一入口完善** | 直接服务组内最新 DeepH-pack 数据格式，旧版 DeepH-E3 统一经官方 `dock convert deeph upgrade` 转换 | `workflow/solver_inputs.jl` 已切换为 DeepH-pack 原生单主线并通过契约测试与全部 5 组新预测大超胞实测 |
-| **P1** | **真实 DeepH 预测大体系计算** | 在实际 DeepH / DeepH-UMM 神经网络预测的哈密顿量上验证低能有效模型构造与物理量保真度 | **已完成 5 组全新 DeepH-UMM 预测大超胞 + `TBG3676 halo22` 验证**：`MoS2_8x8_Vs` (`0.974 meV`)、`hBN_10x10_Vb` (`0.627 meV`)、`TBG148_UMM` (`0.991 meV`，直对 DFT)、3D `GaP_4x4x4` / `GaP_4x4x4_Vp`（$t_2$ 缺陷态 0 假带）、`TBG3676 halo22`（47,788 AO，40W 迁移 `0.190 meV`） |
-| **P1** | **HopTB、WannierTools、postw90 接口完善** | 以成熟外部软件作为下游物性计算主路径，内置计算器保留作辅助对照 | **已完成大规模实测**：`wt.x`（10 组能带差 $\le 5.0\times 10^{-10}\text{ eV}$；TBG11164 魔角平带双 VHS 态密度与 2D 费米面；TBG3676 $6\times 6$ vs $4\times 4$ 狄拉克 DOS 实证；3 组 DeepH-UMM 缺陷/莫尔超胞 DOS）与 `postw90.x`（8 组模型 DOS $r=1.000000$ + BoltzWann 300 K 二维片层输运） |
+| **P1** | **真实 DeepH 预测大体系计算** | 在实际 DeepH / DeepH-UMM 神经网络预测的哈密顿量上验证低能有效模型构造与物理量保真度 | **已完成万原子级端到端闭环 + 5 组 DeepH-UMM 预测大超胞 + `TBG3676 halo22` 验证**：**`hBN_72x72_Vb`（10,367 原子，134,771→12 W，11,231× 压缩，36 块真实 `DeepH-UMM` 拼缝 RMS `0.063 meV`，原 AO 叠图 `1.00 / 3.00 µeV`，`wt.x` `1.0 neV`）**、全新不分块 `TBG1084`（`0.345/0.737 meV`）、`TBG3676` 直接推理 `179.43 GB` XLA 内存墙实测、`TBG11164` 194/194 分块 SHA-256 溯源审计，以及 `MoS2_8x8_Vs` (`0.974 meV`)、`hBN_10x10_Vb` (`0.627 meV`)、`TBG148_UMM` (`0.991 meV`)、3D `GaP_4x4x4_Vp`、`TBG3676 halo22`（`0.190 meV`） |
+| **P1** | **HopTB、WannierTools、postw90 接口完善** | 以成熟外部软件作为下游物性计算主路径，内置计算器保留作辅助对照 | **已完成大规模实测**：`wt.x`（10 组能带差 $\le 5.0\times 10^{-10}\text{ eV}$；TBG11164 魔角平带双 VHS 态密度与 2D 费米面；TBG3676 $6\times 6$ vs $4\times 4$ 狄拉克 DOS 实证；3 组 DeepH-UMM 缺陷/莫尔超胞 DOS）与 `postw90.x`（8 组模型 DOS $r=1.000000$ + BoltzWann 300 K 二维片层输运）；**`--backend auto` 按物性外部优先调度已落地实测**（`hBN` `wanniertools+postw90` 与 `TBG3676_6x6` 单次 `wt.x` 合并计算 `bands+dos`、`native_skipped=true`，110/110 单测全过） |
 | **按需** | **自动化方法优化** | 遇到具体不稳定、需人工干预或计算效率瓶颈时针对性修复，不为方法创新刻意重构 | 六角网格默认相称性、近简并簇边界自动吸附、子空间跳变解冻恢复与流式重叠已全部合入 `dev-lws` 并通过集群实测与回归保护 |
 
 ---
@@ -23,12 +23,12 @@
 2. **大体系误差源闭环修复进展**：
    - `TBG3676`（47,788 AO）：**已验证** — 4 账号并行共享缓存构建 $6\times 6$ 网格模型，彻底消除 $4\times 4$ 遗漏 $K$ 点导致的 `4.64 meV` 狄拉克假劈裂（恢复至精确 `0.136 meV`，最大单点误差由 `3.59` 降至 **`0.136 meV`，降幅 26 倍**）。
    - `TBG148`（1,924 AO）：**已验证** — 以物理孤立目标 `--target count:4` 替代跨带冻结窗口，使 $\sigma_{\min}(M)$ 由 `0.000` 恢复至 `0.795`（$N_W=16$），带宽误差清零至 `0.0002 meV`，全路径最大偏差由 `297.3` 降至 **`7.67 meV`（降幅 39 倍）**。
-   - `TBG11164`（145,132 AO）：**已完成 35 点致密叠图与主线自动簇吸附实测** — 新主线自动选 `[6,6,1]` 并吸附 `count:8` 至完整 12+4 带流形（`nw=32`，峰值内存 `22.84 GB`，$\sigma_{\min}(M)=0.8165$），28 离网点 4 平带误差降至 **`0.028 / 0.106 meV`**（↓5.4×）、8 带降至 **`0.041 / 0.146 meV`**（↓14.8× / Max ↓47×）、12 带降至 **`0.575 / 5.405 meV`**（↓14.4×）。
+   - `TBG11164`（145,132 AO）：**已完成 35 点致密叠图与主线自动簇吸附实测** — 新主线自动选 `[6,6,1]` 并吸附 `count:8` 至完整 12+4 带流形（`nw=32`，峰值内存 `22.84 GB`，$\sigma_{\min}(M)=0.8165$），28 离网点 4 平带 `[22327..22330]` 误差降至 **`0.028 / 0.106 meV`**（↓5.4×）、8 请求带 `[22325..22332]` 降至 **`0.041 / 0.146 meV`**（↓14.8× / Max ↓47×）、12 $\Gamma$-孤立带 `[22323..22334]` 降至 **`0.575 / 5.405 meV`**（↓14.4×）、16 全局吸附带 `[22323..22338]` 为 **`0.586 / 5.405 meV`**（其中 `5.405 meV` 局域于近 $K$ 点下边界带 `22323`；9 个 BZ 内部离网点 16 带为 `0.102 / 0.550 meV`，完整四口径厘清见[6.1.1 节](research/tbg_original_ao_verification.md#611-评估口径与-4--8--12--16-带流形厘清tbg11164_snap12)）。
 
 ## P1 · DeepH-pack 生态与外部物性软件工作流
 
 1. **DeepH-pack 主线与真实预测体系**：保持 `POSCAR` + `info.json` + `hamiltonian*.h5` + `overlap.h5`（可选 `position_matrix.h5`）作为唯一原生格式；在真实 DeepH-UMM / DeepH 预测的大超胞上检验 Wannier 化对神经网络预测误差的敏感度与保真度。
-2. **成熟外部物性软件优先**：`./autowannier property` 默认 `--backend auto` 优先调用本机已安装的 `postw90.x`、`WannierTools (wt.x)`、`WannierBerri`、`HopTB.jl`、`Z2Pack`，并验证 `wannier90_hr.dat` / `wannier90_tb.dat` / `.chk` / `.spn` 导出约定；内置 Python 计算器保留用于轻量校验、解析模型回归与缺失外部软件时的回退。
+2. **成熟外部物性软件优先（已落地按物性调度）**：`./autowannier property` 默认 `--backend auto` 按物性路由表优先调用本机已安装的 `postw90.x`、`WannierTools (wt.x)`、`WannierBerri`、`HopTB.jl`、`Z2Pack`，命中外部后端时跳过冗余内置计算（`native_skipped=true`，需对拍时传 `--cross-check-native`），并在 `property_report.json` 记录完整 `backend_dispatch` 溯源；内置 Python 计算器保留用于轻量校验、解析模型回归与缺失外部软件时的回退。
 
 ## 按需保留的历史研究条目（低优先级，不删除）
 

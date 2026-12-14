@@ -1,27 +1,27 @@
-# AutoWannier 当前进展
+# AutoWannier 当前研究进展
 
-**2026-12-13 · 已恢复 `w003` 现场核验并完成有效分支集成。** 仓库已覆盖从 DeepH 输入、自动构造、六类固定口径评价指标、可选实空间尾部精炼、扩展数据引擎到 40 项物性计算与独立 k 点验收的完整流程。当前主线 5 meV 档位稳定，1 meV 严格容差与超胞泛化仍在推进。
+**2026-12-14 · `dev-lws` 主线已完成大体系原始稀疏 AO 能带叠加（含 TBG11164 35 点致密路径与 4/8/12/16 带口径厘清）、数值误差因果修复、真实 DeepH-UMM 万原子级端到端闭环（10,367–11,164 原子 / >134,000 AO）以及按物性外部成熟软件优先调度实算。**
 
-## 最近验证到了哪一步
+> **研究主线**：面向 **DeepH-pack 大规模非正交原子轨道（AO）哈密顿量**，全自动构造高精度低能 Wannier 有效模型，并直接对接 **`WannierTools (wt.x)` / `Wannier90 (postw90.x)`** 等成熟外部物性计算软件。数值严格性（稀疏本征残差、$S$-正交性、跨 $k$ 点子空间连续性 $\sigma_{\min}(M)$ 与原始稀疏 AO 直接叠图）及物理可观测量保真度优先于单一汇总指标。
 
-| 问题 | 有证据的结论 | 仍需解决 |
+## 核心里程碑与实测状态
+
+| 研究方向 | 已验证成果（`w003` 集群实测） | 核心证据与文档 |
 |---|---|---|
-| 自动选带在常用容差下是否稳定？ | `2695b27` / `algo-1210` V 组开发集 15/15 全过（`0.008–4.596 meV`）；X3 新开发批 `batch1` 22/25 通过（5 meV）；历史 37 项回归 `blind-regress3-1211` 35/37 | `Ni3Al_dn`（6.62 meV）与 `tol1_W` 未过；X3 `batch1` 中 `TBG148`（26.90）、`Fe_NC_111`（10.40）、`Si`（10.39 meV）未达 5 meV |
-| 严格容差 1 meV 是否普遍达到？ | P14 已完成 16 项中 13 项通过，P15 核实 `Bi2Se3_SOC` 0.953 meV 通过；X2 尾部目标在 `W`（3.76→1.58）、`AgSc`（1.86→1.03）、`InPd`（3.08→2.51）等硬算例上显著降误差 | `W`（1.10）、`Fe_NC_111`（1.01）、`AsB`（1.71）、`MoTe2_SOC`（1.73）、`Pd`（3.14）尚未达 1 meV；尾部目标仅作选择集兜底的可选精炼，不替换默认目标 |
-| 能否处理超胞？ | P14 的 TBG11164 自动目标留出 RMS 0.107 meV，P15 的 Si63 缺陷加密后 0.507 meV；X2b 在 `TBG148` 将误差由 26.90 降至 16.06 meV（假带 33→23） | 网格与留出点密度不同，尚不能泛化到同规模任意结构 |
-| 磁性与物性支持到哪一步？ | P15 `Fe_NC_111_tol5`（3.840 meV）与 `Co_NC_101_tol5`（3.400 meV，磁矩 `2.265 μB/cell`）通过；新集成的物性框架含 40 项计算器、统一 `./autowannier property` CLI，在 `w003` 上实测通过 `wt.x`（Haldane AHC `193.70 S/cm`）与 `HopTB.jl 0.8.2`（`-193.71 S/cm`）对照 | 非共线反铁磁与绝缘体待补充验证；`postw90.x` 需完整 `.chk`/`.eig` 检查点，WannierBerri/Z2Pack 集群未装 |
+| **P0 · 大体系原始稀疏 $H(\mathbf{k}),S(\mathbf{k})$ 能带叠加（TBG76 → TBG11164）** | 全系列使用 Julia MKL Pardiso 稀疏位移求逆直接求解原始广义本征值问题，与 `wannier90_hr.dat` 逐点叠图：<br>• `TBG76`（988→40 W，DFT / DeepH-UMM）：最大路径偏差 `8.25 / 5.91 meV`，狄拉克 $K$ 点精确吻合。<br>• `TBG148`（1,924→48 W，`count:4`）：修复跨带冻结导致的 $\sigma_{\min}(M)=0$ 断层，最大误差 `297.3 → 7.67 meV`（↓39×）。<br>• `TBG1084`（14,092→32 W，440×）：最大路径偏差 `2.25 meV`，$K$ 点劈裂 `0.14 / 0.14 meV`。<br>• `TBG3676`（47,788→40 W，1,195×）：$6\times 6$ 网格消除 $4\times 4$ 漏 $K$ 点 `4.64 meV` 假劈裂，最大误差 `3.59 → 0.136 meV`（↓26×）。<br>• **`TBG11164`（11,164 原子，145,132 AO，35 点致密 $\Gamma\text{–}M\text{–}K\text{–}\Gamma$ 路径）**：原始稀疏残差 $\le 9.93\times 10^{-8}\text{ eV}$、$S$-正交 $\le 9.22\times 10^{-12}$，4 条魔角平带带宽精确重现 `35.851 meV`（$K$ 点四重劈裂 `0.111 meV`）；`TBG11164_snap12`（32 W，4,535×）在 28 个离网路径点上 **4 平带 `0.028 / 0.106 meV`**、**8 请求带 `0.041 / 0.146 meV`**、**12 $\Gamma$-孤立带 `0.575 / 5.405 meV`**、**16 全局吸附带 `0.586 / 5.405 meV`**（`5.405 meV` 全部局域于下边界带 `22323` 近 $K$ 点处；9 个 BZ 内部离网点 16 带 `0.102 / 0.550 meV`）。 | [TBG 原始 AO 叠加与误差源诊断](research/tbg_original_ao_verification.md) · [实验索引](experiment-index.md) |
+| **P0 · 主线自动化修复、流式内存优化与回归测试** | 四项数值与工程修复已合入 `dev-lws`（`bf53e8c`）并通过现场实测：<br>• 六角体系 `recommend_kmesh` / `refine_kmesh` 自动对齐 6/3 倍数以包含 $K$ 点。<br>• `snap_target_bands_to_gap` 全局布里渊区近简并簇边界自动吸附（支持 `--no-snap-degeneracy`）。<br>• `compute_subspace_overlap_sv` / `continuous_outer_rank` 与 `Phase 2d-bis` 子空间解冻恢复（`TBG148` 历史失败 `[-2,+2] eV` 窗口 $\sigma_{\min}(M): 4\times 10^{-6} \to 0.620$，离网最大误差 `297.28 → 119.36 meV`）。<br>• 零组装流式重叠 `_LazySMul` / `_apply_bloch_S` 与 Python 2 GiB 稠密化内存护栏：`TBG11164`（145,132 AO，32 W）峰值 Julia RSS 由 **`48.4 GB` 降至 `22.84 GB`**（总耗时 `1,964 s`）。<br>• 全量自动化测试通过：`fewband_status.jl`（208/208）、`runtests.jl`（107 项全过）、`pytest tests/physics tests/structured`（110/110，含按物性外部调度测试）+ `tests/cli/test_fewband_contract.py`（10/10）与 `tools/check_repository.py`（0 错误）。 | [TBG 诊断 6.2 节](research/tbg_original_ao_verification.md#62-主线自动修复与大体系内存流式化验证priority-2dev-lws--bf53e8c) · [测试说明](testing.md) |
+| **P1 · DeepH-pack 统一入口与真实 DeepH-UMM 预测超胞** | `workflow/solver_inputs.jl` 保持 DeepH-pack（`POSCAR` + `info.json` + `hamiltonian*.h5` + `overlap.h5`）原生单主线；在真实 48.08M 参数 DeepH-UMM 预测的 5 组新超胞与 `TBG3676 halo22` 上端到端验证通过：<br>• `MoS2_8x8_Vs`（191 原子，2,867→16 W）：$V_S$ 缺陷带隙误差 `0.0075 meV`，路径 RMS `0.974 meV`。<br>• `hBN_10x10_Vb`（199 原子，2,587→16 W）：$V_B$ 中隙双重态路径 RMS `0.627 meV`。<br>• `TBG148_UMM`（148 原子，1,924→48 W）：中央 4 莫尔带 RMS `0.991 meV`，直对同构 OpenMX DFT。<br>• 3D `GaP_4x4x4` / `GaP_4x4x4_Vp`（128/127 原子，2,035→8 W）：孤立 $t_2$ 中隙缺陷态 0 假带、$\sigma_{\min}(M)=0.465$。<br>• `TBG3676 halo22` vs `halo18`（3,676 原子，47,788→40 W）：40 W 模型迁移误差 `0.190 meV` RMS（$K$ 劈裂锐化至 `1.91 µeV`）；实测直接不分块 `deeph-infer` 在 93 GiB CPU 节点触发 XLA OOM（需 `179.43 GB`），定量界定 ~1,500 原子以上须采用 halo 空间分块。<br>• **万原子级真实 DeepH-UMM 端到端闭环与溯源审计（`deeph_10k_e2e`）**：<br>  - **`hBN_72x72_Vb`（10,367 原子，134,771 AO → 12 W，11,231× 压缩）**：全新 36 块 halo-18 Å 真实 `DeepH-UMM` 推理（跨块拼缝 MAE `0.016 meV` / RMS `0.063 meV`，109,662 对）→ 134,771-AO 稀疏求解 → AutoWannier（`3×3×1`，峰值 `38.42 GiB`，0 告警）→ 原始 AO 路径离网 **`0.0010 meV` RMS / `0.0030 meV` Max**（残差 `8.44e-8`）→ `wt.x` DOS 积分 `24.0000/24`、能带对拍 `1.0 neV`。<br>  - **`TBG1084`（1,084 原子，14,092→32 W）**：全新直接不分块 `DeepH-UMM` 推理（`53.63 GiB`，`191.2 s`）→ AutoWannier（`6×6×1`）→ 原始 AO 路径离网 `0.345 / 0.737 meV` → `wt.x` 对拍 `3.0 neV`。<br>  - **`TBG11164`（11,164 原子，145,132 AO）溯源审计**：15/15 权重文件及 `C6.0.pao` 与标准 `Eagle P48M`（48,079,884 参数，`epoch_176`）SHA-256 完全一致，194/194 分块推理日志与全矩阵有限性/厄米性（`0.0 eV`）核验通过。 | [TBG 诊断 6.3 节](research/tbg_original_ao_verification.md#63-真实-deeph-umm-大超胞与-tbg3676-halo22-验证priority-3) · [6.5 节万原子端到端](research/tbg_original_ao_verification.md#65-万原子级真实-deeph-umm-端到端闭环与溯源审计1036711164-原子) · [架构说明](architecture.md) |
+| **P1 · 外部成熟物性软件对接（`WannierTools wt.x` / `postw90.x`）** | `./autowannier property` 默认 `--backend auto` 已升级为**按物性粒度外部软件优先调度**（`plan_property_backend_dispatch`）：单次命令可协同调度多个外部后端，命中外部软件时自动跳过冗余内置计算（`native_skipped=true`，需对拍时显式传 `--cross-check-native`），并在 `property_report.json` 记录完整 `backend_dispatch` 溯源；已在 `w003` 计算节点（PBS `2048849`）实测 `hBN`（`wanniertools+postw90` / `wanniertools+postw90+native`）与 `TBG3676_6x6`（无 `.chk` 时 `bands+dos` 单次合并调度 `wt.x`，DOS 积分 `79.999997 / 80`）：<br>• **`WannierTools (wt.x)`**（24 进程 Intel MPI）：全部 10 组体系能带与 `wannier90_hr.dat` 最大偏差 $\le 5.00\times 10^{-10}\text{ eV}$；实算 `TBG11164`（16 W）魔角平带双范霍夫奇点（`-0.80 / +0.40 meV`）与二维费米面、`TBG3676` $6\times 6$ vs $4\times 4$ 狄拉克 DOS 差异（$4\times 4$ 在狄拉克点虚高 `4.58×`），以及 `MoS2_8x8_Vs` / `hBN_10x10_Vb` / `TBG148_UMM` 态密度。<br>• **`Wannier90 (postw90.x)`**：8 组 DFT/DeepH-UMM 模型 DOS 与原生插值相关系数 `1.000000`，完成 100/300/500 K 真空无关二维片层 BoltzWann 输运计算（`MoS2_UMM` vs `MoS2_DFT` 300 K $\sigma_{2\text{D}}/\tau$ 差 `2.1%`）。 | [TBG 诊断 6.4 节](research/tbg_original_ao_verification.md#64-外部成熟软件物性实算priority-4wanniertools-wtx-与-wannier90-postw90x) · [物性进度](property_progress.md) |
 
-[逐轮证据与失败记录](progress-history.md) · [任务计数](benchmark-tasks.md) · [基准协议](benchmark-protocol.md) · [能力边界](capability-matrix.md) · [物性进度](property_progress.md)
+## 当前限制与后续方向
 
-## 分支核验与集成结论（2026-12-13 `w003` 实测）
+1. **大体系 `DeepH-UMM` 内存扩展边界**：93 GiB CPU 节点上直接不分块 `deeph-infer`（fp32）在 ~1,500 原子以上受限于 XLA 内存墙（`TBG3676` 需 `179.43 GB`），万原子级体系需采用 halo 空间分块（实测 `hBN_72x72_Vb` halo-18 Å 拼缝 RMS `0.063 meV`）；同时 134k–145k AO 稀疏位移求逆单点约 `8–9 min`，需借多节点共享 `eigen_cache` 并行。
+2. **`TBG11164` 下边界簇吸附上限**：`snap_target_bands_to_gap` 默认 `max_expand=8` 在 `TBG11164` 上将 `count:8` 扩至 16 带 `[22323..22338]` 并清出上带隙（`3.411 meV`），下边界 `22322|22323` 在 $K$ 点仍留 `0.012 meV` 切口（已在报告中明确告警，致密路径单带边界误差 `5.405 meV` 仅局域于近 $K$ 点，4 魔角平带仍为 `0.028/0.106 meV`）。
+3. **外设软件生态扩展**：集群 `w003` 上 `HopTB.jl`、`WannierBerri`、`Z2Pack` 尚未预装，适配器与按物性路由表已就绪，缺失时按优先级诚实回退并在 `backend_dispatch` 中记录不可用原因。
 
-- **已合入主线**：
-  - `feat/six-metrics-1212`（`cc63882`）：六类固定口径指标、约束匹配与逐轨道展宽；`w003` 全套 Julia `runtests.jl`、26/26 `structured`、80/80 `cli`（含真实 `wannier90.x`）及 `hBN` 实测通过（`0.432 meV`，0 假带）。
-  - `agy/aw-next-property-framework`（`7d1a1c7`，含 `agy/aw-next-prototype` `ae73f31`）：P0–P3 物性体系、精确重叠 CSR/缓存/g 壳层、统一 `property` CLI 与服务器脚本；修复了集群环境变量单测隔离、`HopTB.jl 0.8.2` `--project`/`Hall.getahc` 适配、`wt.x` `sigma_ahc.txt` 解析、DeepH v1 倒格矢推导及大超胞无惯性目标窗。
-  - `agy/tail-objective`（`ca3fa73`，**仅可选调用**）：`w003` 复测 `test_tail_grad.jl` 全过（消除 Apple Silicon 137 行舍入超差），`tail_objective.jl` 仅作 opt-in 引入，不改变默认求解路径。
-  - `agy/data-engine`（`63d4b81`）：`batch1` 25 例（22/25 通过）与冻结新盲测 16 例在 `w003` 上路径全部存在且零重叠（新盲测未运行）。
-- **不合入，保留实验记录与原分支**：
-  - `agy/qo-proto`（`1071a11`）：`w003` `x1-qo-1211` 全部 15/15 算例结果显示纯 QO 基组误差大且假带多，最优 PDWF 变体亦明显弱于主线 `algo-1210` V 基线，且与 `jobs/job_scdm_entanglement.jl` 存在冲突；保留独立分支与结果记录，不并入主线。
-- **`w003` 现场核查**：`AutoWannier` 及 `X1`/`X2`/`algoL`/`Q`/`V`/`W` 全部 worktree 干净、零未推送改动；队列仅余 2 个历史挂起作业（`2025872`、`2025881`）。
+---
 
-下一步推进 1 meV 硬算例与大超胞泛化，并在集群上用新集成的 `dev-lws` 开展端到端物性基准。见[路线图](roadmap.md)、[协作看板](multi-agent/board.md)、[实验索引](experiment-index.md)和[版本表](version-map.md)。
+## 导航与历史归档
+
+- **当前主线文档**：[研究路线图](roadmap.md) · [TBG 原始 AO 叠加与误差源诊断](research/tbg_original_ao_verification.md) · [实验索引](experiment-index.md) · [六类固定口径指标](six-metrics.md) · [架构说明](architecture.md) · [已知限制](KNOWN-LIMITATIONS.md)
+- **历史阶段归档**（仅保留追溯，不作为当前研究主线口径）：[2026-12-11 历史进展快照](archive/2026-12-11/STATUS.md) · [逐轮研究历程](progress-history.md) · [版本表](version-map.md) · [能力边界](capability-matrix.md) · [历史任务清单](benchmark-tasks.md) · [历史基准协议](benchmark-protocol.md) · [物性进度](property_progress.md)
