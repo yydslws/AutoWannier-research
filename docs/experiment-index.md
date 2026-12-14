@@ -1,5 +1,15 @@
 # 实验索引
 
+## 2026-12-14 四大优先方向集群实测与独立审计（`dev-lws @ bf53e8c`）
+
+- **专题记录**：[TBG 系列原始稀疏能带叠加与误差源诊断（第 6 节）](research/tbg_original_ao_verification.md#6-2026-12-14-四大优先方向集群实测与独立审计)
+- **分支与提交**：`w003:/home/public/dftcourse3/liwensheng/AutoWannier` 分支 `dev-lws`（代码修复与回归提交 `bf53e8c`，全部通过 `fewband_status.jl` 208/208、`runtests.jl`、`tools/check_repository.py` 及 `pytest` 116/116）。
+- **Priority 1（TBG11164 35 点致密原 AO 叠图）**：`tbg11164_dense_kpath/{TBG11164_dense35_ao.csv,TBG11164_dense35_summary.json,fig_tbg11164_dense35_overlay.{pdf,svg,png}}`（PBS `2048704–2048711`，34 独立 145,132-AO $k$ 点，残差 $\le 9.93\times 10^{-8}\text{ eV}$，$S$-正交 $\le 9.22\times 10^{-12}$；`TBG11164_snap12` 32W 离网 4/8/12 带误差 `0.028/0.106`、`0.041/0.146`、`0.575/5.405 meV`）。
+- **Priority 2（主线自动修复与流式内存优化实测）**：`p2_live_verify/{tbg148_autofix,tbg11164_snap12}/live_verify_summary.json`（PBS `2048755` / `2048762`；TBG148 `[-2,+2] eV` 自动解冻 $\sigma_{\min}(M): 4\times 10^{-6}\to 0.620$，离网最大误差 `297.28 → 119.36 meV`；TBG11164 自动选 `[6,6,1]` + 簇吸附 `8→16` 带，32W 峰值内存 `22.84 GB`，16 带离网 RMS `0.102 meV`）。
+- **Priority 3（真实 DeepH-UMM 48.08M 参数大超胞与 `TBG3676 halo22`）**：`umm_large_supercells/{umm_large_supercells_summary.json,fig_deeph_umm_large_supercells.{pdf,svg,png}}`（`MoS2_8x8_Vs` `0.974 meV`、`hBN_10x10_Vb` `0.627 meV`、`TBG148_UMM` `0.991 meV` 与 OpenMX DFT 同构对比、3D `GaP_4x4x4` / `GaP_4x4x4_Vp` 对照、`TBG3676 halo22` 47,788 AO 40W 迁移 `0.190 meV`）。
+- **Priority 4（外部成熟软件 `WannierTools wt.x` 与 `postw90.x` 物性实算）**：`external_wt_tbg/{all_wt_tbg_summary.json,fig_external_software_properties.{pdf,svg,png},fig_wt_deeph_umm_supercells.{pdf,svg,png}}` 与 `external_postw90_umm/all_postw90_summary.json`（10 组 `wt.x` 能带差 $\le 5.0\times 10^{-10}\text{ eV}$；TBG11164 双 VHS 态密度与 2D 费米面；TBG3676 $6\times 6$ vs $4\times 4$ 狄拉克 DOS 实证；8 组 `postw90.x` DOS $r=1.000000$ 与 300 K BoltzWann 二维片层输运）。
+- **集群根路径**：`/home/public/dftcourse3/liwensheng/group-meeting-20261213/`
+
 ## 2026-12-13 组会后大体系原始 $H(\mathbf{k}),S(\mathbf{k})$ 叠加核验
 
 - **专题记录**：[TBG 系列原始稀疏能带叠加与误差源诊断](research/tbg_original_ao_verification.md)
