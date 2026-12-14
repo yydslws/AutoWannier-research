@@ -239,8 +239,10 @@ end
         @test !isdir(joinpath(d_min, "wannier90"))
         @test du_min["reclaimed_bytes"] > 0
 
-        # research keeps winner .h5 + candidate metrics.json + wannier90/, prunes candidate large matrices + exact_pao + temp
-        @test isfile(joinpath(d_res, "W_AO.h5"))
+        # research omits W_AO.h5 by default (opt-in via --save-w-ao), keeps H_k_wann.h5/U_optimized.h5 + candidate metrics.json + wannier90/
+        @test !isfile(joinpath(d_res, "W_AO.h5"))
+        @test isfile(joinpath(d_res, "H_k_wann.h5"))
+        @test isfile(joinpath(d_res, "U_optimized.h5"))
         @test isfile(joinpath(d_res, "candidates", "base-nw-4", "metrics.json"))
         @test !isfile(joinpath(d_res, "candidates", "base-nw-4", "W_AO.h5"))
         @test !isfile(joinpath(d_res, "candidates", "base-nw-4", "wannier90_hr.dat"))
@@ -250,8 +252,16 @@ end
         @test isdir(joinpath(d_res, "wannier90"))
         @test du_res["reclaimed_bytes"] > 0
 
-        # debug keeps winner .h5 + candidate large matrices + exact_pao/, prunes temp/ by default
+        # debug keeps winner W_AO.h5 + candidate large matrices + exact_pao/, prunes temp/ by default
+        @test isfile(joinpath(d_dbg, "W_AO.h5"))
         @test isfile(joinpath(d_dbg, "candidates", "base-nw-4", "W_AO.h5"))
+        # Explicit --save-w-ao keeps W_AO.h5 even under research; --no-save-w-ao omits it under debug
+        d_res_wao = joinpath(base, "run_res_wao"); _make_fixture_tree(d_res_wao)
+        apply_output_policy!(d_res_wao, resolve_output_policy(Dict{String,Any}(); cli_policy="research", cli_save_w_ao=true), Dict{String,Any}())
+        @test isfile(joinpath(d_res_wao, "W_AO.h5"))
+        d_dbg_nowao = joinpath(base, "run_dbg_nowao"); _make_fixture_tree(d_dbg_nowao)
+        apply_output_policy!(d_dbg_nowao, resolve_output_policy(Dict{String,Any}(); cli_policy="debug", cli_save_w_ao=false), Dict{String,Any}())
+        @test !isfile(joinpath(d_dbg_nowao, "W_AO.h5"))
         @test isdir(joinpath(d_dbg, "exact_pao"))
         @test !isdir(joinpath(d_dbg, "temp"))
 
