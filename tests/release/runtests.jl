@@ -73,3 +73,4 @@ end
 module _ReleaseTestArchWave2
     include(joinpath(@__DIR__, "arch_wave2.jl"))
 end
+include(joinpath(@__DIR__, "unfold_defect.jl"))
