@@ -1,4 +1,4 @@
-using LinearAlgebra, SparseArrays, DelimitedFiles, JSON, HDF5, Random, TOML, SHA
+using LinearAlgebra, SparseArrays, DelimitedFiles, JSON, HDF5, Random, TOML, SHA, Statistics
 const ROOT = dirname(@__DIR__)
 for file in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_localized.jl",
              "scdm_entanglement.jl","subspace_opt.jl","jobs/job_scdm_entanglement.jl",
@@ -24,6 +24,19 @@ using .FermiLevel
 import .PhysicalPredicates
 using .GatedMDR
 const job = job_scdm_entanglement
+include(joinpath(ROOT, "continuous_gauge.jl"))
+include(joinpath(@__DIR__, "incremental_wannier.jl"))
+include(joinpath(@__DIR__, "primitive_unfold.jl"))
+include(joinpath(@__DIR__, "defect_extract.jl"))
+include(joinpath(@__DIR__, "adaptive_kmesh.jl"))
+include(joinpath(@__DIR__, "config_derivatives.jl"))
+Core.eval(job_scdm_entanglement, :(isdefined(@__MODULE__, :near_fermi_mixed_precision) || include(joinpath($(ROOT), "workflow", "mixed_precision_solver.jl"))))
+using .continuous_gauge
+using .IncrementalWannier
+using .PrimitiveUnfold
+using .DefectExtract
+using .AdaptiveKMesh
+using .ConfigDerivatives
 
 function _bloch_pos_sparse(blocks::Dict{Vector{Int}, <:SparseMatrixCSC}, k)
     first_val = first(values(blocks))
@@ -1630,6 +1643,1023 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
             selection_info=Dict{String,Any}("material_class" => best_kind, "fundamental_gap_eV" => fund_gap))
 end
 
+
+# ==============================================================================
+# Wave 3 Unified Production Wiring Helpers (Issue 1, A4, A1, Rank 8, N3, N4)
+# ==============================================================================
+
+"""Parse a standard wannier90_hr.dat file into Dict{NTuple{3,Int},Matrix{ComplexF64}}
+(already divided by Wigner-Seitz degeneracy ndegen for direct Fourier evaluation)."""
+function _read_hr_dat_dict(path::AbstractString)
+    lines = readlines(path)
+    length(lines) >= 4 || error("Invalid wannier90_hr.dat: $path")
+    nw = parse(Int, strip(lines[2]))
+    nr = parse(Int, strip(lines[3]))
+    degen = Int[]
+    li = 4
+    while length(degen) < nr && li <= length(lines)
+        for tok in split(lines[li])
+            push!(degen, parse(Int, tok))
+        end
+        li += 1
+    end
+    length(degen) == nr || error("Could not parse $nr degeneracies from $path")
+    HR = Dict{NTuple{3,Int},Matrix{ComplexF64}}()
+    r_order = NTuple{3,Int}[]
+    r_idx = Dict{NTuple{3,Int},Int}()
+    while li <= length(lines)
+        ln = strip(lines[li])
+        li += 1
+        isempty(ln) && continue
+        toks = split(ln)
+        length(toks) >= 7 || continue
+        r = (parse(Int, toks[1]), parse(Int, toks[2]), parse(Int, toks[3]))
+        m = parse(Int, toks[4])
+        n = parse(Int, toks[5])
+        re = parse(Float64, toks[6])
+        imv = parse(Float64, toks[7])
+        if !haskey(HR, r)
+            HR[r] = zeros(ComplexF64, nw, nw)
+            push!(r_order, r)
+            r_idx[r] = length(r_order)
+        end
+        HR[r][m, n] = complex(re, imv)
+    end
+    for (idx, r) in enumerate(r_order)
+        deg = idx <= length(degen) ? max(1, degen[idx]) : 1
+        if deg > 1
+            HR[r] ./= Float64(deg)
+        end
+    end
+    return HR
+end
+
+"""Write Dict{NTuple{3,Int},Matrix{ComplexF64}} to standard wannier90_hr.dat (ndegen=1)."""
+function _write_hr_dict_dat(path::AbstractString,
+                            HR::AbstractDict{NTuple{3,Int},Matrix{ComplexF64}};
+                            header::AbstractString="AutoWannier Wannier Hamiltonian")
+    r_keys = sort!(collect(keys(HR)))
+    nr = length(r_keys)
+    nw = size(first(values(HR)), 1)
+    open(path, "w") do io
+        println(io, header)
+        println(io, lpad(string(nw), 12))
+        println(io, lpad(string(nr), 12))
+        for i in 1:nr
+            print(io, lpad("1", 5))
+            if i % 15 == 0 || i == nr
+                println(io)
+            end
+        end
+        for r in r_keys
+            blk = HR[r]
+            for n in 1:nw, m in 1:nw
+                v = blk[m, n]
+                println(io, lpad(r[1], 5), lpad(r[2], 5), lpad(r[3], 5),
+                        lpad(m, 5), lpad(n, 5),
+                        lpad(string(round(real(v); digits=12)), 18),
+                        lpad(string(round(imag(v); digits=12)), 18))
+            end
+        end
+    end
+    return path
+end
+
+function _sym_report_to_dict(sr::PrimitiveUnfold.SymmetryReport)
+    return Dict{String,Any}(
+        "is_pristine" => sr.is_pristine,
+        "status" => String(sr.status),
+        "reason" => sr.reason,
+        "n_cells" => sr.n_cells,
+        "supercell_matrix" => [collect(sr.M[r, :]) for r in 1:3],
+        "n_atoms_pc" => sr.n_atoms_pc,
+        "n_ao_pc" => sr.n_ao_pc,
+        "max_pos_err_A" => isfinite(sr.max_pos_err_A) ? sr.max_pos_err_A : nothing,
+        "max_H_err_eV" => isfinite(sr.max_H_err_eV) ? sr.max_H_err_eV : nothing,
+        "rms_H_err_eV" => isfinite(sr.rms_H_err_eV) ? sr.rms_H_err_eV : nothing,
+        "max_S_err" => isfinite(sr.max_S_err) ? sr.max_S_err : nothing,
+        "rms_S_err" => isfinite(sr.rms_S_err) ? sr.rms_S_err : nothing,
+        "tol_pos_A" => sr.tol_pos_A,
+        "tol_H_eV" => sr.tol_H_eV,
+        "tol_S" => sr.tol_S,
+    )
+end
+
+function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; tol_H::Float64=1e-4)
+    req_mode = something(
+        hasproperty(cli, :mode) ? cli.mode : nothing,
+        String(get(opts, "mode", DEFAULT_EXECUTION_MODE)),
+    )
+    target_defect = Bool(get(opts, "target_defect", false))
+    has_explicit_target = any(k -> haskey(cli.overrides, k),
+        ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV"))
+    has_inc = !isnothing(hasproperty(cli, :incremental_from) ? cli.incremental_from : nothing) ||
+              haskey(opts, "incremental_from")
+
+    routing = Dict{String,Any}(
+        "requested_mode" => req_mode,
+        "tol_H_eV" => tol_H,
+        "has_explicit_target" => has_explicit_target,
+        "target_defect" => target_defect,
+        "has_incremental_from" => has_inc,
+    )
+
+    if req_mode == "wannier"
+        routing["selected_mode"] = "wannier"
+        routing["reason"] = "explicit_or_default_wannier_mode"
+        return "wannier", routing, nothing, nothing
+    elseif req_mode == "primitive-unfold"
+        routing["selected_mode"] = "primitive-unfold"
+        routing["reason"] = "explicit_primitive_unfold_mode"
+        return "primitive-unfold", routing, nothing, nothing
+    elseif req_mode == "defect-extract"
+        routing["selected_mode"] = "defect-extract"
+        routing["reason"] = "explicit_defect_extract_mode"
+        return "defect-extract", routing, nothing, nothing
+    end
+
+    # req_mode == "auto": inspect translational symmetry & mid-gap defect physics
+    # NEVER silently alter an explicit user physical target or incremental Wannierization!
+    if target_defect
+        routing["selected_mode"] = "defect-extract"
+        routing["reason"] = "explicit_target_defect_routed_to_defect_extract"
+        return "defect-extract", routing, nothing, nothing
+    end
+    if has_inc
+        routing["selected_mode"] = "wannier"
+        routing["reason"] = "incremental_from_requires_wannier_mode"
+        return "wannier", routing, nothing, nothing
+    end
+
+    loaded = try
+        PrimitiveUnfold.load_deeph_pack_system(pre)
+    catch err
+        routing["selected_mode"] = "wannier"
+        routing["reason"] = "symmetry_inspection_unavailable_fallback_wannier"
+        routing["inspection_note"] = first(sprint(showerror, err), 200)
+        return "wannier", routing, nothing, nothing
+    end
+    meta, H_R_pu, S_R_pu = loaded
+    sym_rep = PrimitiveUnfold.analyze_translational_symmetry(meta, H_R_pu, S_R_pu; tol_H=tol_H)
+    routing["symmetry_audit"] = _sym_report_to_dict(sym_rep)
+
+    if has_explicit_target
+        routing["selected_mode"] = "wannier"
+        routing["reason"] = "explicit_user_target_preserved_in_wannier_mode"
+        return "wannier", routing, loaded, sym_rep
+    end
+
+    if sym_rep.is_pristine && sym_rep.n_cells >= 2
+        routing["selected_mode"] = "primitive-unfold"
+        routing["reason"] = "pristine_periodic_supercell_N_cells_$(sym_rep.n_cells)_routed_to_primitive_unfold"
+        return "primitive-unfold", routing, loaded, sym_rep
+    end
+
+    if !sym_rep.is_pristine && length(meta.elements) >= 16
+        audit = DefectExtract.detect_defect_and_host_sublattice(meta, H_R_pu, S_R_pu; tol_H=tol_H)
+        routing["defect_audit"] = Dict{String,Any}(
+            "defect_type" => String(audit.defect_type),
+            "has_host_lattice" => audit.has_host_lattice,
+            "host_n_cells" => audit.n_cells,
+            "host_match_frac" => audit.host_match_fraction,
+            "n_defects" => length(audit.defect_sites),
+        )
+        if audit.has_host_lattice && !isempty(audit.defect_sites) && audit.host_match_fraction >= 0.85
+            ef_probe = something(get(opts, "fermi_energy_eV", meta.fermi_energy_eV), 0.0)
+            man = try
+                DefectExtract.extract_defect_manifold(meta, H_R_pu, S_R_pu, audit; ef=ef_probe, n_probe=min(24, sum(meta.counts)))
+            catch
+                nothing
+            end
+            if !isnothing(man) && !isempty(man.defect_probe_positions)
+                routing["selected_mode"] = "defect-extract"
+                routing["reason"] = "localized_midgap_defect_detected_$(length(man.defect_probe_positions))_states"
+                return "defect-extract", routing, loaded, (sym_rep, audit, man)
+            end
+        end
+    end
+
+    routing["selected_mode"] = "wannier"
+    routing["reason"] = sym_rep.status == :already_primitive ?
+        "already_primitive_cell_routed_to_wannier" :
+        "general_non_periodic_or_moire_system_routed_to_wannier"
+    return "wannier", routing, loaded, sym_rep
+end
+
+function _run_primitive_unfold_mode(pre::AbstractString, out::AbstractString, cli, opts::AbstractDict,
+                                    d, report::Dict{String,Any}, state::Dict{Symbol,Any};
+                                    tol_H::Float64=1e-4, loaded=nothing, sym_rep_in=nothing, start::Float64=time())
+    t0 = time()
+    meta, H_R, S_R = isnothing(loaded) ? PrimitiveUnfold.load_deeph_pack_system(pre) : loaded
+    sym_rep = isnothing(sym_rep_in) ? PrimitiveUnfold.analyze_translational_symmetry(meta, H_R, S_R; tol_H=tol_H) : sym_rep_in
+    sym_dict = _sym_report_to_dict(sym_rep)
+    report["execution_mode"] = "primitive-unfold"
+    report["primitive_unfold"] = sym_dict
+    if !sym_rep.is_pristine
+        open(f -> JSON.print(f, sym_dict, 2), joinpath(out, "primitive_symmetry.json"), "w")
+        error("[ERR_SYMMETRY_BROKEN] Primitive unfolding strictly refused: $(sym_rep.reason) " *
+              "(status=$(sym_rep.status), max_H_err=$(sym_rep.max_H_err_eV) eV, max_S_err=$(sym_rep.max_S_err)). " *
+              "Use --mode defect-extract for localized defect supercells or --mode wannier for general/moire cells.")
+    end
+
+    pm = PrimitiveUnfold.collapse_to_primitive(meta, H_R, S_R; tol_H=tol_H)
+    p_axes = report["input_validation"]["periodic_axes"]
+    nb_pc = sum(pm.meta_pc.counts)
+    kpath = high_symmetry_kpath(pm.meta_pc.B, p_axes; n_ao=nb_pc)
+    n_kp = length(kpath.kpoints)
+    E_pc_path = Matrix{Float64}(undef, nb_pc, n_kp)
+    for (ik, kp) in enumerate(kpath.kpoints)
+        H_p = PrimitiveUnfold.assemble_bloch(pm.H_pc, kp; dense=true)
+        S_p = PrimitiveUnfold.assemble_bloch(pm.S_pc, kp; dense=true)
+        E_pc_path[:, ik] .= Float64.(eigvals(Hermitian(H_p), Hermitian(S_p)))
+    end
+
+    # Spot-check exact supercell vs primitive band parity at 2 representative k-points near Ef
+    ef_chk = something(get(opts, "fermi_energy_eV", meta.fermi_energy_eV), 0.0)
+    spot_kps = [Float64[0.0, 0.0, 0.0], Float64[0.25, 0.125, 0.0]]
+    diffs_meV = Float64[]
+    ku_sum_err = 0.0
+    for kp in spot_kps
+        k_sc = PrimitiveUnfold.fold_kpoint(pm.M, kp)
+        H_p = PrimitiveUnfold.assemble_bloch(pm.H_pc, kp; dense=true)
+        S_p = PrimitiveUnfold.assemble_bloch(pm.S_pc, kp; dense=true)
+        e_p = Float64.(eigvals(Hermitian(H_p), Hermitian(S_p)))
+
+        H_sc = PrimitiveUnfold.assemble_bloch(H_R, k_sc; dense=(d.n <= 512))
+        S_sc = PrimitiveUnfold.assemble_bloch(S_R, k_sc; dense=(d.n <= 512))
+        if d.n <= 512
+            F_sc = eigen(Hermitian(Matrix(H_sc)), Hermitian(Matrix(S_sc)))
+            e_sc = Float64.(F_sc.values)
+            C_sc = Matrix{ComplexF64}(F_sc.vectors)
+            w_ku = PrimitiveUnfold.unfold_spectral_weights(C_sc, S_sc, pm, kp; method=:projector)
+            ku_sum_err = max(ku_sum_err, abs(sum(w_ku) - nb_pc))
+            # Compare every primitive eigenvalue to nearest folded supercell eigenvalue
+            for ev in e_p
+                push!(diffs_meV, 1000.0 * minimum(abs.(e_sc .- ev)))
+            end
+        else
+            nb_chk = min(24, d.n - 2)
+            e_sc, _ = job.near_fermi(H_sc, S_sc, ef_chk, nb_chk; dense=false)
+            # Compare primitive eigenvalues strictly inside the solved supercell energy bracket
+            e_lo, e_hi = minimum(e_sc) + 0.05, maximum(e_sc) - 0.05
+            e_p_in = filter(x -> e_lo <= x <= e_hi, e_p)
+            for ev in e_p_in
+                push!(diffs_meV, 1000.0 * minimum(abs.(e_sc .- ev)))
+            end
+        end
+    end
+    parity_rms_meV = isempty(diffs_meV) ? 0.0 : sqrt(sum(abs2, diffs_meV) / length(diffs_meV))
+    parity_max_meV = isempty(diffs_meV) ? 0.0 : maximum(diffs_meV)
+    tol_meV = Float64(get(opts, "tolerance_meV", 5.0))
+
+    # Write deliverables
+    open(f -> JSON.print(f, sym_dict, 2), joinpath(out, "primitive_symmetry.json"), "w")
+    open(joinpath(out, "primitive_bands.csv"), "w") do io
+        println(io, "k_index,s_dist,kx,ky,kz," * join(["band_$b" for b in 1:nb_pc], ","))
+        for (ik, kp) in enumerate(kpath.kpoints)
+            println(io, "$ik,$(kpath.s_dist[ik]),$(kp[1]),$(kp[2]),$(kp[3])," *
+                    join([string(E_pc_path[b, ik]) for b in 1:nb_pc], ","))
+        end
+    end
+    pu_rep = Dict{String,Any}(
+        "mode" => "primitive-unfold",
+        "symmetry" => sym_dict,
+        "n_ao_supercell" => d.n,
+        "n_ao_primitive" => nb_pc,
+        "compression_ratio" => Float64(sym_rep.n_cells),
+        "n_kpath_points" => n_kp,
+        "kpath_name" => kpath.path_name,
+        "parity_rms_meV" => parity_rms_meV,
+        "parity_max_meV" => parity_max_meV,
+        "ku_sum_rule_err" => ku_sum_err,
+        "elapsed_seconds" => time() - t0,
+    )
+    open(f -> JSON.print(f, pu_rep, 2), joinpath(out, "primitive_unfold_report.json"), "w")
+
+    passed = parity_rms_meV <= tol_meV
+    reasons = passed ? String[] : ["Primitive vs supercell parity RMS $(round(parity_rms_meV; digits=4)) meV > $(tol_meV) meV"]
+    report["primitive_unfold"] = pu_rep
+    report["input_dimension"] = d.n
+    report["model_dimension"] = nb_pc
+    report["dimension_ratio"] = d.n / nb_pc
+    report["fermi_energy_eV"] = ef_chk
+    report["elapsed_seconds"] = time() - start
+    report["required_files"] = ["primitive_unfold_report.json", "primitive_symmetry.json", "primitive_bands.csv"]
+    report["mode_quality"] = Dict{String,Any}(
+        "status" => passed ? "passed" : "failed",
+        "tolerance_meV" => tol_meV,
+        "parity_rms_meV" => parity_rms_meV,
+        "parity_max_meV" => parity_max_meV,
+        "compression_ratio" => Float64(sym_rep.n_cells),
+        "reasons" => reasons,
+    )
+    return report
+end
+
+function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli, opts::AbstractDict,
+                                  d, report::Dict{String,Any}, state::Dict{Symbol,Any};
+                                  tol_H::Float64=1e-4, loaded=nothing, cached_defect=nothing, start::Float64=time())
+    t0 = time()
+    meta, H_R, S_R = isnothing(loaded) ? PrimitiveUnfold.load_deeph_pack_system(pre) : loaded
+    audit = if !isnothing(cached_defect) && cached_defect isa Tuple && length(cached_defect) >= 2
+        cached_defect[2]
+    else
+        DefectExtract.detect_defect_and_host_sublattice(meta, H_R, S_R; tol_H=tol_H)
+    end
+    report["execution_mode"] = "defect-extract"
+    if audit.is_pristine
+        error("[ERR_NO_DEFECT_STATES] System is a pristine periodic supercell (N_cells=$(audit.n_cells)); " *
+              "use --mode primitive-unfold or --mode auto instead of --mode defect-extract.")
+    end
+    ef_use = something(get(opts, "fermi_energy_eV", meta.fermi_energy_eV), 0.0)
+    n_probe = Int(get(opts, "defect_n_probe", min(24, d.n)))
+    manifold = if !isnothing(cached_defect) && cached_defect isa Tuple && length(cached_defect) >= 3
+        cached_defect[3]
+    else
+        DefectExtract.extract_defect_manifold(meta, H_R, S_R, audit; ef=ef_use, n_probe=n_probe)
+    end
+    if isempty(manifold.defect_probe_positions)
+        error("[ERR_NO_DEFECT_STATES] No localized mid-gap defect states detected around Ef=$ef_use eV (defect_type=$(audit.defect_type)).")
+    end
+
+    p_axes = report["input_validation"]["periodic_axes"]
+    def_mesh = haskey(opts, "kmesh") ? Int.(opts["kmesh"]) : (count(p_axes) >= 3 ? [3, 3, 3] : [3, 3, 1])
+    tb = DefectExtract.build_defect_tb_model(meta, H_R, S_R, audit, manifold; kmesh=def_mesh)
+    DefectExtract.write_defect_hr(joinpath(out, "defect_hr.dat"), tb)
+    cp(joinpath(out, "defect_hr.dat"), joinpath(out, "wannier90_hr.dat"); force=true)
+
+    kp_sc = high_symmetry_kpath(meta.B, p_axes; n_ao=d.n)
+    step_sc = max(1, length(kp_sc.kpoints) ÷ 12)
+    sel_sc = unique(vcat(collect(1:step_sc:length(kp_sc.kpoints)), [length(kp_sc.kpoints)]))
+    kpath_sc_frac = reduce(hcat, [Float64.(kp_sc.kpoints[i]) for i in sel_sc])
+    kpath_sc_dist = Float64[kp_sc.s_dist[i] for i in sel_sc]
+    ov = DefectExtract.verify_defect_tb_overlay(meta, H_R, S_R, manifold, tb, kpath_sc_frac, kpath_sc_dist; audit=audit)
+    open(joinpath(out, "defect_overlay.csv"), "w") do io
+        println(io, "k_index,s_dist,kx,ky,kz,band_idx,E_ao_eV,E_tb_eV,err_meV")
+        for ik in 1:size(ov.kpath_frac, 2)
+            kv = ov.kpath_frac[:, ik]
+            for b in 1:size(ov.E_tb_eV, 1)
+                e_ao = ov.E_ao_eV[b, ik]
+                e_tb = ov.E_tb_eV[b, ik]
+                println(io, "$ik,$(ov.kpath_dist[ik]),$(kv[1]),$(kv[2]),$(kv[3]),$b,$e_ao,$e_tb,$(1000.0 * abs(e_tb - e_ao))")
+            end
+        end
+    end
+
+    req_files = ["defect_hr.dat", "wannier90_hr.dat", "defect_overlay.csv", "defect_extract_report.json"]
+    unfold_info = Dict{String,Any}("performed" => false)
+    if audit.has_host_lattice
+        try
+            kp_p = high_symmetry_kpath(audit.B_pc, p_axes; n_ao=sum(audit.host_counts))
+            # Subsample host k-path to keep CLI latency crisp while covering full BZ segments
+            step_k = max(1, length(kp_p.kpoints) ÷ 16)
+            sel_k = unique(vcat(collect(1:step_k:length(kp_p.kpoints)), [length(kp_p.kpoints)]))
+            kpath_p_frac = reduce(hcat, [Float64.(kp_p.kpoints[i]) for i in sel_k])
+            kpath_p_dist = Float64[kp_p.s_dist[i] for i in sel_k]
+            unf = DefectExtract.compute_defect_unfolded_spectrum(
+                meta, H_R, S_R, audit, kpath_p_frac, kpath_p_dist;
+                ef=ef_use, n_bands=min(24, d.n),
+            )
+            open(joinpath(out, "defect_unfolded.csv"), "w") do io
+                println(io, "k_index,s_dist,kp_x,kp_y,kp_z,band_idx,E_eV,weight_W")
+                for ik in 1:size(unf.kpath_p_frac, 2)
+                    kp = unf.kpath_p_frac[:, ik]
+                    for b in eachindex(unf.energies[ik])
+                        println(io, "$ik,$(unf.kpath_p_dist[ik]),$(kp[1]),$(kp[2]),$(kp[3]),$b,$(unf.energies[ik][b]),$(unf.weights[ik][b])")
+                    end
+                end
+            end
+            push!(req_files, "defect_unfolded.csv")
+            unfold_info = Dict{String,Any}(
+                "performed" => true,
+                "n_kpath_points" => size(unf.kpath_p_frac, 2),
+                "mean_defect_weight" => unf.mean_defect_weight,
+                "max_host_weight" => unf.max_host_weight,
+            )
+        catch err
+            unfold_info = Dict{String,Any}("performed" => false, "warning" => first(sprint(showerror, err), 200))
+        end
+    end
+
+    nw_def = length(manifold.defect_probe_positions)
+    tol_meV = Float64(get(opts, "tolerance_meV", 10.0))
+    passed = ov.rms_meV <= tol_meV
+    reasons = passed ? String[] : ["Defect TB overlay RMS $(round(ov.rms_meV; digits=4)) meV > $(tol_meV) meV"]
+
+    def_rep = Dict{String,Any}(
+        "mode" => "defect-extract",
+        "defect_type" => String(audit.defect_type),
+        "has_host_lattice" => audit.has_host_lattice,
+        "host_n_cells" => audit.n_cells,
+        "host_match_frac" => audit.host_match_fraction,
+        "n_defects" => length(audit.defect_sites),
+        "defect_center_cart_A" => collect(audit.defect_center_cart),
+        "n_defect_states" => nw_def,
+        "defect_energies_gamma_eV" => collect(manifold.defect_energies_gamma_eV),
+        "kmesh" => def_mesh,
+        "min_subspace_sv" => tb.sigma_min_gauge,
+        "overlay_rms_meV" => ov.rms_meV,
+        "overlay_max_meV" => ov.max_meV,
+        "compression_ratio" => d.n / nw_def,
+        "host_bz_unfolding" => unfold_info,
+        "elapsed_seconds" => time() - t0,
+    )
+    open(f -> JSON.print(f, def_rep, 2), joinpath(out, "defect_extract_report.json"), "w")
+
+    report["defect_extract"] = def_rep
+    report["input_dimension"] = d.n
+    report["model_dimension"] = nw_def
+    report["dimension_ratio"] = d.n / nw_def
+    report["fermi_energy_eV"] = ef_use
+    report["elapsed_seconds"] = time() - start
+    report["required_files"] = req_files
+    report["mode_quality"] = Dict{String,Any}(
+        "status" => passed ? "passed" : "failed",
+        "tolerance_meV" => tol_meV,
+        "overlay_rms_meV" => ov.rms_meV,
+        "overlay_max_meV" => ov.max_meV,
+        "n_defect_states" => nw_def,
+        "reasons" => reasons,
+    )
+    return report
+end
+
+function _resolve_solver_precision(cli, opts::AbstractDict, backend::AbstractString,
+                                   lu_mem_gb::Float64, ram_budget_gb::Float64)
+    req = something(
+        hasproperty(cli, :solver_precision) ? cli.solver_precision : nothing,
+        String(get(opts, "solver_precision", DEFAULT_SOLVER_PRECISION)),
+    )
+    avail_gb = max(1.0, Float64(Sys.free_memory()) / (1024.0^3))
+    thr_env = strip(get(ENV, "AW_AUTO_RAM_RELIEF_THRESHOLD_GB", ""))
+    thr_gb = !isempty(thr_env) ? something(tryparse(Float64, thr_env), 0.40 * avail_gb) : 0.40 * min(ram_budget_gb, avail_gb)
+
+    eff = if backend != "sparse_interior"
+        :fp64
+    elseif req == "fp64"
+        :fp64
+    elseif req == "fp32-ir"
+        :fp32_ir
+    elseif req == "fp32-ir-gmres"
+        :fp32_ir_gmres
+    elseif req == "auto-ram-relief"
+        lu_mem_gb >= thr_gb ? :fp32_ir_gmres : :fp64
+    else
+        :fp64
+    end
+
+    info = Dict{String,Any}(
+        "requested" => req,
+        "effective" => String(eff),
+        "backend" => backend,
+        "lu_mem_est_gb" => round(lu_mem_gb; digits=4),
+        "avail_ram_gb" => round(avail_gb; digits=2),
+        "auto_threshold_gb" => round(thr_gb; digits=2),
+        "kpoints_solved" => 0,
+        "fallbacks_triggered" => 0,
+        "fallback_reasons" => String[],
+    )
+    return eff, info
+end
+
+function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Float64, nb::Int,
+                                          mesh::Vector{Int}, directory, trs::Bool,
+                                          eff_prec::Symbol, out::AbstractString,
+                                          sp_info::Dict{String,Any})
+    t0 = time()
+    cache_dir = if !isnothing(directory)
+        directory
+    else
+        cdir = joinpath(out, "temp", "mp_eigen_cache")
+        mkpath(cdir)
+        cfg["eigen_cache_dir"] = cdir
+        cdir
+    end
+    ks = kmesh.constructmeshkpts(mesh)
+    nk = size(ks, 2)
+
+    # Canonical TRS grouping
+    seen = Set{NTuple{3,Int}}()
+    unique_ks = Int[]
+    for ik in 1:nk
+        kv = ks[:, ik]
+        k1 = IncrementalWannier._iw_k_key(kv)
+        if trs
+            k2 = IncrementalWannier._iw_k_key(-kv)
+            if k2 in seen
+                continue
+            end
+        end
+        push!(seen, k1)
+        push!(unique_ks, ik)
+    end
+
+    n_solved = 0
+    n_fb = 0
+    fb_reasons = String[]
+    max_eig_res = 0.0
+    max_lin_res = 0.0
+    peak_lu = 0
+
+    for ik in unique_ks
+        kv = ks[:, ik]
+        job.cached_eigenpairs(cache_dir, kv, eff_ef, nb, false; trs=trs) do
+            H_k = job.bloch_sparse(d.H, kv)
+            S_k = job.bloch_sparse(d.S, kv)
+            e, c, mp_info = if nb <= d.n - 2
+                job.near_fermi_mixed_precision(
+                    H_k, S_k, eff_ef, nb;
+                    mode=eff_prec, eig_tol=1e-8, allow_fallback=true,
+                )
+            else
+                e_d, c_d = job.near_fermi(H_k, S_k, eff_ef, nb; dense=true)
+                (e_d, c_d, Dict{String,Any}("fallback_triggered" => true, "fallback_reason" => "nb_ge_n_minus_1_dense_fallback", "final_eig_res" => 0.0, "max_linear_res" => 0.0, "lu_peak_bytes" => 0))
+            end
+            n_solved += 1
+            if Bool(get(mp_info, "fallback_triggered", false))
+                n_fb += 1
+                r = String(get(mp_info, "fallback_reason", ""))
+                !isempty(r) && push!(fb_reasons, r)
+            end
+            max_eig_res = max(max_eig_res, Float64(get(mp_info, "final_eig_res", 0.0)))
+            max_lin_res = max(max_lin_res, Float64(get(mp_info, "max_linear_res", 0.0)))
+            peak_lu = max(peak_lu, Int(get(mp_info, "lu_peak_bytes", 0)))
+            (e, c)
+        end
+    end
+
+    sp_info["cache_dir"] = cache_dir
+    sp_info["kpoints_solved"] = n_solved
+    sp_info["fallbacks_triggered"] = n_fb
+    sp_info["fallback_reasons"] = unique(fb_reasons)
+    sp_info["max_eig_residual"] = max_eig_res
+    sp_info["max_linear_res"] = max_lin_res
+    sp_info["peak_lu_bytes"] = peak_lu
+    sp_info["solve_seconds"] = time() - t0
+    return cache_dir
+end
+
+function _export_csr_h5(path::AbstractString, H_k::SparseMatrixCSC{ComplexF64,Int},
+                        S_k::SparseMatrixCSC{ComplexF64,Int}, ef::Float64, nb::Int)
+    n = size(H_k, 1)
+    # Transpose CSC of Hermitian matrix = CSR of complex conjugate -> take conj(nzval) for exact CSR!
+    Ht = SparseMatrixCSC{ComplexF64,Int}(transpose(H_k))
+    St = SparseMatrixCSC{ComplexF64,Int}(transpose(S_k))
+    h5open(path, "w") do f
+        f["n"] = Int64(n)
+        f["ef"] = Float64(ef)
+        f["nb"] = Int64(nb)
+        f["H_indptr"] = Int32.(Ht.colptr .- 1)
+        f["H_indices"] = Int32.(Ht.rowval .- 1)
+        f["H_data"] = ComplexF64.(Ht.nzval)
+        f["S_indptr"] = Int32.(St.colptr .- 1)
+        f["S_indices"] = Int32.(St.rowval .- 1)
+        f["S_data"] = ComplexF64.(St.nzval)
+    end
+    return path
+end
+
+function _run_distributed_solve_into_cache!(d, cfg::Dict{String,Any}, cli, opts::AbstractDict,
+                                            eff_ef::Float64, nb::Int, mesh::Vector{Int},
+                                            directory, trs::Bool, out::AbstractString,
+                                            report::Dict{String,Any})
+    t0 = time()
+    nodes = Int(something(hasproperty(cli, :distributed_nodes) ? cli.distributed_nodes : nothing,
+                          get(opts, "distributed_nodes", 1)))
+    rpn = Int(something(hasproperty(cli, :distributed_ranks_per_node) ? cli.distributed_ranks_per_node : nothing,
+                        get(opts, "distributed_ranks_per_node", 4)))
+    dsolver = String(something(hasproperty(cli, :distributed_solver) ? cli.distributed_solver : nothing,
+                               get(opts, "distributed_solver", "superlu_dist")))
+    total_ranks = max(1, nodes * rpn)
+
+    cache_dir = if !isnothing(directory)
+        directory
+    else
+        cdir = joinpath(out, "temp", "dist_eigen_cache")
+        mkpath(cdir)
+        cfg["eigen_cache_dir"] = cdir
+        cdir
+    end
+
+    ks = kmesh.constructmeshkpts(mesh)
+    nk = size(ks, 2)
+    seen = Set{NTuple{3,Int}}()
+    unique_ks = Int[]
+    for ik in 1:nk
+        kv = ks[:, ik]
+        k1 = IncrementalWannier._iw_k_key(kv)
+        if trs && (IncrementalWannier._iw_k_key(-kv) in seen)
+            continue
+        end
+        push!(seen, k1)
+        push!(unique_ks, ik)
+    end
+
+    custom_cmd = strip(get(ENV, "AW_DISTRIBUTED_CMD", ""))
+    mpirun_exe = strip(get(ENV, "AW_MPIRUN", something(Sys.which("mpirun"), Sys.which("mpiexec"), "")))
+    py_exe = strip(get(ENV, "AW_PETSC_PYTHON", get(ENV, "AW_PYTHON", something(Sys.which("python3"), ""))))
+    solver_py = joinpath(ROOT, "workflow", "petsc_slepc_solver.py")
+    hostfile = strip(get(ENV, "PBS_NODEFILE", get(ENV, "AW_MPI_HOSTFILE", "")))
+
+    n_solved = 0
+    max_res = 0.0
+    bundle_dir = joinpath(out, "temp", "dist_bundles")
+    mkpath(bundle_dir)
+
+    for ik in unique_ks
+        kv = ks[:, ik]
+        job.cached_eigenpairs(cache_dir, kv, eff_ef, nb, false; trs=trs) do
+            H_k = job.bloch_sparse(d.H, kv)
+            S_k = job.bloch_sparse(d.S, kv)
+            in_h5 = joinpath(bundle_dir, "k_$(ik)_in.h5")
+            out_h5 = joinpath(bundle_dir, "k_$(ik)_out.h5")
+            _export_csr_h5(in_h5, H_k, S_k, eff_ef, nb)
+
+            cmd = if !isempty(custom_cmd)
+                Cmd(String.(vcat(split(custom_cmd), [in_h5, out_h5, "-pc_factor_mat_solver_type", dsolver])))
+            else
+                isempty(mpirun_exe) && error("[ERR_DISTRIBUTED_SOLVE] --distributed-nodes requires mpirun/mpiexec (or AW_MPIRUN / AW_DISTRIBUTED_CMD)")
+                isempty(py_exe) && error("[ERR_DISTRIBUTED_SOLVE] --distributed-nodes requires python3 with petsc4py/slepc4py (set AW_PETSC_PYTHON)")
+                argv = String[mpirun_exe, "-np", string(total_ranks)]
+                if !isempty(hostfile) && isfile(hostfile)
+                    append!(argv, ["-hostfile", hostfile])
+                end
+                append!(argv, [py_exe, solver_py, in_h5, out_h5, "-pc_factor_mat_solver_type", dsolver])
+                Cmd(argv)
+            end
+            try
+                run(cmd)
+            catch err
+                error("[ERR_DISTRIBUTED_SOLVE] Distributed MPI solve failed on k=$ik: $(sprint(showerror, err))")
+            end
+            isfile(out_h5) || error("[ERR_DISTRIBUTED_SOLVE] Distributed solver did not write $out_h5")
+            e_raw, c_raw = h5open(out_h5, "r") do f
+                Float64.(read(f, "energy")), Matrix{ComplexF64}(read(f, "vectors"))
+            end
+            # h5py stores row-major (n, nb) -> HDF5.jl reads transposed (nb, n) if needed
+            C_mat = size(c_raw, 1) == d.n ? c_raw : Matrix{ComplexF64}(transpose(c_raw))
+            e_orth, c_orth = job.s_orthonormal_eigenpairs(e_raw, C_mat, S_k)
+            SC = S_k * c_orth
+            HC = H_k * c_orth
+            res_k = maximum(norm(@view(HC[:, j]) .- e_orth[j] .* @view(SC[:, j])) / max(norm(@view(SC[:, j])), eps()) for j in eachindex(e_orth))
+            max_res = max(max_res, res_k)
+            n_solved += 1
+            (e_orth, c_orth)
+        end
+    end
+
+    report["distributed_solve"] = Dict{String,Any}(
+        "enabled" => true,
+        "nodes" => nodes,
+        "ranks_per_node" => rpn,
+        "total_ranks" => total_ranks,
+        "solver" => dsolver,
+        "hostfile" => isempty(hostfile) ? nothing : hostfile,
+        "kpoints_solved" => n_solved,
+        "cache_dir" => cache_dir,
+        "max_residual" => max_res,
+        "wall_seconds" => time() - t0,
+    )
+    return cache_dir
+end
+
+function _run_adaptive_k_audit!(out::AbstractString, d, ef::Float64, mesh::Vector{Int}, report::Dict{String,Any})
+    t0 = time()
+    hr_path = joinpath(out, "wannier90_hr.dat")
+    isfile(hr_path) || return nothing
+    HR = _read_hr_dat_dict(hr_path)
+    lat_mat = Matrix{Float64}(2π * inv(d.B)')
+    p_axes = report["input_validation"]["periodic_axes"]
+    audit_grid = [p_axes[a] ? max(6, min(16, 2 * Int(mesh[a]))) : 1 for a in 1:3]
+    ks_audit = kmesh.constructmeshkpts(audit_grid)
+    kpts_audit = [collect(Float64, ks_audit[:, ik]) for ik in 1:size(ks_audit, 2)]
+    scored = AdaptiveKMesh.score_bz_hotspots(HR, kpts_audit, lat_mat; ef=ef)
+    n_sel = min(12, length(scored))
+    selected = AdaptiveKMesh.select_adaptive_kpoints(scored, n_sel)
+    top_spots = [Dict{String,Any}(
+        "k_frac" => collect(Float64, s["k_frac"]),
+        "score" => Float64(s["score"]),
+        "min_gap_eV" => Float64(get(s, "min_gap_eV", NaN)),
+        "berry_abs_A2" => Float64(get(s, "berry_abs_A2", 0.0)),
+        "velocity_eVA" => Float64(get(s, "velocity_eVA", 0.0)),
+    ) for s in selected[1:min(8, length(selected))]]
+
+    audit_dict = Dict{String,Any}(
+        "enabled" => true,
+        "audit_grid" => audit_grid,
+        "n_scored" => length(scored),
+        "n_selected_hotspots" => length(selected),
+        "max_score" => isempty(scored) ? 0.0 : maximum(Float64(s["score"]) for s in scored),
+        "min_gap_eV" => isempty(scored) ? NaN : minimum(Float64(get(s, "min_gap_eV", Inf)) for s in scored),
+        "max_berry_abs_A2" => isempty(scored) ? 0.0 : maximum(abs(Float64(get(s, "berry_abs_A2", 0.0))) for s in scored),
+        "max_velocity_eVA" => isempty(scored) ? 0.0 : maximum(Float64(get(s, "velocity_eVA", 0.0)) for s in scored),
+        "top_hotspots" => top_spots,
+        "elapsed_seconds" => time() - t0,
+    )
+    open(f -> JSON.print(f, audit_dict, 2), joinpath(out, "adaptive_k_audit.json"), "w")
+    report["adaptive_k_audit"] = audit_dict
+    return audit_dict
+end
+
+function _load_incremental_reference(ref_dir::AbstractString, d_new, mesh_new::Vector{Int},
+                                     nb_new::Int, eff_ef::Float64, trs::Bool)
+    isdir(ref_dir) || error("[ERR_INCREMENTAL_REF] Reference model directory not found: $ref_dir")
+    ref_rep_path = joinpath(ref_dir, "report.json")
+    ref_u_path = joinpath(ref_dir, "U_optimized.h5")
+    isfile(ref_rep_path) || error("[ERR_INCREMENTAL_REF] Missing report.json in reference directory: $ref_dir")
+    isfile(ref_u_path) || error("[ERR_INCREMENTAL_REF] Missing U_optimized.h5 in reference directory: $ref_dir")
+
+    ref_rep = JSON.parsefile(ref_rep_path)
+    U_ref_arr = h5read(ref_u_path, "U_optimized")
+    nb_ref, nw_ref, nk_ref = size(U_ref_arr)
+    U_ref = [Matrix{ComplexF64}(U_ref_arr[:, :, k]) for k in 1:nk_ref]
+
+    HR_ref = isfile(joinpath(ref_dir, "wannier90_hr.dat")) ?
+             _read_hr_dat_dict(joinpath(ref_dir, "wannier90_hr.dat")) : nothing
+
+    ref_mesh = if haskey(ref_rep, "parameters") && haskey(ref_rep["parameters"], "kmesh")
+        Int.(ref_rep["parameters"]["kmesh"])
+    else
+        copy(mesh_new)
+    end
+    prod(ref_mesh) == nk_ref || error("[ERR_INCREMENTAL_REF] Reference kmesh $ref_mesh (prod=$(prod(ref_mesh))) != nk=$nk_ref")
+
+    W_ref = nothing
+    C_ref = nothing
+    wao_path = joinpath(ref_dir, "W_AO.h5")
+    if isfile(wao_path)
+        W_arr = h5read(wao_path, "W_AO")
+        if size(W_arr, 1) == d_new.n && size(W_arr, 2) == nw_ref && size(W_arr, 3) == nk_ref
+            W_ref = [Matrix{ComplexF64}(W_arr[:, :, k]) for k in 1:nk_ref]
+        end
+    end
+
+    # Try reconstructing C_ref (and W_ref if not materialized) from reference input directory
+    ref_in = String(get(ref_rep, "input", ""))
+    if (isnothing(W_ref) || isnothing(C_ref)) && !isempty(ref_in) && isdir(ref_in)
+        try
+            d_ref = solver_inputs(ref_in)
+            if d_ref.n == d_new.n
+                ks_ref = kmesh.constructmeshkpts(ref_mesh)
+                ref_ef = Float64(get(ref_rep, "fermi_energy_eV", eff_ef))
+                ref_cache = get(ref_rep, "cache", nothing)
+                E_ref_v = Vector{Vector{Float64}}(undef, nk_ref)
+                C_ref_v = Vector{Matrix{ComplexF64}}(undef, nk_ref)
+                dense_ref = d_ref.n <= 512
+                all_ok = true
+                for ik in 1:nk_ref
+                    kv = ks_ref[:, ik]
+                    e_r, c_r = job.cached_eigenpairs(ref_cache, kv, ref_ef, nb_ref, dense_ref; trs=trs) do
+                        if dense_ref
+                            H_r = Matrix(job.bloch_sparse(d_ref.H, kv))
+                            S_r = Matrix(job.bloch_sparse(d_ref.S, kv))
+                            F = eigen(Hermitian(0.5 .* (H_r .+ H_r')), Hermitian(0.5 .* (S_r .+ S_r')))
+                            ord = sortperm(abs.(Float64.(F.values) .- ref_ef))[1:min(nb_ref, d_ref.n)]
+                            sort!(ord)
+                            (Float64.(F.values[ord]), Matrix{ComplexF64}(F.vectors[:, ord]))
+                        else
+                            H_r = job.bloch_sparse(d_ref.H, kv)
+                            S_r = job.bloch_sparse(d_ref.S, kv)
+                            job.near_fermi(H_r, S_r, ref_ef, nb_ref; dense=false)
+                        end
+                    end
+                    if size(c_r, 2) >= nb_ref
+                        E_ref_v[ik] = e_r[1:nb_ref]
+                        C_ref_v[ik] = c_r[:, 1:nb_ref]
+                    else
+                        all_ok = false; break
+                    end
+                end
+                if all_ok
+                    C_ref = C_ref_v
+                    isnothing(W_ref) && (W_ref = [C_ref[ik] * U_ref[ik] for ik in 1:nk_ref])
+                end
+            end
+        catch
+        end
+    end
+
+    isnothing(W_ref) && error("[ERR_INCREMENTAL_REF] Could not load W_AO.h5 or reconstruct W_ref from $ref_dir (re-run reference with --save-w-ao or ensure reference input path is accessible)")
+    return (; ref_rep, ref_mesh, nw_ref, nb_ref, U_ref, W_ref, C_ref, HR_ref)
+end
+
+function _run_incremental_build!(pre::AbstractString, out::AbstractString, cli, opts::AbstractDict,
+                                 d, cfg::Dict{String,Any}, params::Dict{String,Any},
+                                 spec, ef::Float64, eff_ef::Float64, win, hw, mesh::Vector{Int},
+                                 directory, trs::Bool, spin::AbstractString, isspinful::Bool,
+                                 policy_cfg, report::Dict{String,Any}, state::Dict{Symbol,Any},
+                                 start::Float64)
+    t_inc0 = time()
+    ref_dir = something(
+        hasproperty(cli, :incremental_from) ? cli.incremental_from : nothing,
+        String(get(opts, "incremental_from", "")),
+    )
+    gamma = Float64(something(
+        hasproperty(cli, :gauge_anchor_gamma) ? cli.gauge_anchor_gamma : nothing,
+        get(opts, "gauge_anchor_gamma", 0.0),
+    ))
+    warm_solve = Bool(something(
+        hasproperty(cli, :warm_solve) ? cli.warm_solve : nothing,
+        get(opts, "warm_solve", true),
+    ))
+
+    ref = _load_incremental_reference(ref_dir, d, mesh, params["num_band"], eff_ef, trs)
+    mesh_use = haskey(opts, "kmesh") ? Int.(mesh) : ref.ref_mesh
+    if mesh_use != ref.ref_mesh
+        error("[ERR_INCREMENTAL_REF] Incremental kmesh $mesh_use must match reference kmesh $(ref.ref_mesh)")
+    end
+    nb_use = max(Int(params["num_band"]), ref.nb_ref)
+    nb_use = min(nb_use, d.n)
+    cfg["kmesh"] = mesh_use
+    cfg["num_band"] = nb_use
+    params["kmesh"] = mesh_use
+    params["num_band"] = nb_use
+
+    ks = kmesh.constructmeshkpts(mesh_use)
+    nk = size(ks, 2)
+    is_dense = (cfg["eigensolver"] == "dense_interior") || (d.n <= 512)
+
+    # Step 1: Eigensolve (Phase A2 warm-started incremental_solve_kmesh when warm_solve=true)
+    t_eig0 = time()
+    eig_summary = Dict{String,Any}()
+    if warm_solve
+        V_seed = !isnothing(ref.C_ref) ? ref.C_ref : ref.W_ref
+        E_new, C_new, eig_summary = IncrementalWannier.incremental_solve_kmesh(
+            d.H, d.S, ks, eff_ef, nb_use;
+            V_init_k=V_seed, trs=trs, dense=is_dense,
+            residual_tol=1e-8,
+            max_k_workers=Int(get(opts, "max_k_workers", 1)),
+        )
+        # Populate eigen cache if active
+        if !isnothing(directory)
+            for ik in 1:nk
+                job.cached_eigenpairs(() -> (E_new[ik], C_new[ik]), directory, ks[:, ik], eff_ef, nb_use, is_dense; trs=trs)
+            end
+        end
+        S_new = [job.bloch_sparse(d.S, ks[:, ik]) for ik in 1:nk]
+        solve_seconds = time() - t_eig0
+        overlap_seconds = @elapsed K_new = kmesh.get_kpoints(mesh_use, d.B, C_new, d.S, d.pos; config=cfg, deeph_dir=pre)
+        data = (; E=E_new, C=C_new, S=S_new, K=K_new, ks=ks, offset=0, full_E=E_new,
+                  solve_seconds=solve_seconds, overlap_seconds=overlap_seconds)
+    else
+        data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
+        S_new = [data.S[ik] for ik in 1:nk]
+        eig_summary = Dict{String,Any}("method" => "cold_prepare", "wall_seconds" => data.solve_seconds, "max_residual" => 0.0)
+    end
+
+    # Step 2: Determine frozen indices & selection metadata (both window and count modes)
+    subspace_mode = "ref_direct"
+    fidx = nothing
+    if !isnothing(win)
+        fidx_cand = [findall(x -> win[1] <= x <= win[2], data.E[ik]) for ik in 1:nk]
+        max_nf = maximum(length, fidx_cand)
+        if 0 < max_nf <= ref.nw_ref
+            subspace_mode = "ref_fixed_frozen"
+            fidx = fidx_cand
+        end
+    elseif !isnothing(get(opts, "target_count", nothing))
+        below_tr = if all(e -> length(e) == d.n, data.E)
+            [count(<(eff_ef), e) for e in data.E]
+        else
+            occupied_below_all(d.H, d.S, data.ks, data.E, eff_ef; bloch_fn=job.bloch_sparse)
+        end
+        n_occ = Int(round(median(below_tr)))
+        tc = Int(opts["target_count"])
+        bands_rng = if haskey(ref.ref_rep, "selection") && haskey(ref.ref_rep["selection"], "bands")
+            bs = Int.(ref.ref_rep["selection"]["bands"])
+            first(bs):last(bs)
+        elseif tc > 0 && tc <= n_occ
+            (n_occ - tc + 1):n_occ
+        else
+            lo_b = max(1, n_occ - div(abs(tc), 2) + 1)
+            lo_b:min(d.n, lo_b + abs(tc) - 1)
+        end
+        cfg["selection"] = Dict{String,Any}("bands" => bands_rng)
+        fidx_cand = [begin
+            off_k = below_tr[ik] - count(<(eff_ef), data.E[ik])
+            filter(i -> 1 <= i <= length(data.E[ik]), collect(bands_rng .- off_k))
+        end for ik in 1:nk]
+        max_nf = maximum(length, fidx_cand)
+        if 0 < max_nf <= ref.nw_ref
+            subspace_mode = "ref_fixed_frozen"
+            fidx = fidx_cand
+        end
+    end
+
+    # Step 3: Matrix-free S-metric Incremental Wannierization
+    t_wan0 = time()
+    U_new, W_new, HR_new, iw_rep = IncrementalWannier.incremental_wannierize(
+        data.K, data.E, data.C, [data.S[ik] for ik in 1:nk], ref.W_ref, data.ks, mesh_use;
+        HR_ref=ref.HR_ref,
+        subspace_mode=subspace_mode,
+        frozen_indices=fidx,
+        gamma=gamma,
+        spread_form="log",
+        iterations=Int(get(opts, "mlwf_iterations", 1000)),
+        g_tol=Float64(get(opts, "mlwf_g_tol", 1e-6)),
+        seconds=Float64(get(opts, "mlwf_seconds", 180.0)),
+    )
+    wan_seconds = time() - t_wan0
+
+    if isnothing(U_new) || Bool(get(iw_rep, "used_cold_fallback", false))
+        report["incremental"] = Dict{String,Any}(
+            "enabled" => true,
+            "ref_dir" => ref_dir,
+            "gamma" => gamma,
+            "warm_solve" => warm_solve,
+            "used_cold_fallback" => true,
+            "fallback_reason" => String(get(iw_rep, "fallback_reason", "low_subspace_fidelity")),
+            "eigensolve" => eig_summary,
+            "wannier_seconds" => wan_seconds,
+        )
+        return false
+    end
+
+    nw = ref.nw_ref
+    # Materialize standard deliverables into `out`
+    U_arr = Array{ComplexF64,3}(undef, size(U_new[1], 1), nw, nk)
+    for ik in 1:nk
+        U_arr[:, :, ik] .= U_new[ik]
+    end
+    h5open(joinpath(out, "U_optimized.h5"), "w") do f
+        f["U_optimized"] = U_arr
+    end
+    _write_hr_dict_dat(joinpath(out, "wannier90_hr.dat"), HR_new;
+                       header="AutoWannier incremental wannier90_hr.dat (gamma=$gamma)")
+    _materialize_winner_deliverables!(out, d, data, mesh_use, report;
+                                      policy_cfg=policy_cfg, pre=pre, cache_dir=directory,
+                                      trs=trs, chosen_cfg=cfg, win=win, ef=ef, spin_mode=spin)
+
+    # Evaluate exact AO reference band accuracy (k-path or holdout)
+    p_axes = report["input_validation"]["periodic_axes"]
+    kpath_meta = high_symmetry_kpath(d.B, p_axes; n_ao=d.n)
+    val_pts = kpath_meta.kpoints
+    ref_seconds = @elapsed (ref_target, ref_ef2, ref_full) = reference_spectra(
+        d, val_pts, eff_ef, hw, cfg, (d.n <= 256 ? nothing : directory);
+        trs=trs, dense=is_dense, win=win, true_ef=ef,
+    )
+    win_json = isnothing(win) ? nothing : [win[1], win[2]]
+    open(io -> JSON.print(io, (; points=val_pts, ref=ref_target, ef=eff_ef, true_ef=ef, hw=hw,
+                               window=win_json, ref_ef2=ref_ef2, ref_full=ref_full,
+                               evaluation_set="high_symmetry_kpath",
+                               path_name=kpath_meta.path_name,
+                               tick_labels=kpath_meta.tick_labels,
+                               tick_positions=kpath_meta.tick_positions,
+                               s_dist=kpath_meta.s_dist,
+                               evaluation=get(opts, "evaluation", Dict()))),
+         joinpath(out, "reference.json"), "w")
+    metrics = FewbandScore.score_directory(out, "wannier90_hr.dat"; write_metrics=true)
+    merge!(report, metrics)
+
+    # Write minimal candidates_summary.json for CLI contract completeness
+    cand_sum = Dict{String,Any}(
+        "chosen_candidate_id" => "incremental_nw$(nw)",
+        "chosen_num_wann" => nw,
+        "selection_rationale" => "Incremental Wannierization from $ref_dir (gamma=$gamma)",
+        "candidates" => [merge(Dict{String,Any}("id" => "incremental_nw$(nw)", "num_wann" => nw, "phase" => "incremental"), metrics)],
+        "failed_candidates" => Any[],
+    )
+    open(f -> JSON.print(f, cand_sum, 2), joinpath(out, "candidates_summary.json"), "w")
+
+    cont = get(iw_rep, "continuity", Dict{String,Any}())
+    sub_r = get(iw_rep, "subspace", Dict{String,Any}())
+    report["incremental"] = Dict{String,Any}(
+        "enabled" => true,
+        "ref_dir" => ref_dir,
+        "gamma" => isfinite(gamma) ? gamma : "Inf",
+        "warm_solve" => warm_solve,
+        "subspace_mode" => subspace_mode,
+        "used_cold_fallback" => false,
+        "min_sv" => Float64(get(sub_r, "min_raw_projection_sv", get(iw_rep, "min_sv", NaN))),
+        "Omega" => Float64(get(iw_rep, "Omega", NaN)),
+        "iterations" => Int(get(iw_rep, "iterations", 0)),
+        "continuity" => cont,
+        "eigensolve" => Dict{String,Any}(k => v for (k, v) in eig_summary if k != "per_k"),
+        "wannier_seconds" => wan_seconds,
+        "total_incremental_seconds" => time() - t_inc0,
+    )
+
+    if (hasproperty(cli, :adaptive_k_audit) && cli.adaptive_k_audit === true) || Bool(get(opts, "adaptive_k_audit", false))
+        _run_adaptive_k_audit!(out, d, ef, mesh_use, report)
+    end
+
+    merge!(report, Dict(
+        "execution_mode" => "wannier",
+        "fermi_energy_eV" => ef,
+        "input_dimension" => d.n,
+        "model_dimension" => nw,
+        "target_policy" => "incremental_s_metric",
+        "max_target_count" => isnothing(fidx) ? nw : maximum(length, fidx),
+        "dimension_ratio" => d.n / nw,
+        "elapsed_seconds" => time() - start,
+        "peak_julia_rss_bytes" => Sys.maxrss(),
+        "solve_seconds" => data.solve_seconds,
+        "overlap_seconds" => data.overlap_seconds,
+        "reference_seconds" => ref_seconds,
+    ))
+    return true
+end
+
 function build(pre_in, out, cli, report, state)
     start = time()
     pre = pre_in
@@ -1680,6 +2710,24 @@ function build(pre_in, out, cli, report, state)
             report["cli_overrides"] = sort!(collect(keys(cli.overrides)))
         end
         report["config"] = Dict("path" => path, "source" => source)
+        # A4 Automatic Physical-Goal Mode Routing (--mode auto|wannier|primitive-unfold|defect-extract)
+        unfold_tol_H = Float64(something(
+            hasproperty(cli, :unfold_tol_H) ? cli.unfold_tol_H : nothing,
+            get(opts, "unfold_tol_H", 1e-4),
+        ))
+        eff_mode, routing_info, routed_loaded, routed_sym = _resolve_mode_routing(pre, cli, opts, d; tol_H=unfold_tol_H)
+        report["mode_routing"] = routing_info
+        report["execution_mode"] = eff_mode
+        if eff_mode == "primitive-unfold"
+            return _run_primitive_unfold_mode(pre, out, cli, opts, d, report, state;
+                                              tol_H=unfold_tol_H, loaded=routed_loaded,
+                                              sym_rep_in=(routed_sym isa PrimitiveUnfold.SymmetryReport ? routed_sym : nothing),
+                                              start=start)
+        elseif eff_mode == "defect-extract"
+            return _run_defect_extract_mode(pre, out, cli, opts, d, report, state;
+                                            tol_H=unfold_tol_H, loaded=routed_loaded,
+                                            cached_defect=routed_sym, start=start)
+        end
         spin, coupling = detect_spin_mode(d)
         report["spin_mode"] = spin
         report["spin_coupling_max_eV"] = coupling
@@ -1899,6 +2947,34 @@ function build(pre_in, out, cli, report, state)
             report["overlap_mode"] = get(cfg, "overlap_mode", "midpoint")
         end
         Random.seed!(1206)
+        # Rank 8 Mixed-Precision Sparse Solver (--solver-precision fp64|fp32-ir|fp32-ir-gmres|auto-ram-relief)
+        eff_prec, sp_info = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb)
+        report["solver_precision"] = sp_info
+
+        # N4 Distributed MPI PETSc/SLEPc Solve Entry (--distributed-nodes <N>)
+        has_dist = (!isnothing(hasproperty(cli, :distributed_nodes) ? cli.distributed_nodes : nothing)) ||
+                   haskey(opts, "distributed_nodes")
+        if has_dist
+            directory = _run_distributed_solve_into_cache!(d, cfg, cli, opts, eff_ef, params["num_band"],
+                                                           Int.(mesh), directory, trs, out, report)
+            report["cache"] = directory
+        end
+
+        # A1 Production Incremental Wannierization (--incremental-from <ref_dir>)
+        has_inc = (!isnothing(hasproperty(cli, :incremental_from) ? cli.incremental_from : nothing)) ||
+                  haskey(opts, "incremental_from")
+        if has_inc
+            inc_done = _run_incremental_build!(pre, out, cli, opts, d, cfg, params, spec, ef, eff_ef,
+                                               win, hw, Int.(mesh), directory, trs, spin, isspinful,
+                                               policy_cfg, report, state, start)
+            inc_done && return report
+        end
+
+        if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+            directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, params["num_band"],
+                                                         Int.(mesh), directory, trs, eff_prec, out, sp_info)
+            report["cache"] = directory
+        end
         data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
         function brackets_train(ik)
             e = data.E[ik]
@@ -3340,6 +4416,9 @@ function build(pre_in, out, cli, report, state)
                                  "phases_run" => phases_run,
                                  "auto_escalate" => auto_esc, "recovery_triggered" => length(phases_run) > 1),
             "position_operator" => pos_op, "position_operator_quality" => pos_qual, "position_operator_note" => pos_note))
+        if (hasproperty(cli, :adaptive_k_audit) && cli.adaptive_k_audit === true) || Bool(get(opts, "adaptive_k_audit", false))
+            _run_adaptive_k_audit!(out, d, ef, chosen_mesh, report)
+        end
         return report
     finally
         scdm_entanglement.clear_cache!()

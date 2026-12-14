@@ -12,8 +12,9 @@ Usage:
 
 Options:
   -o, --output <dir>         Output directory (required, must be empty or absent)
+  --mode <mode>              Execution mode: wannier (default) | auto | primitive-unfold | defect-extract
   --target <spec>            Target space: window:a,b (relative to Ef), abs-window:a,b,
-                             halfwidth:x, count:N, or auto
+                             halfwidth:x, count:N, defect, or auto
   --auto-target              Equivalent to --target auto
   --tolerance-meV <val>      Target RMS tolerance in meV
   --kmesh <nx,ny,nz>         k-point mesh (e.g. 6,6,1)
@@ -34,6 +35,16 @@ Options:
   --no-save-w-ao             Skip W_AO.h5 materialization (always writes w_ao_reconstruction_manifest.json)
   --benchmark-external       Run external wannier90.x SMV / Wannier.jl max_localize benchmark baselines
   --no-benchmark-external    Skip external benchmark baselines (default)
+  --incremental-from <dir>   Warm-start eigensolve & continuous Wannier gauge from a reference output dir
+  --gauge-anchor-gamma <val> Reference-frame anchor weight gamma >= 0 (or Inf) for incremental Wannierization
+  --warm-solve               Enable Phase-A2 warm-started shift-invert eigensolve (default with --incremental-from)
+  --no-warm-solve            Disable warm-started eigensolve even with --incremental-from
+  --solver-precision <mode>  Sparse solver precision: fp64 (default) | fp32-ir | fp32-ir-gmres | auto-ram-relief
+  --adaptive-k-audit         Run AdaptiveKMesh BZ hotspot audit on final Wannier model
+  --distributed-nodes <N>    Run distributed MPI PETSc/SLEPc eigensolve across N nodes into AW_EIGEN_CACHE
+  --distributed-ranks-per-node <R>  MPI ranks per node for --distributed-nodes (default: 4)
+  --distributed-solver <S>   Distributed LU backend: superlu_dist (default) | mumps | petsc
+  --unfold-tol-H <eV>        Translational H(R) tolerance in eV for primitive-unfold/auto routing (default: 1e-4)
 USAGE
     exit 2
 }

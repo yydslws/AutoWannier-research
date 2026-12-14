@@ -218,6 +218,8 @@ def main(argv=None):
     b = sub.add_parser('bands', help='interpolate bands from a finished model')
     b.add_argument('--deeph_dir', required=True)
     b.add_argument('--scdm_dir', required=True)
+    bld = sub.add_parser('build', help='unified production fewband CLI (--mode, --incremental-from, --solver-precision, --adaptive-k-audit, --distributed-nodes)')
+    bld.add_argument('fewband_args', nargs=argparse.REMAINDER, help='arguments forwarded directly to ./autowannier')
     e = sub.add_parser('evaluate', help='band errors of a finished model at off-grid k-points')
     e.add_argument('--deeph_dir', required=True)
     e.add_argument('--scdm_dir', required=True)
@@ -247,6 +249,9 @@ def main(argv=None):
             stream.write('\n')
         print(json.dumps(result['capacity_rule'],ensure_ascii=False))
         return 0
+    if a.command == 'build':
+        exe = ROOT / 'autowannier'
+        return subprocess.call([str(exe), *a.fewband_args])
     if a.command == 'select':
         from workflow.run import run as select_run
         return select_run(a)
