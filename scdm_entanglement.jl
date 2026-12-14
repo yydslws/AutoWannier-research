@@ -2,9 +2,9 @@
 The optional Lowdin-AO representation changes column selection, not the eigenproblem.
 """
 module scdm_entanglement
-using LinearAlgebra,SpecialFunctions
-using ..kmesh: foreach_k
-export weights, weighted_adjoint, construct, select_columns, select_columns_paired, frozen_indices_soc
+using LinearAlgebra, SparseArrays, SpecialFunctions
+using ..kmesh: foreach_k, k_chunks, constructmeshkpts, is_hermitian_R_dict
+export weights, weighted_adjoint, construct, select_columns, select_columns_paired, frozen_indices_soc, clear_cache!
 
 function weights(energies,kind,mu,sigma;mix=0.5)
  kind in ("isolated","erfc","gaussian","mixture") || throw(ArgumentError("Unknown SCDM kernel: $kind"))
@@ -20,21 +20,31 @@ end
 struct _LazySMul{S}
  store::S
  k::Int
+ symR::Bool
 end
+_LazySMul(store::S, k::Int) where {S} = _LazySMul{S}(store, k, is_hermitian_R_dict(store.S_R))
 function Base.:*(op::_LazySMul, C::AbstractMatrix{ComplexF64})
  kv = @view op.store.ks[:, op.k]
+ k1, k2, k3 = kv[1], kv[2], kv[3]
  Y = zeros(ComplexF64, size(C))
- for (r, v) in op.store.S_R
-  ph = cis(2π * (kv[1]*r[1] + kv[2]*r[2] + kv[3]*r[3]))
-  mul!(Y, v, C, 0.5 * ph, one(ComplexF64))
-  mul!(Y, adjoint(v), C, 0.5 * conj(ph), one(ComplexF64))
+ if op.symR
+  for (r, v) in op.store.S_R
+   ph = cis(2π * (k1*r[1] + k2*r[2] + k3*r[3]))
+   mul!(Y, v, C, ph, one(ComplexF64))
+  end
+ else
+  for (r, v) in op.store.S_R
+   ph = cis(2π * (k1*r[1] + k2*r[2] + k3*r[3]))
+   mul!(Y, v, C, 0.5 * ph, one(ComplexF64))
+   mul!(Y, adjoint(v), C, 0.5 * conj(ph), one(ComplexF64))
+  end
  end
  return Y
 end
-_overlap_for_k(overlaps, k::Int, basis::AbstractString) =
+_overlap_for_k(overlaps, k::Int, basis::AbstractString; symR::Union{Nothing,Bool}=nothing) =
  (overlaps === nothing) ? nothing :
  (basis in ("dual", "mulliken") && hasproperty(overlaps, :S_R) && hasproperty(overlaps, :ks)) ?
- _LazySMul(overlaps, k) : overlaps[k]
+ _LazySMul(overlaps, k, symR === nothing ? is_hermitian_R_dict(overlaps.S_R) : symR) : overlaps[k]
 
 function weighted_adjoint(C,w;overlap=nothing,basis="pao")
  size(C,2)==length(w) || throw(DimensionMismatch("Weights and eigenstates differ"))
@@ -55,14 +65,15 @@ function select_columns(X,nw;anchor="optimal",fixed_anchor_index=nothing,fixed_c
   fixed_columns isa AbstractVector && length(fixed_columns)==nw && length(unique(fixed_columns))==nw &&
    all(c->c isa Integer && all(x->1<=c<=size(x,2),X),fixed_columns) || throw(ArgumentError("Invalid fixed SCDM columns"))
   columns=Int.(fixed_columns)
-  score=minimum(minimum(eigvals(Hermitian(x[:,columns]'*x[:,columns]))) for x in X)
+  score=minimum(begin; A = Matrix{ComplexF64}(@view(x[:,columns])); minimum(eigvals(Hermitian(A'*A))); end for x in X)
   row=Dict("anchor_index"=>fixed_anchor_index,"columns"=>columns,"min_eigenvalue"=>score,"fixed"=>true)
   return row,Any[row]
  end
  anchors = anchor=="gamma" ? [1] : collect(eachindex(X))
  col_list = Vector{Vector{Int}}(undef, length(anchors))
  foreach_k(length(anchors)) do ia, _
-  col_list[ia] = Vector(qr(X[anchors[ia]], Val(true)).p[1:nw])
+  Xa = Matrix{ComplexF64}(X[anchors[ia]])
+  col_list[ia] = Vector{Int}(qr!(Xa, ColumnNorm()).p[1:nw])
  end
  uniq_keys = Tuple[]; key_seen = Set{Tuple}()
  for c in col_list
@@ -71,8 +82,8 @@ function select_columns(X,nw;anchor="optimal",fixed_anchor_index=nothing,fixed_c
  end
  uniq_scores = Vector{Float64}(undef, length(uniq_keys))
  foreach_k(length(uniq_keys)) do ik, _
-  cols_u = collect(uniq_keys[ik])
-  uniq_scores[ik] = minimum(minimum(eigvals(Hermitian(x[:,cols_u]'*x[:,cols_u]))) for x in X)
+  local cols_u = collect(uniq_keys[ik])
+  uniq_scores[ik] = minimum(begin; local A = Matrix{ComplexF64}(@view(x[:,cols_u])); minimum(eigvals(Hermitian(A'*A))); end for x in X)
  end
  cache = Dict{Tuple,Float64}(uniq_keys[i] => uniq_scores[i] for i in eachindex(uniq_keys))
  rows=Any[];best=nothing
@@ -203,8 +214,9 @@ end
 
 """Choose common AO columns of the completed subspace, changing only its gauge."""
 function reselect_frozen_gauge(U,C;overlaps,anchor="optimal",basis="lowdin")
+ symR = (basis in ("dual", "mulliken") && hasproperty(overlaps, :S_R)) ? is_hermitian_R_dict(overlaps.S_R) : nothing
  # Z[k] is the adjoint of the completed orthonormal-AO Wannier frame.
- Z=[U[k]'*weighted_adjoint(C[k],ones(size(C[k],2));basis=basis,overlap=_overlap_for_k(overlaps,k,basis)) for k in eachindex(U)]
+ Z=[U[k]'*weighted_adjoint(C[k],ones(size(C[k],2));basis=basis,overlap=_overlap_for_k(overlaps,k,basis;symR=symR)) for k in eachindex(U)]
  selected,candidates=select_columns(Z,size(U[1],2);anchor=anchor)
  result=Matrix{ComplexF64}[];singular=Float64[]
  for k in eachindex(U)
@@ -256,7 +268,6 @@ function block2_pivoted_columns(Xa::AbstractMatrix{ComplexF64}, pairs::Vector{Tu
  used = falses(m)
  chosen = Int[]
  sizehint!(chosen, 2 * npair)
- Q = Matrix{ComplexF64}(undef, nb, 0)
  for step in 1:npair
   best_j = 0; best_score = -1.0
   for j in 1:m
@@ -292,7 +303,7 @@ function select_columns_paired(X, nw::Int, pairs::Vector{Tuple{Int,Int}}; anchor
   columns = block2_pivoted_columns(X[a], pairs, npair)
   key = Tuple(columns)
   score = get!(cache, key) do
-   minimum(minimum(eigvals(Hermitian(x[:, columns]' * x[:, columns]))) for x in X)
+   minimum(begin; A = @view(x[:, columns]); minimum(eigvals(Hermitian(A' * A))); end for x in X)
   end
   row = Dict("anchor_index" => a, "columns" => columns, "min_eigenvalue" => score, "paired" => true)
   push!(rows, row)
@@ -337,6 +348,380 @@ function frozen_indices_soc(e, config; k=nothing, offset=get(config,"scdm_exclud
  return kept, protected
 end
 
+# ==============================================================================
+# Two-level SCDM cache (Level 1: unweighted basis B[k] = (S*C)' or (sqrt(S)*C)'
+# with strictly verified TRS conjugate-pair folding; Level 2: full pivoted QR
+# column permutations reused across candidate nw values)
+# ==============================================================================
+struct _BasisCacheEntry
+ B_rep::Vector{Union{Nothing,Matrix{ComplexF64}}}
+ partners::Vector{Int}                          # 0 => irreducible, rep > 0 => verified -k partner of rep
+ exact_conj::BitVector                          # true iff C[k] == conj(C[rep]) directly
+ unitaries::Vector{Union{Nothing,Matrix{ComplexF64}}} # Q with C[k] == conj(C[rep]) * Q when !exact_conj
+ symR::Bool
+end
+
+const _CACHE_LOCK = ReentrantLock()
+const _BASIS_CACHE = Ref{Union{Nothing, Pair{Any, _BasisCacheEntry}}}(nothing)
+const _QR_CACHE = Vector{Pair{Any, Vector{Vector{Int}}}}()
+const _QR_CACHE_MAX = 4
+
+"""Release all cached SCDM unweighted basis matrices and pivoted QR permutations."""
+function clear_cache!()
+ lock(_CACHE_LOCK) do
+  _BASIS_CACHE[] = nothing
+  empty!(_QR_CACHE)
+ end
+ return nothing
+end
+
+function _c_quick_sig(C)
+ h = hash(length(C))
+ for idx in (1, max(1, length(C) ÷ 2), length(C))
+  M = C[idx]
+  h = hash(size(M), h)
+  len = length(M)
+  len == 0 && continue
+  for p in (1, max(1, len ÷ 3), max(1, (2 * len) ÷ 3), len)
+   h = hash(M[p], h)
+  end
+ end
+ return h
+end
+
+function _mat_is_conj(A::AbstractMatrix, B::AbstractMatrix, tol::Float64)
+ size(A) == size(B) || return false
+ if A isa SparseMatrixCSC && B isa SparseMatrixCSC
+  A.colptr == B.colptr && A.rowval == B.rowval || return maximum(abs, A - conj.(B); init=0.0) <= tol
+  nzA = nonzeros(A); nzB = nonzeros(B)
+  @inbounds for i in eachindex(nzA)
+   abs(nzA[i] - conj(nzB[i])) <= tol || return false
+  end
+  return true
+ end
+ @inbounds for i in eachindex(A)
+  abs(A[i] - conj(B[i])) <= tol || return false
+ end
+ return true
+end
+
+function _s_blocks_are_real(S_R::AbstractDict; tol::Float64=1e-12)
+ for v in values(S_R)
+  eltype(v) <: Real && continue
+  nz = v isa SparseMatrixCSC ? nonzeros(v) : v
+  @inbounds for x in nz
+   abs(imag(x)) <= tol || return false
+  end
+ end
+ return true
+end
+
+function _find_minus_k_candidates(ks::AbstractMatrix{Float64})
+ nk = size(ks, 2)
+ cand = zeros(Int, nk)
+ # Quantize fractional k to 1e-9 on [0,1) for O(nk) lookup
+ scale = 1_000_000_000.0
+ qmap = Dict{NTuple{3,Int64}, Int}()
+ qk = Vector{NTuple{3,Int64}}(undef, nk)
+ @inbounds for k in 1:nk
+  t1 = mod(round(Int64, mod(ks[1, k], 1.0) * scale), Int64(1_000_000_000))
+  t2 = mod(round(Int64, mod(ks[2, k], 1.0) * scale), Int64(1_000_000_000))
+  t3 = mod(round(Int64, mod(ks[3, k], 1.0) * scale), Int64(1_000_000_000))
+  key = (t1, t2, t3)
+  qk[k] = key
+  haskey(qmap, key) || (qmap[key] = k)
+ end
+ @inbounds for k in 1:nk
+  t1, t2, t3 = qk[k]
+  mk = (mod(-t1, Int64(1_000_000_000)), mod(-t2, Int64(1_000_000_000)), mod(-t3, Int64(1_000_000_000)))
+  rep = get(qmap, mk, 0)
+  if 1 <= rep < k
+   # Verify exact wrap distance < 1e-8
+   ok = true
+   for d in 1:3
+    s = mod(ks[d, rep] + ks[d, k], 1.0)
+    if min(s, 1.0 - s) > 1e-8
+     ok = false; break
+    end
+   end
+   ok && (cand[k] = rep)
+  end
+ end
+ return cand
+end
+
+function _compute_unweighted_adjoint(Ck::AbstractMatrix{ComplexF64}, overlap, basis::AbstractString)
+ if basis == "pao"
+  return Matrix{ComplexF64}(Ck')
+ elseif basis in ("dual", "mulliken")
+  return Matrix{ComplexF64}((overlap * Ck)')
+ else
+  # lowdin
+  return Matrix{ComplexF64}((sqrt(Hermitian(Matrix((overlap + overlap') / 2))) * Ck)')
+ end
+end
+
+function _get_or_build_basis_cache(E, C, overlaps, basis::AbstractString, spinful::Bool, config)
+ nk = length(C)
+ n_ao, nb = size(C[1])
+ bkey = (objectid(C), objectid(overlaps), String(basis), spinful, nk, n_ao, nb, _c_quick_sig(C))
+ hit = lock(_CACHE_LOCK) do
+  cur = _BASIS_CACHE[]
+  (cur !== nothing && cur.first == bkey) ? cur.second : nothing
+ end
+ hit !== nothing && return bkey, hit
+
+ is_lazy = (overlaps !== nothing && hasproperty(overlaps, :S_R) && hasproperty(overlaps, :ks))
+ symR = is_lazy ? is_hermitian_R_dict(overlaps.S_R) : false
+
+ # Strictly guarded spinless TRS conjugate-pair detection:
+ # NEVER enabled for spinful (SOC / noncollinear magnetic) inputs.
+ partners = zeros(Int, nk)
+ exact_conj = falses(nk)
+ unitaries = Vector{Union{Nothing,Matrix{ComplexF64}}}(undef, nk)
+ fill!(unitaries, nothing)
+ cand_unitary = zeros(Int, nk)
+
+ if !spinful && nk > 1
+  ks_use = if is_lazy
+   overlaps.ks
+  elseif haskey(config, "kmesh")
+   m = Int.(config["kmesh"])
+   prod(m) == nk ? constructmeshkpts(m) : nothing
+  else
+   nothing
+  end
+  if ks_use !== nothing && size(ks_use, 1) >= 3 && size(ks_use, 2) == nk
+   cand = _find_minus_k_candidates(ks_use)
+   s_real_lazy = is_lazy ? _s_blocks_are_real(overlaps.S_R) : false
+   for k in 1:nk
+    rep = cand[k]
+    rep == 0 && continue
+    (length(E[k]) == length(E[rep]) && size(C[k]) == size(C[rep])) || continue
+    maximum(abs, E[k] .- E[rep]; init=0.0) <= 1e-8 || continue
+    s_ok = if basis == "pao"
+     true
+    elseif is_lazy
+     s_real_lazy
+    else
+     _mat_is_conj(overlaps[k], overlaps[rep], 1e-11)
+    end
+    s_ok || continue
+    if _mat_is_conj(C[k], C[rep], 1e-11)
+     partners[k] = rep
+     exact_conj[k] = true
+    elseif basis != "pao"
+     # Candidate for general unitary gauge relation C[k] = conj(C[rep]) * Q
+     cand_unitary[k] = rep
+    end
+   end
+  end
+ end
+
+ # Compute B_rep[k] for all irreducible k-points first (in parallel)
+ B_rep = Vector{Union{Nothing,Matrix{ComplexF64}}}(undef, nk)
+ fill!(B_rep, nothing)
+ irred = [k for k in 1:nk if partners[k] == 0 && cand_unitary[k] == 0]
+ foreach_k(length(irred)) do idx, _
+  local kk = irred[idx]
+  B_rep[kk] = _compute_unweighted_adjoint(C[kk], _overlap_for_k(overlaps, kk, basis; symR=symR), basis)
+ end
+
+ # Verify general unitary gauge relation C[k] = conj(C[rep]) * Q on remaining candidates;
+ # any pair that fails strict unitarity + spectral commutation falls back to explicit computation.
+ need_explicit = Int[]
+ for k in 1:nk
+  rep = cand_unitary[k]
+  rep == 0 && continue
+  Q = if basis in ("dual", "mulliken")
+   conj(B_rep[rep]) * C[k]
+  else
+   # lowdin: use sparse S[rep] * C[rep] (cheap) to verify Q before skipping dense sqrt(S[k])
+   SC_rep = overlaps[rep] * C[rep]
+   transpose(SC_rep) * C[k]
+  end
+  if norm(Q' * Q - I) <= 1e-10 && maximum(abs, Q' * Diagonal(E[rep]) * Q - Diagonal(E[k]); init=0.0) <= 1e-7
+   partners[k] = rep
+   exact_conj[k] = false
+   unitaries[k] = Q
+  else
+   push!(need_explicit, k)
+  end
+ end
+ if !isempty(need_explicit)
+  foreach_k(length(need_explicit)) do idx, _
+   local kk = need_explicit[idx]
+   B_rep[kk] = _compute_unweighted_adjoint(C[kk], _overlap_for_k(overlaps, kk, basis; symR=symR), basis)
+  end
+ end
+
+ entry = _BasisCacheEntry(B_rep, partners, exact_conj, unitaries, symR)
+ lock(_CACHE_LOCK) do
+  _BASIS_CACHE[] = bkey => entry
+  empty!(_QR_CACHE)
+ end
+ return bkey, entry
+end
+
+@inline function _get_X_cols(entry::_BasisCacheEntry, w_k::Vector{Float64}, k::Int, cols::AbstractVector{Int})
+ rep = entry.partners[k]
+ if rep == 0
+  return w_k .* @view(entry.B_rep[k][:, cols])
+ elseif entry.exact_conj[k]
+  return w_k .* conj.(@view(entry.B_rep[rep][:, cols]))
+ else
+  Q = entry.unitaries[k]
+  return w_k .* (Q' * conj.(@view(entry.B_rep[rep][:, cols])))
+ end
+end
+
+function _fill_weighted_pool!(buf::Matrix{ComplexF64}, entry::_BasisCacheEntry, w_k::Vector{Float64}, k::Int, pool::Vector{Int}, is_full_pool::Bool)
+ rep = entry.partners[k]
+ nb, np = size(buf)
+ if rep == 0
+  B = entry.B_rep[k]
+  if is_full_pool
+   @inbounds for j in 1:np, i in 1:nb
+    buf[i, j] = w_k[i] * B[i, j]
+   end
+  else
+   @inbounds for j in 1:np
+    col = pool[j]
+    for i in 1:nb
+     buf[i, j] = w_k[i] * B[i, col]
+    end
+   end
+  end
+ elseif entry.exact_conj[k]
+  B = entry.B_rep[rep]
+  if is_full_pool
+   @inbounds for j in 1:np, i in 1:nb
+    buf[i, j] = w_k[i] * conj(B[i, j])
+   end
+  else
+   @inbounds for j in 1:np
+    col = pool[j]
+    for i in 1:nb
+     buf[i, j] = w_k[i] * conj(B[i, col])
+    end
+   end
+  end
+ else
+  Q = entry.unitaries[k]
+  B = entry.B_rep[rep]
+  sub = is_full_pool ? conj.(B) : conj.(B[:, pool])
+  mul!(buf, Q', sub)
+  @inbounds for j in 1:np, i in 1:nb
+   buf[i, j] *= w_k[i]
+  end
+ end
+ return buf
+end
+
+function _select_columns_cached(entry::_BasisCacheEntry, bkey, W::Vector{Vector{Float64}}, pool::Vector{Int},
+                                nw::Int, kind::AbstractString, centers, sigma, mix_val;
+                                anchor="optimal", fixed_anchor_index=nothing, fixed_columns=nothing)
+ anchor in ("optimal","gamma") || throw(ArgumentError("scdm_anchor must be optimal or gamma"))
+ nk = length(W)
+ nb = length(W[1])
+ np = length(pool)
+ 0 < nw <= min(nb, np) || throw(ArgumentError("Invalid Wannier dimension"))
+ is_full_pool = (np == size(entry.B_rep[1], 2) && all(i -> pool[i] == i, 1:np))
+
+ # Determine which k-points have identical Gram spectrum to their TRS partner (when weights match too)
+ eq_partner = zeros(Int, nk)
+ for k in 1:nk
+  rep = entry.partners[k]
+  if rep > 0 && length(W[k]) == length(W[rep]) && maximum(abs, W[k] .- W[rep]; init=0.0) <= 1e-11
+   eq_partner[k] = rep
+  end
+ end
+ k_eval = [k for k in 1:nk if eq_partner[k] == 0]
+
+ if fixed_anchor_index !== nothing || fixed_columns !== nothing
+  fixed_anchor_index isa Integer && 1 <= fixed_anchor_index <= nk || throw(ArgumentError("Invalid fixed SCDM anchor index"))
+  fixed_columns isa AbstractVector && length(fixed_columns) == nw && length(unique(fixed_columns)) == nw &&
+   all(c -> c isa Integer && 1 <= c <= np, fixed_columns) || throw(ArgumentError("Invalid fixed SCDM columns"))
+  columns = Int.(fixed_columns)
+  fixed_global_cols = pool[columns]
+  score = minimum(begin; local A = _get_X_cols(entry, W[k], k, fixed_global_cols); minimum(eigvals(Hermitian(A' * A))); end for k in k_eval)
+  row = Dict("anchor_index" => fixed_anchor_index, "columns" => columns, "min_eigenvalue" => score, "fixed" => true)
+  return row, Any[row]
+ end
+
+ anchors = anchor == "gamma" ? [1] : collect(1:nk)
+ qkey = (bkey, String(kind), Tuple(Float64.(centers)), Float64(sigma), Float64(mix_val), hash(pool), String(anchor))
+ pivots = lock(_CACHE_LOCK) do
+  for (k, v) in _QR_CACHE
+   k == qkey && return v
+  end
+  return nothing
+ end
+
+ if pivots === nothing
+  p_rank = min(nb, np)
+  pivots = Vector{Vector{Int}}(undef, length(anchors))
+  # Run QRCP only on irreducible anchors (skip TRS partners with matching weights)
+  irred_ia = Int[]
+  partner_ia = Tuple{Int,Int}[]
+  anchor_pos = Dict{Int,Int}(anchors[ia] => ia for ia in eachindex(anchors))
+  for (ia, a) in enumerate(anchors)
+   rep = eq_partner[a]
+   if rep > 0 && haskey(anchor_pos, rep)
+    push!(partner_ia, (ia, anchor_pos[rep]))
+   else
+    push!(irred_ia, ia)
+   end
+  end
+  nchunks = length(k_chunks(length(irred_ia)))
+  qr_bufs = [Matrix{ComplexF64}(undef, nb, np) for _ in 1:nchunks]
+  foreach_k(length(irred_ia)) do idx, c
+   local ia = irred_ia[idx]
+   local a = anchors[ia]
+   local buf = qr_bufs[c]
+   _fill_weighted_pool!(buf, entry, W[a], a, pool, is_full_pool)
+   pivots[ia] = Vector{Int}(qr!(buf, ColumnNorm()).p[1:p_rank])
+  end
+  for (ia, rep_ia) in partner_ia
+   pivots[ia] = pivots[rep_ia]
+  end
+  lock(_CACHE_LOCK) do
+   filter!(p -> p.first != qkey, _QR_CACHE)
+   push!(_QR_CACHE, qkey => pivots)
+   while length(_QR_CACHE) > _QR_CACHE_MAX
+    popfirst!(_QR_CACHE)
+   end
+  end
+ end
+
+ col_list = [pivots[ia][1:nw] for ia in eachindex(anchors)]
+ uniq_keys = Tuple[]; key_seen = Set{Tuple}()
+ for c in col_list
+  k = Tuple(c)
+  if !(k in key_seen); push!(key_seen, k); push!(uniq_keys, k); end
+ end
+ uniq_scores = Vector{Float64}(undef, length(uniq_keys))
+ foreach_k(length(uniq_keys)) do ik, _
+  local cols_ik = pool[collect(uniq_keys[ik])]
+  local smin = Inf
+  for k_idx in k_eval
+   local A = _get_X_cols(entry, W[k_idx], k_idx, cols_ik)
+   local ev = minimum(eigvals(Hermitian(A' * A)))
+   ev < smin && (smin = ev)
+  end
+  uniq_scores[ik] = smin
+ end
+ cache = Dict{Tuple,Float64}(uniq_keys[i] => uniq_scores[i] for i in eachindex(uniq_keys))
+ rows = Any[]; best = nothing
+ for (ia, a) in enumerate(anchors)
+  columns = col_list[ia]; score = cache[Tuple(columns)]
+  row = Dict("anchor_index" => a, "columns" => columns, "min_eigenvalue" => score)
+  push!(rows, row)
+  (best === nothing || score > best["min_eigenvalue"]) && (best = row)
+ end
+ return best, rows
+end
+
 function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=nothing)
  length(E)==length(C) || throw(DimensionMismatch("k point count differs"))
  # Distinguish non-magnetic SOC (Kramers TRS pairing) from non-collinear magnetic spinors (broken TRS)
@@ -345,18 +730,18 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
  allow_rank_deficient_alignment isa Bool || throw(ArgumentError("scdm_frozen_allow_rank_deficient_alignment must be boolean"))
  kind=get(config,"scdm_entanglement","erfc")
  basis=get(config,"scdm_basis",get(config,"eigensolver","dense")=="sparse_interior" ? "mulliken" : "pao")
+ basis in ("pao","lowdin","dual","mulliken") || throw(ArgumentError("scdm_basis must be pao, dual or lowdin"))
  basis=="lowdin" && size(first(C),1)>20000 && error("Dense Löwdin exceeds 20000 orbitals; use scdm_basis=mulliken")
  mu=config["scdm_mu"];centers=weight_centers(E,config);sigma=config["scdm_sigma"];nw=config["num_wann"]
  basis!="pao" && (overlaps===nothing || length(overlaps)!=length(C)) && throw(ArgumentError("Lowdin-AO needs S(k)"))
- X=Vector{Matrix{ComplexF64}}(undef,length(C))
  mix_val=get(config,"scdm_weight_mix",0.5)
- foreach_k(length(C)) do k,_
-  X[k]=weighted_adjoint(C[k],weights(E[k],kind,centers[k],sigma;mix=mix_val);basis=basis,
-       overlap=_overlap_for_k(overlaps,k,basis))
- end
- pool=get(config,"scdm_column_pool",collect(1:size(X[1],2)))
- pool isa AbstractVector && all(x->x isa Integer,pool) && length(unique(pool))==length(pool) &&
-  length(pool)>=nw && all(1 .<= pool .<= size(X[1],2)) || throw(ArgumentError("Invalid SCDM AO column pool"))
+ W = [weights(E[k], kind, centers[k], sigma; mix=mix_val) for k in eachindex(E)]
+ bkey, entry = _get_or_build_basis_cache(E, C, overlaps, basis, spinful, config)
+ n_ao = size(C[1], 1)
+ pool_raw = get(config,"scdm_column_pool",collect(1:n_ao))
+ pool_raw isa AbstractVector && all(x->x isa Integer,pool_raw) && length(unique(pool_raw))==length(pool_raw) &&
+  length(pool_raw)>=nw && all(1 .<= pool_raw .<= n_ao) || throw(ArgumentError("Invalid SCDM AO column pool"))
+ pool = Int.(pool_raw)
  fixed_columns=get(config,"scdm_fixed_columns",nothing)
  if fixed_columns!==nothing
   all(c->c in pool,fixed_columns) || throw(ArgumentError("Fixed SCDM column outside column pool"))
@@ -365,24 +750,29 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
  if kramers_trs
   iseven(nw) || throw(ArgumentError("Non-magnetic SOC requires even num_wann, got $nw"))
   site_norbits !== nothing || throw(ArgumentError("Spinful SCDM requires site_norbits"))
-  pairs = paired_column_indices(Int.(pool), Int.(site_norbits))
+  pairs = paired_column_indices(pool, Int.(site_norbits))
   if fixed_columns !== nothing
-   selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"),
+   selected,anchor_audit=_select_columns_cached(entry, bkey, W, pool, nw, kind, centers, sigma, mix_val;
+    anchor=get(config,"scdm_anchor","optimal"),
     fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
    for row in anchor_audit;row["columns"]=pool[row["columns"]];end
   else
-   selected,anchor_audit=select_columns_paired(X,nw,pairs;anchor=get(config,"scdm_anchor","optimal"))
+   # Spinful SOC paired QR uses cached unweighted B_rep (no spinless TRS pairing)
+   X_soc = [W[k] .* entry.B_rep[k] for k in eachindex(C)]
+   selected,anchor_audit=select_columns_paired(X_soc,nw,pairs;anchor=get(config,"scdm_anchor","optimal"))
   end
  else
-  selected,anchor_audit=select_columns([x[:,pool] for x in X],nw;anchor=get(config,"scdm_anchor","optimal"),
+  selected,anchor_audit=_select_columns_cached(entry, bkey, W, pool, nw, kind, centers, sigma, mix_val;
+   anchor=get(config,"scdm_anchor","optimal"),
    fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
   for row in anchor_audit;row["columns"]=pool[row["columns"]];end
  end
- U=Vector{Matrix{ComplexF64}}(undef,length(X));spectra=Vector{Any}(undef,length(X));ok_rank=trues(length(X))
- cols=selected["columns"]
+ nk = length(C)
+ U=Vector{Matrix{ComplexF64}}(undef,nk);spectra=Vector{Any}(undef,nk);ok_rank=trues(nk)
+ cols=Int.(selected["columns"])
  allow_rd_init = Bool(get(config, "scdm_allow_rank_deficient_init", false))
- foreach_k(length(X)) do k,_
-  A=X[k][:,cols];f=svd(A)
+ foreach_k(nk) do k,_
+  local A=_get_X_cols(entry, W[k], k, cols); local f=svd(A)
   if minimum(f.S)>1e-12*max(1.,maximum(f.S)) || allow_rd_init
    U[k]=f.U*f.Vt;spectra[k]=collect(f.S).^2
   else
@@ -416,8 +806,9 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
   end
   frozen_audit=Any[]
   for k in eachindex(U)
-   U[k],audit=frozen_complete(U[k],X[k][:,selected["columns"]],E[k],config["fermi_level"],halfwidth,
-      weights(E[k],kind,centers[k],sigma;mix=get(config,"scdm_weight_mix",0.5));align=gauge=="legacy",bounds=bounds,prefix=prefix,allow_rank_deficient_alignment=allow_rank_deficient_alignment,indices=frz_per_k[k]);push!(frozen_audit,audit)
+   Xk_cols = _get_X_cols(entry, W[k], k, cols)
+   U[k],audit=frozen_complete(U[k],Xk_cols,E[k],config["fermi_level"],halfwidth,W[k];
+      align=gauge=="legacy",bounds=bounds,prefix=prefix,allow_rank_deficient_alignment=allow_rank_deficient_alignment,indices=frz_per_k[k]);push!(frozen_audit,audit)
   end
   gauge_min=minimum(a["gauge_min_singular"] for a in frozen_audit)
   if gauge=="legacy" && gauge_min<1e-8
