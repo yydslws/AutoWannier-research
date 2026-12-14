@@ -100,8 +100,8 @@ function read_shards(dir, request)
     end
 end
 
-struct LazyBlochS <: AbstractVector{SparseMatrixCSC{ComplexF64,Int}}
-    S_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}}
+struct LazyBlochS{M<:SparseMatrixCSC} <: AbstractVector{SparseMatrixCSC{ComplexF64,Int}}
+    S_R::Dict{Vector{Int}, M}
     ks::Matrix{Float64}
 end
 Base.size(L::LazyBlochS) = (size(L.ks, 2),)
