@@ -119,6 +119,41 @@ class WannierInterpolator:
             out[s : s + chunk] = 0.5 * (dk + np.swapaxes(dk.conj(), -1, -2))
         return out
 
+    def bloch_r_raw(self, k_fracs: np.ndarray, alpha: int, *, chunk: int = 1024) -> np.ndarray:
+        """Evaluate un-Hermitized position matrix r_alpha(k) = sum_R e^{ik.R}/deg(R) <0|r_alpha|R>.
+
+        Preserves the exact non-orthogonal identity r_alpha(k) - r_alpha(k)^H = -i dS/dk_alpha when S(k) != I.
+        """
+        if self.model.r_R is None:
+            raise AWError(ERR_INPUT_INVALID, "Model has no position operator r_R")
+        return self.bloch_eval(self.model.r_R[:, alpha], k_fracs, hermitize=False, chunk=chunk)
+
+    def bloch_dr_raw(self, k_fracs: np.ndarray, alpha: int, beta: int, *, chunk: int = 1024) -> np.ndarray:
+        """Evaluate un-Hermitized Cartesian derivative d/dk_alpha r_beta(k) = sum_R i R_alpha e^{ik.R}/deg(R) r_beta(R)."""
+        if self.model.r_R is None:
+            raise AWError(ERR_INPUT_INVALID, "Model has no position operator r_R")
+        kfs = np.atleast_2d(np.asarray(k_fracs, dtype=np.float64))
+        nk = len(kfs)
+        out = np.empty((nk, self.nw, self.nw), dtype=np.complex128)
+        factor = (1j * self.R_cart[:, alpha]) / self.deg
+        for s in range(0, nk, chunk):
+            kf = kfs[s : s + chunk]
+            ph = np.exp(2j * np.pi * (kf @ self.R.T)) * factor[None, :]
+            out[s : s + chunk] = np.tensordot(ph, self.model.r_R[:, beta], axes=([1], [0]))
+        return out
+
+    @staticmethod
+    def _voigt_quad_index(alpha: int, beta: int) -> int:
+        a, b = (int(alpha), int(beta)) if alpha <= beta else (int(beta), int(alpha))
+        return {(0, 0): 0, (0, 1): 1, (0, 2): 2, (1, 1): 3, (1, 2): 4, (2, 2): 5}[(a, b)]
+
+    def bloch_Q(self, k_fracs: np.ndarray, alpha: int, beta: int, *, chunk: int = 1024) -> np.ndarray:
+        """Evaluate un-Hermitized continuum quadrupole matrix Q_{alpha,beta}(k) = sum_R e^{ik.R}/deg(R) <0|r_a r_b|R>."""
+        if self.model.quadrupole_R is None:
+            raise AWError(ERR_INPUT_INVALID, "Model has no quadrupole operator quadrupole_R")
+        q_idx = self._voigt_quad_index(alpha, beta)
+        return self.bloch_eval(self.model.quadrupole_R[:, q_idx], k_fracs, hermitize=False, chunk=chunk)
+
     def bloch_spin(self, k_fracs: np.ndarray, *, chunk: int = 1024) -> np.ndarray:
         if self.model.spin_R is None:
             raise AWError(ERR_INPUT_INVALID, "Model has no spin operator spin_R")
@@ -235,6 +270,48 @@ class WannierInterpolator:
         # Exact anti-Hermiticity cleanup
         return 0.5 * (D - D.conj().T)
 
+    @classmethod
+    def compute_D_cov(
+        cls,
+        E_k: np.ndarray,
+        C_k: np.ndarray,
+        dH_k: np.ndarray,
+        dS_k: Optional[np.ndarray] = None,
+        *,
+        occ_idx: Optional[np.ndarray] = None,
+        deg_tol: float = 1e-5,
+        eta: float = 0.0,
+    ) -> np.ndarray:
+        """Exact non-orthogonal covariant derivative matrix D_cov = C^H S (dC/dk).
+
+        Between distinct energy clusters: D_cov[m, n] = (Hbar[m, n] - E_n * Sbar[m, n]) / (E_n - E_m).
+        Inside degenerate clusters (and inside isolated occ_idx manifold when provided):
+        D_cov[m, n] = -0.5 * Sbar[m, n], satisfying D_cov + D_cov^H == -Sbar everywhere.
+        """
+        E = np.asarray(E_k, dtype=np.float64)
+        C = np.asarray(C_k, dtype=np.complex128)
+        n = len(E)
+        Hbar = C.conj().T @ dH_k @ C
+        Sbar = (C.conj().T @ dS_k @ C) if dS_k is not None else np.zeros((n, n), dtype=np.complex128)
+        clusters = cls.cluster_degenerate_bands(E, deg_tol=deg_tol)
+        diff_cluster = clusters[:, None] != clusters[None, :]
+        dE = E[None, :] - E[:, None]
+        num = Hbar - Sbar * E[None, :]
+        Dcov = np.zeros((n, n), dtype=np.complex128)
+        if eta > 0.0:
+            denom = dE * dE + eta * eta
+            mask = diff_cluster & (denom > 0.0)
+            Dcov[mask] = num[mask] * dE[mask] / denom[mask]
+        else:
+            mask = diff_cluster & (np.abs(dE) > 0.0)
+            Dcov[mask] = num[mask] / dE[mask]
+        same_cluster = ~diff_cluster
+        if dS_k is not None:
+            Dcov[same_cluster] = -0.5 * Sbar[same_cluster]
+        if occ_idx is not None and len(occ_idx) > 0:
+            Dcov[np.ix_(occ_idx, occ_idx)] = -0.5 * Sbar[np.ix_(occ_idx, occ_idx)]
+        return Dcov
+
     def berry_curvature(
         self,
         k_frac: np.ndarray,
@@ -297,6 +374,50 @@ class WannierInterpolator:
                 "omega_aa": None,
                 "position_operator_mode": "missing",
                 "operator_quality": "missing_operators",
+            }
+
+        if self.model.S_R is not None:
+            # Exact non-orthogonal continuum AO Berry curvature (HopTB / Lee-Wang-Yates-Vanderbilt).
+            # Preserves r(k) - r(k)^H = -i dS/dk without artificial Hermitization and includes
+            # the full non-orthogonal covariant derivative D_cov = C^H S dC/dk (with -0.5 Sbar).
+            r_a = self.bloch_r_raw(kf, alpha)[0]
+            r_b = self.bloch_r_raw(kf, beta)[0]
+            dr_ab = self.bloch_dr_raw(kf, alpha, beta)[0]
+            dr_ba = self.bloch_dr_raw(kf, beta, alpha)[0]
+            rbar_a = C.conj().T @ r_a @ C
+            rbar_b = C.conj().T @ r_b @ C
+            Ombar = C.conj().T @ (dr_ab - dr_ba) @ C
+            Dcov_a = self.compute_D_cov(E, C, dHa, dSa, occ_idx=(occ_idx if occ_weights is None else None), deg_tol=deg_tol, eta=eta)
+            Dcov_b = self.compute_D_cov(E, C, dHb, dSb, occ_idx=(occ_idx if occ_weights is None else None), deg_tol=deg_tol, eta=eta)
+            M_dd = -1j * (Dcov_a @ Dcov_b - Dcov_b @ Dcov_a)
+            M_da = Dcov_a.conj().T @ rbar_b + rbar_b @ Dcov_a - Dcov_b.conj().T @ rbar_a - rbar_a @ Dcov_b
+            if occ_weights is None:
+                om_bar = float(np.real(np.trace(Ombar[np.ix_(occ_idx, occ_idx)]))) if len(occ_idx) else 0.0
+                om_dd_full = float(np.real(np.trace(M_dd[np.ix_(occ_idx, occ_idx)]))) if len(occ_idx) else 0.0
+                om_da_ad = float(np.real(np.trace(M_da[np.ix_(occ_idx, occ_idx)]))) if len(occ_idx) else 0.0
+                om_aa = 0.0
+                if len(occ_idx) and len(unocc_idx):
+                    A_a_ou = 0.5 * (rbar_a + rbar_a.conj().T)[np.ix_(occ_idx, unocc_idx)]
+                    A_b_uo = 0.5 * (rbar_b + rbar_b.conj().T)[np.ix_(unocc_idx, occ_idx)]
+                    om_aa = float(-2.0 * np.imag(np.sum(A_a_ou * A_b_uo.T)))
+            else:
+                om_bar = float(np.real(np.sum(occ_weights * np.diag(Ombar))))
+                om_dd_full = float(np.real(np.sum(occ_weights * np.diag(M_dd))))
+                om_da_ad = float(np.real(np.sum(occ_weights * np.diag(M_da))))
+                f_diff = occ_weights[:, None] * (1.0 - occ_weights[None, :])
+                Ah_a = 0.5 * (rbar_a + rbar_a.conj().T)
+                Ah_b = 0.5 * (rbar_b + rbar_b.conj().T)
+                om_aa = float(-2.0 * np.imag(np.sum(f_diff * (Ah_a * Ah_b.T))))
+            om_total = float(om_bar + om_da_ad + om_dd_full)
+            op_qual = "computed" if pos_mode in ("exact_continuum_ao", "tight_binding_diagonal_or_tb_only") else "approximate"
+            return {
+                "omega_total": om_total,
+                "omega_bar": om_bar,
+                "omega_da_ad": om_da_ad,
+                "omega_dd": om_dd_full,
+                "omega_aa": om_aa,
+                "position_operator_mode": pos_mode,
+                "operator_quality": op_qual,
             }
 
         AW_a = self.bloch_AW(kf, alpha)[0]

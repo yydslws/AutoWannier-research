@@ -174,6 +174,7 @@ class WannierModel:
     H_R: np.ndarray  # (nr, nw, nw) complex128 [eV]
     S_R: Optional[np.ndarray] = None  # None for orthonormal Wannier model; (nr, nw, nw) for non-orthogonal AO model
     r_R: Optional[np.ndarray] = None  # None if missing (NEVER zero-filled); (nr, 3, nw, nw) [Angstrom]
+    quadrupole_R: Optional[np.ndarray] = None  # None if missing; (nr, 6, nw, nw) [Angstrom^2] (xx,xy,xz,yy,yz,zz)
     spin_R: Optional[np.ndarray] = None  # None if missing; (nr, 3, nw, nw) [hbar/2]
     orbital_moment_R: Optional[np.ndarray] = None  # None if missing; (nr, 3, nw, nw)
     centres_cart: Optional[np.ndarray] = None  # (3, nw) [Angstrom] or None
@@ -227,6 +228,11 @@ class WannierModel:
             self.r_R = np.asarray(self.r_R, dtype=np.complex128)
             if self.r_R.shape != (nr, 3, nw, nw):
                 raise AWError(ERR_INPUT_INVALID, f"r_R shape {self.r_R.shape} != {(nr, 3, nw, nw)}")
+
+        if self.quadrupole_R is not None:
+            self.quadrupole_R = np.asarray(self.quadrupole_R, dtype=np.complex128)
+            if self.quadrupole_R.shape != (nr, 6, nw, nw):
+                raise AWError(ERR_INPUT_INVALID, f"quadrupole_R shape {self.quadrupole_R.shape} != {(nr, 6, nw, nw)}")
 
         if self.spin_R is not None:
             self.spin_R = np.asarray(self.spin_R, dtype=np.complex128)
@@ -577,7 +583,7 @@ class WannierModel:
                 pos_mode = "missing"
             elif "finite_diff" in hint_l or "finite-difference" in header_l or "finite_diff" in header_l:
                 pos_mode = "finite_diff_fallback"
-            elif "exact" in hint_l or "exact ao position_matrix" in header_l:
+            elif "exact" in hint_l or "exact ao position_matrix" in header_l or "exact pao" in header_l or "covariant polar-logm" in header_l:
                 pos_mode = "exact_continuum_ao"
             else:
                 # Check if strictly diagonal at R=(0,0,0) and zero elsewhere
@@ -702,15 +708,60 @@ class WannierModel:
             if centres is not None:
                 model.centres_cart = centres
 
-        # Optional real-space spin bundle (`wannier90_spin.npz` or `spin_R.npz`)
-        for sp_name in ("wannier90_spin.npz", "spin_R.npz"):
-            sp_p = d / sp_name
-            if sp_p.is_file():
-                with np.load(sp_p) as sf:
-                    spin_r = np.asarray(sf["spin_R"], dtype=np.complex128)
-                    if spin_r.shape == (len(model.R), 3, model.num_wann, model.num_wann):
+        # Optional real-space spin bundle (`spin_R.h5`, `wannier90_spin.npz`, or `spin_R.npz`)
+        sp_h5 = d / "spin_R.h5"
+        if sp_h5.is_file():
+            try:
+                import h5py
+                with h5py.File(sp_h5, "r") as hf:
+                    if "S_re" in hf and "S_im" in hf:
+                        raw_s = np.asarray(hf["S_re"][:], dtype=np.float64) + 1j * np.asarray(hf["S_im"][:], dtype=np.float64)
+                    elif "spin_R_re" in hf and "spin_R_im" in hf:
+                        raw_s = np.asarray(hf["spin_R_re"][:], dtype=np.float64) + 1j * np.asarray(hf["spin_R_im"][:], dtype=np.float64)
+                    elif "spin_R" in hf:
+                        raw_s = np.asarray(hf["spin_R"], dtype=np.complex128)
+                    else:
+                        raw_s = None
+                    if raw_s is not None and raw_s.shape == (len(model.R), 3, model.num_wann, model.num_wann):
+                        if hf.attrs.get("julia_column_major", False) or ("S_re" in hf and "layout" in hf.attrs and "julia" in str(hf.attrs["layout"]).lower()):
+                            spin_r = np.swapaxes(raw_s, -1, -2).copy()
+                        else:
+                            spin_r = raw_s
+                        if "R" in hf:
+                            r_h5 = np.asarray(hf["R"][:], dtype=np.int64)
+                            if r_h5.shape == (3, len(model.R)) and len(model.R) != 3:
+                                r_h5 = r_h5.T
+                            if r_h5.shape == (len(model.R), 3):
+                                rmap = {(int(rv[0]), int(rv[1]), int(rv[2])): idx for idx, rv in enumerate(r_h5)}
+                                if all((int(rv[0]), int(rv[1]), int(rv[2])) in rmap for rv in model.R):
+                                    perm = [rmap[(int(rv[0]), int(rv[1]), int(rv[2]))] for rv in model.R]
+                                    spin_r = spin_r[perm]
                         model.spin_R = spin_r
-                        model.spin_operator_mode = str(sf["spin_operator_mode"].item()) if "spin_operator_mode" in sf.files else "exact_ao_projected"
+                        s_mode = hf.attrs.get("spin_operator_mode", "exact_ao_projected")
+                        if isinstance(s_mode, bytes):
+                            s_mode = s_mode.decode("utf-8")
+                        model.spin_operator_mode = str(s_mode)
+            except Exception:
+                pass
+        if model.spin_R is None:
+            for sp_name in ("wannier90_spin.npz", "spin_R.npz"):
+                sp_p = d / sp_name
+                if sp_p.is_file():
+                    with np.load(sp_p) as sf:
+                        spin_r = np.asarray(sf["spin_R"], dtype=np.complex128)
+                        if spin_r.shape == (len(model.R), 3, model.num_wann, model.num_wann):
+                            model.spin_R = spin_r
+                            model.spin_operator_mode = str(sf["spin_operator_mode"].item()) if "spin_operator_mode" in sf.files else "exact_ao_projected"
+                    break
+
+        # Optional real-space quadrupole bundle (`quadrupole_R.npz` or `wannier90_quadrupole.npz`)
+        for q_name in ("quadrupole_R.npz", "wannier90_quadrupole.npz"):
+            q_p = d / q_name
+            if q_p.is_file():
+                with np.load(q_p) as qf:
+                    q_r = np.asarray(qf["quadrupole_R"], dtype=np.complex128)
+                    if q_r.shape == (len(model.R), 6, model.num_wann, model.num_wann):
+                        model.quadrupole_R = q_r
                 break
 
         # Record report kmesh only as provenance metadata (NEVER as dimension source!)
@@ -783,6 +834,15 @@ class WannierModel:
                         r_R[idx, ax] = ir.R_pos[ax][r].toarray()
             pos_mode = "exact_continuum_ao"
 
+        quadrupole_R: Optional[np.ndarray] = None
+        q_pos = getattr(ir, "Q_pos", None)
+        if q_pos is not None and len(q_pos) == 6:
+            quadrupole_R = np.zeros((nr, 6, nw, nw), dtype=np.complex128)
+            for q_idx in range(6):
+                for idx, r in enumerate(cells):
+                    if r in q_pos[q_idx]:
+                        quadrupole_R[idx, q_idx] = q_pos[q_idx][r].toarray()
+
         spin_R: Optional[np.ndarray] = None
         spin_op_mode = "missing"
         if ir.spin_R is not None:
@@ -809,6 +869,7 @@ class WannierModel:
             H_R=H_R,
             S_R=s_use,
             r_R=r_R,
+            quadrupole_R=quadrupole_R,
             spin_R=spin_R,
             centres_cart=ir.orbital_positions.copy(),
             orbital_shells=list(ir.shells),

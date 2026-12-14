@@ -579,11 +579,9 @@ def write_spn(
                 sx = sk[0, m, n]
                 sy = sk[1, m, n]
                 sz = sk[2, m, n]
-                lines.append(
-                    f"{sx.real:18.12e} {sx.imag:18.12e} "
-                    f"{sy.real:18.12e} {sy.imag:18.12e} "
-                    f"{sz.real:18.12e} {sz.imag:18.12e}"
-                )
+                lines.append(f"{sx.real:26.16e} {sx.imag:26.16e}")
+                lines.append(f"{sy.real:26.16e} {sy.imag:26.16e}")
+                lines.append(f"{sz.real:26.16e} {sz.imag:26.16e}")
     out = Path(path)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out

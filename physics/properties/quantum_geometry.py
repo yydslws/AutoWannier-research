@@ -537,19 +537,36 @@ def _compute_qgt_on_kpoints(
 
     pos_mode = model.position_operator_mode
     has_pos = (model.r_R is not None) and (pos_mode != "missing")
+    has_quad = has_pos and (model.quadrupole_R is not None)
     if has_pos:
         AW_all = [interp.bloch_AW(k_fracs, a) for a in range(3)]
+        r_raw_all = [interp.bloch_r_raw(k_fracs, a) for a in range(3)] if (model.S_R is not None or has_quad) else AW_all
         dAW_all = {
             (a, b): interp.bloch_dAW(k_fracs, a, b)
             for a in range(3)
             for b in range(3)
             if a != b
         }
+        dr_raw_all = (
+            {(a, b): interp.bloch_dr_raw(k_fracs, a, b) for a in range(3) for b in range(3)}
+            if (model.S_R is not None or has_quad)
+            else {}
+        )
+        Q_op_all = (
+            {(a, b): interp.bloch_Q(k_fracs, a, b) for a in range(3) for b in range(a, 3)}
+            if has_quad
+            else {}
+        )
     else:
         AW_all = []
+        r_raw_all = []
         dAW_all = {}
+        dr_raw_all = {}
+        Q_op_all = {}
 
     Q_proj = np.zeros((nk, 3, 3), dtype=np.complex128)
+    g_proj_tensor = np.zeros((nk, 3, 3), dtype=np.float64)
+    g_cont_corr = np.zeros((nk, 3, 3), dtype=np.float64)
     g_tensor = np.zeros((nk, 3, 3), dtype=np.float64)
     omega_proj = np.zeros((nk, 3, 3), dtype=np.float64)
     omega_wysv = np.zeros((nk, 3, 3), dtype=np.float64)
@@ -602,44 +619,93 @@ def _compute_qgt_on_kpoints(
             # Symmetrized non-Abelian metric g^{NA}_{ab} = 0.5*(Q^{NA}_{ab} + Q^{NA}_{ba})
             g_nonabelian[ik] = 0.5 * (Q_na_k + np.swapaxes(Q_na_k, 0, 1))
 
-        # Symmetrize g against tiny roundoff
-        g_tensor[ik] = 0.5 * (g_tensor[ik] + g_tensor[ik].T)
+        # Symmetrize projected g against tiny roundoff
+        g_proj_tensor[ik] = 0.5 * (g_tensor[ik] + g_tensor[ik].T)
         omega_proj[ik] = 0.5 * (omega_proj[ik] - omega_proj[ik].T)
 
         if has_pos and pos_mode != "tight_binding_diagonal_or_tb_only":
-            for a in range(3):
-                for b in range(a + 1, 3):
-                    OmW = dAW_all[(a, b)][ik] - dAW_all[(b, a)][ik]
-                    OmW = 0.5 * (OmW + OmW.conj().T)
-                    Ombar = C.conj().T @ OmW @ C
-                    om_bar = float(np.real(np.sum(np.diag(Ombar)[m_idx])))
-                    # omega_wysv = om_bar + om_da_ad + om_dd = omega_proj - om_aa + om_bar
-                    Aa_mc = Abar_list[a][np.ix_(m_idx, c_idx)] if len(c_idx) else np.zeros((n_m, 0))
-                    Ab_cm = Abar_list[b][np.ix_(c_idx, m_idx)] if len(c_idx) else np.zeros((0, n_m))
-                    om_aa = float(-2.0 * np.imag(np.sum(Aa_mc * Ab_cm.T))) if len(c_idx) else 0.0
-                    val = omega_proj[ik, a, b] - om_aa + om_bar
-                    omega_wysv[ik, a, b] = val
-                    omega_wysv[ik, b, a] = -val
+            if model.S_R is not None:
+                Dcov_list = [
+                    interp.compute_D_cov(E, C, dH_all[a][ik], dS_all[a][ik], occ_idx=m_idx, deg_tol=deg_tol, eta=eta)
+                    for a in range(3)
+                ]
+                rbar_raw = [C.conj().T @ r_raw_all[a][ik] @ C for a in range(3)]
+                for a in range(3):
+                    for b in range(a + 1, 3):
+                        Ombar = C.conj().T @ (dr_raw_all[(a, b)][ik] - dr_raw_all[(b, a)][ik]) @ C
+                        M_tot = (
+                            Ombar
+                            - 1j * (Dcov_list[a] @ Dcov_list[b] - Dcov_list[b] @ Dcov_list[a])
+                            + (
+                                Dcov_list[a].conj().T @ rbar_raw[b]
+                                + rbar_raw[b] @ Dcov_list[a]
+                                - Dcov_list[b].conj().T @ rbar_raw[a]
+                                - rbar_raw[a] @ Dcov_list[b]
+                            )
+                        )
+                        val = float(np.real(np.trace(M_tot[np.ix_(m_idx, m_idx)])))
+                        omega_wysv[ik, a, b] = val
+                        omega_wysv[ik, b, a] = -val
+            else:
+                for a in range(3):
+                    for b in range(a + 1, 3):
+                        OmW = dAW_all[(a, b)][ik] - dAW_all[(b, a)][ik]
+                        OmW = 0.5 * (OmW + OmW.conj().T)
+                        Ombar = C.conj().T @ OmW @ C
+                        om_bar = float(np.real(np.sum(np.diag(Ombar)[m_idx])))
+                        Aa_mc = Abar_list[a][np.ix_(m_idx, c_idx)] if len(c_idx) else np.zeros((n_m, 0))
+                        Ab_cm = Abar_list[b][np.ix_(c_idx, m_idx)] if len(c_idx) else np.zeros((0, n_m))
+                        om_aa = float(-2.0 * np.imag(np.sum(Aa_mc * Ab_cm.T))) if len(c_idx) else 0.0
+                        val = omega_proj[ik, a, b] - om_aa + om_bar
+                        omega_wysv[ik, a, b] = val
+                        omega_wysv[ik, b, a] = -val
         else:
             omega_wysv[ik] = omega_proj[ik]
 
-        # Inequality checks on periodic subblock using projected Q = g - i/2 Omega_proj
+        # Exact continuum quadrupole correction to quantum metric:
+        # Delta g_{ab}(k) = Re Tr_M [ C^H ( Q_{ab}(k) + i d_b r_a(k) - r_a(k) S(k)^{-1} r_b(k)^H ) C ]
+        # Gauge-invariant under arbitrary U(k) inside M, positive semi-definite (completes 1 - P_basis).
+        if has_quad:
+            Cm = C[:, m_idx]
+            rC_all = [r_raw_all[a][ik] @ C for a in range(3)]
+            CmH_rC = [Cm.conj().T @ rC_all[a] for a in range(3)]
+            for a in range(3):
+                for b in range(a, 3):
+                    Q2_ab = Q_op_all[(a, b)][ik] + 1j * dr_raw_all[(b, a)][ik]
+                    term_q = np.trace(Cm.conj().T @ Q2_ab @ Cm)
+                    term_proj = np.sum(CmH_rC[a] * CmH_rC[b].conj())
+                    dg_ab = float(np.real(term_q - term_proj))
+                    g_cont_corr[ik, a, b] = dg_ab
+                    g_cont_corr[ik, b, a] = dg_ab
+            g_tensor[ik] = g_proj_tensor[ik] + g_cont_corr[ik]
+            g_tensor[ik] = 0.5 * (g_tensor[ik] + g_tensor[ik].T)
+            Q_check_k = g_tensor[ik] - 0.5j * omega_wysv[ik]
+            om_check_k = omega_wysv[ik]
+        else:
+            g_tensor[ik] = g_proj_tensor[ik]
+            Q_check_k = Q_proj[ik]
+            om_check_k = omega_proj[ik]
+
+        # Inequality checks on periodic subblock
         if len(per) >= 1:
-            q_sub = 0.5 * (Q_proj[ik][np.ix_(per, per)] + Q_proj[ik][np.ix_(per, per)].conj().T)
+            q_sub = 0.5 * (Q_check_k[np.ix_(per, per)] + Q_check_k[np.ix_(per, per)].conj().T)
             min_q_eig = min(min_q_eig, float(np.min(np.linalg.eigvalsh(q_sub))))
         if len(per) >= 2:
             for ia in range(len(per)):
                 for ib in range(ia + 1, len(per)):
                     a, b = per[ia], per[ib]
                     det_g = g_tensor[ik, a, a] * g_tensor[ik, b, b] - g_tensor[ik, a, b] ** 2
-                    cs_margin = float(det_g - 0.25 * (omega_proj[ik, a, b] ** 2))
-                    tr_margin = float(g_tensor[ik, a, a] + g_tensor[ik, b, b] - abs(omega_proj[ik, a, b]))
+                    cs_margin = float(det_g - 0.25 * (om_check_k[a, b] ** 2))
+                    tr_margin = float(g_tensor[ik, a, a] + g_tensor[ik, b, b] - abs(om_check_k[a, b]))
                     min_cs_margin = min(min_cs_margin, cs_margin)
                     min_tr_margin = min(min_tr_margin, tr_margin)
 
     return {
         "Q_proj": Q_proj,
         "g": g_tensor,
+        "g_proj": g_proj_tensor,
+        "g_continuum_correction": g_cont_corr,
+        "continuum_quadrupole_included": bool(has_quad),
         "omega_proj": omega_proj,
         "omega_wysv": omega_wysv,
         "g_nonabelian": g_nonabelian,
@@ -768,6 +834,9 @@ def compute_quantum_metric_and_qgt(
         "k_fracs": k_pts,
         "g_tensor_A2": g_arr,
         "g_mean_A2": g_mean,
+        "g_proj_mean_A2": np.mean(res["g_proj"], axis=0),
+        "g_continuum_correction_mean_A2": np.mean(res["g_continuum_correction"], axis=0),
+        "continuum_quadrupole_included": bool(res["continuum_quadrupole_included"]),
         "g_trace_mean_A2": float(np.mean(tr_g)),
         "quantum_volume_A2_per_measure": q_volume,
         "Q_tensor_A2": res["Q_proj"],
