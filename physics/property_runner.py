@@ -674,6 +674,397 @@ def _build_repro_config(
     })
 
 
+def _dos_norm_unit_for_dim(dimension: int) -> tuple[str, str]:
+    if dimension == 3:
+        return "states/(eV*A^3)", "per_volume_A3"
+    if dimension == 2:
+        return "states/(eV*A^2)", "per_area_A2"
+    if dimension == 1:
+        return "states/(eV*A)", "per_length_A"
+    return "states/eV", "per_cell"
+
+
+def _cumulative_trapz(y: np.ndarray, x: np.ndarray) -> np.ndarray:
+    if len(y) == 0:
+        return np.zeros(0, dtype=np.float64)
+    out = np.zeros(len(y), dtype=np.float64)
+    if len(y) >= 2:
+        dx = np.diff(x)
+        out[1:] = np.cumsum(0.5 * (y[:-1] + y[1:]) * dx)
+    return out
+
+
+def _task_hint_for_backend(backend_name: str, props: Sequence[str]) -> str:
+    pset = {str(p).strip().lower() for p in props}
+    if backend_name == "postw90":
+        if "dos" in pset and len(pset) == 1:
+            return "dos"
+        if pset & {"boltzmann_crta", "transport"} and not (pset & {"dos", "ahc", "berry", "berry_curvature_grid"}):
+            return "boltzwann"
+        if "dos" in pset:
+            return "dos"
+        if pset & {"shc", "spin_berry_and_shc"}:
+            return "shc"
+        if pset & {"linear_optics", "optical"}:
+            return "kubo"
+        if "orbital_magnetization" in pset:
+            return "morb"
+        return "ahc"
+    if backend_name == "wanniertools":
+        parts: list[str] = []
+        if "bands" in pset:
+            parts.append("bulk")
+        if "dos" in pset:
+            parts.append("dos")
+        if pset & {"z2", "wilson_loop", "chern"}:
+            parts.append("z2")
+        if pset & {"slab_surface_spectrum", "surface_dos"}:
+            parts.append("slab")
+        if pset & {"ahc", "berry", "berry_curvature_grid"}:
+            parts.append("ahc")
+        if pset & {"fermi_surface"}:
+            parts.append("fs")
+        if pset & {"topological_nodes", "weyl"}:
+            parts.append("weyl")
+        return "_".join(parts) if parts else "bulk"
+    return "dos" if "dos" in pset else "ahc"
+
+
+def _extract_external_property_payload(
+    backend_name: str,
+    prop_name: str,
+    ext_res: dict[str, Any],
+    model: WannierModel,
+    spec: Any,
+) -> Optional[dict[str, Any]]:
+    """Convert an external backend execution result into a canonical property payload, or None if unsatisfied."""
+    st_raw = ext_res.get("status") or {}
+    if st_raw.get("execution") != "computed":
+        return None
+    data_ext = ext_res.get("data")
+    if not isinstance(data_ext, dict) or not data_ext:
+        return None
+
+    prepared = ext_res.get("prepared") or {}
+    ext_files = prepared.get("files") if isinstance(prepared, dict) else None
+    notes = list(st_raw.get("notes") or [])
+    notes.append(f"computed by external backend {backend_name!r} (native skipped)")
+    st_obj = PropertyStatus(
+        execution="computed",
+        integration=str(st_raw.get("integration", "approximate")),
+        operator_quality=str(st_raw.get("operator_quality", "computed")),
+        reference_validation=str(st_raw.get("reference_validation", "reference_validated")),
+        notes=notes,
+    )
+
+    if prop_name == "bands":
+        if backend_name == "wanniertools" and data_ext.get("bulk_bands_present") and data_ext.get("bulk_energies_eV"):
+            e_abs = np.asarray(data_ext["bulk_energies_eV"], dtype=np.float64)
+            e_rel = np.asarray(data_ext.get("bulk_energies_minus_ef_eV", e_abs), dtype=np.float64)
+            s_dist = np.asarray(data_ext.get("bulk_s_dist_invA", np.arange(len(e_abs), dtype=np.float64)), dtype=np.float64)
+            payload_data: dict[str, Any] = {
+                "num_kpoints": int(data_ext.get("bulk_n_kpoints", e_abs.shape[0])),
+                "num_bands": int(data_ext.get("bulk_n_bands", e_abs.shape[1] if e_abs.ndim == 2 else 0)),
+                "s_dist_invA": s_dist,
+                "energies_eV": e_abs,
+                "energies_minus_ef_eV": e_rel,
+                "tick_positions": data_ext.get("bulk_tick_positions"),
+                "labels": data_ext.get("bulk_tick_labels"),
+                "gamma_energies_rel_ef_eV": data_ext.get("bulk_gamma_energies_rel_ef_eV"),
+                "fermi_energy_eV": model.fermi_energy_eV,
+                "external_backend": backend_name,
+                "external_files": ext_files,
+            }
+            if data_ext.get("bulk_k_fracs") is not None:
+                payload_data["k_fracs"] = data_ext["bulk_k_fracs"]
+            payload = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st_obj,
+                data=payload_data,
+                units={"energies_eV": "eV", "energies_minus_ef_eV": "eV", "s_dist_invA": "1/Angstrom"},
+                assumptions=spec.assumptions,
+            )
+            payload["backend"] = backend_name
+            return payload
+        if backend_name == "wannierberri" and data_ext.get("bands_energies_eV"):
+            e_abs = np.asarray(data_ext["bands_energies_eV"], dtype=np.float64)
+            payload = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st_obj,
+                data={
+                    "num_kpoints": int(e_abs.shape[0]),
+                    "num_bands": int(e_abs.shape[1] if e_abs.ndim == 2 else 0),
+                    "energies_eV": e_abs,
+                    "energies_minus_ef_eV": (e_abs - float(model.fermi_energy_eV)) if model.fermi_energy_eV is not None else e_abs,
+                    "s_dist_invA": data_ext.get("bands_s_dist_invA"),
+                    "fermi_energy_eV": model.fermi_energy_eV,
+                    "external_backend": backend_name,
+                    "external_files": ext_files,
+                },
+                units={"energies_eV": "eV", "energies_minus_ef_eV": "eV"},
+                assumptions=spec.assumptions,
+            )
+            payload["backend"] = backend_name
+            return payload
+        return None
+
+    if prop_name == "dos":
+        e_list = data_ext.get("dos_energies_eV")
+        d_list = data_ext.get("dos_states_per_eV_per_cell")
+        if isinstance(e_list, list) and isinstance(d_list, list) and len(e_list) >= 2 and len(e_list) == len(d_list):
+            e_arr = np.asarray(e_list, dtype=np.float64)
+            d_cell = np.asarray(d_list, dtype=np.float64)
+            measure = float(model.cell_measure) if float(model.cell_measure) > 0 else 1.0
+            d_norm = d_cell / measure
+            idos = _cumulative_trapz(d_cell, e_arr)
+            norm_unit, norm_scope = _dos_norm_unit_for_dim(model.dimension)
+            dos_ef_cell = None
+            dos_ef_norm = None
+            if model.fermi_energy_eV is not None:
+                dos_ef_cell = float(np.interp(float(model.fermi_energy_eV), e_arr, d_cell))
+                dos_ef_norm = float(dos_ef_cell / measure)
+            integral = data_ext.get("dos_integral_states")
+            if integral is None:
+                integral = float(np.trapezoid(d_cell, e_arr))
+            payload_data = {
+                "energies_eV": e_arr,
+                "dos_per_cell": d_cell,
+                "dos_normalized": d_norm,
+                "idos_per_cell": idos,
+                "dos_at_ef_per_cell": dos_ef_cell,
+                "dos_at_ef_normalized": dos_ef_norm,
+                "dos_integral_states": float(integral),
+                "broadening_eV": data_ext.get("dos_broadening_eV", 0.15 if backend_name == "postw90" else None),
+                "normalization": norm_scope,
+                "external_backend": backend_name,
+                "external_files": ext_files,
+            }
+            if data_ext.get("dos_energies_rel_ef_eV") is not None:
+                payload_data["energies_rel_ef_eV"] = data_ext["dos_energies_rel_ef_eV"]
+            payload = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st_obj,
+                data=payload_data,
+                units={
+                    "energies_eV": "eV",
+                    "dos_per_cell": "states/(eV*cell)",
+                    "dos_normalized": norm_unit,
+                    "idos_per_cell": "states/cell",
+                },
+                assumptions=spec.assumptions,
+            )
+            payload["backend"] = backend_name
+            return payload
+        return None
+
+    if prop_name in ("boltzmann_crta", "transport"):
+        if data_ext.get("boltzwann_present") and data_ext.get("boltzwann_elcond_table"):
+            payload = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st_obj,
+                data={
+                    "boltzwann_elcond_table": data_ext["boltzwann_elcond_table"],
+                    "boltzwann_seebeck_table": data_ext.get("boltzwann_seebeck_table"),
+                    "external_backend": backend_name,
+                    "external_files": ext_files,
+                },
+                units={"boltzwann_elcond_table": "S/m"},
+                assumptions=spec.assumptions,
+            )
+            payload["backend"] = backend_name
+            return payload
+        if data_ext.get("sigma_over_tau_SI") is not None:
+            payload = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st_obj,
+                data={
+                    "sigma_over_tau_SI": data_ext["sigma_over_tau_SI"],
+                    "external_backend": backend_name,
+                    "external_files": ext_files,
+                },
+                units={"sigma_over_tau_SI": "S/(m*s)"},
+                assumptions=spec.assumptions,
+            )
+            payload["backend"] = backend_name
+            return payload
+        return None
+
+    if prop_name in ("ahc", "berry_curvature_grid"):
+        if data_ext.get("ahc_S_per_cm") is not None or data_ext.get("ahc_fermi_table") is not None or data_ext.get("ahc_table") is not None:
+            ahc_vec = data_ext.get("ahc_S_per_cm")
+            sigma_xy = float(ahc_vec[2]) if isinstance(ahc_vec, list) and len(ahc_vec) >= 3 else None
+            if sigma_xy is None and isinstance(data_ext.get("ahc_table"), list) and data_ext["ahc_table"] and len(data_ext["ahc_table"][0]) >= 2:
+                sigma_xy = float(data_ext["ahc_table"][0][1])
+            payload = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st_obj,
+                data={
+                    "sigma_xy": sigma_xy,
+                    "ahc_S_per_cm": ahc_vec,
+                    "ahc_fermi_table": data_ext.get("ahc_fermi_table"),
+                    "ahc_table": data_ext.get("ahc_table"),
+                    "external_backend": backend_name,
+                    "external_files": ext_files,
+                },
+                units={"sigma_xy": "S/cm", "ahc_S_per_cm": "S/cm"},
+                assumptions=spec.assumptions,
+            )
+            payload["backend"] = backend_name
+            return payload
+        return None
+
+    if prop_name in ("z2", "chern"):
+        if data_ext.get("z2_3d") is not None or data_ext.get("wcc_table") is not None or data_ext.get(prop_name) is not None:
+            z2_val = data_ext.get("z2_3d")[0] if isinstance(data_ext.get("z2_3d"), list) and data_ext["z2_3d"] else data_ext.get(prop_name)
+            payload = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st_obj,
+                data={
+                    prop_name: z2_val,
+                    "z2_3d": data_ext.get("z2_3d"),
+                    "wcc_table": data_ext.get("wcc_table"),
+                    "external_backend": backend_name,
+                    "external_files": ext_files,
+                },
+                units={prop_name: "1"},
+                assumptions=spec.assumptions,
+            )
+            payload["backend"] = backend_name
+            return payload
+        return None
+
+    # Generic check for additional external properties if returned explicitly by adapter
+    if prop_name in data_ext and data_ext[prop_name] is not None:
+        raw_sub = data_ext[prop_name]
+        sub_dict = raw_sub if isinstance(raw_sub, dict) else {prop_name: raw_sub}
+        sub_dict = dict(sub_dict)
+        sub_dict["external_backend"] = backend_name
+        sub_dict["external_files"] = ext_files
+        payload = build_property_payload(
+            property_name=prop_name,
+            category=spec.category,
+            status=st_obj,
+            data=sub_dict,
+            assumptions=spec.assumptions,
+        )
+        payload["backend"] = backend_name
+        return payload
+
+    return None
+
+
+def _run_native_property(
+    prop_name: str,
+    reg: Any,
+    model: WannierModel,
+    *,
+    kmesh: Optional[Sequence[int]] = None,
+    tau_s: Optional[float] = None,
+    extra_kwargs: Mapping[str, Any],
+) -> tuple[dict[str, Any], bool]:
+    """Execute the built-in native calculator for a single property. Returns (payload, fatal_error)."""
+    spec = reg.get(prop_name)
+    sig_params = inspect.signature(spec.calculator).parameters
+    call_kw: dict[str, Any] = {}
+    if "kmesh" in sig_params and kmesh is not None:
+        call_kw["kmesh"] = [int(x) for x in kmesh]
+    if "fermi_energy_eV" in sig_params and model.fermi_energy_eV is not None:
+        call_kw["fermi_energy_eV"] = float(model.fermi_energy_eV)
+    if "tau_s" in sig_params and tau_s is not None:
+        call_kw["tau_s"] = float(tau_s)
+    for k, v in extra_kwargs.items():
+        if k in sig_params and v is not None:
+            call_kw[k] = v
+
+    fatal = False
+    if prop_name == "quantum_metric_qgt" and model.num_wann < 2 and "band_indices" not in call_kw:
+        st = PropertyStatus(
+            execution="unsupported",
+            integration="unsupported",
+            operator_quality="unsupported",
+            reference_validation="unsupported",
+            notes=["quantum_metric_qgt requires num_wann >= 2 or explicit band_indices"],
+        )
+        res_p = build_property_payload(
+            property_name=prop_name,
+            category=spec.category,
+            status=st,
+            data=None,
+            assumptions=spec.assumptions,
+        )
+    else:
+        try:
+            res_p = reg.run(prop_name, model, **call_kw)
+        except TypeError as exc:
+            st = PropertyStatus(
+                execution="unsupported",
+                integration="unsupported",
+                operator_quality="unsupported",
+                reference_validation="unsupported",
+                notes=[f"skipped (missing extra inputs): {exc}"],
+            )
+            res_p = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st,
+                data=None,
+                assumptions=spec.assumptions,
+            )
+        except AWError as exc:
+            fatal = True
+            st = PropertyStatus(
+                execution="failed",
+                integration="unsupported",
+                operator_quality="unsupported",
+                reference_validation="unsupported",
+                notes=[str(exc)],
+            )
+            res_p = build_property_payload(
+                property_name=prop_name,
+                category=spec.category,
+                status=st,
+                data=None,
+                assumptions=spec.assumptions,
+            )
+    res_p["backend"] = "native"
+    return res_p, fatal
+
+
+def _build_native_cross_check_summary(
+    prop_name: str,
+    ext_payload: dict[str, Any],
+    native_payload: dict[str, Any],
+) -> dict[str, Any]:
+    summary: dict[str, Any] = {
+        "native_status": native_payload.get("status"),
+        "native_data": native_payload.get("data"),
+    }
+    ed = ext_payload.get("data") or {}
+    nd = native_payload.get("data") or {}
+    if prop_name == "bands" and ed.get("gamma_energies_rel_ef_eV") and nd.get("energies_minus_ef_eV"):
+        try:
+            g_ext = np.asarray(ed["gamma_energies_rel_ef_eV"], dtype=np.float64)
+            g_nat = np.asarray(nd["energies_minus_ef_eV"][0], dtype=np.float64)
+            if g_ext.shape == g_nat.shape:
+                summary["gamma_max_abs_diff_eV"] = float(np.max(np.abs(g_ext - g_nat)))
+        except Exception:
+            pass
+    elif prop_name == "dos" and ed.get("dos_integral_states") is not None and nd.get("idos_per_cell"):
+        try:
+            summary["dos_integral_external"] = float(ed["dos_integral_states"])
+            summary["dos_integral_native"] = float(nd["idos_per_cell"][-1])
+        except Exception:
+            pass
+    return summary
+
+
 def property_command(
     model_dir: str | Path,
     *,
@@ -689,6 +1080,7 @@ def property_command(
     strict: bool = False,
     compare_ao: Optional[str | Path] = None,
     backend: str = "auto",
+    cross_check_native: bool = False,
     **kwargs: Any,
 ) -> tuple[int, dict[str, Any]]:
     """Unified property calculation, AO cross-validation, and structured export pipeline."""
@@ -743,165 +1135,264 @@ def property_command(
         return EXIT_USAGE, {"status": "usage_error", "error_code": ERR_USAGE, "reason": f"Unsupported --backend {backend!r}"}
 
     external_backend_report: Optional[dict[str, Any]] = None
+    backend_dispatch: dict[str, dict[str, Any]] = {}
+    warnings_list: list[str] = []
     primary_backend = "native" if backend_req == "native" else backend_req
-    if backend_req in ("auto", "external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack"):
-        from .backends.external import detect_external_backends, run_external_backend
-
-        det = detect_external_backends(probe_versions=False)
-        want_dos = any("dos" in p for p in prop_list)
-        want_topo_or_bands = any(p in ("bands", "band_edges_and_gaps", "z2", "chern", "wilson_loop", "surface_dos") for p in prop_list)
-        if backend_req in ("auto", "external"):
-            if want_dos:
-                pref_order = ("postw90", "wannierberri", "hoptb", "wanniertools", "z2pack")
-            elif want_topo_or_bands:
-                pref_order = ("wanniertools", "wannierberri", "postw90", "hoptb", "z2pack")
-            else:
-                pref_order = ("wannierberri", "postw90", "hoptb", "wanniertools", "z2pack")
-            chosen_ext = next((b for b in pref_order if det["backends"][b]["available"]), None)
-        else:
-            chosen_ext = backend_req
-
-        if chosen_ext is not None:
-            ext_out = (Path(out_dir) / f"external_{chosen_ext}") if out_dir is not None else None
-            task_hint = "dos" if want_dos else ("bulk" if (chosen_ext == "wanniertools" and want_topo_or_bands) else "ahc")
-            ext_res = run_external_backend(
-                chosen_ext,
-                model,
-                out_dir=ext_out,
-                fermi_energy_eV=model.fermi_energy_eV,
-                kmesh=kmesh,
-                task=task_hint,
-            )
-            external_backend_report = {
-                "requested": backend_req,
-                "selected": chosen_ext,
-                "detection": det["summary"],
-                "result": ext_res,
-            }
-            if ext_res.get("status", {}).get("execution") == "computed":
-                primary_backend = chosen_ext
-            elif backend_req == "auto":
-                primary_backend = "native_fallback"
-        elif backend_req == "external":
-            chosen_ext = "wannierberri"
-            ext_out = (Path(out_dir) / f"external_{chosen_ext}") if out_dir is not None else None
-            ext_res = run_external_backend(
-                chosen_ext,
-                model,
-                out_dir=ext_out,
-                fermi_energy_eV=model.fermi_energy_eV,
-                kmesh=kmesh,
-                task="dos" if want_dos else "ahc",
-            )
-            external_backend_report = {
-                "requested": backend_req,
-                "selected": chosen_ext,
-                "detection": det["summary"],
-                "result": ext_res,
-            }
-        else:
-            external_backend_report = {
-                "requested": "auto",
-                "selected": None,
-                "detection": det["summary"],
-                "note": "No external backend installed locally; fell back to built-in native calculators.",
-            }
-            primary_backend = "native_fallback"
-
-        if backend_req != "auto":
-            report_ext = json_sanitize({
-                "model_dir": str(Path(model_dir).resolve()),
-                "num_wann": model.num_wann,
-                "dimension": model.dimension,
-                "periodic_axes": list(model.periodic_axes),
-                "spin_mode": model.spin_mode.value,
-                "fermi_energy_eV": model.fermi_energy_eV,
-                "backend": chosen_ext,
-                "external_backend": external_backend_report,
-                "status": ext_res["status"],
-            })
-            if out_json is not None:
-                Path(out_json).write_text(json.dumps(report_ext, indent=2), encoding="utf-8")
-            st_ext = PropertyStatus(**ext_res["status"])
-            rc_ext = 0
-            if strict and st_ext.execution in ("failed", "unsupported"):
-                rc_ext = EXIT_QUALITY_FAILED
-            return rc_ext, report_ext
 
     results: dict[str, dict[str, Any]] = {}
     statuses: list[PropertyStatus] = []
     missing_fermi_failure = False
     fatal_property_error = False
 
-    for prop_name in prop_list:
-        spec = reg.get(prop_name)
-        sig_params = inspect.signature(spec.calculator).parameters
-        call_kw: dict[str, Any] = {}
-        if "kmesh" in sig_params and kmesh is not None:
-            call_kw["kmesh"] = [int(x) for x in kmesh]
-        if "fermi_energy_eV" in sig_params and model.fermi_energy_eV is not None:
-            call_kw["fermi_energy_eV"] = float(model.fermi_energy_eV)
-        if "tau_s" in sig_params and tau_s is not None:
-            call_kw["tau_s"] = float(tau_s)
-        for k, v in kwargs.items():
-            if k in sig_params and v is not None:
-                call_kw[k] = v
+    if backend_req in ("external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack"):
+        from .backends.external import detect_external_backends, run_external_backend
 
-        if prop_name == "quantum_metric_qgt" and model.num_wann < 2 and "band_indices" not in call_kw:
-            st = PropertyStatus(
-                execution="unsupported",
-                integration="unsupported",
-                operator_quality="unsupported",
-                reference_validation="unsupported",
-                notes=["quantum_metric_qgt requires num_wann >= 2 or explicit band_indices"],
-            )
-            res_p = build_property_payload(
-                property_name=prop_name,
-                category=spec.category,
-                status=st,
-                data=None,
-                assumptions=spec.assumptions,
-            )
+        det = detect_external_backends(probe_versions=False)
+        want_dos = any("dos" in p for p in prop_list)
+        want_topo_or_bands = any(p in ("bands", "band_edges_and_gaps", "z2", "chern", "wilson_loop", "surface_dos") for p in prop_list)
+        if backend_req == "external":
+            if want_dos:
+                pref_order = ("postw90", "wanniertools", "wannierberri", "hoptb", "z2pack")
+            elif want_topo_or_bands:
+                pref_order = ("wanniertools", "wannierberri", "postw90", "hoptb", "z2pack")
+            else:
+                pref_order = ("wannierberri", "postw90", "hoptb", "wanniertools", "z2pack")
+            chosen_ext = next((b for b in pref_order if det["backends"][b]["available"]), "wannierberri")
         else:
-            try:
-                res_p = reg.run(prop_name, model, **call_kw)
-            except TypeError as exc:
-                st = PropertyStatus(
-                    execution="unsupported",
-                    integration="unsupported",
-                    operator_quality="unsupported",
-                    reference_validation="unsupported",
-                    notes=[f"skipped (missing extra inputs): {exc}"],
-                )
-                res_p = build_property_payload(
-                    property_name=prop_name,
-                    category=spec.category,
-                    status=st,
-                    data=None,
-                    assumptions=spec.assumptions,
-                )
-            except AWError as exc:
-                fatal_property_error = True
-                st = PropertyStatus(
-                    execution="failed",
-                    integration="unsupported",
-                    operator_quality="unsupported",
-                    reference_validation="unsupported",
-                    notes=[str(exc)],
-                )
-                res_p = build_property_payload(
-                    property_name=prop_name,
-                    category=spec.category,
-                    status=st,
-                    data=None,
-                    assumptions=spec.assumptions,
-                )
+            chosen_ext = backend_req
 
-        st_obj = PropertyStatus(**res_p["status"])
-        if st_obj.execution == "failed" and any("fermi" in n.lower() for n in st_obj.notes):
-            missing_fermi_failure = True
-        results[prop_name] = res_p
-        statuses.append(st_obj)
+        ext_out = (Path(out_dir) / f"external_{chosen_ext}") if out_dir is not None else None
+        task_hint = _task_hint_for_backend(chosen_ext, prop_list)
+        ext_res = run_external_backend(
+            chosen_ext,
+            model,
+            out_dir=ext_out,
+            fermi_energy_eV=model.fermi_energy_eV,
+            kmesh=kmesh,
+            task=task_hint,
+            properties=prop_list,
+            tau_s=tau_s,
+        )
+        external_backend_report = {
+            "requested": backend_req,
+            "selected": chosen_ext,
+            "detection": det["summary"],
+            "result": ext_res,
+        }
+        report_ext = json_sanitize({
+            "model_dir": str(Path(model_dir).resolve()),
+            "num_wann": model.num_wann,
+            "dimension": model.dimension,
+            "periodic_axes": list(model.periodic_axes),
+            "spin_mode": model.spin_mode.value,
+            "fermi_energy_eV": model.fermi_energy_eV,
+            "backend": chosen_ext,
+            "external_backend": external_backend_report,
+            "status": ext_res["status"],
+        })
+        if out_json is not None:
+            Path(out_json).write_text(json.dumps(report_ext, indent=2), encoding="utf-8")
+        st_ext = PropertyStatus(**ext_res["status"])
+        rc_ext = 0
+        if strict and st_ext.execution in ("failed", "unsupported"):
+            rc_ext = EXIT_QUALITY_FAILED
+        return rc_ext, report_ext
+
+    if backend_req == "native":
+        for prop_name in prop_list:
+            backend_dispatch[prop_name] = {
+                "selected_backend": "native",
+                "preference_order": ["native"],
+                "candidates_checked": [
+                    {"backend": "native", "eligible": True, "reason": "explicitly requested --backend native"}
+                ],
+                "native_skipped": False,
+                "reason": "explicitly requested --backend native",
+                "fallback_used": False,
+                "cross_check_native": False,
+            }
+            res_p, is_fatal = _run_native_property(
+                prop_name,
+                reg,
+                model,
+                kmesh=kmesh,
+                tau_s=tau_s,
+                extra_kwargs=kwargs,
+            )
+            if is_fatal:
+                fatal_property_error = True
+            st_obj = PropertyStatus(**res_p["status"])
+            if st_obj.execution == "failed" and any("fermi" in n.lower() for n in st_obj.notes):
+                missing_fermi_failure = True
+            results[prop_name] = res_p
+            statuses.append(st_obj)
+    else:
+        # Per-property external-first dispatch for `--backend auto`
+        from .backends.external import (
+            detect_external_backends,
+            plan_property_backend_dispatch,
+            run_external_backend,
+        )
+
+        det = detect_external_backends(probe_versions=False)
+        dispatch_plan = plan_property_backend_dispatch(prop_list, model, det=det)
+
+        external_runs: dict[str, dict[str, Any]] = {}
+        satisfied_by_external: dict[str, str] = {}
+
+        # Group initial external assignments by backend name (preserving property order)
+        pending_ext: dict[str, list[str]] = {}
+        for prop_name in prop_list:
+            sel = dispatch_plan[prop_name]["selected_backend"]
+            if sel != "native":
+                pending_ext.setdefault(sel, []).append(prop_name)
+
+        while pending_ext:
+            bname = next(iter(pending_ext))
+            b_props = pending_ext.pop(bname)
+            ext_out = (Path(out_dir) / f"external_{bname}") if out_dir is not None else None
+            task_hint = _task_hint_for_backend(bname, b_props)
+            try:
+                ext_res = run_external_backend(
+                    bname,
+                    model,
+                    out_dir=ext_out,
+                    fermi_energy_eV=model.fermi_energy_eV,
+                    kmesh=kmesh,
+                    task=task_hint,
+                    properties=b_props,
+                    tau_s=tau_s,
+                )
+            except Exception as exc:
+                ext_res = {
+                    "backend": bname,
+                    "available": True,
+                    "blocker": f"runtime exception: {exc}",
+                    "status": PropertyStatus(
+                        execution="failed",
+                        integration="failed",
+                        operator_quality="unsupported",
+                        reference_validation="failed",
+                        notes=[f"runtime exception: {exc}"],
+                    ).to_dict(),
+                    "prepared": None,
+                    "data": None,
+                }
+            external_runs[bname] = ext_res
+
+            for prop_name in b_props:
+                entry = dispatch_plan[prop_name]
+                spec = reg.get(prop_name)
+                ext_payload = _extract_external_property_payload(bname, prop_name, ext_res, model, spec)
+                if ext_payload is not None:
+                    results[prop_name] = ext_payload
+                    satisfied_by_external[prop_name] = bname
+                    entry["selected_backend"] = bname
+                    entry["native_skipped"] = not bool(cross_check_native)
+                else:
+                    fail_reason = (
+                        ext_res.get("blocker")
+                        or "; ".join((ext_res.get("status") or {}).get("notes") or [])
+                        or f"external backend {bname!r} returned no usable data for {prop_name!r}"
+                    )
+                    entry["candidates_checked"].append({
+                        "backend": bname,
+                        "eligible": False,
+                        "reason": f"runtime fallback triggered: {fail_reason}",
+                    })
+                    fallbacks = entry.get("fallback_candidates") or ["native"]
+                    next_b = fallbacks.pop(0) if fallbacks else "native"
+                    entry["fallback_used"] = True
+                    entry["selected_backend"] = next_b
+                    entry["reason"] = f"fallback to {next_b!r} after {bname!r} failed: {fail_reason}"
+                    warnings_list.append(f"{prop_name}: external backend {bname!r} failed ({fail_reason}); falling back to {next_b!r}")
+                    if next_b != "native":
+                        pending_ext.setdefault(next_b, []).append(prop_name)
+                    else:
+                        entry["native_skipped"] = False
+
+        # Finalize each property in requested order; skip native when satisfied by external backend unless --cross-check-native
+        for prop_name in prop_list:
+            entry = dispatch_plan[prop_name]
+            if prop_name in satisfied_by_external:
+                if cross_check_native:
+                    native_res, is_fatal = _run_native_property(
+                        prop_name,
+                        reg,
+                        model,
+                        kmesh=kmesh,
+                        tau_s=tau_s,
+                        extra_kwargs=kwargs,
+                    )
+                    if is_fatal:
+                        fatal_property_error = True
+                    results[prop_name]["native_cross_check"] = _build_native_cross_check_summary(
+                        prop_name,
+                        results[prop_name],
+                        native_res,
+                    )
+                    entry["native_skipped"] = False
+                    entry["cross_check_native"] = True
+                else:
+                    entry["native_skipped"] = True
+                    entry["cross_check_native"] = False
+            else:
+                res_p, is_fatal = _run_native_property(
+                    prop_name,
+                    reg,
+                    model,
+                    kmesh=kmesh,
+                    tau_s=tau_s,
+                    extra_kwargs=kwargs,
+                )
+                if is_fatal:
+                    fatal_property_error = True
+                if entry.get("fallback_used"):
+                    notes_l = res_p.setdefault("status", {}).setdefault("notes", [])
+                    notes_l.append(str(entry["reason"]))
+                results[prop_name] = res_p
+                entry["native_skipped"] = False
+                entry["cross_check_native"] = False
+
+            st_obj = PropertyStatus(**results[prop_name]["status"])
+            if st_obj.execution == "failed" and any("fermi" in n.lower() for n in st_obj.notes):
+                missing_fermi_failure = True
+            statuses.append(st_obj)
+
+            backend_dispatch[prop_name] = {
+                "selected_backend": entry["selected_backend"],
+                "preference_order": list(entry["preference_order"]),
+                "candidates_checked": list(entry["candidates_checked"]),
+                "native_skipped": bool(entry["native_skipped"]),
+                "reason": str(entry["reason"]),
+                "fallback_used": bool(entry["fallback_used"]),
+                "cross_check_native": bool(entry.get("cross_check_native", False)),
+            }
+
+        used_backends = list(dict.fromkeys(backend_dispatch[p]["selected_backend"] for p in prop_list))
+        used_ext_backends = [b for b in used_backends if b != "native"]
+        if not used_ext_backends:
+            primary_backend = "native_fallback" if any(
+                len(backend_dispatch[p]["preference_order"]) > 1 for p in prop_list
+            ) else "native"
+            external_backend_report = {
+                "requested": "auto",
+                "selected": None,
+                "selected_backends": [],
+                "detection": det["summary"],
+                "runs": external_runs,
+                "note": "No eligible external backend succeeded locally; used built-in native calculators.",
+            }
+        else:
+            primary_backend = used_backends[0] if len(used_backends) == 1 else "+".join(used_backends)
+            external_backend_report = {
+                "requested": "auto",
+                "selected": used_ext_backends[0] if len(used_ext_backends) == 1 else used_ext_backends,
+                "selected_backends": used_ext_backends,
+                "detection": det["summary"],
+                "runs": external_runs,
+                "result": external_runs[used_ext_backends[0]] if len(used_ext_backends) == 1 and used_ext_backends[0] in external_runs else None,
+            }
 
     spin_down_info: Optional[dict[str, Any]] = None
     if spin_down is not None:
@@ -986,6 +1477,9 @@ def property_command(
         "ao_dir": str(Path(ao_dir).resolve()) if ao_dir is not None else None,
         "backend": primary_backend,
         "requested_backend": backend_req,
+        "cross_check_native": bool(cross_check_native),
+        "backend_dispatch": backend_dispatch,
+        "warnings": warnings_list,
         "external_backend": external_backend_report,
         "num_wann": model.num_wann,
         "dimension": model.dimension,
@@ -1039,6 +1533,12 @@ def property_command(
             model=model,
             cli_argv=kwargs.get("cli_argv"),
         )
+        repro["backend"] = {
+            "requested_backend": backend_req,
+            "primary_backend": primary_backend,
+            "cross_check_native": bool(cross_check_native),
+            "dispatch": backend_dispatch,
+        }
         repro_p = out_p / "repro_config.json"
         repro_p.write_text(json.dumps(repro, indent=2), encoding="utf-8")
         artifacts["repro_config_json"] = str(repro_p.resolve())

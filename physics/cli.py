@@ -68,7 +68,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--backend",
         default="auto",
         choices=["auto", "external", "wannierberri", "postw90", "wanniertools", "hoptb", "z2pack", "native"],
-        help="Property backend: prefer mature external packages (wannierberri/postw90/wanniertools/hoptb/z2pack) over native diagnostics",
+        help="Property backend: per-property external-first dispatch (auto) or explicit backend",
+    )
+    p_prop.add_argument(
+        "--cross-check-native",
+        dest="cross_check_native",
+        action="store_true",
+        default=False,
+        help="Also execute built-in native calculators alongside external backends for parity comparison",
     )
     p_prop.add_argument("--strict", action="store_true", help="Exit 3 if any property has missing_operators, not_converged, failed, or validation failure")
 
@@ -125,6 +132,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             strict=args.strict,
             compare_ao=args.compare_ao,
             backend=args.backend,
+            cross_check_native=args.cross_check_native,
             cli_argv=list(sys.argv[1:]) if argv is None else list(argv),
         )
         if rc == EXIT_USAGE:

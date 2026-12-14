@@ -406,3 +406,281 @@ def test_cross_validate_electronic_and_transport_full_categories():
     assert cv["properties"]["band_unfolding"]["status"]["execution"] == "unsupported"
     assert cv["properties"]["band_unfolding"]["passed"] is None
 
+
+
+def test_property_backend_preference_and_per_property_dispatch_plan(tmp_path: Path):
+    from physics.backends.external import (
+        PROPERTY_BACKEND_PREFERENCE,
+        plan_property_backend_dispatch,
+    )
+
+    for key in ("bands", "dos", "boltzmann_crta", "ahc", "z2", "effective_mass", "quantum_metric_qgt", "flat_band_analysis"):
+        assert key in PROPERTY_BACKEND_PREFERENCE
+        assert PROPERTY_BACKEND_PREFERENCE[key][-1] == "native"
+    assert PROPERTY_BACKEND_PREFERENCE["bands"][0] == "wanniertools"
+    assert PROPERTY_BACKEND_PREFERENCE["dos"][:2] == ("postw90", "wanniertools")
+
+    # Build a 2D Wannier directory without .chk and one WITH wannier90/aw.{chk,eig,win}
+    d_v0 = write_deeph_v0(tmp_path / "v0_disp")
+    ir = DeepHAdapter.load(d_v0)
+    m_base = lowdin_wannier_model_from_ir(ir, kmesh=(6, 6, 1))
+    w_no_chk = write_wannier_dir_from_model(m_base, tmp_path / "w_no_chk", kmesh=[6, 6, 1])
+    w_with_chk = write_wannier_dir_from_model(m_base, tmp_path / "w_with_chk", kmesh=[6, 6, 1])
+    w90_sub = w_with_chk / "wannier90"
+    w90_sub.mkdir()
+    for ext in ("chk", "eig", "win"):
+        (w90_sub / f"aw.{ext}").write_text("placeholder\n", encoding="utf-8")
+
+    det_both = {
+        "backends": {
+            "wanniertools": {"available": True, "path": "/opt/wt.x", "blocker": None},
+            "postw90": {"available": True, "path": "/opt/postw90.x", "blocker": None},
+            "wannierberri": {"available": False, "path": None, "blocker": "not installed"},
+            "hoptb": {"available": False, "path": None, "blocker": "not installed"},
+            "z2pack": {"available": False, "path": None, "blocker": "not installed"},
+        },
+        "summary": {"total": 5, "available_count": 2, "blocked_count": 3},
+    }
+
+    # With .chk present: bands -> wanniertools, dos/boltzmann_crta -> postw90, effective_mass -> native
+    m_chk = WannierModel.from_wannier_dir(w_with_chk)
+    plan_chk = plan_property_backend_dispatch(["bands", "dos", "boltzmann_crta", "effective_mass"], m_chk, det=det_both)
+    assert plan_chk["bands"]["selected_backend"] == "wanniertools"
+    assert plan_chk["bands"]["native_skipped"] is True
+    assert plan_chk["dos"]["selected_backend"] == "postw90"
+    assert plan_chk["dos"]["native_skipped"] is True
+    assert plan_chk["boltzmann_crta"]["selected_backend"] == "postw90"
+    assert plan_chk["effective_mass"]["selected_backend"] == "native"
+    assert plan_chk["effective_mass"]["native_skipped"] is False
+
+    # Without .chk (like TBG3676_6x6 with hr.dat only): postw90 ineligible -> dos cleanly routes to wanniertools
+    m_nochk = WannierModel.from_wannier_dir(w_no_chk)
+    plan_nochk = plan_property_backend_dispatch(["bands", "dos"], m_nochk, det=det_both)
+    assert plan_nochk["bands"]["selected_backend"] == "wanniertools"
+    assert plan_nochk["dos"]["selected_backend"] == "wanniertools"
+    assert plan_nochk["dos"]["native_skipped"] is True
+    checked_dos = {c["backend"]: c for c in plan_nochk["dos"]["candidates_checked"]}
+    assert checked_dos["postw90"]["eligible"] is False
+    assert ".chk" in checked_dos["postw90"]["reason"]
+    assert checked_dos["wanniertools"]["eligible"] is True
+
+
+def test_wanniertools_dos_input_and_output_parser(tmp_path: Path):
+    m_dirac, _ = make_massive_dirac_2d(v_F=2.0, delta=0.5)
+    wt_both = prepare_wanniertools_inputs(m_dirac, tmp_path / "wt_both", kmesh=[10, 10, 1], properties=["bands", "dos"])
+    wt_txt = Path(wt_both["files"]["wt_in"]).read_text(encoding="utf-8")
+    assert "BulkBand_calc = T" in wt_txt
+    assert "Dos_calc = T" in wt_txt
+    assert "OmegaMin =" in wt_txt
+    assert "OmegaMax =" in wt_txt
+    assert "OmegaNum = 401" in wt_txt
+    assert "Fermi_broadening =" in wt_txt
+    assert wt_both["active_flags"]["BulkBand_calc"] is True
+    assert wt_both["active_flags"]["Dos_calc"] is True
+
+    wt_dos_only = prepare_wanniertools_inputs(m_dirac, tmp_path / "wt_dos_only", kmesh=[8, 8, 1], properties=["dos"])
+    wt_dos_txt = Path(wt_dos_only["files"]["wt_in"]).read_text(encoding="utf-8")
+    assert "BulkBand_calc = F" in wt_dos_txt
+    assert "Dos_calc = T" in wt_dos_txt
+
+    # Parse synthetic bulkek.dat, bulkek.gnu, and 9-broadening dos.dat
+    p_dir = tmp_path / "wt_parse"
+    p_dir.mkdir()
+    (p_dir / "bulkek.dat").write_text(
+        "# klen E\n0.0 -1.0\n0.5 -0.5\n1.0 -0.2\n\n0.0 1.0\n0.5 0.5\n1.0 0.2\n",
+        encoding="utf-8",
+    )
+    (p_dir / "bulkek.gnu").write_text('set xtics ("G  " 0.00000,"M  " 0.50000,"K  " 1.00000)\n', encoding="utf-8")
+    (p_dir / "dos.dat").write_text(
+        "# Density of state of bulk system\n"
+        "# E(eV) DOS(E) (1/eV)\n"
+        "#Broadening \\eta (meV):   1.00   2.00   4.00   8.00  10.00  20.00  40.00  80.00 100.00\n"
+        "-1.000000 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0\n"
+        " 0.000000 0.0 0.0 0.0 0.0 2.0 0.0 0.0 0.0 0.0\n"
+        " 1.000000 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0\n",
+        encoding="utf-8",
+    )
+    parsed = _parse_wanniertools_outputs(p_dir, fermi_energy_eV=2.0)
+    assert parsed["bulk_bands_present"] is True
+    assert parsed["bulk_n_bands"] == 2
+    assert parsed["bulk_n_kpoints"] == 3
+    assert parsed["bulk_tick_labels"] == ["G", "M", "K"]
+    assert np.allclose(parsed["bulk_energies_eV"][0], [1.0, 3.0])
+    assert parsed["dos_present"] is True
+    assert np.allclose(parsed["dos_energies_eV"], [1.0, 2.0, 3.0])
+    assert np.allclose(parsed["dos_states_per_eV_per_cell"], [1.0, 2.0, 1.0])
+    assert abs(parsed["dos_broadening_eV"] - 0.010) < 1e-9
+    assert abs(parsed["dos_integral_states"] - 3.0) < 1e-9
+
+
+def test_auto_dispatch_skips_native_and_supports_multi_backend_and_fallback(tmp_path: Path, monkeypatch):
+    import physics.backends.external as ext_mod
+    from physics.properties.registry import PropertyRegistry
+    from physics.property_runner import property_command
+    from physics.status import PropertyStatus
+
+    d_v0 = write_deeph_v0(tmp_path / "v0_spy")
+    ir = DeepHAdapter.load(d_v0)
+    m_base = lowdin_wannier_model_from_ir(ir, kmesh=(6, 6, 1))
+    w_dir = write_wannier_dir_from_model(m_base, tmp_path / "w_spy", kmesh=[6, 6, 1])
+    w90_sub = w_dir / "wannier90"
+    w90_sub.mkdir()
+    for ext in ("chk", "eig", "win"):
+        (w90_sub / f"aw.{ext}").write_text("dummy\n", encoding="utf-8")
+
+    det_both = {
+        "backends": {
+            "wanniertools": {"available": True, "path": "/opt/wt.x", "blocker": None},
+            "postw90": {"available": True, "path": "/opt/postw90.x", "blocker": None},
+            "wannierberri": {"available": False, "path": None, "blocker": "missing"},
+            "hoptb": {"available": False, "path": None, "blocker": "missing"},
+            "z2pack": {"available": False, "path": None, "blocker": "missing"},
+        },
+        "available": ["wanniertools", "postw90"],
+        "blocked": ["wannierberri", "hoptb", "z2pack"],
+        "summary": {"total": 5, "available_count": 2, "blocked_count": 3},
+    }
+    monkeypatch.setattr(ext_mod, "detect_external_backends", lambda **kw: det_both)
+
+    ext_calls: list[tuple[str, list[str]]] = []
+    fail_backends: set[str] = set()
+
+    def fake_run_external(bname, model, *, out_dir=None, properties=None, **kw):
+        ext_calls.append((bname, list(properties or [])))
+        if bname in fail_backends:
+            return {
+                "backend": bname,
+                "available": True,
+                "blocker": f"simulated {bname} failure",
+                "status": PropertyStatus(
+                    execution="failed",
+                    integration="failed",
+                    operator_quality="computed",
+                    reference_validation="failed",
+                    notes=[f"simulated {bname} failure"],
+                ).to_dict(),
+                "prepared": None,
+                "data": None,
+            }
+        data = {}
+        if bname == "wanniertools":
+            if not properties or "bands" in properties:
+                ef = float(model.fermi_energy_eV or 0.0)
+                data.update({
+                    "bulk_bands_present": True,
+                    "bulk_n_bands": model.num_wann,
+                    "bulk_n_kpoints": 3,
+                    "bulk_s_dist_invA": [0.0, 0.5, 1.0],
+                    "bulk_energies_minus_ef_eV": [[-1.0 + 0.1 * i for i in range(model.num_wann)]] * 3,
+                    "bulk_energies_eV": [[ef - 1.0 + 0.1 * i for i in range(model.num_wann)]] * 3,
+                    "bulk_gamma_energies_rel_ef_eV": [-1.0 + 0.1 * i for i in range(model.num_wann)],
+                    "bulk_tick_labels": ["G", "M"],
+                    "bulk_tick_positions": [0.0, 1.0],
+                })
+            if properties and "dos" in properties:
+                data.update({
+                    "dos_present": True,
+                    "dos_energies_eV": [-5.0, -2.0, 1.0],
+                    "dos_states_per_eV_per_cell": [0.5, 1.5, 0.5],
+                    "dos_integral_states": 6.0,
+                    "dos_broadening_eV": 0.05,
+                })
+        elif bname == "postw90":
+            data.update({
+                "dos_present": True,
+                "dos_energies_eV": [-5.0, -2.0, 1.0],
+                "dos_states_per_eV_per_cell": [0.4, 1.6, 0.4],
+                "dos_integral_states": 6.0,
+            })
+        return {
+            "backend": bname,
+            "available": True,
+            "blocker": None,
+            "status": PropertyStatus(
+                execution="computed",
+                integration="approximate",
+                operator_quality="computed",
+                reference_validation="reference_validated",
+                notes=[f"executed {bname}"],
+            ).to_dict(),
+            "prepared": {"files": {}},
+            "data": data,
+        }
+
+    monkeypatch.setattr(ext_mod, "run_external_backend", fake_run_external)
+
+    native_calls: list[str] = []
+    orig_reg_run = PropertyRegistry.run
+
+    def spy_reg_run(self, name, model, **kw):
+        native_calls.append(name)
+        return orig_reg_run(self, name, model, **kw)
+
+    monkeypatch.setattr(PropertyRegistry, "run", spy_reg_run)
+
+    # 1) Mixed multi-backend `--backend auto` call: bands -> wanniertools, dos -> postw90, effective_mass -> native
+    out1 = tmp_path / "auto_mixed"
+    rc1, rep1 = property_command(
+        w_dir,
+        properties="bands,dos,effective_mass",
+        kmesh=[6, 6, 1],
+        out_dir=out1,
+        backend="auto",
+    )
+    assert rc1 == 0
+    assert ext_calls == [("wanniertools", ["bands"]), ("postw90", ["dos"])]
+    assert native_calls == ["effective_mass"]  # bands & dos native calculators GENUINELY SKIPPED!
+    assert rep1["backend_dispatch"]["bands"]["selected_backend"] == "wanniertools"
+    assert rep1["backend_dispatch"]["bands"]["native_skipped"] is True
+    assert rep1["backend_dispatch"]["bands"]["fallback_used"] is False
+    assert rep1["backend_dispatch"]["dos"]["selected_backend"] == "postw90"
+    assert rep1["backend_dispatch"]["dos"]["native_skipped"] is True
+    assert rep1["backend_dispatch"]["effective_mass"]["selected_backend"] == "native"
+    assert rep1["backend_dispatch"]["effective_mass"]["native_skipped"] is False
+    assert rep1["backend"] == "wanniertools+postw90+native"
+    assert (out1 / "bands.csv").is_file()
+    assert (out1 / "dos.csv").is_file()
+    assert (out1 / "property_report.json").is_file()
+
+    # 2) Opt-in `--cross-check-native`: native calculators ARE called alongside external backends
+    ext_calls.clear()
+    native_calls.clear()
+    rc2, rep2 = property_command(
+        w_dir,
+        properties="bands,dos",
+        kmesh=[6, 6, 1],
+        backend="auto",
+        cross_check_native=True,
+    )
+    assert rc2 == 0
+    assert set(native_calls) == {"bands", "dos"}
+    assert rep2["cross_check_native"] is True
+    assert rep2["backend_dispatch"]["bands"]["native_skipped"] is False
+    assert rep2["backend_dispatch"]["bands"]["cross_check_native"] is True
+    assert "native_cross_check" in rep2["properties"]["bands"]
+    assert "native_cross_check" in rep2["properties"]["dos"]
+
+    # 3) Runtime fallback chain: postw90 fails on dos -> falls back to wanniertools (native still skipped!)
+    ext_calls.clear()
+    native_calls.clear()
+    fail_backends.add("postw90")
+    rc3, rep3 = property_command(w_dir, properties="dos", kmesh=[6, 6, 1], backend="auto")
+    assert rc3 == 0
+    assert ext_calls == [("postw90", ["dos"]), ("wanniertools", ["dos"])]
+    assert native_calls == []
+    assert rep3["backend_dispatch"]["dos"]["selected_backend"] == "wanniertools"
+    assert rep3["backend_dispatch"]["dos"]["fallback_used"] is True
+    assert rep3["backend_dispatch"]["dos"]["native_skipped"] is True
+    assert any("postw90" in w and "wanniertools" in w for w in rep3["warnings"])
+
+    # 4) Both postw90 and wanniertools fail -> falls back honestly to native
+    ext_calls.clear()
+    native_calls.clear()
+    fail_backends.add("wanniertools")
+    rc4, rep4 = property_command(w_dir, properties="dos", kmesh=[6, 6, 1], backend="auto")
+    assert rc4 == 0
+    assert native_calls == ["dos"]
+    assert rep4["backend_dispatch"]["dos"]["selected_backend"] == "native"
+    assert rep4["backend_dispatch"]["dos"]["fallback_used"] is True
+    assert rep4["backend_dispatch"]["dos"]["native_skipped"] is False
+    assert any("fallback" in n.lower() for n in rep4["properties"]["dos"]["status"]["notes"])

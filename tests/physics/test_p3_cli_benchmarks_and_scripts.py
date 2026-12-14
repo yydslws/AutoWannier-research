@@ -368,3 +368,66 @@ def test_p3_benchmark_and_server_scripts(tmp_path: Path):
     for bname, bres in xv_rep["external_backends"].items():
         if not xv_rep["backend_detection"]["backends"][bname]["available"]:
             assert bres["status"]["execution"] == "unsupported"
+
+
+def test_p3_cli_backend_dispatch_and_cross_check_native(tmp_path: Path):
+    from physics.cli import build_parser
+
+    parser = build_parser()
+    ns_def = parser.parse_args(["property", str(tmp_path)])
+    assert ns_def.backend == "auto"
+    assert ns_def.cross_check_native is False
+
+    ns_cc = parser.parse_args(["property", str(tmp_path), "--backend", "auto", "--cross-check-native"])
+    assert ns_cc.cross_check_native is True
+
+    d_v1 = write_deeph_v1(tmp_path / "v1_disp_cli", include_position_matrix=True)
+    ir = DeepHAdapter.load(d_v1)
+    w_model = lowdin_wannier_model_from_ir(ir, kmesh=(6, 6, 1))
+    w_dir = write_wannier_dir_from_model(w_model, tmp_path / "w_disp_cli", kmesh=[6, 6, 1])
+
+    # Explicit --backend native remains 100% backwards-compatible and records backend_dispatch
+    out_nat = tmp_path / "out_native"
+    p_nat = _run_physics(
+        "property",
+        str(w_dir),
+        "--properties",
+        "bands,dos",
+        "--kmesh",
+        "6,6,1",
+        "--backend",
+        "native",
+        "--out-dir",
+        str(out_nat),
+    )
+    assert p_nat.returncode == EXIT_PASSED, p_nat.stdout + p_nat.stderr
+    rep_nat = json.loads((out_nat / "property_report.json").read_text(encoding="utf-8"))
+    assert rep_nat["backend"] == "native"
+    assert rep_nat["requested_backend"] == "native"
+    for pname in ("bands", "dos"):
+        assert rep_nat["backend_dispatch"][pname]["selected_backend"] == "native"
+        assert rep_nat["backend_dispatch"][pname]["native_skipped"] is False
+
+    # --backend auto --cross-check-native records dispatch & repro_config cleanly
+    out_auto = tmp_path / "out_auto"
+    p_auto = _run_autowannier(
+        "property",
+        str(w_dir),
+        "--properties",
+        "bands,dos,effective_mass",
+        "--kmesh",
+        "6,6,1",
+        "--backend",
+        "auto",
+        "--cross-check-native",
+        "--out-dir",
+        str(out_auto),
+    )
+    assert p_auto.returncode == EXIT_PASSED, p_auto.stdout + p_auto.stderr
+    rep_auto = json.loads((out_auto / "property_report.json").read_text(encoding="utf-8"))
+    assert rep_auto["cross_check_native"] is True
+    for pname in ("bands", "dos", "effective_mass"):
+        assert pname in rep_auto["backend_dispatch"]
+        assert rep_auto["backend_dispatch"][pname]["native_skipped"] is False
+    repro = json.loads((out_auto / "repro_config.json").read_text(encoding="utf-8"))
+    assert "backend" in repro and "dispatch" in repro["backend"]
