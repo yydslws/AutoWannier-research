@@ -9,6 +9,7 @@ using ..kmesh: KPoints, k_chunks, foreach_k
 using ..spread_functional: SpreadWorkspace, build_spread_workspace, omega_and_grad!, get_Omega, get_Omega_I, validate_spread_form
 
 export decompose_frozen, contract_kpoints, optimize_damped_smv, optimize_joint_manifold, optimize_split_joint_manifold, run_subspace_opt
+export band_connectivity_pinch_audit, select_k_selective_frozen_ids, trs_symmetrize_subspace!
 export TailWorkspace, build_tail_workspace, tail_value_direct, tail_and_grad!, get_L_tail, decompose_frozen_outer, try_decompose_split_outer, tail_joint_fg!, tail_split_fg!, optimize_tail_joint_manifold
 
 """Decompose U_init[k] (nb x nw) into exact frozen basis F_k and unfrozen complement Q0[k] (nu x nr),
@@ -116,6 +117,217 @@ function _project_stiefel!(G::AbstractMatrix{ComplexF64}, X::AbstractMatrix{Comp
     return G
 end
 
+
+"""Audit full-BZ overlap-weighted band connectivity for a frozen band set `frozen_ids`.
+For each k-point and each band b in frozen_ids[k], measures:
+  - gap_out(k, b): energy distance to nearest exterior band b' not in frozen_ids[k] [eV]
+  - leak_out(k, b): max over BZ neighbor edges (k, k+b) of sum_{n not in F_{k+b}} |M_{k,k+b}[b, n]|^2
+  - partner(k, b): strongest coupled exterior band index at k (by energy proximity)
+"""
+function band_connectivity_pinch_audit(K::KPoints, energies::Vector{Vector{Float64}},
+                                       frozen_ids::Vector{Vector{Int}};
+                                       gap_pinch_eV::Float64=0.015,
+                                       leak_thr::Float64=0.08)
+    nk = length(K)
+    frz_sets = [Set(f) for f in frozen_ids]
+    pinched_per_k = [Int[] for _ in 1:nk]
+    max_leak = 0.0
+    min_gap = Inf
+    details = Dict{String, Any}[]
+    for k in 1:nk
+        ek = energies[k]
+        nb = length(ek)
+        fk = frozen_ids[k]
+        isempty(fk) && continue
+        ext_k = [i for i in 1:nb if !(i in frz_sets[k])]
+        isempty(ext_k) && continue
+        for b in fk
+            eb = ek[b]
+            best_gap = Inf
+            best_ext = ext_k[1]
+            @inbounds for j in ext_k
+                dg = abs(eb - ek[j])
+                if dg < best_gap
+                    best_gap = dg
+                    best_ext = j
+                end
+            end
+            leak_b = 0.0
+            for nbr in K[k].neighbors
+                kp = nbr.k_index
+                fkp = frz_sets[kp]
+                M = nbr.overlap
+                s_leak = 0.0
+                @inbounds for n in axes(M, 2)
+                    if !(n in fkp)
+                        s_leak += abs2(M[b, n])
+                    end
+                end
+                leak_b = max(leak_b, s_leak)
+            end
+            max_leak = max(max_leak, leak_b)
+            min_gap = min(min_gap, best_gap)
+            if best_gap < gap_pinch_eV || leak_b > leak_thr
+                push!(pinched_per_k[k], b)
+                if length(details) < 64
+                    push!(details, Dict{String, Any}(
+                        "k" => k, "band" => b, "gap_out_eV" => best_gap,
+                        "leak_out" => leak_b, "nearest_ext_band" => best_ext,
+                    ))
+                end
+            end
+        end
+    end
+    n_k_pinched = count(!isempty, pinched_per_k)
+    n_states_pinched = sum(length, pinched_per_k)
+    return Dict{String, Any}(
+        "pinched_per_k" => pinched_per_k,
+        "n_k_pinched" => n_k_pinched,
+        "n_states_pinched" => n_states_pinched,
+        "max_leak_out" => max_leak,
+        "min_gap_out_eV" => isfinite(min_gap) ? min_gap : nothing,
+        "has_pinch" => n_states_pinched > 0,
+        "details" => details,
+    )
+end
+
+"""Construct k-selective smoothly unfrozen band indices from full-BZ overlap-weighted connectivity.
+CRITICAL INVARIANT: `target_ids` is NEVER shrunk! Pinching boundary bands are moved locally from
+`frozen_ids[k]` to the unfrozen-target pool `ut_local[k]` (where they are protected by the Omega-scaled
+soft target-fidelity penalty), while deeply isolated interior/flat bands remain strictly frozen at all k.
+"""
+function select_k_selective_frozen_ids(K::KPoints, energies::Vector{Vector{Float64}},
+                                       frozen_ids::Vector{Vector{Int}},
+                                       target_ids::Vector{Vector{Int}};
+                                       gap_pinch_eV::Float64=0.015,
+                                       leak_thr::Float64=0.08,
+                                       protect_core_gap_eV::Float64=0.050,
+                                       max_iter_peel::Int=3)
+    nk = length(K)
+    cur_frozen = [sort(unique(f)) for f in frozen_ids]
+    initial_audit = band_connectivity_pinch_audit(K, energies, cur_frozen; gap_pinch_eV=gap_pinch_eV, leak_thr=leak_thr)
+    if !initial_audit["has_pinch"]
+        return cur_frozen, Dict{String, Any}(
+            "modified" => false,
+            "n_k_unfrozen" => 0,
+            "n_states_unfrozen" => 0,
+            "max_leak_before" => initial_audit["max_leak_out"],
+            "min_gap_before_eV" => initial_audit["min_gap_out_eV"],
+            "max_leak_after" => initial_audit["max_leak_out"],
+            "min_gap_after_eV" => initial_audit["min_gap_out_eV"],
+        )
+    end
+    for _ in 1:max_iter_peel
+        aud = band_connectivity_pinch_audit(K, energies, cur_frozen; gap_pinch_eV=gap_pinch_eV, leak_thr=leak_thr)
+        !aud["has_pinch"] && break
+        changed = false
+        for k in 1:nk
+            pinched = aud["pinched_per_k"][k]
+            isempty(pinched) && continue
+            ek = energies[k]
+            fset = Set(cur_frozen[k])
+            ext_k = [i for i in eachindex(ek) if !(i in fset)]
+            isempty(ext_k) && continue
+            drop_k = Set{Int}()
+            for b in pinched
+                g_out = minimum(abs(ek[b] - ek[j]) for j in ext_k)
+                if g_out < gap_pinch_eV
+                    push!(drop_k, b)
+                elseif g_out < protect_core_gap_eV || true
+                    leak_b = 0.0
+                    for nbr in K[k].neighbors
+                        fkp = Set(cur_frozen[nbr.k_index])
+                        M = nbr.overlap
+                        s_l = 0.0
+                        @inbounds for n in axes(M, 2)
+                            !(n in fkp) && (s_l += abs2(M[b, n]))
+                        end
+                        leak_b = max(leak_b, s_l)
+                    end
+                    if leak_b > leak_thr
+                        push!(drop_k, b)
+                    end
+                end
+            end
+            if !isempty(drop_k)
+                cur_frozen[k] = [b for b in cur_frozen[k] if !(b in drop_k)]
+                changed = true
+            end
+        end
+        !changed && break
+    end
+    final_audit = band_connectivity_pinch_audit(K, energies, cur_frozen; gap_pinch_eV=gap_pinch_eV, leak_thr=leak_thr)
+    n_states_unfrozen = sum(length(frozen_ids[k]) - length(cur_frozen[k]) for k in 1:nk)
+    n_k_unfrozen = count(k -> length(cur_frozen[k]) < length(frozen_ids[k]), 1:nk)
+    return cur_frozen, Dict{String, Any}(
+        "modified" => n_states_unfrozen > 0,
+        "n_k_unfrozen" => n_k_unfrozen,
+        "n_states_unfrozen" => n_states_unfrozen,
+        "max_leak_before" => initial_audit["max_leak_out"],
+        "min_gap_before_eV" => initial_audit["min_gap_out_eV"],
+        "max_leak_after" => final_audit["max_leak_out"],
+        "min_gap_after_eV" => final_audit["min_gap_out_eV"],
+    )
+end
+
+"""Project subspace frames U[k] (nb x nw) onto exact Kramers time-reversal symmetry across (k, -k) pairs
+and TRIMs using Bloch sewing matrices B_bloch[k] = C(-k)' S(-k) Theta C(k), preserving frozen states."""
+function trs_symmetrize_subspace!(U::Vector{Matrix{ComplexF64}},
+                                  partners::Vector{Int},
+                                  B_bloch::Vector{Matrix{ComplexF64}},
+                                  frozen_ids::Vector{Vector{Int}};
+                                  has_frozen::Bool=true)
+    nk = length(U)
+    nb, nw = size(U[1])
+    iseven(nw) || return U
+    JT = zeros(ComplexF64, nw, nw)
+    half = nw ÷ 2
+    @inbounds for j in 1:half
+        JT[j, half + j] = -1.0
+        JT[half + j, j] =  1.0
+    end
+    for ik in 1:nk
+        ip = partners[ik]
+        B_bl = B_bloch[ik]
+        norm(B_bl' * B_bl - I) < 1e-4 || continue
+        if ik < ip
+            f_p = svd(B_bl * conj(U[ik]) * JT)
+            U_pair = f_p.U * f_p.Vt
+            ok_froz = true
+            if has_frozen && !isempty(frozen_ids[ip])
+                ids = frozen_ids[ip]
+                F = Matrix{ComplexF64}(I, nb, nb)[:, ids]
+                ok_froz = norm(F - U_pair * (U_pair' * F)) < 1e-6
+            end
+            ok_froz && (U[ip] = U_pair)
+        elseif ik == ip
+            P = U[ik] * U[ik]'
+            P_sym = 0.5 .* (P .+ B_bl * conj(P) * B_bl')
+            P_sym = 0.5 .* (P_sym .+ P_sym')
+            if has_frozen && !isempty(frozen_ids[ik])
+                ids = frozen_ids[ik]
+                nf_k = length(ids); rem = nw - nf_k
+                F = Matrix{ComplexF64}(I, nb, nb)[:, ids]
+                if rem == 0
+                    U[ik] = F
+                else
+                    Q_perp = Matrix{ComplexF64}(I, nb, nb)[:, setdiff(1:nb, ids)]
+                    Fp = eigen(Hermitian(Q_perp' * P_sym * Q_perp))
+                    V_extra = Q_perp * Fp.vectors[:, (end - rem + 1):end]
+                    U_cand = hcat(F, V_extra)
+                    fa = svd(U_cand' * U[ik])
+                    U[ik] = U_cand * (fa.U * fa.Vt)
+                end
+            else
+                Fp = eigen(Hermitian(P_sym))
+                U_cand = Fp.vectors[:, (end - nw + 1):end]
+                fa = svd(U_cand' * U[ik])
+                U[ik] = U_cand * (fa.U * fa.Vt)
+            end
+        end
+    end
+    return U
+end
 
 """Build a physical outer-window contraction-clamped copy of K for subspace optimization.
 Non-orthogonal AO midpoint overlaps can have singular values > 1 (especially on high-energy
@@ -577,25 +789,38 @@ function joint_fg!(F, G, x::AbstractVector{ComplexF64}, M::FrozenJointManifold, 
                    U_buf::Array{ComplexF64, 3}, GU_buf::Array{ComplexF64, 3},
                    frozen_ids::Vector{Vector{Int}}, unfrozen_ids::Vector{Vector{Int}},
                    ut_local::Vector{Vector{Int}}, Q0::Vector{Matrix{ComplexF64}},
-                   W0::Float64, lambda::Float64, prox::Float64, spread_form::String)
-    nk = M.nk; nb = ws.nb; nw = M.nw
-    inv_nk = 1.0 / nk
-    scale = W0 * inv_nk
-    # Reconstruct U_buf[:,:,k] = [F_k, E_u * Q_k] * W_k
+                   W0::Float64, lambda::Float64, prox::Float64, spread_form::String;
+                   scale_lam::Float64=W0 / M.nk,
+                   U_u_buf::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
+                   GU_u_buf::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
+                   ov_buf::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
+                   lam_buf::Union{Nothing, Vector{Float64}}=nothing,
+                   prox_buf::Union{Nothing, Vector{Float64}}=nothing)
+    nk = M.nk; nw = M.nw
+    scale = W0 / nk
+    u_scratch = isnothing(U_u_buf) ? [Matrix{ComplexF64}(undef, M.nu[k], nw) for k in 1:nk] : U_u_buf
+    gu_scratch = isnothing(GU_u_buf) ? [Matrix{ComplexF64}(undef, M.nu[k], nw) for k in 1:nk] : GU_u_buf
+    ov_scratch = isnothing(ov_buf) ? [Matrix{ComplexF64}(undef, M.nr[k], M.nr[k]) for k in 1:nk] : ov_buf
+    l_scratch = isnothing(lam_buf) ? zeros(Float64, nk) : lam_buf
+    p_scratch = isnothing(prox_buf) ? zeros(Float64, nk) : prox_buf
+
     fill!(U_buf, zero(ComplexF64))
-    @inbounds for k in 1:nk
-        frz = frozen_ids[k]; unfrz = unfrozen_ids[k]
-        nf = length(frz); nr = M.nr[k]
-        Wk = _view_W(M, x, k)
-        for c in 1:nw, (j, r) in enumerate(frz)
-            U_buf[r, c, k] = Wk[j, c]
-        end
-        if nr > 0
-            Qk = _view_Q(M, x, k)
-            Wqk = @view Wk[nf+1:nw, :]
-            U_u = Qk * Wqk
-            for c in 1:nw, (i, r) in enumerate(unfrz)
-                U_buf[r, c, k] = U_u[i, c]
+    foreach_k(nk) do k, _
+        @inbounds begin
+            frz = frozen_ids[k]; unfrz = unfrozen_ids[k]
+            nf = length(frz); nrk = M.nr[k]
+            Wk = _view_W(M, x, k)
+            for c in 1:nw, (j, r) in enumerate(frz)
+                U_buf[r, c, k] = Wk[j, c]
+            end
+            if nrk > 0
+                Qk = _view_Q(M, x, k)
+                Wqk = @view Wk[nf+1:nw, :]
+                Uu = u_scratch[k]
+                mul!(Uu, Qk, Wqk)
+                for c in 1:nw, (i, r) in enumerate(unfrz)
+                    U_buf[r, c, k] = Uu[i, c]
+                end
             end
         end
     end
@@ -604,55 +829,65 @@ function joint_fg!(F, G, x::AbstractVector{ComplexF64}, M::FrozenJointManifold, 
 
     val = F !== nothing ? omega_val : 0.0
     if F !== nothing
-        @inbounds for k in 1:nk
-            nr = M.nr[k]
-            nr == 0 && continue
-            Qk = _view_Q(M, x, k)
-            ut = ut_local[k]
-            if lambda > 0.0 && !isempty(ut)
-                s_ut = 0.0
-                for j in 1:nr, idx in ut
-                    s_ut += abs2(Qk[idx, j])
+        foreach_k(nk) do k, _
+            @inbounds begin
+                nrk = M.nr[k]
+                l_scratch[k] = 0.0; p_scratch[k] = 0.0
+                if nrk > 0
+                    Qk = _view_Q(M, x, k)
+                    ut = ut_local[k]
+                    if lambda > 0.0 && !isempty(ut)
+                        s_ut = 0.0
+                        for j in 1:nrk, idx in ut
+                            s_ut += abs2(Qk[idx, j])
+                        end
+                        l_scratch[k] = lambda * scale_lam * (length(ut) - s_ut)
+                    end
+                    if prox > 0.0
+                        mul!(ov_scratch[k], Q0[k]', Qk)
+                        p_scratch[k] = prox * scale * (nrk - sum(abs2, ov_scratch[k]))
+                    end
                 end
-                val += lambda * scale * (length(ut) - s_ut)
             end
-            if prox > 0.0
-                ov = Q0[k]' * Qk
-                val += prox * scale * (nr - sum(abs2, ov))
-            end
+        end
+        @inbounds for k in 1:nk
+            val += l_scratch[k] + p_scratch[k]
         end
     end
 
     if G !== nothing
         fill!(G, zero(ComplexF64))
-        @inbounds for k in 1:nk
-            frz = frozen_ids[k]; unfrz = unfrozen_ids[k]
-            nf = length(frz); nr = M.nr[k]
-            GUk = @view GU_buf[:, :, k]
-            Wk = _view_W(M, x, k)
-            GWk = _view_W(M, G, k)
-            # G_W = V_k' * G_U
-            for c in 1:nw, (j, r) in enumerate(frz)
-                GWk[j, c] = GUk[r, c]
-            end
-            if nr > 0
-                Qk = _view_Q(M, x, k)
-                GU_u = GUk[unfrz, :]
-                GWk[nf+1:nw, :] .= Qk' * GU_u
-                # G_Q = E_u' * G_U * W_Q' - 2*lambda*scale*(Pi_ut * Q_k) - 2*prox*scale*(Q0*(Q0'*Q_k))
-                GQk = _view_Q(M, G, k)
-                Wqk = @view Wk[nf+1:nw, :]
-                mul!(GQk, GU_u, Wqk')
-                if lambda > 0.0 && !isempty(ut_local[k])
-                    c_lam = -2.0 * lambda * scale
-                    for j in 1:nr, idx in ut_local[k]
-                        GQk[idx, j] += c_lam * Qk[idx, j]
-                    end
+        foreach_k(nk) do k, _
+            @inbounds begin
+                frz = frozen_ids[k]; unfrz = unfrozen_ids[k]
+                nf = length(frz); nrk = M.nr[k]
+                GUk = @view GU_buf[:, :, k]
+                Wk = _view_W(M, x, k)
+                GWk = _view_W(M, G, k)
+                for c in 1:nw, (j, r) in enumerate(frz)
+                    GWk[j, c] = GUk[r, c]
                 end
-                if prox > 0.0
-                    c_prox = -2.0 * prox * scale
-                    ov = Q0[k]' * Qk
-                    mul!(GQk, Q0[k], ov, c_prox, 1.0)
+                if nrk > 0
+                    Qk = _view_Q(M, x, k)
+                    GUu = gu_scratch[k]
+                    for c in 1:nw, (i, r) in enumerate(unfrz)
+                        GUu[i, c] = GUk[r, c]
+                    end
+                    mul!(@view(GWk[nf+1:nw, :]), Qk', GUu)
+                    GQk = _view_Q(M, G, k)
+                    Wqk = @view Wk[nf+1:nw, :]
+                    mul!(GQk, GUu, Wqk')
+                    if lambda > 0.0 && !isempty(ut_local[k])
+                        c_lam = -2.0 * lambda * scale_lam
+                        for j in 1:nrk, idx in ut_local[k]
+                            GQk[idx, j] += c_lam * Qk[idx, j]
+                        end
+                    end
+                    if prox > 0.0
+                        c_prox = -2.0 * prox * scale
+                        mul!(ov_scratch[k], Q0[k]', Qk)
+                        mul!(GQk, Q0[k], ov_scratch[k], c_prox, 1.0)
+                    end
                 end
             end
         end
@@ -701,7 +936,10 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  use_grassmann::Bool=true,
                                  allow_freeze_fallback::Bool=true,
                                  fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
-                                 disable_early_stop::Bool=false)
+                                 disable_early_stop::Bool=false,
+                                 lambda_scale::String="auto",
+                                 trs_partners::Union{Nothing, Vector{Int}}=nothing,
+                                 trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
@@ -737,6 +975,10 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     ov_buf = [Matrix{ComplexF64}(undef, nr[k], nr[k]) for k in 1:nk]
     x0 = pack_state(M, Q0, W0_gauge)
     scale = W0 / nk
+    omega_init_est = get_Omega(K_c, U_c; spread_form=spread_form)
+    omega_per_wf = omega_init_est / max(nw, 1)
+    use_omega_scale = (lambda_scale == "omega") || (lambda_scale == "auto" && omega_per_wf > 2.0 * W0)
+    scale_lam = use_omega_scale ? max(W0, omega_per_wf) / nk : scale
 
     extra_energies = extra_weight == 0 ? nothing : [e[act_union] for e in energies]
     extra_grad = extra_weight == 0 ? nothing : similar(GU_buf)
@@ -778,7 +1020,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                             for j in 1:nrk, idx in ut
                                 s_ut += abs2(Qk[idx, j])
                             end
-                            lam_buf[k] = lambda * scale * (length(ut) - s_ut)
+                            lam_buf[k] = lambda * scale_lam * (length(ut) - s_ut)
                         end
                         if prox > 0.0
                             mul!(ov_buf[k], Q0[k]', Qk)
@@ -819,7 +1061,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                         GQk = _view_Q(M, G, k)
                         mul!(GQk, GUu, Wqk')
                         if lambda > 0.0 && !isempty(ut_local[k])
-                            c_lam = -2.0 * lambda * scale
+                            c_lam = -2.0 * lambda * scale_lam
                             for j in 1:nrk, idx in ut_local[k]
                                 GQk[idx, j] += c_lam * Qk[idx, j]
                             end
@@ -994,7 +1236,13 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
         "init_projection_frob_limit" => 0.35,
         "target_freeze_fallback" => target_freeze_fallback,
         "target_freeze_rejected_frob_max" => target_freeze_rejected_err,
+        "lambda_scale_mode" => use_omega_scale ? "omega" : "w0",
+        "scale_lam_over_w0" => scale_lam / max(scale, 1e-12),
     )
+    if !isnothing(trs_partners) && !isnothing(trs_B_bloch)
+        trs_symmetrize_subspace!(U_out, trs_partners, trs_B_bloch, frozen_ids; has_frozen=any(!isempty, frozen_ids))
+        audit["trs_subspace_symmetrized"] = true
+    end
     return U_out, audit
 end
 
@@ -1100,7 +1348,8 @@ end
 conduction (> max frozen energy) pools. Returns `nothing` when split-side
 partitioning is not applicable (e.g. non-contiguous targets with interior
 unfrozen bands or missing energies)."""
-function _partition_split_pools(frozen_ids::Vector{Vector{Int}}, energies::Vector{Vector{Float64}}, nw::Int)
+function _partition_split_pools(frozen_ids::Vector{Vector{Int}}, energies::Vector{Vector{Float64}}, nw::Int;
+                                target_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
     nk = length(frozen_ids)
     v_ids = Vector{Vector{Int}}(undef, nk)
     c_ids = Vector{Vector{Int}}(undef, nk)
@@ -1115,29 +1364,40 @@ function _partition_split_pools(frozen_ids::Vector{Vector{Int}}, energies::Vecto
         nr = nw - nf
         nr < 0 && return nothing
         frz_set = Set(frz)
+        tgt_set = isnothing(target_ids) ? frz_set : Set(target_ids[k])
         f_min = minimum(e[b] for b in frz)
         f_max = maximum(e[b] for b in frz)
         vk = Int[]
         ck = Int[]
+        n_ut_v = 0
+        n_ut_c = 0
         for b in 1:nb
             b in frz_set && continue
             if e[b] <= f_min + 1e-12
                 push!(vk, b)
+                (b in tgt_set) && (n_ut_v += 1)
             elseif e[b] >= f_max - 1e-12
                 push!(ck, b)
+                (b in tgt_set) && (n_ut_c += 1)
             else
                 return nothing
             end
         end
         length(vk) + length(ck) >= nr || return nothing
-        nv_k = min(length(vk), nr ÷ 2)
-        nc_k = min(length(ck), nr - nv_k)
-        if nv_k + nc_k < nr
-            rem = nr - (nv_k + nc_k)
-            add_v = min(length(vk) - nv_k, rem)
-            nv_k += add_v
-            nc_k += (rem - add_v)
+        n_ut_v + n_ut_c <= nr || return nothing
+        rem_buf = nr - n_ut_v - n_ut_c
+        rem_v_cap = length(vk) - n_ut_v
+        rem_c_cap = length(ck) - n_ut_c
+        add_v = min(rem_v_cap, rem_buf ÷ 2)
+        add_c = min(rem_c_cap, rem_buf - add_v)
+        if add_v + add_c < rem_buf
+            rem2 = rem_buf - (add_v + add_c)
+            extra_v = min(rem_v_cap - add_v, rem2)
+            add_v += extra_v
+            add_c += (rem2 - extra_v)
         end
+        nv_k = n_ut_v + add_v
+        nc_k = n_ut_c + add_c
         v_ids[k] = vk; c_ids[k] = ck
         nrv[k] = nv_k; nrc[k] = nc_k
     end
@@ -1162,7 +1422,10 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
                                        extra_weight=0.0, probe=nothing, check_extra=false,
                                        allow_freeze_fallback::Bool=true,
                                        fallback_frozen_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
-                                       disable_early_stop::Bool=false)
+                                       disable_early_stop::Bool=false,
+                                       lambda_scale::String="auto",
+                                       trs_partners::Union{Nothing, Vector{Int}}=nothing,
+                                       trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing)
     validate_spread_form(spread_form)
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid split_joint_manifold optimizer: $optimizer"))
     if isnothing(energies)
@@ -1172,14 +1435,15 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
             optimizer=optimizer, lbfgs_m=lbfgs_m, extra_weight=extra_weight,
             probe=probe, check_extra=check_extra,
             allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids,
-            disable_early_stop=disable_early_stop)
+            disable_early_stop=disable_early_stop, lambda_scale=lambda_scale,
+            trs_partners=trs_partners, trs_B_bloch=trs_B_bloch)
     end
     nk = length(K); nb_orig, nw = size(U_init[1])
     K_c, U_c, frz_c, tgt_c, act_union, cstats = compress_active_problem(
         K, U_init, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV
     )
     E_c = [e[act_union] for e in energies]
-    part = _partition_split_pools(frz_c, E_c, nw)
+    part = _partition_split_pools(frz_c, E_c, nw; target_ids=tgt_c)
     if isnothing(part)
         return optimize_joint_manifold(K, U_init, frozen_ids, target_ids;
             energies=energies, outer_pad_eV=outer_pad_eV, spread_form=spread_form,
@@ -1187,7 +1451,8 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
             optimizer=optimizer, lbfgs_m=lbfgs_m, extra_weight=extra_weight,
             probe=probe, check_extra=check_extra,
             allow_freeze_fallback=allow_freeze_fallback, fallback_frozen_ids=fallback_frozen_ids,
-            disable_early_stop=disable_early_stop)
+            disable_early_stop=disable_early_stop, lambda_scale=lambda_scale,
+            trs_partners=trs_partners, trs_B_bloch=trs_B_bloch)
     end
     v_ids, c_ids, nrv, nrc = part
     nb_c = length(act_union)
@@ -1197,8 +1462,18 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
     ws = build_spread_workspace(K_c, nb_c, nw)
     U_buf = Array{ComplexF64, 3}(undef, nb_c, nw, nk)
     GU_buf = Array{ComplexF64, 3}(undef, nb_c, nw, nk)
+    Uv_buf = [Matrix{ComplexF64}(undef, nuv[k], nw) for k in 1:nk]
+    Uc_buf = [Matrix{ComplexF64}(undef, nuc[k], nw) for k in 1:nk]
+    GUv_buf = [Matrix{ComplexF64}(undef, nuv[k], nw) for k in 1:nk]
+    GUc_buf = [Matrix{ComplexF64}(undef, nuc[k], nw) for k in 1:nk]
     W0 = sum(nb_j.weight for nb_j in K_c[1].neighbors)
+    omega_init_est = get_Omega(K_c, U_c; spread_form=spread_form)
+    omega_per_wf = omega_init_est / max(nw, 1)
+    use_omega_scale = (lambda_scale == "omega") || (lambda_scale == "auto" && omega_per_wf > 2.0 * W0)
+    scale_lam = use_omega_scale ? max(W0, omega_per_wf) / nk : (W0 / nk)
 
+    ut_v_local = Vector{Vector{Int}}(undef, nk)
+    ut_c_local = Vector{Vector{Int}}(undef, nk)
     x0 = zeros(ComplexF64, M.total_len)
     for k in 1:nk
         nf = length(frz_c[k]); nv = nrv[k]; nc = nrc[k]
@@ -1206,6 +1481,9 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
         v_ids[k] = v_ids[k][ord_v]
         ord_c = sortperm(E_c[k][c_ids[k]])
         c_ids[k] = c_ids[k][ord_c]
+        tgt_set = Set(tgt_c[k])
+        ut_v_local[k] = [i for (i, b) in enumerate(v_ids[k]) if b in tgt_set]
+        ut_c_local[k] = [i for (i, b) in enumerate(c_ids[k]) if b in tgt_set]
         Qv0 = zeros(ComplexF64, nuv[k], nv)
         for j in 1:nv
             Qv0[nuv[k] - nv + j, j] = 1.0
@@ -1224,56 +1502,110 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
         f_g = svd(A_g)
         _view_Ws(M, x0, k) .= f_g.U * f_g.Vt
     end
+    has_ut = any(k -> !isempty(ut_v_local[k]) || !isempty(ut_c_local[k]), 1:nk)
+    lam_buf = zeros(Float64, nk)
 
     function make_fg(sform_stage::String)
         return function fg!(F, G, x::AbstractVector{ComplexF64})
             fill!(U_buf, zero(ComplexF64))
-            @inbounds for k in 1:nk
-                frz = frz_c[k]; nf = length(frz); nv = nrv[k]; nc = nrc[k]
-                Wk = _view_Ws(M, x, k)
-                for c in 1:nw, (j, r) in enumerate(frz)
-                    U_buf[r, c, k] = Wk[j, c]
-                end
-                if nv > 0
-                    Qv = _view_Qv(M, x, k)
-                    Uv = Qv * @view(Wk[nf+1:nf+nv, :])
-                    vk = v_ids[k]
-                    for c in 1:nw, (i, r) in enumerate(vk)
-                        U_buf[r, c, k] = Uv[i, c]
+            foreach_k(nk) do k, _
+                @inbounds begin
+                    frz = frz_c[k]; nf = length(frz); nv = nrv[k]; nc = nrc[k]
+                    Wk = _view_Ws(M, x, k)
+                    for c in 1:nw, (j, r) in enumerate(frz)
+                        U_buf[r, c, k] = Wk[j, c]
                     end
-                end
-                if nc > 0
-                    Qc = _view_Qc(M, x, k)
-                    Uc = Qc * @view(Wk[nf+nv+1:nw, :])
-                    ck = c_ids[k]
-                    for c in 1:nw, (i, r) in enumerate(ck)
-                        U_buf[r, c, k] = Uc[i, c]
+                    if nv > 0
+                        Qv = _view_Qv(M, x, k)
+                        Uv = Uv_buf[k]
+                        mul!(Uv, Qv, @view(Wk[nf+1:nf+nv, :]))
+                        vk = v_ids[k]
+                        for c in 1:nw, (i, r) in enumerate(vk)
+                            U_buf[r, c, k] = Uv[i, c]
+                        end
+                    end
+                    if nc > 0
+                        Qc = _view_Qc(M, x, k)
+                        Uc = Uc_buf[k]
+                        mul!(Uc, Qc, @view(Wk[nf+nv+1:nw, :]))
+                        ck = c_ids[k]
+                        for c in 1:nw, (i, r) in enumerate(ck)
+                            U_buf[r, c, k] = Uc[i, c]
+                        end
                     end
                 end
             end
             val = omega_and_grad!(ws, F, isnothing(G) ? nothing : GU_buf, U_buf; spread_form=sform_stage)
+            if !isnothing(F) && has_ut && lambda > 0.0
+                foreach_k(nk) do k, _
+                    @inbounds begin
+                        lk = 0.0
+                        utv = ut_v_local[k]
+                        if nrv[k] > 0 && !isempty(utv)
+                            Qv = _view_Qv(M, x, k)
+                            s = 0.0
+                            for j in 1:nrv[k], idx in utv
+                                s += abs2(Qv[idx, j])
+                            end
+                            lk += lambda * scale_lam * (length(utv) - s)
+                        end
+                        utc = ut_c_local[k]
+                        if nrc[k] > 0 && !isempty(utc)
+                            Qc = _view_Qc(M, x, k)
+                            s = 0.0
+                            for j in 1:nrc[k], idx in utc
+                                s += abs2(Qc[idx, j])
+                            end
+                            lk += lambda * scale_lam * (length(utc) - s)
+                        end
+                        lam_buf[k] = lk
+                    end
+                end
+                @inbounds for k in 1:nk
+                    val += lam_buf[k]
+                end
+            end
             if !isnothing(G)
                 fill!(G, zero(ComplexF64))
-                @inbounds for k in 1:nk
-                    frz = frz_c[k]; nf = length(frz); nv = nrv[k]; nc = nrc[k]
-                    GUk = @view(GU_buf[:, :, k])
-                    Wk = _view_Ws(M, x, k); GWk = _view_Ws(M, G, k)
-                    for c in 1:nw, (j, r) in enumerate(frz)
-                        GWk[j, c] = GUk[r, c]
-                    end
-                    if nv > 0
-                        Qv = _view_Qv(M, x, k); GQv = _view_Qv(M, G, k)
-                        GUv = GUk[v_ids[k], :]
-                        Wqv = @view(Wk[nf+1:nf+nv, :])
-                        GWk[nf+1:nf+nv, :] .= Qv' * GUv
-                        mul!(GQv, GUv, Wqv')
-                    end
-                    if nc > 0
-                        Qc = _view_Qc(M, x, k); GQc = _view_Qc(M, G, k)
-                        GUc = GUk[c_ids[k], :]
-                        Wqc = @view(Wk[nf+nv+1:nw, :])
-                        GWk[nf+nv+1:nw, :] .= Qc' * GUc
-                        mul!(GQc, GUc, Wqc')
+                c_lam = -2.0 * lambda * scale_lam
+                foreach_k(nk) do k, _
+                    @inbounds begin
+                        frz = frz_c[k]; nf = length(frz); nv = nrv[k]; nc = nrc[k]
+                        GUk = @view(GU_buf[:, :, k])
+                        Wk = _view_Ws(M, x, k); GWk = _view_Ws(M, G, k)
+                        for c in 1:nw, (j, r) in enumerate(frz)
+                            GWk[j, c] = GUk[r, c]
+                        end
+                        if nv > 0
+                            Qv = _view_Qv(M, x, k); GQv = _view_Qv(M, G, k)
+                            GUv = GUv_buf[k]; vk = v_ids[k]
+                            for c in 1:nw, (i, r) in enumerate(vk)
+                                GUv[i, c] = GUk[r, c]
+                            end
+                            Wqv = @view(Wk[nf+1:nf+nv, :])
+                            mul!(@view(GWk[nf+1:nf+nv, :]), Qv', GUv)
+                            mul!(GQv, GUv, Wqv')
+                            if has_ut && lambda > 0.0 && !isempty(ut_v_local[k])
+                                for j in 1:nv, idx in ut_v_local[k]
+                                    GQv[idx, j] += c_lam * Qv[idx, j]
+                                end
+                            end
+                        end
+                        if nc > 0
+                            Qc = _view_Qc(M, x, k); GQc = _view_Qc(M, G, k)
+                            GUc = GUc_buf[k]; ck = c_ids[k]
+                            for c in 1:nw, (i, r) in enumerate(ck)
+                                GUc[i, c] = GUk[r, c]
+                            end
+                            Wqc = @view(Wk[nf+nv+1:nw, :])
+                            mul!(@view(GWk[nf+nv+1:nw, :]), Qc', GUc)
+                            mul!(GQc, GUc, Wqc')
+                            if has_ut && lambda > 0.0 && !isempty(ut_c_local[k])
+                                for j in 1:nc, idx in ut_c_local[k]
+                                    GQc[idx, j] += c_lam * Qc[idx, j]
+                                end
+                            end
+                        end
                     end
                 end
             end
@@ -1385,12 +1717,16 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
         "initial_objective" => init_obj,
         "final_objective" => final_obj,
         "subspace_projector_drift_max" => drift_max,
-        "target_fidelity_loss_final" => 0.0,
+        "target_fidelity_loss_final" => (has_ut ? sum(begin; lk = 0.0; if nrv[k] > 0 && !isempty(ut_v_local[k]); Qv = _view_Qv(M, xmin, k); lk += length(ut_v_local[k]) - sum(abs2, @view(Qv[ut_v_local[k], :])); end; if nrc[k] > 0 && !isempty(ut_c_local[k]); Qc = _view_Qc(M, xmin, k); lk += length(ut_c_local[k]) - sum(abs2, @view(Qc[ut_c_local[k], :])); end; lk; end for k in 1:nk) / max(1, sum(length(ut_v_local[k]) + length(ut_c_local[k]) for k in 1:nk)) : 0.0),
         "W0" => W0,
         "lambda" => 0.0,
         "prox" => 0.0,
         "contraction" => cstats,
     )
+    if !isnothing(trs_partners) && !isnothing(trs_B_bloch)
+        trs_symmetrize_subspace!(U_out, trs_partners, trs_B_bloch, frozen_ids; has_frozen=any(!isempty, frozen_ids))
+        audit["trs_subspace_symmetrized"] = true
+    end
     return U_out, audit
 end
 

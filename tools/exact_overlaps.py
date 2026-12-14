@@ -34,7 +34,7 @@ SYMBOLS = ("X H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn F
            "Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb "
            "Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn").split()
 MAX_SUPPORTED_L = 4
-_PAIR_CACHE_MAXSIZE = 512
+_PAIR_CACHE_MAXSIZE = 8192
 
 
 class OpenMXRadial:
@@ -155,6 +155,22 @@ def _resolve_pao_file(fname, *, explicit_dirs, data_path, env_dirs, openmx_dir):
 
 def species_pao(openmx_dat, pao_dir=None):
     openmx_path = Path(openmx_dat)
+    explicit_dirs = _split_search_dirs(pao_dir)
+    env_dirs = _split_search_dirs(os.environ.get("AW_PAO_DIR", ""))
+    if openmx_path.suffix.lower() == ".json":
+        raw_map = json.loads(openmx_path.read_text())
+        openmx_dir = openmx_path.resolve().parent
+        table = {}
+        for el, spec in raw_map.items():
+            fname = spec if str(spec).endswith(".pao") else str(spec).split("-")[0] + ".pao"
+            table[el] = _resolve_pao_file(
+                fname,
+                explicit_dirs=explicit_dirs,
+                data_path=None,
+                env_dirs=env_dirs,
+                openmx_dir=openmx_dir,
+            )
+        return table
     text = openmx_path.read_text()
     m_data = re.search(r"^\s*DATA\.PATH\s+(\S+)", text, re.M | re.I)
     data_path = m_data.group(1) if m_data else None
@@ -310,18 +326,59 @@ def read_v1(pre):
     types = [list(info["elements_orbital_map"][el]) for el in elements]
     counts = [sum(2 * l + 1 for l in tt) for tt in types]
     refs = {}
-    with h5py.File(pre / "overlap.h5", "r") as f:
-        pairs, bounds, shapes, entries = f["atom_pairs"][:], f["chunk_boundaries"][:], f["chunk_shapes"][:], f["entries"][:]
-    if pairs.ndim == 2 and pairs.shape[0] == 5 and pairs.shape[1] != 5:
-        pairs = pairs.T
-    if shapes.ndim == 2 and shapes.shape == (2, len(pairs)) and shapes.shape != (len(pairs), 2):
-        shapes = shapes.T
-    for p, (a, b), (r0, r1) in zip(pairs, shapes, zip(bounds[:-1], bounds[1:])):
-        i, j = int(p[3]), int(p[4])
-        blk = np.asarray(entries[r0:r1]).reshape(int(a), int(b))
-        refs[(int(p[0]), int(p[1]), int(p[2]), i + 1, j + 1)] = blk[:counts[i], :counts[j]].real
+    ov_path = pre / "overlap.h5"
+    if ov_path.exists():
+        with h5py.File(ov_path, "r") as f:
+            pairs, bounds, shapes, entries = f["atom_pairs"][:], f["chunk_boundaries"][:], f["chunk_shapes"][:], f["entries"][:]
+        if pairs.ndim == 2 and pairs.shape[0] == 5 and pairs.shape[1] != 5:
+            pairs = pairs.T
+        if shapes.ndim == 2 and shapes.shape == (2, len(pairs)) and shapes.shape != (len(pairs), 2):
+            shapes = shapes.T
+        for p, (a, b), (r0, r1) in zip(pairs, shapes, zip(bounds[:-1], bounds[1:])):
+            i, j = int(p[3]), int(p[4])
+            blk = np.asarray(entries[r0:r1]).reshape(int(a), int(b))
+            refs[(int(p[0]), int(p[1]), int(p[2]), i + 1, j + 1)] = blk[:counts[i], :counts[j]].real
     perms = build_atom_permutations(types, "openmx_to_wiki")
     return lat, pos, elements, types, refs, perms
+
+
+def enumerate_geometry_pairs(lat_bohr, pos_bohr, cut_bohr):
+    """Enumerate all overlapping (R1, R2, R3, i+1, j+1) pairs with ||pos[j] + lat@R - pos[i]|| < cut[i] + cut[j].
+
+    Uses periodic cell bounding + scipy.spatial.cKDTree for O(N log N) scaling on large supercells.
+    """
+    from scipy.spatial import cKDTree
+
+    n_atoms = len(pos_bohr)
+    max_rc = float(max(cut_bohr)) if n_atoms else 0.0
+    max_dist = 2.0 * max_rc
+    if n_atoms == 0 or max_dist <= 0.0:
+        return []
+    # Bound integer lattice shifts R using inverse lattice row norms (exact reciprocal bounding)
+    inv_lat = np.linalg.inv(lat_bohr)  # rows = g_a / 2pi; |R_a| <= |inv_lat[a,:]| * (max_dist + cell_diam)
+    # Include max atom coordinate span inside unit cell
+    pos_span = np.ptp(pos_bohr, axis=0)
+    diam = float(np.linalg.norm(pos_span))
+    bounds = [int(np.ceil(np.linalg.norm(inv_lat[a]) * (max_dist + diam))) for a in range(3)]
+    tree_i = cKDTree(pos_bohr)
+    keys = []
+    for r1 in range(-bounds[0], bounds[0] + 1):
+        for r2 in range(-bounds[1], bounds[1] + 1):
+            for r3 in range(-bounds[2], bounds[2] + 1):
+                shift = lat_bohr @ np.array([r1, r2, r3], dtype=float)
+                shifted_j = pos_bohr + shift[None, :]
+                tree_j = cKDTree(shifted_j)
+                nbrs = tree_i.query_ball_tree(tree_j, r=max_dist)
+                for i, js in enumerate(nbrs):
+                    if not js:
+                        continue
+                    pi = pos_bohr[i]
+                    ci = cut_bohr[i]
+                    for j in js:
+                        if float(np.linalg.norm(shifted_j[j] - pi)) < ci + cut_bohr[j] - 1e-12:
+                            keys.append((r1, r2, r3, i + 1, j + 1))
+    keys.sort()
+    return keys
 
 
 G = {}  # worker globals
@@ -391,11 +448,15 @@ def nodes(d, rc, nz, nrho, nphi, rc2=None):
     return xyz, weight
 
 
+_QUAD_PAIRS = ((0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2))
+
+
 def _pair_integrals(i, j, d, q):
-    """Compute (or retrieve cached) bond-centered integrals (I0, I_rel(b), X_rel) independent of centre."""
+    """Compute (or retrieve cached) bond-centered integrals (I0, I_rel(b), X_rel, Q_rel) independent of centre."""
     bs = G["bs"]
+    want_q = G.get("quadrupole", False)
     sig = G["species_sig"]
-    d_key = (sig[i], sig[j], q, tuple(np.round(d, 11)))
+    d_key = (sig[i], sig[j], q, want_q, tuple(np.round(d, 11)))
     cached = _PAIR_CACHE.get(d_key)
     if cached is not None:
         _PAIR_CACHE.move_to_end(d_key)
@@ -404,8 +465,8 @@ def _pair_integrals(i, j, d, q):
     x, w = nodes(d, G["cut"][i], *q, rc2=G["cut"][j])
     ni, nj = G["counts"][i], G["counts"][j]
     if not len(w):
-        res = (np.zeros((ni, nj)), np.zeros((len(bs), ni, nj), dtype=complex), np.zeros((3, ni, nj)))
-        return res
+        q_empty = np.zeros((6, ni, nj)) if want_q else None
+        return (np.zeros((ni, nj)), np.zeros((len(bs), ni, nj), dtype=complex), np.zeros((3, ni, nj)), q_empty)
 
     left = orbitals(x + 0.5 * d, i)
     right = orbitals(x - 0.5 * d, j)
@@ -417,8 +478,13 @@ def _pair_integrals(i, j, d, q):
     x_rel = np.empty((3, ni, nj), dtype=float)
     for a in range(3):
         x_rel[a] = left.T @ (x[:, a : a + 1] * w_right)
+    q_rel = None
+    if want_q:
+        q_rel = np.empty((6, ni, nj), dtype=float)
+        for idx, (a, b) in enumerate(_QUAD_PAIRS):
+            q_rel[idx] = left.T @ ((x[:, a] * x[:, b])[:, None] * w_right)
 
-    res = (i0, i_rel, x_rel)
+    res = (i0, i_rel, x_rel, q_rel)
     _PAIR_CACHE[d_key] = res
     if len(_PAIR_CACHE) > _PAIR_CACHE_MAXSIZE:
         _PAIR_CACHE.popitem(last=False)
@@ -426,26 +492,35 @@ def _pair_integrals(i, j, d, q):
 
 
 def block(task):
-    """All b for one (R, i, j): returns (key, array[nb+4, ni, nj]); index 0 is b = 0, 1..nb the b-vectors,
-    nb+1..nb+3 the position matrix <phi_i,0| r_a |phi_j,R> (absolute r, Angstrom)."""
+    """All b for one (R, i, j): returns (key, array[nb+4(+6), ni, nj]); index 0 is b = 0, 1..nb the b-vectors,
+    nb+1..nb+3 the position matrix <phi_i,0| r_a |phi_j,R> [Angstrom], and optional nb+4..nb+9 the symmetric
+    quadrupole matrix <phi_i,0| r_a r_b |phi_j,R> [Angstrom^2] in (xx,xy,xz,yy,yz,zz) order."""
     key = task
     r = np.array(key[:3]); i, j = key[3] - 1, key[4] - 1
     pos, lat, bs = G["pos"], G["lat"], G["bs"]
+    want_q = G.get("quadrupole", False)
     d = pos[j] + lat @ r - pos[i]
     dist = float(np.linalg.norm(d))
     rc = G["cut"][i] + G["cut"][j]
     ni, nj = G["counts"][i], G["counts"][j]
-    out = np.zeros((len(bs) + 4, ni, nj), complex)
+    n_planes = len(bs) + 4 + (6 if want_q else 0)
+    out = np.zeros((n_planes, ni, nj), complex)
     if dist >= rc:
         return key, out
     # On-site blocks (few, but with the sharpest integrands: hard PAOs such as Cu6.0H) get a finer grid.
     q = G["quality"] if dist > 1e-8 else tuple(max(a, b) for a, b in zip(G["quality"], (300, 160, 64)))
-    i0, i_rel, x_rel = _pair_integrals(i, j, d, q)
+    i0, i_rel, x_rel, q_rel = _pair_integrals(i, j, d, q)
     out[0] = i0
     centre = pos[i] + 0.5 * d
     if len(bs):
         out[1 : len(bs) + 1] = i_rel * np.exp(-1j * (bs @ centre))[:, None, None]
-    out[len(bs) + 1 :] = (x_rel + centre[:, None, None] * i0[None, :, :]) * BOHR
+    out[len(bs) + 1 : len(bs) + 4] = (x_rel + centre[:, None, None] * i0[None, :, :]) * BOHR
+    if want_q:
+        bohr2 = BOHR * BOHR
+        for idx, (a, b) in enumerate(_QUAD_PAIRS):
+            out[len(bs) + 4 + idx] = (
+                q_rel[idx] + centre[a] * x_rel[b] + centre[b] * x_rel[a] + (centre[a] * centre[b]) * i0
+            ) * bohr2
     return key, out
 
 
@@ -531,10 +606,14 @@ def main():
                     help="Orbital ordering mapping applied to PAO blocks (default: auto -> wiki for v1, openmx for v0)")
     ap.add_argument("--cache-dir", default=None, help="Optional disk cache directory for computed overlap HDF5 files")
     ap.add_argument("--no-cache", action="store_true", help="Disable reading/writing --cache-dir")
+    ap.add_argument("--quadrupole", action="store_true",
+                    help="Also compute exact PAO second-moment quadrupole blocks Q_{ab}(R) = <phi_i,0|r_a r_b|phi_j,R> [A^2]")
+    ap.add_argument("--pure-geometry", action="store_true",
+                    help="Enumerate overlapping atom pairs purely from structure geometry & PAO cutoffs (scales to large supercells)")
     a = ap.parse_args()
 
     pre = Path(a.deeph)
-    is_v1 = (pre / "POSCAR").exists() and (pre / "overlap.h5").exists()
+    is_v1 = (pre / "POSCAR").exists() and (pre / "info.json").exists()
     lat, pos, elements, types, refs, _ = read_v1(pre) if is_v1 else read_v0(pre)
     for tt in types:
         for l in tt:
@@ -550,15 +629,21 @@ def main():
 
     lat = lat / BOHR; pos = pos / BOHR
     paos = species_pao(a.openmx_dat, pao_dir=a.pao_dir)
-    bs_ang = np.array(json.loads(Path(a.bvecs).read_text()), dtype=float).reshape(-1, 3)
+    if str(a.bvecs).strip().lower() in ("none", "", "[]"):
+        bs_ang = np.zeros((0, 3), dtype=float)
+    else:
+        raw_b = json.loads(Path(a.bvecs).read_text())
+        bs_ang = np.array(raw_b, dtype=float).reshape(-1, 3) if len(raw_b) else np.zeros((0, 3), dtype=float)
     bs = bs_ang * BOHR
 
     out_path = Path(a.out)
     cache_h5 = None
     if a.cache_dir and not a.no_cache:
         cache_dir = Path(a.cache_dir)
-        ckey = _compute_cache_key(pre, a.openmx_dat, paos, bs_ang, a.quality, a.atol, a.format, orbital_order_label)
-        cache_h5 = cache_dir / f"exact_pao_{ckey}_{a.format}.h5"
+        qtag = "_q" if a.quadrupole else ""
+        gtag = "_geom" if a.pure_geometry else ""
+        ckey = _compute_cache_key(pre, a.openmx_dat, paos, bs_ang, a.quality, a.atol, a.format + qtag + gtag, orbital_order_label)
+        cache_h5 = cache_dir / f"exact_pao_{ckey}_{a.format}{qtag}.h5"
         cached_report = _try_restore_cache(cache_h5, out_path, a.format)
         if cached_report is not None:
             cached_report["cache_hit"] = True
@@ -579,9 +664,15 @@ def main():
     off = np.r_[0, np.cumsum(counts)]
     n_ao = int(off[-1])
     species_sig = [f"{el}:{','.join(map(str, tt))}" for el, tt in zip(elements, types)]
-    keys = sorted(refs)
+    if a.pure_geometry or not refs:
+        keys = enumerate_geometry_pairs(lat, pos, cut)
+    else:
+        keys = sorted(refs)
     nb = len(bs)
-    state = dict(pos=pos, lat=lat, bs=bs, rad=rad, cut=cut, counts=counts, species_sig=species_sig, quality=tuple(a.quality))
+    state = dict(
+        pos=pos, lat=lat, bs=bs, rad=rad, cut=cut, counts=counts,
+        species_sig=species_sig, quality=tuple(a.quality), quadrupole=bool(a.quadrupole),
+    )
 
     t0 = time.time()
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -589,10 +680,11 @@ def main():
 
     data = None
     X = None
+    Q_mat = None
     rs = None
     rmap = None
     h5_csr = None
-    ds_ire = ds_iim = ds_x = None
+    ds_ire = ds_iim = ds_x = ds_q = None
     chunk_boundaries = None
     block_index = None
 
@@ -601,6 +693,8 @@ def main():
         rmap = {r: n for n, r in enumerate(rs)}
         data = np.zeros((nb, len(rs), n_ao, n_ao), complex)
         X = np.zeros((3, len(rs), n_ao, n_ao), float)
+        if a.quadrupole:
+            Q_mat = np.zeros((6, len(rs), n_ao, n_ao), float)
     else:
         n_blocks = len(keys)
         atom_pairs = np.empty((n_blocks, 5), dtype=np.int64)
@@ -623,6 +717,8 @@ def main():
         ds_ire = h5_csr.create_dataset("I_entries_re", shape=(nb, nnz), dtype=np.float64)
         ds_iim = h5_csr.create_dataset("I_entries_im", shape=(nb, nnz), dtype=np.float64)
         ds_x = h5_csr.create_dataset("X_entries", shape=(3, nnz), dtype=np.float64)
+        if a.quadrupole:
+            ds_q = h5_csr.create_dataset("Q_entries", shape=(6, nnz), dtype=np.float64)
 
     worst = 0.0
     worst_info = None
@@ -639,23 +735,27 @@ def main():
             for k, blk_res in iterator:
                 if perms is not None:
                     blk_res = blk_res[:, perms[k[3] - 1], :][:, :, perms[k[4] - 1]]
-                s = refs[k]
-                diff = blk_res[0].real - s
-                ratio = np.abs(diff) / (a.atol + 1e-3 * np.abs(s))
-                rmax = float(ratio.max())
-                if rmax > worst:
-                    worst = rmax
-                    ij = np.unravel_index(int(ratio.argmax()), ratio.shape)
-                    worst_info = dict(
-                        key=list(k), elem=[int(ij[0]), int(ij[1])],
-                        ref=float(s[ij]), got=float(blk_res[0].real[ij]),
-                        max_abs_block=float(np.abs(diff).max()),
-                    )
+                if k in refs:
+                    s = refs[k]
+                    diff = blk_res[0].real - s
+                    ratio = np.abs(diff) / (a.atol + 1e-3 * np.abs(s))
+                    rmax = float(ratio.max())
+                    if rmax > worst:
+                        worst = rmax
+                        ij = np.unravel_index(int(ratio.argmax()), ratio.shape)
+                        worst_info = dict(
+                            key=list(k), elem=[int(ij[0]), int(ij[1])],
+                            ref=float(s[ij]), got=float(blk_res[0].real[ij]),
+                            max_abs_block=float(np.abs(diff).max()),
+                        )
                 if a.format == "dense":
                     i, j = k[3] - 1, k[4] - 1
                     ir = rmap[k[:3]]
-                    data[:, ir, off[i]:off[i + 1], off[j]:off[j + 1]] = blk_res[1:nb + 1]
-                    X[:, ir, off[i]:off[i + 1], off[j]:off[j + 1]] = blk_res[nb + 1:].real
+                    if nb > 0:
+                        data[:, ir, off[i]:off[i + 1], off[j]:off[j + 1]] = blk_res[1:nb + 1]
+                    X[:, ir, off[i]:off[i + 1], off[j]:off[j + 1]] = blk_res[nb + 1 : nb + 4].real
+                    if a.quadrupole:
+                        Q_mat[:, ir, off[i]:off[i + 1], off[j]:off[j + 1]] = blk_res[nb + 4 : nb + 10].real
                 else:
                     m_idx = block_index[k]
                     r0, r1 = int(chunk_boundaries[m_idx]), int(chunk_boundaries[m_idx + 1])
@@ -663,7 +763,9 @@ def main():
                         if nb > 0:
                             ds_ire[:, r0:r1] = blk_res[1:nb + 1].real.reshape(nb, r1 - r0)
                             ds_iim[:, r0:r1] = blk_res[1:nb + 1].imag.reshape(nb, r1 - r0)
-                        ds_x[:, r0:r1] = blk_res[nb + 1:].real.reshape(3, r1 - r0)
+                        ds_x[:, r0:r1] = blk_res[nb + 1 : nb + 4].real.reshape(3, r1 - r0)
+                        if a.quadrupole:
+                            ds_q[:, r0:r1] = blk_res[nb + 4 : nb + 10].real.reshape(6, r1 - r0)
         finally:
             if pool_ctx is not None:
                 pool_ctx.close()
@@ -675,6 +777,8 @@ def main():
             elements=elements, counts=counts, format=a.format, orbital_order=orbital_order_label,
             cutoff_mode="sum_of_rc_lens", approximation_level="exact_pao_quadrature",
             pao_files={el: str(paos[el]) for el in set(elements)},
+            quadrupole=bool(a.quadrupole),
+            pure_geometry=bool(a.pure_geometry or not refs),
         )
         if a.format == "csr":
             report["nnz"] = int(chunk_boundaries[-1])
@@ -697,6 +801,8 @@ def main():
                 f["I_re"] = data.real
                 f["I_im"] = data.imag
                 f["X"] = X
+                if a.quadrupole:
+                    f["Q"] = Q_mat
                 f["report_json"] = json.dumps(report)
                 _set_hdf5_metadata(
                     f, fmt="dense", n_ao=n_ao, quality=a.quality,

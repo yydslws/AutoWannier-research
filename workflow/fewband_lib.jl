@@ -1284,7 +1284,7 @@ function apply_deterministic_budget!(c::Dict{String,Any}, opts::AbstractDict,
             stages["subspace_opt_warmstart"] = _stage_budget_entry(st_w)
         end
 
-        if sub_mode in ("joint_manifold", "split_joint_manifold") && get(c, "subspace_opt_post_mlwf", true) == true
+        if sub_mode in ("joint_manifold", "split_joint_manifold", "tail_joint_manifold") && get(c, "subspace_opt_post_mlwf", true) == true
             post_iters_cfg = Int(get(c, "subspace_opt_post_mlwf_iters", 5000))
             post_sec_nom = Float64(get(c, "subspace_opt_post_mlwf_seconds", 1800.0))
             st_p = compute_stage_iters_cap(mlwf_model, post_sec_nom, post_iters_cfg, nk, nbvec, nb, nw)

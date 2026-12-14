@@ -742,6 +742,8 @@ def prepare_wannier90_inputs(
         "use_ws_distance = .false.",
         f"spinors = {'.true.' if is_spinful else '.false.'}",
     ]
+    if spn_path is not None:
+        win_lines.append("spn_formatted = .true.")
     if ef is not None:
         win_lines.append(f"fermi_energy = {float(ef):.8f}")
     else:

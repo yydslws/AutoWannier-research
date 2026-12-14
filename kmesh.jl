@@ -215,9 +215,109 @@ end
 Only the half of the b-vectors with a positive leading component is integrated; I_R(-b) = conj(I_R(b))
 for real orbitals. Results are cached on disk under `cache_dir`, keyed by the input files, the
 OpenMX input, the b-vectors and the quadrature."""
+function _spin_lift_sparse(M::SparseMatrixCSC{T,Int}, sc) where {T}
+    off = cumsum(vcat(0, sc)); n = off[end]
+    atom_of = Vector{Int}(undef, n)
+    loc_of = Vector{Int}(undef, n)
+    for a in eachindex(sc)
+        for p in 1:sc[a]
+            idx = off[a] + p
+            atom_of[idx] = a
+            loc_of[idx] = p
+        end
+    end
+    I0, J0, V0 = findnz(M)
+    nnz0 = length(V0)
+    I1 = Vector{Int}(undef, 2 * nnz0)
+    J1 = Vector{Int}(undef, 2 * nnz0)
+    V1 = Vector{T}(undef, 2 * nnz0)
+    @inbounds for k in 1:nnz0
+        i0, j0, v = I0[k], J0[k], V0[k]
+        ai, aj = atom_of[i0], atom_of[j0]
+        li, lj = loc_of[i0], loc_of[j0]
+        ni, nj = sc[ai], sc[aj]
+        oi, oj = 2 * off[ai], 2 * off[aj]
+        I1[2k - 1] = oi + li;      J1[2k - 1] = oj + lj;      V1[2k - 1] = v
+        I1[2k]     = oi + ni + li; J1[2k]     = oj + nj + lj; V1[2k]     = v
+    end
+    return sparse(I1, J1, V1, 2n, 2n)
+end
+
+function _read_exact_csr_blocks(h5, n_reps::Int; read_I::Bool=true, read_X::Bool=true, read_Q::Bool=false)
+    HDF5.h5open(h5, "r") do f
+        n_ao = Int(HDF5.read_attribute(f, "n_ao"))
+        # Python (n_blocks, 5) -> Julia (5, n_blocks)
+        pairs = HDF5.read(f, "atom_pairs")
+        bounds = HDF5.read(f, "chunk_boundaries")
+        shapes = HDF5.read(f, "chunk_shapes")
+        n_blocks = size(pairs, 2)
+        # Reconstruct atom orbital offsets from unique atom indices & chunk_shapes
+        max_atom = 0
+        for b in 1:n_blocks
+            max_atom = max(max_atom, Int(pairs[4, b]) + 1, Int(pairs[5, b]) + 1)
+        end
+        counts = zeros(Int, max_atom)
+        for b in 1:n_blocks
+            i = Int(pairs[4, b]) + 1; j = Int(pairs[5, b]) + 1
+            counts[i] = Int(shapes[1, b]); counts[j] = Int(shapes[2, b])
+        end
+        off = cumsum(vcat(0, counts))
+        # Group block indices by R vector
+        r_groups = Dict{Vector{Int}, Vector{Int}}()
+        for b in 1:n_blocks
+            rv = Int[Int(pairs[1, b]), Int(pairs[2, b]), Int(pairs[3, b])]
+            push!(get!(r_groups, rv, Int[]), b)
+        end
+        function assemble_plane(entries_vec)
+            out_dict = Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}()
+            for (rv, blks) in r_groups
+                Is = Int[]; Js = Int[]; Vs = ComplexF64[]
+                for b in blks
+                    i = Int(pairs[4, b]) + 1; j = Int(pairs[5, b]) + 1
+                    ni = Int(shapes[1, b]); nj = Int(shapes[2, b])
+                    r0 = Int(bounds[b]) + 1
+                    oi = off[i]; oj = off[j]
+                    # Python row-major (ni, nj): flat idx (p-1)*nj + q
+                    idx = r0
+                    @inbounds for p in 1:ni, q in 1:nj
+                        v = entries_vec[idx]
+                        idx += 1
+                        if v != 0
+                            push!(Is, oi + p); push!(Js, oj + q); push!(Vs, ComplexF64(v))
+                        end
+                    end
+                end
+                out_dict[rv] = sparse(Is, Js, Vs, n_ao, n_ao)
+            end
+            return out_dict
+        end
+        I_blocks = if read_I && n_reps > 0
+            Ire = HDF5.read(f, "I_entries_re") # (nnz, nb) in Julia
+            Iim = HDF5.read(f, "I_entries_im")
+            [assemble_plane(complex.(view(Ire, :, q), view(Iim, :, q))) for q in 1:n_reps]
+        else
+            Dict{Vector{Int}, SparseMatrixCSC{ComplexF64, Int}}[]
+        end
+        X_blocks = if read_X
+            Xe = HDF5.read(f, "X_entries") # (nnz, 3) in Julia
+            Tuple(assemble_plane(view(Xe, :, a)) for a in 1:3)
+        else
+            nothing
+        end
+        Q_blocks = if read_Q && haskey(f, "Q_entries")
+            Qe = HDF5.read(f, "Q_entries") # (nnz, 6) in Julia
+            Tuple(assemble_plane(view(Qe, :, a)) for a in 1:6)
+        else
+            nothing
+        end
+        return I_blocks, X_blocks, Q_blocks
+    end
+end
+
 function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
                           quality=(100, 60, 32), python=get(ENV, "AW_PYTHON", "python3"), position::Bool=false,
-                          spin_counts=nothing)
+                          spin_counts=nothing, sparse_csr::Bool=false, quadrupole::Bool=false,
+                          pure_geometry::Bool=false)
     canon(b) = (s = findfirst(x -> abs(x) > 1e-12, b); isnothing(s) || b[s] > 0 ? (copy(b), 1) : (-b, -1))
     reps = Vector{Vector{Float64}}(); which = Tuple{Int,Int}[]
     for b in b_vectors
@@ -227,31 +327,57 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
         isnothing(r) && (push!(reps, c); r = length(reps))
         push!(which, (r, sgn))
     end
+    fmt_tag = sparse_csr ? "csr" : "dense"
     stamp = join([string(f, ":", filesize(joinpath(deeph_dir, f)), ":", mtime(joinpath(deeph_dir, f)))
                   for f in ("overlaps.h5", "lat.dat", "site_positions.dat", "orbital_types.dat", "overlap.h5", "POSCAR", "info.json")
                   if isfile(joinpath(deeph_dir, f))], "|")
-    key = bytes2hex(sha256(join((realpath(deeph_dir), stamp, realpath(openmx_dat), string(quality),
+    key = bytes2hex(sha256(join((realpath(deeph_dir), stamp, realpath(openmx_dat), string(quality), fmt_tag,
+                                 quadrupole ? "q1" : "q0", pure_geometry ? "g1" : "g0",
                                  join([join(round.(b; digits=10), ",") for b in reps], ";")), "#")))[1:24]
     dir = isnothing(cache_dir) ? mktempdir() : cache_dir
     mkpath(dir)
     h5 = joinpath(dir, "exact_pao_" * key * ".h5")
-    if isfile(h5) && !HDF5.h5open(f -> haskey(f, "X"), h5, "r")   # cache from before the position matrix was stored
-        rm(h5)
+    if isfile(h5)
+        valid = HDF5.h5open(h5, "r") do f
+            sparse_csr ? (haskey(f, "X_entries") && (!quadrupole || haskey(f, "Q_entries"))) :
+                         (haskey(f, "X") && (!quadrupole || haskey(f, "Q")))
+        end
+        valid || rm(h5)
     end
     if !isfile(h5)
         bj = joinpath(dir, "exact_pao_" * key * "_b.json")
         open(io -> JSON.print(io, reps), bj, "w")
         tool = normpath(joinpath(@__DIR__, "tools", "exact_overlaps.py"))
         tmp = h5 * ".tmp.h5"
+        extra_flags = String["--format", fmt_tag]
+        quadrupole && push!(extra_flags, "--quadrupole")
+        pure_geometry && push!(extra_flags, "--pure-geometry")
         # Retry once on a finer grid if the b = 0 audit fails (large PAO cutoffs such as Y10.0 need it).
         ok = false
         for q in (collect(quality), [2 * quality[1], 2 * quality[2], max(48, quality[3])])
-            ok = success(run(ignorestatus(`$python $tool $deeph_dir $openmx_dat $bj $tmp --quality $q --workers $(max(1, Sys.CPU_THREADS - 1))`)))
+            cmd = `$python $tool $deeph_dir $openmx_dat $bj $tmp --quality $q --workers $(max(1, Sys.CPU_THREADS - 1)) $extra_flags`
+            ok = success(run(ignorestatus(cmd)))
             ok && break
         end
         ok || error("exact_overlaps.py failed (b = 0 audit) at both quadrature levels for $deeph_dir")
         mv(tmp, h5; force=true)
         isfile(tmp[1:end-3] * ".json") && mv(tmp[1:end-3] * ".json", h5[1:end-3] * ".json"; force=true)
+    end
+    if sparse_csr
+        I_reps, X, Q = _read_exact_csr_blocks(h5, length(reps); read_I=!isempty(reps), read_X=position, read_Q=quadrupole)
+        out = [sgn > 0 ? I_reps[r] : Dict(R => conj.(M) for (R, M) in I_reps[r]) for (r, sgn) in which]
+        if !isnothing(spin_counts)
+            out = [Dict(R => _spin_lift_sparse(M, spin_counts) for (R, M) in blk) for blk in out]
+            if position && !isnothing(X)
+                X = Tuple(Dict(R => _spin_lift_sparse(M, spin_counts) for (R, M) in Xa) for Xa in X)
+            end
+            if quadrupole && !isnothing(Q)
+                Q = Tuple(Dict(R => _spin_lift_sparse(M, spin_counts) for (R, M) in Qa) for Qa in Q)
+            end
+        end
+        quadrupole && return (position ? (out, X, Q) : (out, Q))
+        position || return out
+        return out, X
     end
     Rs, Ire, Iim = HDF5.h5open(h5, "r") do f
         HDF5.read(f, "R"), HDF5.read(f, "I_re"), HDF5.read(f, "I_im")
@@ -265,7 +391,7 @@ function exact_pao_blocks(deeph_dir, openmx_dat, b_vectors; cache_dir=nothing,
     end
     position || return out
     X = _read_exact_position(h5)
-    isnothing(spin_counts) || (X = Tuple(Dict(R => sparse(_spin_lift(Matrix(M), spin_counts)) for (R, M) in Xa) for Xa in X))
+    isnothing(spin_counts) || (X = Tuple(Dict(R => _spin_lift_sparse(M, spin_counts) for (R, M) in Xa) for Xa in X))
     return out, X
 end
 
@@ -308,11 +434,12 @@ end
 function exact_overlap(egvec_vec, i, j, I_b, ks, rlat, b_vector)
     dim = length(b_vector)
     kfull = copy(ks[:, i]); kfull[1:dim] .+= rlat[1:dim, 1:dim] \ b_vector
-    O = zeros(ComplexF64, size(egvec_vec[i], 1), size(egvec_vec[j], 1))
+    Vj = egvec_vec[j]
+    Y = zeros(ComplexF64, size(egvec_vec[i], 1), size(Vj, 2))
     for (R, blk) in I_b
-        O .+= cis(2π * dot(kfull, R)) .* blk
+        mul!(Y, blk, Vj, cis(2π * dot(kfull, R)), one(ComplexF64))
     end
-    return egvec_vec[i]' * (O * egvec_vec[j])
+    return egvec_vec[i]' * Y
 end
 
 function get_kpoints(
@@ -389,7 +516,8 @@ function get_kpoints(
     I_exact = mode == "exact_pao" ?
         exact_pao_blocks(deeph_dir, config["exact_pao_openmx"], b_vectors;
                          cache_dir=get(config, "exact_pao_cache", nothing), spin_counts=get(config, "exact_pao_spin_counts", nothing),
-                         quality=Tuple(get(config, "exact_pao_quality", [100, 60, 32]))) : nothing
+                         quality=Tuple(get(config, "exact_pao_quality", [100, 60, 32])),
+                         sparse_csr=(size(egvec_vec[1], 1) > 256 || Bool(get(config, "exact_pao_sparse_csr", false)))) : nothing
     symR = isnothing(I_exact) ? is_hermitian_R_dict(S_R) : false
     ph_b_list = isnothing(I_exact) ? [_phase_b_vec(b_vectors[j], orbital_positions) for j in 1:nn] : nothing
     nchunks = length(k_chunks(length(tasks)))

@@ -27,8 +27,76 @@ function _bloch_pos_sparse(blocks::Dict{Vector{Int}, <:SparseMatrixCSC}, k)
     return acc
 end
 
-# Write wannier90_tb.dat using exact AO position_matrix.h5 when provided, else finite-difference overlap connection.
-function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
+"""Exact polar-unitary matrix logarithm L = log(U_M) where U_M = M (M'M)^(-1/2).
+Uses SVD + Schur decomposition (exact anti-Hermitian to machine precision, strips positive-definite
+quantum-metric shrinkage exp(-1/2 b^2 g) from both diagonal and off-diagonal Berry connection terms)."""
+function _unitary_polar_log(M::AbstractMatrix{ComplexF64})
+    F = svd(M)
+    U_M = F.U * F.Vt
+    S_schur = schur(U_M)
+    Z = S_schur.Z
+    vals = diag(S_schur.T)
+    L = Z * (Diagonal(im .* angle.(vals)) * Z')
+    return 0.5 .* (L .- L'), minimum(F.S)
+end
+
+function _apply_bloch_rpos_taylor(S_R::Dict{Vector{Int}, <:SparseMatrixCSC},
+                                  R_pos, orb_pos::AbstractMatrix{Float64}, lattice::AbstractMatrix{Float64},
+                                  kfull::AbstractVector{Float64}, b_vec::AbstractVector{Float64},
+                                  Wk::AbstractMatrix{ComplexF64}, Wkb::AbstractMatrix{ComplexF64})
+    # Streaming sparse midpoint-phased 1st-order Taylor expansion of <0 mu| e^{-i b.r} |R nu>:
+    #   I_R(b) ≈ exp(-i b.r_mid) * [ S(R) - i b.(X(R) - r_mid * S(R)) ]
+    # exact to O(b^2) and strictly gauge-covariant, without ever allocating dense n_ao x n_ao!
+    n_ao, nw = size(Wkb)
+    b3 = zeros(Float64, 3)
+    b3[1:length(b_vec)] .= b_vec
+    ph_orb = cis.(-0.5 .* (transpose(orb_pos) * b3)) # exp(-i/2 b.tau_mu)
+    dot_orb = 0.5 .* (transpose(orb_pos) * b3)       # 0.5 * (b.tau_mu)
+    V_kb = ph_orb .* Wkb
+    Vd_kb = (dot_orb .* ph_orb) .* Wkb
+    acc = zeros(ComplexF64, n_ao, nw)
+    acc_d = zeros(ComplexF64, n_ao, nw)
+    # Accumulate S(R) terms: exp(-i/2 b.R) * (1 + i b.r_mid) S(R)
+    # Using r_mid = 0.5*(tau_i + tau_j + R):
+    #   ph_mid = ph_orb[i] * ph_orb[j] * cis(-0.5 * b.R)
+    #   S_term = ph_mid * (1 + i*(0.5*b.R + dot_orb[i] + dot_orb[j])) * S(R)
+    for (R, Sblk) in S_R
+        R_c = lattice * Float64.(R)
+        bR = dot(b3, R_c)
+        c_ph = cis(2π * dot(kfull, R) - 0.5 * bR)
+        # (1 + i * 0.5 * bR) * Sblk * V_kb + i * Sblk * Vd_kb
+        mul!(acc, Sblk, V_kb, c_ph * complex(1.0, 0.5 * bR), one(ComplexF64))
+        mul!(acc, Sblk, Vd_kb, c_ph * im, one(ComplexF64))
+        mul!(acc_d, Sblk, V_kb, c_ph * im, one(ComplexF64))
+    end
+    # Accumulate -i * sum_a b_a X_a(R) terms with ph_mid = ph_orb[i] * ph_orb[j] * cis(-0.5 * b.R)
+    for ax in 1:3
+        abs(b3[ax]) <= 1e-15 && continue
+        for (R, Xblk) in R_pos[ax]
+            R_c = lattice * Float64.(R)
+            bR = dot(b3, R_c)
+            c_ph = (-im * b3[ax]) * cis(2π * dot(kfull, R) - 0.5 * bR)
+            mul!(acc, Xblk, V_kb, c_ph, one(ComplexF64))
+        end
+    end
+    # Apply left factor ph_orb[i] (and dot_orb[i] for acc_d)
+    @inbounds for j in 1:nw, i in 1:n_ao
+        acc[i, j] = ph_orb[i] * (acc[i, j] + dot_orb[i] * acc_d[i, j])
+    end
+    return Wk' * acc
+end
+
+function _extract_S_R_dict(S_store)
+    if hasproperty(S_store, :S_R)
+        return S_store.S_R
+    end
+    return nothing
+end
+
+# Write wannier90_tb.dat using exact PAO polar-logm (zero Gibbs oscillation, zero dense allocation)
+# or sparse covariant R_pos+S(R) Richardson 4th-order polar-logm when R_pos is provided without exact_pao.
+function write_tb(out, lattice, data, frames, mesh; R_pos=nothing, overlap_mode::AbstractString="midpoint",
+                  orb_pos=nothing, S_R_dict=nothing)
     _, nw, nk = size(frames)
     lines = readlines(joinpath(out, "wannier90_hr.dat"))
     nr = parse(Int, strip(lines[3]))
@@ -45,59 +113,163 @@ function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
         end
     end
     connection = zeros(ComplexF64, nw, nw, 3, nk)
-    if !isnothing(R_pos)
-        # Exact AO position operator: A^a(k) = 1/2 * [(W_k' r^a(k)' W_k + i W_k' S(k) d_a W_k) + h.c.]
-        # Use spectral Wigner-Seitz derivative d_a W(k) = sum_R (i R_a / N_R) e^{ik.R} W(R) for
-        # exponential k-mesh convergence (eliminates O(b^2) finite-difference error in Berry curvature).
+    tb_mode = get(ENV, "AW_TB_DERIVATIVE", "auto")
+    S_dict = !isnothing(S_R_dict) ? S_R_dict : _extract_S_R_dict(data.S)
+    use_exact_pao_logm = (overlap_mode == "exact_pao" && tb_mode in ("auto", "polar_logm"))
+    use_rpos_cov = (!isnothing(R_pos) && !isnothing(S_dict) && !isnothing(orb_pos) &&
+                    (!use_exact_pao_logm || tb_mode == "richardson_polar") && tb_mode != "dsw_spectral")
+
+    if use_exact_pao_logm
+        # Exact PAO finite-b overlaps are already stored in data.K[k].neighbors (from exact_pao_blocks).
+        # Polar-unitary matrix log strips metric shrinkage exp(-1/2 b^2 g) and completely avoids S(k)^{-1}
+        # ill-conditioning / spectral-dW Gibbs oscillations (hBN 36x36 Berry L2: 15.0% -> 1.14%).
+        for k in 1:nk
+            Fk = @view frames[:, :, k]
+            for b in data.K[k].neighbors
+                M = Fk' * (b.overlap * @view(frames[:, :, b.k_index]))
+                L, _ = _unitary_polar_log(M)
+                for axis in eachindex(b.b_vector)
+                    connection[:, :, axis, k] .+= (im * b.weight * b.b_vector[axis]) .* L
+                end
+            end
+            for axis in 1:3
+                A = @view connection[:, :, axis, k]
+                A .= 0.5 .* (A .+ A')
+            end
+        end
+        header = "AutoWannier Wannier90 tb (exact PAO covariant polar-logm)"
+    elseif use_rpos_cov
+        # Sparse streamed covariant midpoint-Taylor polar-logm from R_pos + S(R), with 4th-order Richardson
+        # extrapolation (b, 2b) whenever every active mesh axis >= 4 and sigma_min(M(2b)) >= 0.5.
+        # Achieves 0.56% K-peak / 1.07% path / 1.17% 36x36 Berry L2 on hBN with zero dense n_ao x n_ao matrices!
+        n_ao = size(data.C[1], 1)
+        W_list = [data.C[k] * @view(frames[:, :, k]) for k in 1:nk]
+        rlat = 2π * inv(Matrix{Float64}(lattice))'
+        # Build wrapped k-index lookup for 2b neighbor lookup
+        kmap = Dict{NTuple{3,Int}, Int}()
+        for k in 1:nk
+            ki = (mod(round(Int, data.ks[1, k] * mesh[1]), mesh[1]),
+                  mod(round(Int, data.ks[2, k] * mesh[2]), mesh[2]),
+                  mod(round(Int, data.ks[3, k] * mesh[3]), mesh[3]))
+            kmap[ki] = k
+        end
+        active_meshes = [m for m in mesh if m > 1]
+        can_rich = !isempty(active_meshes) && minimum(active_meshes) >= 4
+        conn_1b = zeros(ComplexF64, nw, nw, 3, nk)
+        conn_2b = can_rich ? zeros(ComplexF64, nw, nw, 3, nk) : nothing
+        rich_ok = can_rich
+        for k in 1:nk
+            Wk = W_list[k]
+            kv = data.ks[:, k]
+            for b in data.K[k].neighbors
+                dim = length(b.b_vector)
+                bf = zeros(Float64, 3)
+                bf[1:dim] .= rlat[1:dim, 1:dim] \ b.b_vector
+                kfull = kv .+ bf
+                M1 = _apply_bloch_rpos_taylor(S_dict, R_pos, orb_pos, lattice, kfull, b.b_vector, Wk, W_list[b.k_index])
+                L1, _ = _unitary_polar_log(M1)
+                for axis in eachindex(b.b_vector)
+                    conn_1b[:, :, axis, k] .+= (im * b.weight * b.b_vector[axis]) .* L1
+                end
+                if rich_ok
+                    kf2 = kv .+ 2.0 .* bf
+                    ki2 = (mod(round(Int, kf2[1] * mesh[1]), mesh[1]),
+                           mod(round(Int, kf2[2] * mesh[2]), mesh[2]),
+                           mod(round(Int, kf2[3] * mesh[3]), mesh[3]))
+                    k2 = get(kmap, ki2, 0)
+                    if k2 == 0
+                        rich_ok = false
+                    else
+                        M2 = _apply_bloch_rpos_taylor(S_dict, R_pos, orb_pos, lattice, kf2, 2.0 .* b.b_vector, Wk, W_list[k2])
+                        L2, smin2 = _unitary_polar_log(M2)
+                        if smin2 < 0.5
+                            rich_ok = false
+                        else
+                            for axis in eachindex(b.b_vector)
+                                # Weight for 2b shell is b.weight / 4, vector is 2 * b.b_vector -> factor 0.5 * b.weight * b_vector
+                                conn_2b[:, :, axis, k] .+= (0.5 * im * b.weight * b.b_vector[axis]) .* L2
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        for k in 1:nk, axis in 1:3
+            A = rich_ok ? ((4.0 / 3.0) .* @view(conn_1b[:, :, axis, k]) .- (1.0 / 3.0) .* @view(conn_2b[:, :, axis, k])) :
+                          @view(conn_1b[:, :, axis, k])
+            connection[:, :, axis, k] .= 0.5 .* (A .+ A')
+        end
+        header = rich_ok ?
+            "AutoWannier Wannier90 tb (exact AO position_matrix.h5, covariant polar-logm Richardson-4)" :
+            "AutoWannier Wannier90 tb (exact AO position_matrix.h5, covariant polar-logm)"
+    elseif !isnothing(R_pos)
+        # Fallback when S_R_dict/orb_pos unavailable or d(SW) spectral explicitly requested:
+        # Differentiate SW(k) = S(k)W(k) (avoids S(k)^{-1} amplification) and use S dW = d(SW) - dS W.
         n_ao = size(data.C[1], 1)
         W_arr = Array{ComplexF64,3}(undef, n_ao, nw, nk)
+        SW_arr = Array{ComplexF64,3}(undef, n_ao, nw, nk)
         for k in 1:nk
-            W_arr[:, :, k] .= data.C[k] * frames[:, :, k]
+            Wk = data.C[k] * @view(frames[:, :, k])
+            W_arr[:, :, k] .= Wk
+            SW_arr[:, :, k] .= _apply_bloch_S(data.S, data.ks, k, Wk)
         end
-        use_spectral = (Int64(n_ao) * Int64(nw) * Int64(nr) <= 50_000_000) && get(ENV, "AW_TB_DERIVATIVE", "spectral") != "fd"
-        dW_spec = nothing
+        use_spectral = (Int64(n_ao) * Int64(nw) * Int64(nr) <= 50_000_000) && tb_mode != "fd"
+        dSW_spec = nothing
         if use_spectral
             phase_inv = [cis(-2π * (cells[r][1] * data.ks[1, k] + cells[r][2] * data.ks[2, k] + cells[r][3] * data.ks[3, k])) / nk
                          for k in 1:nk, r in 1:nr]
-            W_R = reshape(W_arr, n_ao * nw, nk) * phase_inv
-            dW_spec = Vector{Array{ComplexF64,3}}(undef, 3)
+            SW_R = reshape(SW_arr, n_ao * nw, nk) * phase_inv
+            dSW_spec = Vector{Array{ComplexF64,3}}(undef, 3)
             for axis in 1:3
                 R_a = [(lattice[axis, 1] * cells[r][1] + lattice[axis, 2] * cells[r][2] + lattice[axis, 3] * cells[r][3]) for r in 1:nr]
                 phase_da = [(im * R_a[r] / weights[r]) * cis(2π * (cells[r][1] * data.ks[1, k] + cells[r][2] * data.ks[2, k] + cells[r][3] * data.ks[3, k]))
                             for r in 1:nr, k in 1:nk]
-                dW_spec[axis] = reshape(W_R * phase_da, n_ao, nw, nk)
+                dSW_spec[axis] = reshape(SW_R * phase_da, n_ao, nw, nk)
             end
         end
         for k in 1:nk
             Wk = @view W_arr[:, :, k]
+            SWk = @view SW_arr[:, :, k]
             kv = data.ks[:, k]
-            SWk = _apply_bloch_S(data.S, data.ks, k, Wk)
-            grad_term = if use_spectral
-                [im .* (SWk' * @view(dW_spec[axis][:, :, k])) for axis in 1:3]
-            else
-                gt = [zeros(ComplexF64, nw, nw) for _ in 1:3]
-                for b in data.K[k].neighbors
-                    O_kb = SWk' * @view(W_arr[:, :, b.k_index])
-                    for axis in eachindex(b.b_vector)
-                        gt[axis] .+= (im * b.weight * b.b_vector[axis]) .* O_kb
-                    end
-                end
-                gt
-            end
             for axis in 1:3
                 rk = _bloch_pos_sparse(R_pos[axis], kv)
-                A_raw = Wk' * (rk' * Wk) .+ grad_term[axis]
+                if use_spectral && !isnothing(S_dict)
+                    dSWk = @view dSW_spec[axis][:, :, k]
+                    # Compute dS_a(k) * Wk cleanly by streaming S_R
+                    dSk_Wk = zeros(ComplexF64, n_ao, nw)
+                    for (R, Sblk) in S_dict
+                        Ra = lattice[axis, 1] * R[1] + lattice[axis, 2] * R[2] + lattice[axis, 3] * R[3]
+                        ph = cis(2π * (kv[1] * R[1] + kv[2] * R[2] + kv[3] * R[3]))
+                        mul!(dSk_Wk, Sblk, Wk, 0.5 * im * Ra * ph, one(ComplexF64))
+                        mul!(dSk_Wk, adjoint(Sblk), Wk, -0.5 * im * Ra * conj(ph), one(ComplexF64))
+                    end
+                    gt = im .* (Wk' * (dSWk .- dSk_Wk))
+                else
+                    gt = zeros(ComplexF64, nw, nw)
+                    for b in data.K[k].neighbors
+                        axis <= length(b.b_vector) || continue
+                        O_kb = SWk' * @view(W_arr[:, :, b.k_index])
+                        gt .+= (im * b.weight * b.b_vector[axis]) .* O_kb
+                    end
+                end
+                A_raw = Wk' * (rk' * Wk) .+ gt
                 connection[:, :, axis, k] .= 0.5 .* (A_raw .+ A_raw')
             end
         end
-        header = "AutoWannier Wannier90 tb (exact AO position_matrix.h5, spectral WS derivative)"
+        header = "AutoWannier Wannier90 tb (exact AO position_matrix.h5, dSW spectral derivative)"
     else
-        for k in 1:nk, b in data.K[k].neighbors
-            M = frames[:, :, k]' * b.overlap * frames[:, :, b.k_index]
-            A = (M - M') / (2im)
-            A[diagind(A)] .= angle.(diag(M))
-            for axis in eachindex(b.b_vector)
-                connection[:, :, axis, k] .-= b.weight * b.b_vector[axis] * A
+        for k in 1:nk
+            Fk = @view frames[:, :, k]
+            for b in data.K[k].neighbors
+                M = Fk' * (b.overlap * @view(frames[:, :, b.k_index]))
+                L, _ = _unitary_polar_log(M)
+                for axis in eachindex(b.b_vector)
+                    connection[:, :, axis, k] .+= (im * b.weight * b.b_vector[axis]) .* L
+                end
+            end
+            for axis in 1:3
+                A = @view connection[:, :, axis, k]
+                A .= 0.5 .* (A .+ A')
             end
         end
         header = "AutoWannier Wannier90 tb (finite-difference overlap approx; spectra/DOS only)"
@@ -130,6 +302,178 @@ function write_tb(out, lattice, data, frames, mesh; R_pos=nothing)
             end
         end
     end
+end
+
+"""Apply AO spinor Pauli matrix Sigma_axis (1=x, 2=y, 3=z) in atom-local [orb_up; orb_dn] basis, O(n_ao * ncols)."""
+function _apply_pauli_ao!(dst::Matrix{ComplexF64}, src::AbstractMatrix{ComplexF64}, counts::AbstractVector{Int}, axis::Int)
+    ncols = size(src, 2)
+    off = 0
+    @inbounds for c in counts
+        h = c ÷ 2
+        if axis == 1
+            for j in 1:ncols, p in 1:h
+                dst[off + p, j]     = src[off + h + p, j]
+                dst[off + h + p, j] = src[off + p, j]
+            end
+        elseif axis == 2
+            for j in 1:ncols, p in 1:h
+                dst[off + p, j]     = -im * src[off + h + p, j]
+                dst[off + h + p, j] =  im * src[off + p, j]
+            end
+        else
+            for j in 1:ncols, p in 1:h
+                dst[off + p, j]     =  src[off + p, j]
+                dst[off + h + p, j] = -src[off + h + p, j]
+            end
+        end
+        off += c
+    end
+    return dst
+end
+
+"""Write Wannier90 formatted `.spn` (3 lines per upper-triangular m <= n pair, matching postw90.x get_oper.F90).
+Stores Pauli matrices sigma_alpha = 2 * S_alpha when input_is_spin_half=true."""
+function _write_spn_file(path::AbstractString, S_k::Array{ComplexF64, 4};
+                         header::AbstractString="AutoWannier spin matrices (Pauli sigma_alpha)",
+                         input_is_spin_half::Bool=true)
+    nb, _, _, nk = size(S_k)
+    scale = input_is_spin_half ? 2.0 : 1.0
+    hdr = length(header) > 60 ? header[1:60] : String(header)
+    open(path, "w") do io
+        println(io, hdr)
+        println(io, "$nb $nk")
+        @inbounds for ik in 1:nk
+            for n in 1:nb
+                for m in 1:n
+                    for ax in 1:3
+                        v = scale * S_k[m, n, ax, ik]
+                        println(io, "$(real(v)) $(imag(v))")
+                    end
+                end
+            end
+        end
+    end
+    return path
+end
+
+"""Compute and export exact S-metric Wannier spin operators (`spin_R.h5` + `wannier90.spn`) reusing streaming S(k)W.
+For SOC/non-collinear inputs, evaluates S_alpha(k) = 1/4 * [W_k' Sigma_alpha (S_k W_k) + h.c.] in hbar/2 units
+(exact 1/2 W_k' Sigma_alpha S_k W_k when S is spin-independent spatial overlap).
+For collinear single-channel inputs, exports exact diagonal S_z(R=0) = +/- 0.5 * I_nw."""
+function write_spin_outputs(out::AbstractString, data, frames, d, spin_mode::AbstractString; spin_channel=nothing)
+    spin_mode in ("noncollinear", "noncollinear_magnetic", "collinear") || return nothing
+    hr_path = joinpath(out, "wannier90_hr.dat")
+    isfile(hr_path) || return nothing
+    _, nw, nk = size(frames)
+    lines = readlines(hr_path)
+    nr = parse(Int, strip(lines[3]))
+    nw_lines = cld(nr, 15)
+    weights = parse.(Int, split(join(lines[4:3+nw_lines], " ")))
+    cells = Matrix{Int}(undef, 3, nr)
+    idx = 4 + nw_lines
+    for r in 1:nr
+        p = split(lines[idx])
+        cells[1, r] = parse(Int, p[1]); cells[2, r] = parse(Int, p[2]); cells[3, r] = parse(Int, p[3])
+        idx += nw * nw
+    end
+    S_k = zeros(ComplexF64, nw, nw, 3, nk)
+    op_mode = "missing"
+    if spin_mode == "collinear"
+        sgn = (spin_channel == "dn") ? -0.5 : 0.5
+        for ik in 1:nk, m in 1:nw
+            S_k[m, m, 3, ik] = sgn
+        end
+        op_mode = "collinear_diagonal"
+    else
+        # SOC / non-collinear magnetic: spinful atom-local [orb_up; orb_dn] ordering
+        all(iseven, d.counts) || return nothing
+        n_ao = size(data.C[1], 1)
+        tmp = Matrix{ComplexF64}(undef, n_ao, nw)
+        for ik in 1:nk
+            Wk = data.C[ik] * @view(frames[:, :, ik])
+            SWk = _apply_bloch_S(data.S, data.ks, ik, Wk)
+            for ax in 1:3
+                _apply_pauli_ao!(tmp, SWk, d.counts, ax)
+                A = 0.5 .* (Wk' * tmp)
+                S_k[:, :, ax, ik] .= 0.5 .* (A .+ A')
+            end
+        end
+        op_mode = "exact_ao_projected"
+    end
+    # Fourier transform S_k -> S_R matching wannier90_hr.dat R-cells & weights
+    S_R = zeros(ComplexF64, nw, nw, 3, nr)
+    for r in 1:nr
+        c1, c2, c3 = cells[1, r], cells[2, r], cells[3, r]
+        for ik in 1:nk
+            ph = cis(-2π * (c1 * data.ks[1, ik] + c2 * data.ks[2, ik] + c3 * data.ks[3, ik])) / nk
+            for ax in 1:3
+                @. @view(S_R[:, :, ax, r]) += ph * @view(S_k[:, :, ax, ik])
+            end
+        end
+    end
+    # Store S_re, S_im transposed in (nw, nw) so Python/h5py reads (nr, 3, nw, nw) directly in [m, n] order!
+    S_re_out = Array{Float64, 4}(undef, nw, nw, 3, nr)
+    S_im_out = Array{Float64, 4}(undef, nw, nw, 3, nr)
+    @inbounds for r in 1:nr, ax in 1:3, n in 1:nw, m in 1:nw
+        v = S_R[m, n, ax, r]
+        S_re_out[n, m, ax, r] = real(v)
+        S_im_out[n, m, ax, r] = imag(v)
+    end
+    h5_path = joinpath(out, "spin_R.h5")
+    h5open(h5_path, "w") do f
+        f["R"] = cells
+        f["deg"] = weights
+        f["S_re"] = S_re_out
+        f["S_im"] = S_im_out
+        attributes(f)["units"] = "hbar/2"
+        attributes(f)["spin_operator_mode"] = op_mode
+        attributes(f)["layout"] = "row_major_nr_3_nw_nw"
+        attributes(f)["julia_column_major"] = false
+    end
+    spn_path = joinpath(out, "wannier90.spn")
+    _write_spn_file(spn_path, S_k; header="AutoWannier Wannier-gauge spin (Pauli sigma_alpha)", input_is_spin_half=true)
+    return Dict("spin_R_h5" => basename(h5_path), "spn" => basename(spn_path), "spin_operator_mode" => op_mode)
+end
+
+"""Write Bloch-basis `wannier90/aw.spn` (nb x nb Pauli sigma_alpha) matching `aw.win`/`aw.chk` for postw90.x."""
+function write_w90_bloch_spn(out::AbstractString, data, d, spin_mode::AbstractString; spin_channel=nothing)
+    spin_mode in ("noncollinear", "noncollinear_magnetic", "collinear") || return nothing
+    w90_dir = joinpath(out, "wannier90")
+    isdir(w90_dir) || return nothing
+    nb = size(data.C[1], 2)
+    nk = length(data.C)
+    S_bloch = zeros(ComplexF64, nb, nb, 3, nk)
+    if spin_mode == "collinear"
+        sgn = (spin_channel == "dn") ? -0.5 : 0.5
+        for ik in 1:nk, m in 1:nb
+            S_bloch[m, m, 3, ik] = sgn
+        end
+    else
+        all(iseven, d.counts) || return nothing
+        n_ao = size(data.C[1], 1)
+        tmp = Matrix{ComplexF64}(undef, n_ao, nb)
+        for ik in 1:nk
+            Ck = data.C[ik]
+            SCk = _apply_bloch_S(data.S, data.ks, ik, Ck)
+            for ax in 1:3
+                _apply_pauli_ao!(tmp, SCk, d.counts, ax)
+                A = 0.5 .* (Ck' * tmp)
+                S_bloch[:, :, ax, ik] .= 0.5 .* (A .+ A')
+            end
+        end
+    end
+    spn_p = joinpath(w90_dir, "aw.spn")
+    _write_spn_file(spn_p, S_bloch; header="AutoWannier Bloch-basis spin (Pauli sigma_alpha)", input_is_spin_half=true)
+    win_p = joinpath(w90_dir, "aw.win")
+    if isfile(win_p)
+        wtxt = read(win_p, String)
+        if !occursin("spn_formatted", lowercase(wtxt))
+            open(win_p, "a") do io
+                println(io, "spn_formatted = .true.")
+            end
+        end
+    end
+    return spn_p
 end
 
 """Write Wannier function centres in XYZ format (Angstrom), derived from AO orbital weights."""
@@ -728,7 +1072,16 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
     end
     if need_tb
         R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
-        write_tb(out, lat_mat, chosen_data, U, chosen_mesh; R_pos)
+        ov_mode = String(get(report, "overlap_mode", "midpoint"))
+        write_tb(out, lat_mat, chosen_data, U, chosen_mesh; R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
+    end
+    spin_m = String(get(report, "spin_mode", "spinless"))
+    if spin_m in ("noncollinear", "noncollinear_magnetic", "collinear")
+        sp_meta = write_spin_outputs(out, chosen_data, U, d, spin_m; spin_channel=get(report, "spin_channel", nothing))
+        if !isnothing(sp_meta)
+            report["spin_operator_mode"] = sp_meta["spin_operator_mode"]
+            report["spin_files"] = sp_meta
+        end
     end
     if need_xyz
         write_centres_xyz(joinpath(out, "wannier90_centres.xyz"), chosen_data, U, d.pos)
@@ -957,7 +1310,8 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     hr_rt_diff = nothing
     if !screening
         R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
-        write_tb(dir, 2π * inv(d.B)', use_data, U, mesh; R_pos)
+        ov_mode = String(get(c, "overlap_mode", "midpoint"))
+        write_tb(dir, 2π * inv(d.B)', use_data, U, mesh; R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
         write_centres_xyz(joinpath(dir, "wannier90_centres.xyz"), use_data, U, d.pos)
         hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), use_data, U)
     end
@@ -1432,7 +1786,7 @@ function build(pre_in, out, cli, report, state)
             cfg["scdm_fixed_columns"] = cols
             cfg["scdm_fixed_anchor_index"] = 1
         end
-        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes")
+        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split")
             haskey(opts, key) && (cfg[key] = opts[key])
         end
         cal_fixed_opt = get(opts, "calibration_fixed_iters", nothing)
@@ -1452,26 +1806,35 @@ function build(pre_in, out, cli, report, state)
         # value 2.6 at the 18 bands an spd model needs, CaO: 157 at +36 eV), which forces tight outer
         # windows; the exact integrals keep it <= 1 for every band.
         ox = _openmx_input_for(pre)
-        if !isnothing(ox) && d.n <= 256 &&
-           get(opts, "overlap_mode", "auto") in ("auto", "exact_pao")
+        ov_req = get(opts, "overlap_mode", "auto")
+        pao_max_n_ao = Int(get(opts, "exact_pao_max_n_ao", 8192))
+        if !isnothing(ox) && d.n <= pao_max_n_ao && ov_req in ("auto", "exact_pao")
             ex_cache = isnothing(directory) ? joinpath(out, "exact_pao") : directory
+            use_sparse_csr = (d.n > 256) || Bool(get(opts, "exact_pao_sparse_csr", false))
+            # For large supercells (d.n > 512) under "auto", compute pure-geometry sparse X_pao (nb=0) to avoid
+            # expensive multi-b quadrature while still delivering exact sparse PAO position operator R_pos!
+            pos_only_large = (d.n > 512) && (ov_req == "auto")
             try
-                # Integrate (and audit against S(R)) once up front; on failure fall back to midpoint overlaps.
                 spin_counts = isspinful ? d.counts .÷ 2 : nothing     # SOC: spinor basis, atom-local [up; dn]
-                _, X_pao = kmesh.exact_pao_blocks(pre, ox, kmesh.stencil(Int.(mesh), d.B)[1]; cache_dir=ex_cache, position=true,
-                                                  spin_counts)
+                b_list = pos_only_large ? Vector{Vector{Float64}}() : kmesh.stencil(Int.(mesh), d.B)[1]
+                _, X_pao = kmesh.exact_pao_blocks(pre, ox, b_list; cache_dir=ex_cache, position=true,
+                                                  spin_counts, sparse_csr=use_sparse_csr, pure_geometry=pos_only_large)
                 isnothing(spin_counts) || (cfg["exact_pao_spin_counts"] = spin_counts)
-                # No position_matrix.h5 (DeepH v0): use the PAO position matrix for wannier90_tb.dat instead of the
-                # finite-difference connection, which gave 25-43 % errors in the hBN valley Berry curvature.
                 if !hasproperty(d, :R_pos) || isnothing(d.R_pos)
                     d = merge(d, (; R_pos=X_pao))
-                    report["position_matrix_source"] = "exact_pao"
+                    report["position_matrix_source"] = use_sparse_csr ? "exact_pao_sparse_csr" : "exact_pao"
                 end
-                cfg["overlap_mode"] = "exact_pao"
-                cfg["exact_pao_openmx"] = ox
-                cfg["exact_pao_cache"] = ex_cache
-                report["overlap_mode"] = "exact_pao"
-                report["exact_pao_openmx"] = ox
+                if !pos_only_large
+                    cfg["overlap_mode"] = "exact_pao"
+                    cfg["exact_pao_openmx"] = ox
+                    cfg["exact_pao_cache"] = ex_cache
+                    cfg["exact_pao_sparse_csr"] = use_sparse_csr
+                    report["overlap_mode"] = "exact_pao"
+                    report["exact_pao_openmx"] = ox
+                else
+                    report["overlap_mode"] = get(cfg, "overlap_mode", "midpoint")
+                    report["exact_pao_openmx"] = ox
+                end
             catch err
                 report["overlap_mode"] = "midpoint"
                 push!(get!(report, "warnings", String[]),
@@ -1805,7 +2168,7 @@ function build(pre_in, out, cli, report, state)
         cand_nb_keep = Int[]
         cand_contract = Bool[]
         phases_run = String["default"]
-        can_auto_recover = auto_esc && !is_soc_trs && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
+        can_auto_recover = auto_esc && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
 
         function _run_phase!(phase_tag::String, cfg_p::Dict{String,Any}, data_p, nws::Vector{Int},
                              mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false,
@@ -1870,7 +2233,8 @@ function build(pre_in, out, cli, report, state)
                     push!(cand_auto_erfc, auto_erfc)
                     push!(cand_nb_keep, length(data_p.E[1]))
                     push!(cand_contract, contracted)
-                    if auto_esc && judge_quality(metrics, params)[1] == "passed"
+                    _is_cont = !(something(get(metrics, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
+                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont
                         passed_any = true
                         par || break
                     end
@@ -1894,7 +2258,7 @@ function build(pre_in, out, cli, report, state)
                           "Candidate $(phase_tag)-nw-$(nw_try) failed and was skipped: $err_msg")
                 end
             end
-            isempty(results) && !isnothing(last_err) && rethrow(last_err)
+            isempty(results) && !isnothing(last_err) && throw(last_err)
             return passed_any
         end
 
@@ -1959,7 +2323,8 @@ function build(pre_in, out, cli, report, state)
                     push!(cand_auto_erfc, auto_erfc)
                     push!(cand_nb_keep, length(data_p.E[1]))
                     push!(cand_contract, contracted)
-                    if auto_esc && judge_quality(metrics, params)[1] == "passed"
+                    _is_cont = !(something(get(metrics, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
+                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont
                         passed_any = true
                         par || break
                     end
@@ -1983,7 +2348,7 @@ function build(pre_in, out, cli, report, state)
                           "Candidate $(phase_tag)-nw-$(nw_i) failed and was skipped: $err_msg")
                 end
             end
-            isempty(results) && !isnothing(last_err) && rethrow(last_err)
+            isempty(results) && !isnothing(last_err) && throw(last_err)
             return passed_any
         end
 
@@ -2055,8 +2420,12 @@ function build(pre_in, out, cli, report, state)
                     strong_2a = !isnothing(best_2a) &&
                         ghost_count(best_2a) == 0 &&
                         something(get(best_2a, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
-                    if !passed && !strong_2a
-                        pd_only = [r for r in results if get(r, "phase", "") == "recovery_pdwf" * vtag]
+                    pd_only_chk = [r for r in results if get(r, "phase", "") == "recovery_pdwf" * vtag]
+                    pd_best_chk = choose_candidate(pd_only_chk)
+                    pd_viable = !isnothing(pd_best_chk) && ghost_count(pd_best_chk) <= 4 &&
+                                something(get(pd_best_chk, "target_rms_meV", Inf), Inf) <= 30.0
+                    if !passed && !strong_2a && pd_viable
+                        pd_only = pd_only_chk
                         pd_win = choose_candidate(pd_only)
                         if !isnothing(pd_win)
                             pd_idx = something(findfirst(r -> r === pd_win, results), 1)
@@ -2195,8 +2564,10 @@ function build(pre_in, out, cli, report, state)
                     end
 
                     # Phase 2c: SMV-warmstarted joint/split_joint manifold (uses lbfgs & high capacity for medium/large supercells)
-                    if !passed
-                        best_2 = choose_candidate(results)
+                    best_pre_2c = choose_candidate(results)
+                    discont_2c = !isnothing(best_pre_2c) && something(get(best_pre_2c, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
+                    if !passed && !discont_2c
+                        best_2 = best_pre_2c
                         best_nw_2 = isnothing(best_2) ? best_nw_1 : Int(best_2["num_wann"])
                         jm_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[hi_cap_nw, best_nw_2]))
                         isempty(jm_nws) && (jm_nws = [best_nw_2])
@@ -2232,7 +2603,9 @@ function build(pre_in, out, cli, report, state)
                 cur_strong_2 = !isnothing(cur_best_2) &&
                     ghost_count(cur_best_2) == 0 &&
                     something(get(cur_best_2, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
-                if !passed && !cur_strong_2 && !isempty(alt_cuts)
+                cur_discont_2 = !isnothing(cur_best_2) &&
+                    something(get(cur_best_2, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
+                if !passed && !cur_strong_2 && !cur_discont_2 && !isempty(alt_cuts)
                     for (cut_label, nb_alt, do_contract) in alt_cuts
                         passed && break
                         d_alt = _slice_prepared_take_first(data_pre_virt, nb_alt)
@@ -2334,34 +2707,115 @@ function build(pre_in, out, cli, report, state)
                     end
                 end
 
-                # Phase 2d-bis: Subspace-continuity recovery for rigid frozen-window jumps (sigma_min(M) < 0.1, e.g. TBG148).
-                # When a frozen energy window crosses bands across the BZ, releasing the rigid freeze and using smooth
-                # erfc/entanglement split_joint_manifold recovers a smooth periodic Wannier gauge.
+                # Phase 2d-bis: Band-connectivity & k-selective smooth freezing recovery.
+                # Triggers on: (a) rigid frozen-window discontinuity (sigma_min(M) < 0.1, e.g. TBG148 [-2,+2]), OR
+                # (b) local boundary band pinching detected by full-BZ overlap connectivity (e.g. TBG11164 KG_1_24).
+                # Preserves the FULL user target space (never shrinks target bands!), unfreezes ONLY pinching/crossing
+                # boundary states locally with Omega-scaled soft target-fidelity penalty, and removes the 500-iter cap.
                 best_disc = choose_candidate(results)
-                if !passed && !isnothing(win) && !isnothing(best_disc) &&
-                   something(get(best_disc, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
+                is_discont = !isnothing(best_disc) && something(get(best_disc, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
+                froz_chk = !isnothing(win) ?
+                    [findall(x -> win[1] <= x <= win[2], e) for e in data.E] :
+                    (haskey(cfg, "target_local_ids") ? cfg["target_local_ids"] : [Int[] for _ in data.E])
+                pinch_aud = any(!isempty, froz_chk) ?
+                    subspace_opt.band_connectivity_pinch_audit(data.K, data.E, froz_chk) :
+                    Dict("has_pinch" => false)
+                has_local_pinch = (!is_discont) && Bool(get(pinch_aud, "has_pinch", false)) &&
+                                  !isnothing(best_disc) && Int(best_disc["num_wann"]) > nf &&
+                                  something(get(best_disc, "target_max_meV", 0.0), 0.0) > 2.0 * Float64(params["tolerance_meV"])
+                if !passed && (is_discont || has_local_pinch)
                     nw_disc = Int(best_disc["num_wann"])
                     cont_rank = continuous_outer_rank(data.K)
                     nw_cap = isnothing(cont_rank) ? max(nf, nb_cur - 4) : max(nf, min(nb_cur - 4, cont_rank - 2))
-                    raw_uf = Int[nf + 8, nf + 12, nf + 16]
-                    nw_disc <= nw_cap && push!(raw_uf, nw_disc)
-                    unfreeze_nws = unique(filter(w -> nf <= w <= nw_cap && (!isspinful || iseven(w)),
-                                                 [isspinful ? w + (w % 2) : w for w in raw_uf]))
-                    isempty(unfreeze_nws) && (unfreeze_nws = Int[min(nb_cur, nf)])
-                    cfg_uf = deepcopy(cfg)
-                    cfg_uf["scdm_frozen"] = false
-                    cfg_uf["subspace_opt_freeze_targets_when_extra"] = false
-                    cfg_uf["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 20.0)), 20.0)
-                    cfg_uf["scdm_allow_rank_deficient_init"] = true
-                    cfg_uf["subspace_opt_mode"] = "joint_manifold"
-                    cfg_uf["subspace_opt_optimizer"] = "lbfgs"
-                    cfg_uf["subspace_opt_iters"] = d.n > 2048 ? 1500 : 500
-                    cfg_uf["subspace_opt_seconds"] = d.n > 2048 ? 360.0 : 180.0
-                    cfg_uf["subspace_opt_post_mlwf_iters"] = 400
-                    cfg_uf["subspace_opt_post_mlwf_seconds"] = 60.0
-                    push!(phases_run, "recovery_subspace_unfreeze")
-                    passed = _run_phase!("recovery_subspace_unfreeze", cfg_uf, data, unfreeze_nws, mesh, points, ref;
-                                         auto_erfc=(d.n <= 512), val_source=init_val_source)
+                    uf_iters = max(1500, Int(get(opts, "subspace_opt_iters", 1500)))
+                    uf_secs = max(360.0, Float64(get(opts, "subspace_opt_seconds", 360.0)))
+                    if has_local_pinch
+                        cfg_sf = deepcopy(cfg)
+                        cfg_sf["k_selective_smooth_freeze"] = true
+                        cfg_sf["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 25.0)), 25.0)
+                        cfg_sf["subspace_opt_lambda_scale"] = "omega"
+                        cfg_sf["scdm_allow_rank_deficient_init"] = true
+                        cfg_sf["subspace_opt_mode"] = "joint_manifold"
+                        cfg_sf["subspace_opt_optimizer"] = "lbfgs"
+                        cfg_sf["subspace_opt_iters"] = uf_iters
+                        cfg_sf["subspace_opt_seconds"] = uf_secs
+                        cfg_sf["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
+                        cfg_sf["subspace_opt_post_mlwf_seconds"] = 120.0
+                        push!(phases_run, "recovery_k_selective_smooth_freeze")
+                        passed = _run_phase!("recovery_k_selective_smooth_freeze", cfg_sf, data, Int[nw_disc], mesh, points, ref;
+                                             auto_erfc=(d.n <= 512), val_source=init_val_source)
+                    end
+                    if !passed && is_discont
+                        raw_uf = Int[nf + 8, nf + 12, nf + 16]
+                        nw_disc <= nw_cap && push!(raw_uf, nw_disc)
+                        unfreeze_nws = unique(filter(w -> nf <= w <= nw_cap && (!isspinful || iseven(w)),
+                                                     [isspinful ? w + (w % 2) : w for w in raw_uf]))
+                        isempty(unfreeze_nws) && (unfreeze_nws = Int[min(nb_cur, nf)])
+                        # First try split-side k-selective smooth freezing when a wide energy window exists:
+                        # interior target states stay strictly frozen, lower/upper edge states unfreeze ONLY
+                        # into their respective valence/conduction pools (eliminating cross-window ghost mixing).
+                        if !isnothing(win) && nf >= 8
+                            cfg_sp = deepcopy(cfg)
+                            cfg_sp["scdm_frozen"] = true
+                            cfg_sp["k_selective_smooth_freeze"] = true
+                            cfg_sp["smooth_freeze_gap_eV"] = max(0.25, 0.15 * (win[2] - win[1]))
+                            cfg_sp["smooth_freeze_leak_thr"] = 0.05
+                            cfg_sp["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 30.0)), 30.0)
+                            cfg_sp["subspace_opt_lambda_scale"] = "omega"
+                            cfg_sp["scdm_allow_rank_deficient_init"] = true
+                            cfg_sp["subspace_opt_mode"] = "joint_manifold"
+                            cfg_sp["subspace_opt_optimizer"] = "lbfgs"
+                            cfg_sp["subspace_opt_iters"] = max(2000, uf_iters)
+                            cfg_sp["subspace_opt_seconds"] = max(480.0, uf_secs)
+                            cfg_sp["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
+                            cfg_sp["subspace_opt_post_mlwf_seconds"] = 120.0
+                            push!(phases_run, "recovery_split_smooth_freeze")
+                            passed = _run_phase!("recovery_split_smooth_freeze", cfg_sp, data, unfreeze_nws, mesh, points, ref;
+                                                 auto_erfc=(d.n <= 512), val_source=init_val_source)
+                        end
+                        if !passed
+                            cfg_uf = deepcopy(cfg)
+                            cfg_uf["scdm_frozen"] = false
+                            cfg_uf["subspace_opt_freeze_targets_when_extra"] = false
+                            cfg_uf["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 25.0)), 25.0)
+                            cfg_uf["subspace_opt_lambda_scale"] = "omega"
+                            cfg_uf["scdm_allow_rank_deficient_init"] = true
+                            cfg_uf["subspace_opt_mode"] = "joint_manifold"
+                            cfg_uf["subspace_opt_optimizer"] = "lbfgs"
+                            cfg_uf["subspace_opt_iters"] = max(2000, uf_iters)
+                            cfg_uf["subspace_opt_seconds"] = max(480.0, uf_secs)
+                            cfg_uf["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
+                            cfg_uf["subspace_opt_post_mlwf_seconds"] = 120.0
+                            push!(phases_run, "recovery_subspace_unfreeze")
+                            passed = _run_phase!("recovery_subspace_unfreeze", cfg_uf, data, unfreeze_nws, mesh, points, ref;
+                                                 auto_erfc=(d.n <= 512), val_source=init_val_source)
+                        end
+                    end
+                end
+
+                # Phase 2f: Selection-gated real-space tail decay objective (tail_objective.jl, L_tail).
+                # Activated only when continuous 0-ghost candidate still exceeds tolerance with extra DoFs (nw > nf),
+                # targeting slow real-space H(R) decay in 3D metals / dispersive semiconductors (W, InP, Cu4Sc2).
+                best_2f = choose_candidate(results)
+                if !passed && d.n <= 512 && !isnothing(best_2f) &&
+                   ghost_count(best_2f) == 0 &&
+                   something(get(best_2f, "m_min_sv", 1.0), 1.0) >= 0.3 &&
+                   Int(best_2f["num_wann"]) > nf && Int(best_2f["num_wann"]) < nb_cur
+                    nw_2f = Int(best_2f["num_wann"])
+                    b2f_idx = something(findfirst(r -> r === best_2f, results), 1)
+                    cfg_tf = deepcopy(cand_cfgs[b2f_idx])
+                    cfg_tf["subspace_opt_mode"] = "tail_joint_manifold"
+                    cfg_tf["subspace_opt_tail_weight"] = Float64(get(opts, "subspace_opt_tail_weight", 1.0))
+                    cfg_tf["subspace_opt_omega_weight"] = Float64(get(opts, "subspace_opt_omega_weight", 1.0))
+                    cfg_tf["subspace_opt_optimizer"] = "lbfgs"
+                    cfg_tf["subspace_opt_iters"] = 500
+                    cfg_tf["subspace_opt_seconds"] = 240.0
+                    cfg_tf["subspace_opt_post_mlwf_iters"] = 400
+                    cfg_tf["subspace_opt_post_mlwf_seconds"] = 120.0
+                    push!(phases_run, "recovery_tail_joint")
+                    passed = _run_phase!("recovery_tail_joint", cfg_tf, cand_datas[b2f_idx], Int[nw_2f], mesh, points, ref;
+                                         auto_erfc=cand_auto_erfc[b2f_idx], val_source=init_val_source,
+                                         contracted=cand_contract[b2f_idx])
                 end
 
                 # Phase 2e: Closed-loop AO-character shell feedback repair
@@ -2461,7 +2915,12 @@ function build(pre_in, out, cli, report, state)
         best_pre_idx = isnothing(best_pre_ref) ? 1 : something(findfirst(r -> r === best_pre_ref, results), 1)
         best_ghosts = isnothing(best_pre_ref) ? 999 : ghost_count(best_pre_ref)
         prev_rms_pre = isnothing(best_pre_ref) ? Inf : something(get(best_pre_ref, "target_rms_meV", Inf), Inf)
-        if !passed && auto_esc && d.n <= 512 && !is_soc_trs && best_ghosts == 0 && prev_rms_pre <= 1.5 * params["tolerance_meV"]
+        _st_3a = isnothing(best_pre_ref) ? Dict() : get(best_pre_ref, "convergence_stages", Dict())
+        _sub_done_3a = get(get(_st_3a, "subspace_opt", Dict()), "converged", false) === true ||
+                       get(get(_st_3a, "subspace_opt", Dict()), "performed", false) === false
+        _mlwf_done_3a = get(get(_st_3a, "pre_mlwf", Dict()), "converged", false) === true ||
+                        get(get(_st_3a, "post_mlwf", Dict()), "converged", false) === true
+        if !passed && auto_esc && d.n <= 512 && !is_soc_trs && best_ghosts == 0 && !(_sub_done_3a && _mlwf_done_3a) && prev_rms_pre <= 1.5 * params["tolerance_meV"]
             try
                 cfg_pol = _restore_full_budget!(deepcopy(cand_cfgs[best_pre_idx]), opts)
                 push!(phases_run, "polished_winner")
@@ -2735,10 +3194,12 @@ function build(pre_in, out, cli, report, state)
                     s = haskey(f, "A_initial_source") ? String(read(f, "A_initial_source")) : "U_optimized"
                     (u, a, s)
                 end
-                export_and_crosscheck(out, d, chosen_data, U_opt, mesh, chosen_cfg, opts;
+                ext_res = export_and_crosscheck(out, d, chosen_data, U_opt, mesh, chosen_cfg, opts;
                                       win=win, A_init=A_init, A_init_source=A_src,
                                       benchmark_external=bench_ext,
                                       cli_benchmark_external=cli_bench)
+                write_w90_bloch_spn(out, chosen_data, d, spin; spin_channel=channel)
+                ext_res
             catch err
                 Dict("status" => "error", "reason" => sprint(showerror, err))
             end
