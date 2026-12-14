@@ -77,3 +77,6 @@ include(joinpath(@__DIR__, "unfold_defect.jl"))
 
 isdefined(Main, :ConfigDerivatives) || include(joinpath(@__DIR__, "..", "..", "workflow", "config_derivatives.jl"))
 include(joinpath(@__DIR__, "config_derivatives.jl"))
+include(joinpath(@__DIR__, "s1_perf_parity.jl"))
+include(joinpath(@__DIR__, "ops_soc_wave3.jl"))
+include(joinpath(@__DIR__, "matrix_free_solver.jl"))
