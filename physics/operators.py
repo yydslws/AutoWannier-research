@@ -633,3 +633,84 @@ def read_spn(
                     out[ik, 1, n, m] = np.conj(sy)
                     out[ik, 2, n, m] = np.conj(sz)
     return header, nb, nk, out
+
+
+def load_streamed_operators(ops_h5: str | Path) -> dict[str, Any]:
+    """Load exact streamed Wannier operators (r_W_R, optional Q_W_R and S_W_R) from workflow/large_operators.jl HDF5."""
+    import json
+    import h5py
+
+    p = Path(ops_h5)
+    if not p.is_file():
+        raise FileNotFoundError(f"Missing streamed operators HDF5: {p}")
+    with h5py.File(p, "r") as f:
+        R = np.asarray(f["R"][:], dtype=np.int64)
+        if R.ndim == 2 and R.shape[0] == 3 and R.shape[1] != 3:
+            R = R.T.copy()
+        deg = np.asarray(f["deg"][:], dtype=np.float64).ravel()
+        r_R = np.asarray(f["r_W_R_re"][:], dtype=np.float64) + 1j * np.asarray(f["r_W_R_im"][:], dtype=np.float64)
+        Q_R = None
+        if "Q_W_R_re" in f and "Q_W_R_im" in f:
+            Q_R = np.asarray(f["Q_W_R_re"][:], dtype=np.float64) + 1j * np.asarray(f["Q_W_R_im"][:], dtype=np.float64)
+        S_R = None
+        if "S_W_R_re" in f and "S_W_R_im" in f:
+            S_R = np.asarray(f["S_W_R_re"][:], dtype=np.float64) + 1j * np.asarray(f["S_W_R_im"][:], dtype=np.float64)
+        raw_diag = f["diagnostics_json"][()] if "diagnostics_json" in f else "{}"
+        diag_str = raw_diag.decode("utf-8") if isinstance(raw_diag, (bytes, np.bytes_)) else str(raw_diag)
+        diagnostics = json.loads(diag_str)
+    return {
+        "R": R,
+        "deg": deg,
+        "r_R": r_R,
+        "quadrupole_R": Q_R,
+        "spin_R": S_R,
+        "diagnostics": diagnostics,
+    }
+
+
+def attach_streamed_operators_to_model(
+    model: WannierModel,
+    ops_h5: str | Path,
+) -> tuple[WannierModel, dict[str, Any]]:
+    """Attach streamed exact Wannier r_R, quadrupole_R, and optional spin_R from large_operators.jl onto a WannierModel."""
+    from dataclasses import replace
+
+    bundle = load_streamed_operators(ops_h5)
+    R_in = bundle["R"]
+    r_in = bundle["r_R"]
+    q_in = bundle["quadrupole_R"]
+    s_in = bundle["spin_R"]
+    nw = model.num_wann
+    nr = len(model.R)
+    if r_in.shape[-2:] != (nw, nw):
+        raise AWError(ERR_INPUT_INVALID, f"Streamed operators nw={r_in.shape[-1]} != model num_wann={nw}")
+
+    src_map = {(int(rv[0]), int(rv[1]), int(rv[2])): idx for idx, rv in enumerate(R_in)}
+    r_aligned = np.zeros((nr, 3, nw, nw), dtype=np.complex128)
+    q_aligned = np.zeros((nr, 6, nw, nw), dtype=np.complex128) if q_in is not None else None
+    s_aligned = np.zeros((nr, 3, nw, nw), dtype=np.complex128) if s_in is not None else None
+    matched = 0
+    for idx_dst, rv in enumerate(model.R):
+        idx_src = src_map.get((int(rv[0]), int(rv[1]), int(rv[2])))
+        if idx_src is not None:
+            matched += 1
+            r_aligned[idx_dst] = r_in[idx_src]
+            if q_aligned is not None:
+                q_aligned[idx_dst] = q_in[idx_src]
+            if s_aligned is not None:
+                s_aligned[idx_dst] = s_in[idx_src]
+    if matched == 0:
+        raise AWError(ERR_INPUT_INVALID, "No overlapping Wigner-Seitz R vectors between model and streamed operators HDF5")
+
+    prov = dict(model.provenance)
+    prov["streamed_large_operators"] = dict(bundle["diagnostics"], matched_R_vectors=int(matched), total_R_vectors=int(nr))
+    new_model = replace(
+        model,
+        r_R=r_aligned,
+        quadrupole_R=q_aligned if q_aligned is not None else model.quadrupole_R,
+        spin_R=s_aligned if s_aligned is not None else model.spin_R,
+        position_operator_mode="exact_continuum_ao",
+        spin_operator_mode="exact_ao_projected" if s_aligned is not None else model.spin_operator_mode,
+        provenance=prov,
+    )
+    return new_model, bundle["diagnostics"]

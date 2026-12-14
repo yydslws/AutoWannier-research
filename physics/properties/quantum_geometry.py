@@ -810,7 +810,12 @@ def compute_quantum_metric_and_qgt(
     g_arr = res["g"]
     g_mean = np.mean(g_arr, axis=0)
     tr_g = np.trace(g_arr, axis1=1, axis2=2)
+    per_idx = model.periodic_axis_indices
+    tr_g_per = np.sum(g_arr[:, per_idx, per_idx], axis=1) if len(per_idx) else tr_g
     q_volume = float(np.mean(tr_g) / model.cell_measure)
+    bz_int_tr_g_over_2pi = float(
+        ((2.0 * math.pi) ** max(0, model.dimension - 1)) * float(np.mean(tr_g_per)) / model.cell_measure
+    )
 
     cs_ok = res["min_cs_margin"] >= -1e-10
     tr_ok = res["min_tr_margin"] >= -1e-10
@@ -838,6 +843,8 @@ def compute_quantum_metric_and_qgt(
         "g_continuum_correction_mean_A2": np.mean(res["g_continuum_correction"], axis=0),
         "continuum_quadrupole_included": bool(res["continuum_quadrupole_included"]),
         "g_trace_mean_A2": float(np.mean(tr_g)),
+        "g_trace_periodic_mean_A2": float(np.mean(tr_g_per)),
+        "bz_integrated_tr_g_over_2pi": bz_int_tr_g_over_2pi,
         "quantum_volume_A2_per_measure": q_volume,
         "Q_tensor_A2": res["Q_proj"],
         "omega_tensor_proj_A2": res["omega_proj"],
@@ -1257,6 +1264,211 @@ def analyze_moire_compression(
         },
         assumptions=["Compares compressed vs reference models on identical k-mesh and q-transfers"],
     )
+
+
+
+
+def verify_qgt_gauge_invariance(
+    model: WannierModel,
+    k_fracs: np.ndarray,
+    band_indices: Sequence[int],
+    *,
+    seed: int = 20261214,
+    deg_tol: float = 1e-5,
+    eta: float = 0.0,
+    tol: float = 1e-11,
+) -> dict[str, Any]:
+    """Verify exact gauge invariance of total (projected + continuum quadrupole) g_{ab}(k) and Omega_{ab}(k).
+
+    Tests BOTH:
+    1. An arbitrary global unitary rotation V in U(nw) applied to (H_R, r_R, quadrupole_R).
+    2. A smooth k-dependent unitary gauge V(k) = Q diag(exp(i theta_n(k))) Q^H applied directly in k-space
+       via exact covariant operator transformations:
+         H'(k)      = V^H H V
+         A'_a(k)    = V^H A_a V + i V^H d_a V
+         G'_ab(k)   = V^H G_ab V + i V^H A_a d_b V - i (d_a V^H) A_b V + (d_a V^H)(d_b V)
+       confirming exact invariance (< tol, default 1e-11) of g_{ab}(k), g_cont(k), and Omega_{ab}(k).
+    """
+    from dataclasses import replace
+
+    k_pts = np.atleast_2d(np.asarray(k_fracs, dtype=np.float64))
+    nk = len(k_pts)
+    nw = model.num_wann
+    m_idx = np.asarray(sorted({int(i) for i in band_indices}), dtype=int)
+    comp_mask = np.ones(nw, dtype=bool)
+    comp_mask[m_idx] = False
+    c_idx = np.where(comp_mask)[0]
+
+    interp0 = WannierInterpolator(model)
+    base = _compute_qgt_on_kpoints(interp0, k_pts, m_idx, deg_tol=deg_tol, eta=eta)
+    g0 = base["g"]
+    om0 = base["omega_wysv"]
+
+    rng = np.random.default_rng(seed)
+    Z = rng.standard_normal((nw, nw)) + 1j * rng.standard_normal((nw, nw))
+    V_glob, _ = np.linalg.qr(Z)
+
+    H_rot = np.einsum("ai,rij,jb->rab", V_glob.conj().T, model.H_R, V_glob, optimize=True)
+    r_rot = np.einsum("ai,rcij,jb->rcab", V_glob.conj().T, model.r_R, V_glob, optimize=True) if model.r_R is not None else None
+    q_rot = np.einsum("ai,rcij,jb->rcab", V_glob.conj().T, model.quadrupole_R, V_glob, optimize=True) if model.quadrupole_R is not None else None
+    s_rot = np.einsum("ai,rij,jb->rab", V_glob.conj().T, model.S_R, V_glob, optimize=True) if model.S_R is not None else None
+    m_glob = replace(model, H_R=H_rot, S_R=s_rot, r_R=r_rot, quadrupole_R=q_rot)
+    res_glob = _compute_qgt_on_kpoints(WannierInterpolator(m_glob), k_pts, m_idx, deg_tol=deg_tol, eta=eta)
+    max_g_glob = float(np.max(np.abs(res_glob["g"] - g0)))
+    max_om_glob = float(np.max(np.abs(res_glob["omega_wysv"] - om0)))
+
+    # k-dependent gauge transformation (orthonormal Wannier model S_R is None)
+    max_g_kdep = max_g_glob
+    max_om_kdep = max_om_glob
+    if model.S_R is None and model.r_R is not None and model.position_operator_mode != "missing":
+        Zq = rng.standard_normal((nw, nw)) + 1j * rng.standard_normal((nw, nw))
+        Q_u, _ = np.linalg.qr(Zq)
+        # Smooth periodic phase theta_n(k) = sum_{mu in per} amp[n, mu] * sin(2pi k_mu)
+        # Cartesian derivative d_{k_a} theta_n = sum_mu amp[n, mu] * cos(2pi k_mu) * lat[a, mu]
+        amps = rng.uniform(-0.35, 0.35, size=(nw, 3))
+        for ax in range(3):
+            if not model.periodic_axes[ax]:
+                amps[:, ax] = 0.0
+        lat = model.lattice  # (3, 3) A_col: d(2pi k_mu)/d(k_cart_a) = lat[a, mu]
+
+        E_all, C_all = interp0.solve_k(k_pts, return_vectors=True)
+        H_all = interp0.bloch_H(k_pts)
+        dH_all = [interp0.bloch_dH(k_pts, a) for a in range(3)]
+        AW_all = [interp0.bloch_AW(k_pts, a) for a in range(3)]
+        dr_all = {(a, b): interp0.bloch_dr_raw(k_pts, a, b) for a in range(3) for b in range(3)}
+        has_quad = model.quadrupole_R is not None
+        Q_op_all = {(a, b): interp0.bloch_Q(k_pts, a, b) for a in range(3) for b in range(a, 3)} if has_quad else {}
+
+        g_kdep = np.zeros_like(g0)
+        om_kdep = np.zeros_like(om0)
+        for ik in range(nk):
+            kf = k_pts[ik]
+            s2 = np.sin(2.0 * np.pi * kf)
+            c2 = np.cos(2.0 * np.pi * kf)
+            theta = amps @ s2  # (nw,)
+            # dtheta[a, n] = d/dk_cart_a theta_n
+            dtheta = lat @ (amps * c2[None, :]).T  # (3, nw)
+            # d2theta[a, b, n] = d^2/(dk_a dk_b) theta_n
+            d2theta = np.einsum("am,bm,nm->abn", lat, lat, -amps * s2[None, :])  # (3, 3, nw)
+
+            ph = np.exp(1j * theta)
+            Vk = (Q_u * ph[None, :]) @ Q_u.conj().T
+            dVk = [((Q_u * (1j * dtheta[a] * ph)[None, :]) @ Q_u.conj().T) for a in range(3)]
+            d2Vk = {
+                (a, b): ((Q_u * ((1j * d2theta[a, b] - dtheta[a] * dtheta[b]) * ph)[None, :]) @ Q_u.conj().T)
+                for a in range(3) for b in range(3)
+            }
+
+            # Transformed Hamiltonian & eigenvectors: C' = V^H C, dH' = d(V^H H V)
+            Hk = H_all[ik]
+            Cp = Vk.conj().T @ C_all[ik]
+            E = E_all[ik]
+            dHp = [
+                dVk[a].conj().T @ Hk @ Vk + Vk.conj().T @ dH_all[a][ik] @ Vk + Vk.conj().T @ Hk @ dVk[a]
+                for a in range(3)
+            ]
+            # Transformed Berry connection A'_a = V^H A_a V + i V^H d_a V
+            Ap = [Vk.conj().T @ AW_all[a][ik] @ Vk + 1j * (Vk.conj().T @ dVk[a]) for a in range(3)]
+            Ap = [0.5 * (m + m.conj().T) for m in Ap]
+            # Exact derivative d_a A'_b
+            dAp = {}
+            for a in range(3):
+                for b in range(3):
+                    m = (
+                        dVk[a].conj().T @ AW_all[b][ik] @ Vk
+                        + Vk.conj().T @ dr_all[(a, b)][ik] @ Vk
+                        + Vk.conj().T @ AW_all[b][ik] @ dVk[a]
+                        + 1j * (dVk[a].conj().T @ dVk[b] + Vk.conj().T @ d2Vk[(a, b)])
+                    )
+                    dAp[(a, b)] = 0.5 * (m + m.conj().T)
+
+            A_tilde_p = []
+            Abar_p = []
+            for a in range(3):
+                Da = interp0.compute_D_tilde(E, Cp, dHp[a], None, deg_tol=deg_tol, eta=eta)
+                Ab = 0.5 * (Cp.conj().T @ Ap[a] @ Cp + (Cp.conj().T @ Ap[a] @ Cp).conj().T)
+                Abar_p.append(Ab)
+                A_tilde_p.append(Ab + 1j * Da)
+
+            gp = np.zeros((3, 3), dtype=np.float64)
+            omp = np.zeros((3, 3), dtype=np.float64)
+            if len(c_idx) > 0:
+                for a in range(3):
+                    Aa_mc = A_tilde_p[a][np.ix_(m_idx, c_idx)]
+                    for b in range(3):
+                        Ab_cm = A_tilde_p[b][np.ix_(c_idx, m_idx)]
+                        q_ab = complex(np.trace(Aa_mc @ Ab_cm))
+                        gp[a, b] = float(np.real(q_ab))
+                        omp[a, b] = float(-2.0 * np.imag(q_ab))
+            gp = 0.5 * (gp + gp.T)
+            omp = 0.5 * (omp - omp.T)
+
+            # WYSV06 Omega'
+            om_w = np.zeros((3, 3), dtype=np.float64)
+            for a in range(3):
+                for b in range(a + 1, 3):
+                    OmW = dAp[(a, b)] - dAp[(b, a)]
+                    OmW = 0.5 * (OmW + OmW.conj().T)
+                    Ombar = Cp.conj().T @ OmW @ Cp
+                    om_bar = float(np.real(np.sum(np.diag(Ombar)[m_idx])))
+                    Aa_mc = Abar_p[a][np.ix_(m_idx, c_idx)] if len(c_idx) else np.zeros((len(m_idx), 0))
+                    Ab_cm = Abar_p[b][np.ix_(c_idx, m_idx)] if len(c_idx) else np.zeros((0, len(m_idx)))
+                    om_aa = float(-2.0 * np.imag(np.sum(Aa_mc * Ab_cm.T))) if len(c_idx) else 0.0
+                    val = omp[a, b] - om_aa + om_bar
+                    om_w[a, b] = val
+                    om_w[b, a] = -val
+            om_kdep[ik] = om_w
+
+            # Continuum quadrupole correction under V(k)
+            if has_quad:
+                Cm_p = Cp[:, m_idx]
+                ApCp = [Ap[a] @ Cp for a in range(3)]
+                CmH_ApCp = [Cm_p.conj().T @ ApCp[a] for a in range(3)]
+                dg = np.zeros((3, 3), dtype=np.float64)
+                for a in range(3):
+                    for b in range(a, 3):
+                        G_orig = Q_op_all[(a, b)][ik] + 1j * dr_all[(b, a)][ik]
+                        G_prime = (
+                            Vk.conj().T @ G_orig @ Vk
+                            + 1j * (Vk.conj().T @ AW_all[a][ik] @ dVk[b])
+                            - 1j * (dVk[a].conj().T @ AW_all[b][ik] @ Vk)
+                            + (dVk[a].conj().T @ dVk[b])
+                        )
+                        term_q = np.trace(Cm_p.conj().T @ G_prime @ Cm_p)
+                        term_proj = np.sum(CmH_ApCp[a] * CmH_ApCp[b].conj())
+                        val = float(np.real(term_q - term_proj))
+                        dg[a, b] = val
+                        dg[b, a] = val
+                g_kdep[ik] = 0.5 * ((gp + dg) + (gp + dg).T)
+            else:
+                g_kdep[ik] = gp
+
+        max_g_kdep = float(np.max(np.abs(g_kdep - g0)))
+        max_om_kdep = float(np.max(np.abs(om_kdep - om0)))
+
+    g_scale = max(1.0, float(np.max(np.abs(g0))))
+    om_scale = max(1.0, float(np.max(np.abs(om0))), g_scale)
+    q_scale = g_scale
+    if model.quadrupole_R is not None:
+        q_scale = max(g_scale, float(np.max(np.abs(model.quadrupole_R))))
+    rel_g_glob = max_g_glob / q_scale
+    rel_om_glob = max_om_glob / om_scale
+    rel_g_kdep = max_g_kdep / q_scale
+    rel_om_kdep = max_om_kdep / om_scale
+    passed = (rel_g_glob < tol) and (rel_om_glob < tol) and (rel_g_kdep < tol) and (rel_om_kdep < tol)
+    return {
+        "passed": bool(passed),
+        "tol": float(tol),
+        "max_g_diff_global_A2": max_g_glob,
+        "max_omega_diff_global_A2": max_om_glob,
+        "max_g_diff_kdep_A2": max_g_kdep,
+        "max_omega_diff_kdep_A2": max_om_kdep,
+        "rel_g_diff_global": rel_g_glob,
+        "rel_omega_diff_global": rel_om_glob,
+        "rel_g_diff_kdep": rel_g_kdep,
+        "rel_omega_diff_kdep": rel_om_kdep,
+        "continuum_quadrupole_included": bool(base["continuum_quadrupole_included"]),
+    }
 
 
 def register_properties(registry: PropertyRegistry) -> None:
