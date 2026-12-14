@@ -17,7 +17,10 @@ Options:
   --auto-target              Equivalent to --target auto
   --tolerance-meV <val>      Target RMS tolerance in meV
   --kmesh <nx,ny,nz>         k-point mesh (e.g. 6,6,1)
-  --spin-channel <up|dn>     Collinear spin channel
+  --spin <up|dn|both>        Collinear spin channel (alias: --spin-channel; 'both' builds spin_up/ and spin_dn/)
+  --ef <eV>                  Explicit Fermi energy in eV (overrides info.json; omit to use physics-validated auto-Ef)
+  --electron-count <N>       Total neutral valence electrons (for physics-validated auto-Ef when info.json omits Ef)
+  --charge <Q>               Net system charge in +|e| (default required explicitly for auto-Ef, e.g. 0)
   --config <path>            Explicit TOML config file (CLI flags override config)
   --backend <name>           Solver backend: auto|dense_interior|sparse_interior|petsc_slepc
   --from-dft <fmt>           Convert raw DFT directory via DeepH-dock subprocess first

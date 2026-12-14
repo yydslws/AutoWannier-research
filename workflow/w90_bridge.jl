@@ -20,6 +20,16 @@
 # whereas native kmesh.jl uses in-plane shells only. With the per-(ib, ik) b of w90_overlaps,
 # Omega_I and Omega_MV agree with wannier90.x (tests/cli/test_fewband_contract.py).
 using Wannier, WannierIO, StaticArrays, LinearAlgebra, JSON
+if !isdefined(@__MODULE__, :FewbandScore)
+    include(joinpath(@__DIR__, "fewband_score.jl"))
+end
+if !isdefined(@__MODULE__, :ChkExport)
+    include(joinpath(@__DIR__, "chk_export.jl"))
+end
+
+function _score_hr_in_dir(dir::AbstractString, hr_name::AbstractString="wannier90_hr.dat")
+    return FewbandScore.score_directory(dir, hr_name; write_metrics=true)
+end
 
 function _quiet(f)
     redirect_stdout(devnull) do
@@ -252,6 +262,35 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
         WannierIO.write_amn(seed * ".amn", U)
     end
     audit["files"] = [basename(seed) * s for s in (".win", ".eig", ".mmn", ".amn")]
+    # Native WannierIO.write_chk generation (postw90.x-ready without launching wannier90.x)
+    try
+        t_chk = time()
+        chk, mv_chk = ChkExport.build_w90_chk(;
+            lattice=Matrix{Float64}(lattice),
+            recip_lattice=Matrix{Float64}(recip),
+            kgrid=Int.(mesh),
+            kpoints=Matrix{Float64}(ks),
+            M_bloch=M,
+            bvecs=bvecs,
+            U_total=ComplexF64.(U),
+        )
+        chk_path = seed * ".chk"
+        _quiet(() -> WannierIO.write_chk(chk_path, chk; binary=true))
+        push!(audit["files"], basename(chk_path))
+        audit["native_chk"] = Dict{String,Any}(
+            "status" => "completed",
+            "file" => basename(chk_path),
+            "Omega_I" => mv_chk.Omega_I,
+            "Omega_total" => sum(mv_chk.spreads),
+            "have_disentangled" => chk.have_disentangled,
+            "seconds" => time() - t_chk,
+        )
+    catch err
+        audit["native_chk"] = Dict{String,Any}(
+            "status" => "error",
+            "reason" => sprint(showerror, err),
+        )
+    end
 
     # Wannier.jl: MV spread of our gauge, MLWF inside subspace, and optional full disentangle baseline.
     try
@@ -306,8 +345,7 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
             job.write_wannier_hr(wjl_hr, H_dis, ks, mesh)
             if isfile(ref_path)
                 cp(ref_path, joinpath(dir, "reference.json"); force=true)
-                Base.run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir wannierjl_dis_hr.dat`)
-                wjl_m = JSON.parsefile(joinpath(dir, "metrics.json"))
+                wjl_m = _score_hr_in_dir(dir, "wannierjl_dis_hr.dat")
                 wjl_info["disentangle_baseline"] = Dict(
                     "status" => "completed",
                     "seconds" => t_dis,
@@ -325,9 +363,17 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
     end
 
     # Wannier90 executable (AW_WANNIER90 or PATH)
+    # Native .chk is already generated via WannierIO.write_chk above; only launch wannier90.x
+    # when external benchmark/crosscheck is explicitly requested (--benchmark-external or config).
     exe = get(ENV, "AW_WANNIER90", something(Sys.which("wannier90.x"), ""))
+    run_w90_ext = (cli_benchmark_external === false) ? false :
+        (benchmark_external || Bool(get(opts, "run_w90_crosscheck", false)) || Bool(get(opts, "run_w90_smv", false)))
     if isempty(exe)
-        audit["wannier90"] = Dict("status" => "not_available", "reason" => "set AW_WANNIER90 or put wannier90.x on PATH")
+        audit["wannier90"] = Dict("status" => "not_available", "reason" => "set AW_WANNIER90 or put wannier90.x on PATH (native aw.chk generated directly)")
+        return audit
+    end
+    if !run_w90_ext
+        audit["wannier90"] = Dict("status" => "skipped_native_chk", "reason" => "native WannierIO.write_chk generated aw.chk directly without launching wannier90.x; pass --benchmark-external to run wannier90.x comparison")
         return audit
     end
     try
@@ -338,8 +384,7 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
         w90_eigs = _eval_hr_eigs(seed * "_hr.dat", val_points)
         hr_parity = maximum(maximum(abs.(a .- b)) for (a, b) in zip(aw_eigs, w90_eigs))
         cp(ref_path, joinpath(dir, "reference.json"); force=true)
-        Base.run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir aw_hr.dat`)
-        metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
+        metrics = _score_hr_in_dir(dir, "aw_hr.dat")
         wout = read(seed * ".wout", String)
         m = match(r"Final Spread \(Ang\^2\)\s+Omega Total\s*=\s*([-\d.Ee+]+)", wout)
         w90_info = Dict{String,Any}(
@@ -432,8 +477,7 @@ function export_and_crosscheck(out, d, data, U, mesh, cfg, opts;
             _quiet(() -> WannierIO.write_win(smv_seed * ".win"; win_kw...))
             t_smv = @elapsed _run_w90(exe, dir, "aw_smv")
             if isfile(smv_seed * "_hr.dat")
-                Base.run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir aw_smv_hr.dat`)
-                smv_m = JSON.parsefile(joinpath(dir, "metrics.json"))
+                smv_m = _score_hr_in_dir(dir, "aw_smv_hr.dat")
                 smv_wout = read(smv_seed * ".wout", String)
                 ms = match(r"Final Spread \(Ang\^2\)\s+Omega Total\s*=\s*([-\d.Ee+]+)", smv_wout)
                 mi_s = match(r"Spreads \(Ang\^2\)\s+Omega I\s*=\s*([-\d.Ee+]+)", smv_wout)
