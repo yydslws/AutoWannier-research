@@ -31,6 +31,10 @@ SUBSPACE_OPT_KEYS = (
     'subspace_opt_iters',
     'subspace_opt_seconds',
     'subspace_opt_outer_pad_eV',
+    'subspace_opt_lambda_scale',
+    'subspace_opt_tail_weight',
+    'subspace_opt_omega_weight',
+    'subspace_opt_tail_split',
     'subspace_opt_min_omega_i_per_wann',
     'subspace_opt_freeze_targets_when_extra',
     'subspace_opt_post_mlwf',
@@ -48,7 +52,7 @@ def extract_subspace_opt(config):
     if unknown:
         raise ValueError(f'Unknown subspace_opt parameter(s): {", ".join(unknown)}')
     out = {k: copy.deepcopy(config[k]) for k in SUBSPACE_OPT_KEYS if k in config}
-    if 'subspace_opt_mode' in out and out['subspace_opt_mode'] not in ('none', 'damped_smv', 'joint_manifold'):
+    if 'subspace_opt_mode' in out and out['subspace_opt_mode'] not in ('none', 'damped_smv', 'joint_manifold', 'split_joint_manifold', 'tail_joint_manifold'):
         raise ValueError(f"Invalid subspace_opt_mode: {out['subspace_opt_mode']}")
     if 'subspace_opt_optimizer' in out and out['subspace_opt_optimizer'] not in ('cg', 'lbfgs'):
         raise ValueError(f"Invalid subspace_opt_optimizer: {out['subspace_opt_optimizer']}")

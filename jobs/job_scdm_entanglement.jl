@@ -452,7 +452,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   seed_audit=Dict("file"=>config["mlwf_initial_ao_file"],"minimum_projected_singular"=>minimum(sig),"max_relative_AO_residual"=>maximum(res),"subspace_change"=>change,"random_rotation"=>false)
  end
  sub_mode_run=String(get(config,"subspace_opt_mode","none"))
- sub_mode_run in ("none","damped_smv","joint_manifold","split_joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode_run"))
+ sub_mode_run in ("none","damped_smv","joint_manifold","split_joint_manifold","tail_joint_manifold") || throw(ArgumentError("Invalid subspace_opt_mode: $sub_mode_run"))
  sub_lambda=Float64(get(config,"subspace_opt_lambda",10.0))
  sub_prox=Float64(get(config,"subspace_opt_prox",0.5))
  sub_alpha=Float64(get(config,"subspace_opt_alpha",0.2))
@@ -490,6 +490,29 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   u=sort!(union(frozen_ids_vec[k],target_ids_vec[k]))
   (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]
  end for k in 1:nk]
+ smooth_freeze_audit = nothing
+ if Bool(get(config, "k_selective_smooth_freeze", false)) && any(!isempty, sub_frozen_ids_vec)
+  sf_gap = Float64(get(config, "smooth_freeze_gap_eV", 0.015))
+  sf_leak = Float64(get(config, "smooth_freeze_leak_thr", 0.08))
+  sf_core = Float64(get(config, "smooth_freeze_protect_core_gap_eV", 0.050))
+  sub_frozen_ids_vec, smooth_freeze_audit = subspace_opt.select_k_selective_frozen_ids(
+   K, E, sub_frozen_ids_vec, target_ids_vec;
+   gap_pinch_eV=sf_gap, leak_thr=sf_leak, protect_core_gap_eV=sf_core)
+  audit["smooth_freeze_audit"] = smooth_freeze_audit
+ end
+ trs_partners_sub = nothing
+ trs_B_bloch_sub = nothing
+ if kramers_trs && Bool(get(config, "soc_trs_enforce", true)) && sub_mode_run != "none" && !isnothing(site_norbits) && iseven(nw)
+  _pmap = _k_partner_map(ks, Int.(config["kmesh"]))
+  if !isnothing(_pmap)
+   _up, _dn = _spin_up_dn(site_norbits)
+   if length(_up) + length(_dn) == size(C[1], 1)
+    _SC = [S[k] * C[k] for k in 1:nk]
+    trs_partners_sub = _pmap
+    trs_B_bloch_sub = [_SC[_pmap[k]]' * _apply_trs_ao(C[k], _up, _dn) for k in 1:nk]
+   end
+  end
+ end
 
  pre_smv_audit_run=nothing
  if get(config,"pre_joint_smv",false)
@@ -624,14 +647,16 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   sub_drift_max=maximum(norm(Uf[k]*Uf[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
   final_frozen_error=0.
   if get(config,"scdm_frozen",false) || pdwf
+   check_froz = (!isnothing(smooth_freeze_audit) && Bool(get(smooth_freeze_audit, "modified", false))) ? sub_frozen_ids_vec : frozen_ids_vec
    for k in 1:nk
-    ids=frozen_ids_vec[k]
+    ids=check_froz[k]
+    isempty(ids) && continue
     F=Matrix{ComplexF64}(I,length(E[k]),length(E[k]))[:,ids]
     final_frozen_error=max(final_frozen_error,norm(F-Uf[k]*(Uf[k]'*F)))
    end
    final_frozen_error<=1e-8 || error("MLWF/subspace_opt lost exact frozen states")
   end
-  if !(sub_mode in ("joint_manifold","split_joint_manifold") && sub_performed)
+  if !(sub_mode in ("joint_manifold","split_joint_manifold","tail_joint_manifold") && sub_performed)
    maximum(norm(Uf[k]*Uf[k]'-initial[k]*initial[k]') for k in 1:nk)<=1e-8 || error("MLWF changed fixed subspace")
   end
   H=cat([Uf[k]'*Diagonal(E[k])*Uf[k] for k in 1:nk]...;dims=3)
@@ -696,7 +721,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    "subspace_opt"=>sub_audit,"Omega_I_basis"=>"raw_K","Omega_I_initial"=>omega_I_initial,"Omega_I_final"=>omega_I_final,
    "Omega_before_subspace_opt"=>omega_before_sub,"Omega_after_subspace_opt"=>omega_after_sub,
    "subspace_projector_drift_max"=>sub_drift_max,
-   "target_fidelity_loss_final"=>sub_audit===nothing ? 0.0 : sub_audit["target_fidelity_loss_final"])
+   "target_fidelity_loss_final"=>sub_audit===nothing ? 0.0 : Float64(get(sub_audit, "target_fidelity_loss_final", 0.0)))
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
   open(f->JSON.print(f,report,2),joinpath(dir,"disentangle-report.json"),"w")
   open(f->JSON.print(f,config,2),joinpath(dir,"scdm_config.json"),"w")
@@ -706,11 +731,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
   return report
  end
- if sub_mode_run in ("joint_manifold","split_joint_manifold") && sub_performed_run && get(config,"subspace_opt_keep_pre_joint",false)
+ if sub_mode_run in ("joint_manifold","split_joint_manifold","tail_joint_manifold") && sub_performed_run && get(config,"subspace_opt_keep_pre_joint",false)
   haskey(config,"pre_joint_out") || error("subspace_opt_keep_pre_joint requires pre_joint_out")
   _emit_endpoint(U,String(config["pre_joint_out"]),true)
  end
- if sub_mode_run in ("joint_manifold","split_joint_manifold") && sub_performed_run
+ if sub_mode_run in ("joint_manifold","split_joint_manifold","tail_joint_manifold") && sub_performed_run
   function write_checkpoint(label, elapsed, gradient, frames)
    dir=joinpath(out,"checkpoints",label)
    mkpath(dir)
@@ -737,25 +762,47 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   else
    nothing
   end
-  if sub_mode_run=="split_joint_manifold"
+  sub_lam_scale = String(get(config, "subspace_opt_lambda_scale", "auto"))
+  if sub_mode_run=="tail_joint_manifold"
+   lat_tail = 2π * inv(Matrix{Float64}(B))'
+   w_tail = Float64(get(config, "subspace_opt_tail_weight", 1.0))
+   w_omega = Float64(get(config, "subspace_opt_omega_weight", 1.0))
+   use_split_tail = Bool(get(config, "subspace_opt_tail_split", false))
+   U,sub_audit_run=subspace_opt.optimize_tail_joint_manifold(K,U,E,lat_tail,Int.(config["kmesh"]),ks,sub_frozen_ids_vec;w_tail=w_tail,w_omega=w_omega,spread_form=sform,try_split=use_split_tail,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer)
+   if !isnothing(trs_partners_sub) && !isnothing(trs_B_bloch_sub)
+    subspace_opt.trs_symmetrize_subspace!(U, trs_partners_sub, trs_B_bloch_sub, sub_frozen_ids_vec; has_frozen=any(!isempty, sub_frozen_ids_vec))
+    sub_audit_run["trs_subspace_symmetrized"] = true
+   end
+  elseif sub_mode_run=="split_joint_manifold"
    sub_warmstart_iters=Int(get(config,"subspace_opt_warmstart_iters",50))
    sub_warmstart_seconds=Float64(get(config,"subspace_opt_warmstart_seconds",min(sub_seconds*0.25,30.0)))
-   U,sub_audit_run=subspace_opt.optimize_split_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,warmstart_iters=sub_warmstart_iters,warmstart_seconds=sub_warmstart_seconds,disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+   U,sub_audit_run=subspace_opt.optimize_split_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,warmstart_iters=sub_warmstart_iters,warmstart_seconds=sub_warmstart_seconds,disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec,lambda_scale=sub_lam_scale,trs_partners=trs_partners_sub,trs_B_bloch=trs_B_bloch_sub)
+   if !isnothing(trs_partners_sub) && !isnothing(trs_B_bloch_sub)
+    subspace_opt.trs_symmetrize_subspace!(U, trs_partners_sub, trs_B_bloch_sub, sub_frozen_ids_vec; has_frozen=any(!isempty, sub_frozen_ids_vec))
+    sub_audit_run["trs_subspace_symmetrized"] = true
+   end
   else
-   U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec)
+   U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec,lambda_scale=sub_lam_scale,trs_partners=trs_partners_sub,trs_B_bloch=trs_B_bloch_sub)
   end
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   save_checkpoints && write_checkpoint("joint",sub_audit_run["seconds"],sub_audit_run["projected_gradient_inf"],U)
   if get(config,"subspace_opt_post_mlwf",true)
    post_mlwf_performed_run=true
    U_sub_fixed=deepcopy(U)
+   post_trs_manifold = nothing
+   if kramers_trs && Bool(get(config, "soc_trs_enforce", true))
+    post_trs_manifold, _post_trs_def = _build_trs_mlwf_manifold!(U_sub_fixed, C, S, ks, Int.(config["kmesh"]), site_norbits, sub_frozen_ids_vec;
+                                                                 has_frozen=any(!isempty, sub_frozen_ids_vec))
+    !isnothing(post_trs_manifold) && (trs_enforced = true; trs_subspace_defect = _post_trs_def)
+   end
    KK_post=kmesh.KPoints(undef,nk); kmesh.foreach_k(nk) do i,_; KK_post[i]=kmesh.KPoint(i,K[i].n_neighbors,[kmesh.Neighbor(nb.k_index,nb.b_vector,nb.weight,U_sub_fixed[i]'*nb.overlap*U_sub_fixed[nb.k_index]) for nb in K[i].neighbors]); end
    g0_post=[Matrix{ComplexF64}(I,nw,nw) for _ in 1:nk]
    post_cfg=copy(config)
    post_cfg["mlwf_iterations"]=Int(get(config,"subspace_opt_post_mlwf_iters",5000))
    post_cfg["mlwf_seconds"]=Float64(get(config,"subspace_opt_post_mlwf_seconds",1800.0))
    t_post=time()
-   gauge_post,post_res=maximally_localized.optimize_U_on_stiefel_manifold(KK_post,g0_post;maximally_localized.configuration(post_cfg;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks)
+   !isnothing(post_trs_manifold) && (g0_post = maximally_localized.trs_project_initial_gauge(post_trs_manifold, g0_post))
+   gauge_post,post_res=maximally_localized.optimize_U_on_stiefel_manifold(KK_post,g0_post;maximally_localized.configuration(post_cfg;disentangled=true)...,audit=backend_audit,reciprocal_lattice=B,kpoints=ks,custom_manifold=post_trs_manifold)
    post_mlwf_seconds_run=time()-t_post
    U=[U_sub_fixed[k]*gauge_post[k] for k in 1:nk]
    G_post=spread_functional.get_d_Omega_matrix(KK_post,gauge_post;spread_form=sform)

@@ -671,6 +671,7 @@ function optimize_tail_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF
         "L_tail_final" => ltail_final,
         "orthonormality_error" => orth_err,
         "frozen_projector_error" => frz_err,
+        "target_fidelity_loss_final" => 0.0,
         "subspace_projector_drift_max" => drift_max,
         "init_projection_frob_max" => init_proj_err_max,
         "contraction" => cstats,
