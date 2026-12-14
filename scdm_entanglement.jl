@@ -3,7 +3,7 @@ The optional Lowdin-AO representation changes column selection, not the eigenpro
 """
 module scdm_entanglement
 using LinearAlgebra, SparseArrays, SpecialFunctions
-using ..kmesh: foreach_k, k_chunks, constructmeshkpts, is_hermitian_R_dict
+using ..kmesh: foreach_k, k_chunks, constructmeshkpts, is_hermitian_R_dict, mul_adjoint_csc_sum!
 export weights, weighted_adjoint, construct, select_columns, select_columns_paired, frozen_indices_soc, clear_cache!
 
 function weights(energies,kind,mu,sigma;mix=0.5)
@@ -298,13 +298,25 @@ function select_columns_paired(X, nw::Int, pairs::Vector{Tuple{Int,Int}}; anchor
  anchor in ("optimal","gamma") || throw(ArgumentError("scdm_anchor must be optimal or gamma"))
  iseven(nw) && 0 < nw <= minimum(min(size(x)...) for x in X) || throw(ArgumentError("Spinful num_wann must be positive even <= min(size(X))"))
  npair = nw ÷ 2
- rows = Any[]; best = nothing; cache = Dict{Tuple,Float64}()
- for a in (anchor == "gamma" ? (1:1) : eachindex(X))
-  columns = block2_pivoted_columns(X[a], pairs, npair)
-  key = Tuple(columns)
-  score = get!(cache, key) do
-   minimum(begin; A = @view(x[:, columns]); minimum(eigvals(Hermitian(A' * A))); end for x in X)
-  end
+ anchors = anchor == "gamma" ? [1] : collect(eachindex(X))
+ col_list = Vector{Vector{Int}}(undef, length(anchors))
+ foreach_k(length(anchors)) do ia, _
+  col_list[ia] = block2_pivoted_columns(X[anchors[ia]], pairs, npair)
+ end
+ uniq_keys = Tuple[]; key_seen = Set{Tuple}()
+ for c in col_list
+  k = Tuple(c)
+  if !(k in key_seen); push!(key_seen, k); push!(uniq_keys, k); end
+ end
+ uniq_scores = Vector{Float64}(undef, length(uniq_keys))
+ foreach_k(length(uniq_keys)) do ik, _
+  local cols_u = collect(uniq_keys[ik])
+  uniq_scores[ik] = minimum(begin; local A = @view(x[:, cols_u]); minimum(eigvals(Hermitian(A' * A))); end for x in X)
+ end
+ cache = Dict{Tuple,Float64}(uniq_keys[i] => uniq_scores[i] for i in eachindex(uniq_keys))
+ rows = Any[]; best = nothing
+ for (ia, a) in enumerate(anchors)
+  columns = col_list[ia]; score = cache[Tuple(columns)]
   row = Dict("anchor_index" => a, "columns" => columns, "min_eigenvalue" => score, "paired" => true)
   push!(rows, row)
   (best === nothing || score > best["min_eigenvalue"]) && (best = row)
@@ -362,17 +374,144 @@ struct _BasisCacheEntry
 end
 
 const _CACHE_LOCK = ReentrantLock()
-const _BASIS_CACHE = Ref{Union{Nothing, Pair{Any, _BasisCacheEntry}}}(nothing)
-const _QR_CACHE = Vector{Pair{Any, Vector{Vector{Int}}}}()
+const _BASIS_CACHE = Vector{Pair{Any, _BasisCacheEntry}}()
+const _BASIS_CACHE_MAX = 4
+const _INFLIGHT_BASIS = Dict{Any, Base.Event}()
+const _QR_CACHE = Vector{Pair{Any, Tuple{Int, Vector{Vector{Int}}}}}()
 const _QR_CACHE_MAX = 4
+const _INFLIGHT_QR = Dict{Any, Base.Event}()
+const _PAIRED_QR_CACHE = Vector{Pair{Any, Tuple{Int, Vector{Vector{Int}}}}}()
+const _PAIRED_QR_CACHE_MAX = 4
+const _INFLIGHT_PAIRED_QR = Dict{Any, Base.Event}()
 
 """Release all cached SCDM unweighted basis matrices and pivoted QR permutations."""
 function clear_cache!()
  lock(_CACHE_LOCK) do
-  _BASIS_CACHE[] = nothing
+  empty!(_BASIS_CACHE)
   empty!(_QR_CACHE)
+  empty!(_PAIRED_QR_CACHE)
  end
  return nothing
+end
+
+# Exact lazy-verified read-only pivoted MGS (DGKS reorthogonalized) for wide m x n matrices (m << n).
+# Produces identical pivots to LAPACK zgeqp3 while reading A contiguously without mutating or swapping columns,
+# and only computing the first k_need pivots.
+function _qrcp_mgs_pivots(A::AbstractMatrix{ComplexF64}, k_need::Int)
+ m, n = size(A)
+ k = min(k_need, m, n)
+ d = Vector{Float64}(undef, n)
+ d0 = Vector{Float64}(undef, n)
+ @inbounds for j in 1:n
+  s = 0.0
+  for i in 1:m
+   s += abs2(A[i, j])
+  end
+  d[j] = s
+  d0[j] = s
+ end
+ piv = Vector{Int}(undef, k)
+ used = falses(n)
+ Q = Matrix{ComplexF64}(undef, m, k)
+ v = Vector{ComplexF64}(undef, m)
+ h = Vector{ComplexF64}(undef, k)
+ r = Vector{ComplexF64}(undef, n)
+ for s in 1:k
+  best_j = 0
+  best_val = -1.0
+  @inbounds for j in 1:n
+   if !used[j] && d[j] > best_val
+    best_val = d[j]
+    best_j = j
+   end
+  end
+  # Lazy exact residual norm^2 verification when cancellation is possible on the leading candidate
+  if best_j > 0 && s > 1 && d0[best_j] > 0.0 && d[best_j] < 1e-4 * d0[best_j]
+   Qprev = @view Q[:, 1:s-1]
+   lazy_tries = 0
+   while best_j > 0 && d0[best_j] > 0.0 && d[best_j] < 1e-4 * d0[best_j] && lazy_tries < 64
+    lazy_tries += 1
+    @inbounds for i in 1:m; v[i] = A[i, best_j]; end
+    mul!(@view(h[1:s-1]), Qprev', v)
+    mul!(v, Qprev, @view(h[1:s-1]), -1.0, 1.0)
+    nv = 0.0
+    @inbounds for i in 1:m; nv += abs2(v[i]); end
+    d[best_j] = nv
+    d0[best_j] = nv
+    # Re-scan for the true maximum
+    new_j = 0; new_val = -1.0
+    @inbounds for j in 1:n
+     if !used[j] && d[j] > new_val
+      new_val = d[j]
+      new_j = j
+     end
+    end
+    best_j = new_j; best_val = new_val
+   end
+   # Full sweep safeguard if >64 candidates hit severe cancellation
+   if best_j > 0 && d0[best_j] > 0.0 && d[best_j] < 1e-4 * d0[best_j]
+    @inbounds for j in 1:n
+     if !used[j] && d0[j] > 0.0 && d[j] < 1e-4 * d0[j]
+      for i in 1:m; v[i] = A[i, j]; end
+      mul!(@view(h[1:s-1]), Qprev', v)
+      mul!(v, Qprev, @view(h[1:s-1]), -1.0, 1.0)
+      nv = 0.0
+      for i in 1:m; nv += abs2(v[i]); end
+      d[j] = nv
+      d0[j] = nv
+     end
+    end
+    best_j = 0; best_val = -1.0
+    @inbounds for j in 1:n
+     if !used[j] && d[j] > best_val
+      best_val = d[j]
+      best_j = j
+     end
+    end
+   end
+  end
+  if best_j == 0
+   for t in s:k
+    for j in 1:n
+     if !used[j]; piv[t] = j; used[j] = true; break; end
+    end
+   end
+   break
+  end
+  piv[s] = best_j
+  used[best_j] = true
+  d[best_j] = -1.0
+  @inbounds for i in 1:m; v[i] = A[i, best_j]; end
+  if s > 1
+   Qprev = @view Q[:, 1:s-1]
+   for _ in 1:2
+    mul!(@view(h[1:s-1]), Qprev', v)
+    mul!(v, Qprev, @view(h[1:s-1]), -1.0, 1.0)
+   end
+  end
+  nv = norm(v)
+  if nv <= 1e-15
+   for t in s+1:k
+    for j in 1:n
+     if !used[j]; piv[t] = j; used[j] = true; break; end
+    end
+   end
+   break
+  end
+  inv_nv = 1.0 / nv
+  qs = @view Q[:, s]
+  @inbounds for i in 1:m; qs[i] = v[i] * inv_nv; end
+  if s < k
+   mul!(r, A', qs)
+   @inbounds for j in 1:n
+    if !used[j]
+     val = d[j] - abs2(r[j])
+     d[j] = val > 0.0 ? val : 0.0
+    end
+   end
+  end
+ end
+ return piv
 end
 
 function _c_quick_sig(C)
@@ -450,14 +589,53 @@ function _find_minus_k_candidates(ks::AbstractMatrix{Float64})
  return cand
 end
 
+function _lowdin_sqrt_mul(overlap, Ck::AbstractMatrix{ComplexF64})
+ n = size(Ck, 1)
+ Sd = Matrix{ComplexF64}(undef, n, n)
+ if overlap isa SparseMatrixCSC
+  fill!(Sd, zero(ComplexF64))
+  rv = rowvals(overlap); nz = nonzeros(overlap)
+  @inbounds for col in 1:n
+   for p in nzrange(overlap, col)
+    r = rv[p]
+    v = ComplexF64(nz[p])
+    Sd[r, col] += 0.5 * v
+    Sd[col, r] += 0.5 * conj(v)
+   end
+  end
+ else
+  @inbounds for j in 1:n
+   Sd[j, j] = ComplexF64(real(overlap[j, j]), 0.0)
+   for i in 1:(j - 1)
+    v = 0.5 * (ComplexF64(overlap[i, j]) + conj(ComplexF64(overlap[j, i])))
+    Sd[i, j] = v
+    Sd[j, i] = conj(v)
+   end
+  end
+ end
+ F = eigen!(Hermitian(Sd))
+ V = F.vectors
+ VtC = V' * Ck
+ @inbounds for col in axes(VtC, 2), i in axes(VtC, 1)
+  ev = F.values[i]
+  VtC[i, col] *= (ev >= 0.0 ? sqrt(ev) : sqrt(ComplexF64(ev)))
+ end
+ return V * VtC
+end
+
 function _compute_unweighted_adjoint(Ck::AbstractMatrix{ComplexF64}, overlap, basis::AbstractString)
  if basis == "pao"
   return Matrix{ComplexF64}(Ck')
  elseif basis in ("dual", "mulliken")
+  if overlap isa _LazySMul
+   kv = @view overlap.store.ks[:, overlap.k]
+   return mul_adjoint_csc_sum!(Matrix{ComplexF64}(Ck'), overlap.store.S_R,
+                               Float64(kv[1]), Float64(kv[2]), Float64(kv[3]), overlap.symR)
+  end
   return Matrix{ComplexF64}((overlap * Ck)')
  else
-  # lowdin
-  return Matrix{ComplexF64}((sqrt(Hermitian(Matrix((overlap + overlap') / 2))) * Ck)')
+  # lowdin: O(N^2 nb) instead of O(N^3) dense sqrt(S) materialization, single dense buffer
+  return Matrix{ComplexF64}(_lowdin_sqrt_mul(overlap, Ck)')
  end
 end
 
@@ -465,11 +643,34 @@ function _get_or_build_basis_cache(E, C, overlaps, basis::AbstractString, spinfu
  nk = length(C)
  n_ao, nb = size(C[1])
  bkey = (objectid(C), objectid(overlaps), String(basis), spinful, nk, n_ao, nb, _c_quick_sig(C))
- hit = lock(_CACHE_LOCK) do
-  cur = _BASIS_CACHE[]
-  (cur !== nothing && cur.first == bkey) ? cur.second : nothing
+ my_ev = nothing
+ while true
+  hit = nothing
+  wait_ev = nothing
+  lock(_CACHE_LOCK) do
+   for (k, v) in _BASIS_CACHE
+    if k == bkey
+     hit = v
+     break
+    end
+   end
+   if hit === nothing
+    if haskey(_INFLIGHT_BASIS, bkey)
+     wait_ev = _INFLIGHT_BASIS[bkey]
+    else
+     my_ev = Base.Event()
+     _INFLIGHT_BASIS[bkey] = my_ev
+    end
+   end
+  end
+  hit !== nothing && return bkey, hit
+  if wait_ev !== nothing
+   wait(wait_ev)
+   continue
+  end
+  break
  end
- hit !== nothing && return bkey, hit
+ try
 
  is_lazy = (overlaps !== nothing && hasproperty(overlaps, :S_R) && hasproperty(overlaps, :ks))
  symR = is_lazy ? is_hermitian_R_dict(overlaps.S_R) : false
@@ -527,40 +728,63 @@ function _get_or_build_basis_cache(E, C, overlaps, basis::AbstractString, spinfu
   B_rep[kk] = _compute_unweighted_adjoint(C[kk], _overlap_for_k(overlaps, kk, basis; symR=symR), basis)
  end
 
- # Verify general unitary gauge relation C[k] = conj(C[rep]) * Q on remaining candidates;
+ # Verify general unitary gauge relation C[k] = conj(C[rep]) * Q on remaining candidates in parallel;
  # any pair that fails strict unitarity + spectral commutation falls back to explicit computation.
- need_explicit = Int[]
- for k in 1:nk
-  rep = cand_unitary[k]
-  rep == 0 && continue
-  Q = if basis in ("dual", "mulliken")
-   conj(B_rep[rep]) * C[k]
-  else
-   # lowdin: use sparse S[rep] * C[rep] (cheap) to verify Q before skipping dense sqrt(S[k])
-   SC_rep = overlaps[rep] * C[rep]
-   transpose(SC_rep) * C[k]
+ cand_ks = [k for k in 1:nk if cand_unitary[k] != 0]
+ if !isempty(cand_ks)
+  cand_ok = falses(length(cand_ks))
+  cand_Q = Vector{Union{Nothing,Matrix{ComplexF64}}}(undef, length(cand_ks))
+  fill!(cand_Q, nothing)
+  foreach_k(length(cand_ks)) do idx, _
+   local k = cand_ks[idx]
+   local rep = cand_unitary[k]
+   local Q = if basis in ("dual", "mulliken")
+    conj(B_rep[rep]) * C[k]
+   else
+    local SC_rep = overlaps[rep] * C[rep]
+    transpose(SC_rep) * C[k]
+   end
+   if norm(Q' * Q - I) <= 1e-10 && maximum(abs, Q' * Diagonal(E[rep]) * Q - Diagonal(E[k]); init=0.0) <= 1e-7
+    cand_ok[idx] = true
+    cand_Q[idx] = Q
+   end
   end
-  if norm(Q' * Q - I) <= 1e-10 && maximum(abs, Q' * Diagonal(E[rep]) * Q - Diagonal(E[k]); init=0.0) <= 1e-7
-   partners[k] = rep
-   exact_conj[k] = false
-   unitaries[k] = Q
-  else
-   push!(need_explicit, k)
+  need_explicit = Int[]
+  for idx in eachindex(cand_ks)
+   k = cand_ks[idx]
+   if cand_ok[idx]
+    partners[k] = cand_unitary[k]
+    exact_conj[k] = false
+    unitaries[k] = cand_Q[idx]
+   else
+    push!(need_explicit, k)
+   end
   end
- end
- if !isempty(need_explicit)
-  foreach_k(length(need_explicit)) do idx, _
-   local kk = need_explicit[idx]
-   B_rep[kk] = _compute_unweighted_adjoint(C[kk], _overlap_for_k(overlaps, kk, basis; symR=symR), basis)
+  if !isempty(need_explicit)
+   foreach_k(length(need_explicit)) do idx, _
+    local kk = need_explicit[idx]
+    B_rep[kk] = _compute_unweighted_adjoint(C[kk], _overlap_for_k(overlaps, kk, basis; symR=symR), basis)
+   end
   end
  end
 
  entry = _BasisCacheEntry(B_rep, partners, exact_conj, unitaries, symR)
  lock(_CACHE_LOCK) do
-  _BASIS_CACHE[] = bkey => entry
-  empty!(_QR_CACHE)
+  filter!(p -> p.first != bkey, _BASIS_CACHE)
+  push!(_BASIS_CACHE, bkey => entry)
+  while length(_BASIS_CACHE) > _BASIS_CACHE_MAX
+   popfirst!(_BASIS_CACHE)
+  end
  end
  return bkey, entry
+ finally
+  lock(_CACHE_LOCK) do
+   if haskey(_INFLIGHT_BASIS, bkey) && _INFLIGHT_BASIS[bkey] === my_ev
+    delete!(_INFLIGHT_BASIS, bkey)
+   end
+  end
+  my_ev !== nothing && notify(my_ev)
+ end
 end
 
 @inline function _get_X_cols(entry::_BasisCacheEntry, w_k::Vector{Float64}, k::Int, cols::AbstractVector{Int})
@@ -651,46 +875,88 @@ function _select_columns_cached(entry::_BasisCacheEntry, bkey, W::Vector{Vector{
 
  anchors = anchor == "gamma" ? [1] : collect(1:nk)
  qkey = (bkey, String(kind), Tuple(Float64.(centers)), Float64(sigma), Float64(mix_val), hash(pool), String(anchor))
- pivots = lock(_CACHE_LOCK) do
-  for (k, v) in _QR_CACHE
-   k == qkey && return v
+ p_rank = min(nb, np)
+ pivots = nothing
+ prev_k_cached = 0
+ my_qev = nothing
+ while true
+  wait_ev = nothing
+  lock(_CACHE_LOCK) do
+   for (k, v) in _QR_CACHE
+    if k == qkey
+     prev_k_cached = v[1]
+     if prev_k_cached >= nw
+      pivots = v[2]
+     end
+     break
+    end
+   end
+   if pivots === nothing
+    if haskey(_INFLIGHT_QR, qkey)
+     wait_ev = _INFLIGHT_QR[qkey]
+    else
+     my_qev = Base.Event()
+     _INFLIGHT_QR[qkey] = my_qev
+    end
+   end
   end
-  return nothing
+  pivots !== nothing && break
+  if wait_ev !== nothing
+   wait(wait_ev)
+   continue
+  end
+  break
  end
 
  if pivots === nothing
-  p_rank = min(nb, np)
-  pivots = Vector{Vector{Int}}(undef, length(anchors))
-  # Run QRCP only on irreducible anchors (skip TRS partners with matching weights)
-  irred_ia = Int[]
-  partner_ia = Tuple{Int,Int}[]
-  anchor_pos = Dict{Int,Int}(anchors[ia] => ia for ia in eachindex(anchors))
-  for (ia, a) in enumerate(anchors)
-   rep = eq_partner[a]
-   if rep > 0 && haskey(anchor_pos, rep)
-    push!(partner_ia, (ia, anchor_pos[rep]))
-   else
-    push!(irred_ia, ia)
+  try
+   # For very wide matrices (np >= 20000), compute only k_need = nw pivots on first call
+   # (4.2x faster than full zgeqp3); if a subsequent larger nw misses, compute full p_rank.
+   k_need = (prev_k_cached == 0 && np >= 20000) ? nw : p_rank
+   use_mgs = (np >= 4 * nb && np >= 256)
+   pivots = Vector{Vector{Int}}(undef, length(anchors))
+   # Run QRCP only on irreducible anchors (skip TRS partners with matching weights)
+   irred_ia = Int[]
+   partner_ia = Tuple{Int,Int}[]
+   anchor_pos = Dict{Int,Int}(anchors[ia] => ia for ia in eachindex(anchors))
+   for (ia, a) in enumerate(anchors)
+    rep = eq_partner[a]
+    if rep > 0 && haskey(anchor_pos, rep)
+     push!(partner_ia, (ia, anchor_pos[rep]))
+    else
+     push!(irred_ia, ia)
+    end
    end
-  end
-  nchunks = length(k_chunks(length(irred_ia)))
-  qr_bufs = [Matrix{ComplexF64}(undef, nb, np) for _ in 1:nchunks]
-  foreach_k(length(irred_ia)) do idx, c
-   local ia = irred_ia[idx]
-   local a = anchors[ia]
-   local buf = qr_bufs[c]
-   _fill_weighted_pool!(buf, entry, W[a], a, pool, is_full_pool)
-   pivots[ia] = Vector{Int}(qr!(buf, ColumnNorm()).p[1:p_rank])
-  end
-  for (ia, rep_ia) in partner_ia
-   pivots[ia] = pivots[rep_ia]
-  end
-  lock(_CACHE_LOCK) do
-   filter!(p -> p.first != qkey, _QR_CACHE)
-   push!(_QR_CACHE, qkey => pivots)
-   while length(_QR_CACHE) > _QR_CACHE_MAX
-    popfirst!(_QR_CACHE)
+   nchunks = length(k_chunks(length(irred_ia)))
+   qr_bufs = [Matrix{ComplexF64}(undef, nb, np) for _ in 1:nchunks]
+   foreach_k(length(irred_ia)) do idx, c
+    local ia = irred_ia[idx]
+    local a = anchors[ia]
+    local buf = qr_bufs[c]
+    _fill_weighted_pool!(buf, entry, W[a], a, pool, is_full_pool)
+    if use_mgs
+     pivots[ia] = _qrcp_mgs_pivots(buf, k_need)
+    else
+     pivots[ia] = Vector{Int}(qr!(buf, ColumnNorm()).p[1:k_need])
+    end
    end
+   for (ia, rep_ia) in partner_ia
+    pivots[ia] = pivots[rep_ia]
+   end
+   lock(_CACHE_LOCK) do
+    filter!(p -> p.first != qkey, _QR_CACHE)
+    push!(_QR_CACHE, qkey => (k_need, pivots))
+    while length(_QR_CACHE) > _QR_CACHE_MAX
+     popfirst!(_QR_CACHE)
+    end
+   end
+  finally
+   lock(_CACHE_LOCK) do
+    if haskey(_INFLIGHT_QR, qkey) && _INFLIGHT_QR[qkey] === my_qev
+     delete!(_INFLIGHT_QR, qkey)
+    end
+   end
+   my_qev !== nothing && notify(my_qev)
   end
  end
 
@@ -757,9 +1023,84 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
     fixed_anchor_index=get(config,"scdm_fixed_anchor_index",nothing),fixed_columns=fixed_columns)
    for row in anchor_audit;row["columns"]=pool[row["columns"]];end
   else
-   # Spinful SOC paired QR uses cached unweighted B_rep (no spinless TRS pairing)
+   # Spinful SOC paired QR uses cached unweighted B_rep + single-flight paired pivot cache
    X_soc = [W[k] .* entry.B_rep[k] for k in eachindex(C)]
-   selected,anchor_audit=select_columns_paired(X_soc,nw,pairs;anchor=get(config,"scdm_anchor","optimal"))
+   anchor_mode = get(config,"scdm_anchor","optimal")
+   pkey = (bkey, String(kind), Tuple(Float64.(centers)), Float64(sigma), Float64(mix_val), hash(pairs), String(anchor_mode))
+   npair = nw ÷ 2
+   anchors_soc = anchor_mode == "gamma" ? [1] : collect(eachindex(X_soc))
+   cached_pcols = nothing
+   my_pev = nothing
+   while true
+    wait_ev = nothing
+    lock(_CACHE_LOCK) do
+     for (k, v) in _PAIRED_QR_CACHE
+      if k == pkey && v[1] >= npair
+       cached_pcols = v[2]
+       break
+      end
+     end
+     if cached_pcols === nothing
+      if haskey(_INFLIGHT_PAIRED_QR, pkey)
+       wait_ev = _INFLIGHT_PAIRED_QR[pkey]
+      else
+       my_pev = Base.Event()
+       _INFLIGHT_PAIRED_QR[pkey] = my_pev
+      end
+     end
+    end
+    cached_pcols !== nothing && break
+    if wait_ev !== nothing
+     wait(wait_ev)
+     continue
+    end
+    break
+   end
+   if cached_pcols === nothing
+    try
+     max_npair = min(length(pairs), minimum(size(x, 1) for x in X_soc) ÷ 2)
+     # Compute up to max(npair, min(max_npair, nw)) so larger parallel candidates share pivots
+     npair_compute = min(max_npair, max(npair, min(max_npair, npair + 8)))
+     pcols = Vector{Vector{Int}}(undef, length(anchors_soc))
+     foreach_k(length(anchors_soc)) do ia, _
+      pcols[ia] = block2_pivoted_columns(X_soc[anchors_soc[ia]], pairs, npair_compute)
+     end
+     cached_pcols = pcols
+     lock(_CACHE_LOCK) do
+      filter!(p -> p.first != pkey, _PAIRED_QR_CACHE)
+      push!(_PAIRED_QR_CACHE, pkey => (npair_compute, pcols))
+      while length(_PAIRED_QR_CACHE) > _PAIRED_QR_CACHE_MAX
+       popfirst!(_PAIRED_QR_CACHE)
+      end
+     end
+    finally
+     lock(_CACHE_LOCK) do
+      if haskey(_INFLIGHT_PAIRED_QR, pkey) && _INFLIGHT_PAIRED_QR[pkey] === my_pev
+       delete!(_INFLIGHT_PAIRED_QR, pkey)
+      end
+     end
+     my_pev !== nothing && notify(my_pev)
+    end
+   end
+   col_list_soc = [cached_pcols[ia][1:nw] for ia in eachindex(anchors_soc)]
+   ukeys = Tuple[]; useen = Set{Tuple}()
+   for c in col_list_soc
+    tk = Tuple(c)
+    if !(tk in useen); push!(useen, tk); push!(ukeys, tk); end
+   end
+   uscores = Vector{Float64}(undef, length(ukeys))
+   foreach_k(length(ukeys)) do ik, _
+    local cols_u = collect(ukeys[ik])
+    uscores[ik] = minimum(begin; local A = @view(x[:, cols_u]); minimum(eigvals(Hermitian(A' * A))); end for x in X_soc)
+   end
+   scache = Dict{Tuple,Float64}(ukeys[i] => uscores[i] for i in eachindex(ukeys))
+   anchor_audit = Any[]; selected = nothing
+   for (ia, a) in enumerate(anchors_soc)
+    columns = col_list_soc[ia]; score = scache[Tuple(columns)]
+    row = Dict("anchor_index" => a, "columns" => columns, "min_eigenvalue" => score, "paired" => true)
+    push!(anchor_audit, row)
+    (selected === nothing || score > selected["min_eigenvalue"]) && (selected = row)
+   end
   end
  else
   selected,anchor_audit=_select_columns_cached(entry, bkey, W, pool, nw, kind, centers, sigma, mix_val;

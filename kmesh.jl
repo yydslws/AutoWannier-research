@@ -7,7 +7,7 @@ import JSON, HDF5
 
 export KPoints
 export constructmeshkpts, get_kpoints, precompute_S_k
-export k_chunks, foreach_k, is_hermitian_R_dict
+export k_chunks, foreach_k, is_hermitian_R_dict, mul_adjoint_csc_sum!
 
 """Contiguous index chunks over 1:nk, at most one per Julia thread (a single chunk when single-threaded)."""
 function k_chunks(nk::Int)
@@ -20,15 +20,19 @@ end
 Chunks run as separate tasks; f may write only ik-local data or buffers owned by chunk c.
 With one thread this is the plain serial loop in index order."""
 function foreach_k(f::F, nk::Int) where {F}
-    ch = k_chunks(nk)
-    if length(ch) <= 1
+    nt = Threads.nthreads()
+    if nt <= 1 || nk <= 1
         for ik in 1:nk
             f(ik, 1)
         end
     else
-        @sync for c in eachindex(ch)
-            r = ch[c]
-            Threads.@spawn for ik in r
+        nch = min(nt, nk)
+        csz = cld(nk, nch)
+        actual_ch = cld(nk, csz)
+        @sync for c in 1:actual_ch
+            lo = (c - 1) * csz + 1
+            hi = min(c * csz, nk)
+            Threads.@spawn for ik in lo:hi
                 f(ik, c)
             end
         end
@@ -142,6 +146,111 @@ function _phase_b_vec(b_vector::AbstractVector{Float64}, orbital_positions::Matr
     return ph
 end
 
+# Pure-real-FMA cache-friendly adjoint CSC SpMM:
+# Y_f (2*nb x n, Float64 interleaved re/im) += ph * (X_f * S)
+# Reads S (CSC) exactly once per R-block instead of nb times, keeping z_col in L1 registers.
+function _mul_adjoint_real_csc_flat!(Y_f::Matrix{Float64}, X_f::Matrix{Float64},
+                                     S::SparseMatrixCSC{Float64, Int}, ph::ComplexF64,
+                                     z_col::Vector{Float64})
+    nb2, n = size(X_f)
+    nb = nb2 >> 1
+    rv = rowvals(S)
+    nz = nonzeros(S)
+    phr = real(ph); phi = imag(ph)
+    @inbounds for j in 1:n
+        r_rng = nzrange(S, j)
+        isempty(r_rng) && continue
+        @simd for i in 1:nb2
+            z_col[i] = 0.0
+        end
+        for p in r_rng
+            r = rv[p]
+            a = nz[p]
+            @simd for i in 1:nb2
+                z_col[i] += a * X_f[i, r]
+            end
+        end
+        @simd for i in 1:nb
+            ir = 2i - 1
+            ii = 2i
+            zr = z_col[ir]
+            zi = z_col[ii]
+            Y_f[ir, j] += phr * zr - phi * zi
+            Y_f[ii, j] += phr * zi + phi * zr
+        end
+    end
+    return Y_f
+end
+
+function _mul_adjoint_complex_csc!(Y_T::Matrix{ComplexF64}, X_T::Matrix{ComplexF64},
+                                   S::SparseMatrixCSC{ComplexF64, Int}, ph::ComplexF64)
+    nb, n = size(X_T)
+    rv = rowvals(S)
+    nz = nonzeros(S)
+    @inbounds for j in 1:n
+        for p in nzrange(S, j)
+            r = rv[p]
+            s_val = ph * nz[p]
+            @simd for i in 1:nb
+                Y_T[i, j] += s_val * X_T[i, r]
+            end
+        end
+    end
+    return Y_T
+end
+
+"""Compute Y_T = X_T * S(k) where S(k) = sum_R cis(2pi k.R) S_R (Hermitian when symR=true),
+returning an (nb x n_ao) ComplexF64 matrix. Uses pure-real-FMA row-contiguous CSC accumulation
+when all S_R blocks are real Float64 sparse matrices, reading S_R once instead of nb times."""
+function mul_adjoint_csc_sum!(X_T::Matrix{ComplexF64}, S_R::AbstractDict,
+                              k1::Float64, k2::Float64, k3::Float64, symR::Bool)
+    nb, n = size(X_T)
+    if symR && !isempty(S_R) && all(v -> v isa SparseMatrixCSC{Float64, Int}, values(S_R))
+        nb2 = 2 * nb
+        X_f = Matrix{Float64}(undef, nb2, n)
+        @inbounds for j in 1:n, i in 1:nb
+            v = X_T[i, j]
+            X_f[2i - 1, j] = real(v)
+            X_f[2i, j] = imag(v)
+        end
+        Y_f = zeros(Float64, nb2, n)
+        z_col = zeros(Float64, nb2)
+        for (r, blk) in S_R
+            ph = cis(2π * (k1 * r[1] + k2 * r[2] + k3 * r[3]))
+            _mul_adjoint_real_csc_flat!(Y_f, X_f, blk, ph, z_col)
+        end
+        Y_T = Matrix{ComplexF64}(undef, nb, n)
+        @inbounds for j in 1:n, i in 1:nb
+            Y_T[i, j] = ComplexF64(Y_f[2i - 1, j], Y_f[2i, j])
+        end
+        return Y_T
+    elseif symR && !isempty(S_R) && all(v -> v isa SparseMatrixCSC{ComplexF64, Int}, values(S_R))
+        Y_T = zeros(ComplexF64, nb, n)
+        for (r, blk) in S_R
+            ph = cis(2π * (k1 * r[1] + k2 * r[2] + k3 * r[3]))
+            _mul_adjoint_complex_csc!(Y_T, X_T, blk, ph)
+        end
+        return Y_T
+    else
+        # Fallback: compute (S(k) * X_T')' via standard mul!
+        C_in = Matrix{ComplexF64}(X_T')
+        Y = zeros(ComplexF64, n, nb)
+        if symR
+            for (r, blk) in S_R
+                ph = cis(2π * (k1 * r[1] + k2 * r[2] + k3 * r[3]))
+                mul!(Y, blk, C_in, ph, one(ComplexF64))
+            end
+        else
+            for (r, blk) in S_R
+                ph = cis(2π * (k1 * r[1] + k2 * r[2] + k3 * r[3]))
+                mul!(Y, blk, C_in, 0.5 * ph, one(ComplexF64))
+                mul!(Y, adjoint(blk), C_in, 0.5 * conj(ph), one(ComplexF64))
+            end
+        end
+        return Matrix{ComplexF64}(Y')
+    end
+end
+
 function precompute_S_k(
     S_R::Dict{Vector{Int64}, <:SparseMatrixCSC},
     ks::Matrix{Float64}
@@ -183,6 +292,21 @@ function get_overlap(egvec_vec, i::Int64, j::Int64, S_R, ks, rlat,
     end
     fill!(Y, zero(ComplexF64))
     is_sym = symR === nothing ? is_hermitian_R_dict(S_R) : symR
+    if is_sym && n_ao >= 256 && nb >= 8 && !isempty(S_R) &&
+       all(v -> v isa SparseMatrixCSC{Float64, Int}, values(S_R))
+        # M = (conj(phv) .* Ci)' * S(mid) * (phv .* Cj) = (X_T * S(mid)) * Vj
+        # where X_T[c, r] = phv[r] * conj(Ci[r, c]). Reads S_R once instead of nb times.
+        nb_i = size(Ci, 2)
+        X_T = Matrix{ComplexF64}(undef, nb_i, n_ao)
+        @inbounds for row in 1:n_ao
+            p = phv[row]
+            for col in 1:nb_i
+                X_T[col, row] = p * conj(Ci[row, col])
+            end
+        end
+        Y_T = mul_adjoint_csc_sum!(X_T, S_R, mid1, mid2, mid3, true)
+        return Y_T * Vj
+    end
     if is_sym
         for (R, block) in S_R
             ph = cis(2π * (mid1 * R[1] + mid2 * R[2] + mid3 * R[3]))

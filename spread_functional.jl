@@ -284,11 +284,11 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
     end
 
     if G !== nothing
-        fill!(G, zero(ComplexF64))
         scale = 2.0 * inv_nk
         if ws.all_symmetric
             # Zero write-conflict per-k pass: reuses MU[j, ik] for both forward edge (ik, j)
             # and adjoint reverse edge (k_i, j_rev), requiring ZERO additional GEMMs.
+            # Off the branch cut (p_f + p_r == 0), c_r == conj(c_f) identically so c_f + conj(c_r) == 2*c_f.
             foreach_k(nk) do ik, _
                 @inbounds begin
                     G_i = @view G[:, :, ik]
@@ -296,27 +296,38 @@ function omega_and_grad!(ws::SpreadWorkspace, F, G, U_array::AbstractArray{Compl
                         k_i = ws.k_idx[j, ik]
                         jr = ws.rev_edge[j, ik]
                         w_f = ws.weights[j, ik]
-                        w_r = ws.weights[jr, k_i]
                         MU_ij = @view ws.MU[:, :, j, ik]
                         for n in 1:nw
                             dot_f = 0.0
-                            dot_r = 0.0
                             for d in 1:dim
-                                rm = ws.r_mean[d, n]
-                                dot_f += rm * ws.b_vecs[d, j, ik]
-                                dot_r += rm * ws.b_vecs[d, jr, k_i]
+                                dot_f += ws.r_mean[d, n] * ws.b_vecs[d, j, ik]
                             end
-                            c_f = _edge_coeff(ws.N_diag[n, j, ik], ws.phases[n, j, ik], dot_f, w_f, is_log)
-                            c_r = _edge_coeff(ws.N_diag[n, jr, k_i], ws.phases[n, jr, k_i], dot_r, w_r, is_log)
-                            tot = scale * (c_f + conj(c_r))
-                            for m in 1:nb
-                                G_i[m, n] += tot * MU_ij[m, n]
+                            Nf = ws.N_diag[n, j, ik]
+                            pf = ws.phases[n, j, ik]
+                            pr = ws.phases[n, jr, k_i]
+                            c_f = _edge_coeff(Nf, pf, dot_f, w_f, is_log)
+                            tot = if pf + pr == 0.0
+                                (2.0 * scale) * c_f
+                            else
+                                w_r = ws.weights[jr, k_i]
+                                c_r = _edge_coeff(ws.N_diag[n, jr, k_i], pr, -dot_f, w_r, is_log)
+                                scale * (c_f + conj(c_r))
+                            end
+                            if j == 1
+                                @simd for m in 1:nb
+                                    G_i[m, n] = tot * MU_ij[m, n]
+                                end
+                            else
+                                @simd for m in 1:nb
+                                    G_i[m, n] += tot * MU_ij[m, n]
+                                end
                             end
                         end
                     end
                 end
             end
         else
+            fill!(G, zero(ComplexF64))
             # General fallback for asymmetric / custom synthetic KPoints (k-local writes, parallel safe)
             foreach_k(nk) do ik, ch
                 @inbounds begin

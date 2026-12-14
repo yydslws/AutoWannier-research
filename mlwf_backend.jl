@@ -26,17 +26,41 @@ function configuration(config;disentangled=false)
    disable_early_stop=Bool(get(config,"calibration_disable_early_stop",false)))
 end
 
-function projected_gradient(K,U;spread_form="standard",custom_manifold=nothing)
- G=get_d_Omega_matrix(K,U;spread_form)
- if !isnothing(custom_manifold)
-  nw=size(U[1],2); nk=length(U)
-  Ga=Array{ComplexF64,3}(undef,size(U[1],1),nw,nk)
-  Ua=Array{ComplexF64,3}(undef,size(U[1],1),nw,nk)
-  for k in 1:nk; Ga[:,:,k]=G[k]; Ua[:,:,k]=U[k]; end
-  Optim.project_tangent!(custom_manifold, Ga, Ua)
-  return maximum(abs, Ga)
+function _omega_and_projected_gradient(ws, U_arr, G_arr, K, U; spread_form="standard", custom_manifold=nothing)
+ nk = length(U)
+ @inbounds for k in 1:nk
+  U_arr[:, :, k] = U[k]
  end
- maximum(maximum(abs.(g-u*((u'*g+g'*u)/2))) for (g,u) in zip(G,U))
+ om = omega_and_grad!(ws, 1.0, G_arr, U_arr; spread_form=spread_form)
+ if !isnothing(custom_manifold)
+  Optim.project_tangent!(custom_manifold, G_arr, U_arr)
+  return om, maximum(abs, G_arr)
+ end
+ nw = size(U_arr, 2)
+ gmax = 0.0
+ A = Matrix{ComplexF64}(undef, nw, nw)
+ B = Matrix{ComplexF64}(undef, nw, nw)
+ @inbounds for k in 1:nk
+  Uk = @view U_arr[:, :, k]
+  Gk = @view G_arr[:, :, k]
+  mul!(A, Uk', Gk)
+  for j in 1:nw, i in 1:nw
+   B[i, j] = 0.5 * (A[i, j] + conj(A[j, i]))
+  end
+  mul!(Gk, Uk, B, -1.0, 1.0)
+  v = maximum(abs, Gk)
+  v > gmax && (gmax = v)
+ end
+ return om, gmax
+end
+
+function projected_gradient(K,U;spread_form="standard",custom_manifold=nothing)
+ n, nw = size(U[1]); nk = length(U)
+ ws = build_spread_workspace(K, n, nw)
+ U_arr = Array{ComplexF64, 3}(undef, n, nw, nk)
+ G_arr = Array{ComplexF64, 3}(undef, n, nw, nk)
+ _, g = _omega_and_projected_gradient(ws, U_arr, G_arr, K, U; spread_form=spread_form, custom_manifold=custom_manifold)
+ return g
 end
 
 function wannierjl_optimize(K,U0;iterations,g_tol,f_tol,seconds,reciprocal_lattice,kpoints,spread_form="standard")
@@ -91,33 +115,43 @@ function single_gauge_optimize(K::KPoints,U0::Vector{Matrix{ComplexF64}};
  spread_functional.validate_spread_form(spread_form)
  backend in ("native","wannierjl","auto") || throw(ArgumentError("mlwf_backend must be native, wannierjl, or auto"))
  !isnothing(custom_manifold) && (backend = "native")
+ n0, nw0 = size(U0[1]); nk0 = length(U0)
+ ws_eval = build_spread_workspace(K, n0, nw0)
+ U_eval = Array{ComplexF64, 3}(undef, n0, nw0, nk0)
+ G_eval = Array{ComplexF64, 3}(undef, n0, nw0, nk0)
  function attempt(which,start,label)
   ts=time()
   u,res=which=="native" ? native_optimize(K,start;iterations=iterations,g_tol=g_tol,f_tol=f_tol,seconds=seconds,spread_form=spread_form,optimizer=optimizer,lbfgs_m=lbfgs_m,disable_early_stop=disable_early_stop,custom_manifold=custom_manifold) :
    wannierjl_optimize(K,start;iterations=wannier_iterations,g_tol=g_tol,f_tol=f_tol,seconds=wannier_seconds,reciprocal_lattice=reciprocal_lattice,kpoints=kpoints,spread_form=spread_form)
-  grad=projected_gradient(K,u;spread_form,custom_manifold)
-  push!(audit,Dict("backend"=>which,"optimizer"=>which=="native" ? optimizer : "wannierjl_lbfgs","initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>get_Omega(K,u;spread_form),"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
-  u,res
+  om, grad = _omega_and_projected_gradient(ws_eval, U_eval, G_eval, K, u; spread_form=spread_form, custom_manifold=custom_manifold)
+  om_rep = abs(om) < 1e-8 ? get_Omega(K, u; spread_form=spread_form) : om
+  push!(audit,Dict("backend"=>which,"optimizer"=>which=="native" ? optimizer : "wannierjl_lbfgs","initialization"=>label,"seconds"=>time()-ts,"iterations"=>Optim.iterations(res),"Omega"=>om_rep,"projected_gradient_inf"=>grad,"within_10x"=>grad<=10g_tol,"optimizer_converged"=>Optim.converged(res)))
+  u, res, grad
  end
- backend=="native" && return attempt("native",U0,"input")
- backend=="wannierjl" && return attempt("wannierjl",U0,"input")
- u,res=attempt("native",U0,"input")
- projected_gradient(K,u;spread_form)<=10g_tol && return u,res
+ if backend=="native"
+  u, res, _ = attempt("native",U0,"input"); return u, res
+ end
+ if backend=="wannierjl"
+  u, res, _ = attempt("wannierjl",U0,"input"); return u, res
+ end
+ u, res, grad_u = attempt("native",U0,"input")
+ grad_u<=10g_tol && return u,res
  # Budget exhaustion and early optimizer termination are both recorded. An early
  # line-search stop is not evidence of projected-gradient convergence.
- candidates=Tuple{Vector{Matrix{ComplexF64}},Any}[(u,res)]
+ candidates=Tuple{Vector{Matrix{ComplexF64}},Any,Float64}[(u,res,grad_u)]
  for (start,label) in [(u,"native endpoint"),(U0,"original SMV/SCDM input")]
   try
-   v,vr=attempt("wannierjl",start,label)
-   projected_gradient(K,v;spread_form)<=10g_tol && return v,vr
-   push!(candidates,(v,vr))
+   v,vr,grad_v=attempt("wannierjl",start,label)
+   grad_v<=10g_tol && return v,vr
+   push!(candidates,(v,vr,grad_v))
   catch ex
    ex isa InterruptException && rethrow()
    push!(audit,Dict("backend"=>"wannierjl","initialization"=>label,"error"=>sprint(showerror,ex),"within_10x"=>false))
   end
  end
  # Preserve the lowest residual when all attempts fail, without using band errors.
- candidates[argmin([projected_gradient(K,x[1];spread_form) for x in candidates])]
+ best_c = candidates[argmin([x[3] for x in candidates])]
+ best_c[1], best_c[2]
 end
 
 """One common unitary per seed preserves smoothness of the supplied subspace."""
@@ -146,7 +180,14 @@ function select_gauge_start(K,starts;g_tol,audit,optimizer,spread_form="standard
   end
   attempts=Any[];record["backend_attempts"]=attempts
   try
-   u,res=optimizer(u0,attempts);g=projected_gradient(K,u;spread_form);omega=get_Omega(K,u;spread_form)
+   u,res=optimizer(u0,attempts)
+   if !isempty(attempts) && haskey(attempts[end], "Omega") && haskey(attempts[end], "projected_gradient_inf")
+    omega = Float64(attempts[end]["Omega"]); g = Float64(attempts[end]["projected_gradient_inf"])
+   else
+    n_u, nw_u = size(u[1]); nk_u = length(u)
+    ws_s = build_spread_workspace(K, n_u, nw_u)
+    omega, g = _omega_and_projected_gradient(ws_s, Array{ComplexF64,3}(undef, n_u, nw_u, nk_u), Array{ComplexF64,3}(undef, n_u, nw_u, nk_u), K, u; spread_form=spread_form)
+   end
    good=isfinite(g)&&isfinite(omega)&&g<=g_tol
    record["gradient_inf"]=g;record["Omega"]=omega
    record["state"]=good ? "converged" : "unconverged"
