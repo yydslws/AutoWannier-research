@@ -5,7 +5,129 @@ using ..scdm_utils: construct_linear_map, s_orthonormal_eigenpairs
 
 function bloch_sparse(blocks, k)
     a = sum(cis(2π * dot(k, r)) * v for (r, v) in blocks)
-    return (a + a') / 2
+    return SparseMatrixCSC{ComplexF64,Int}((a + a') / 2)
+end
+
+function _nf_is_trim_k(k; atol::Float64=1e-9)
+    return all(x -> abs(2.0 * Float64(x) - round(2.0 * Float64(x))) <= atol, k)
+end
+
+function bloch_sparse_real(blocks, k)
+    # Only call when blocks are real and k is TRIM (2k in Z^3, so exp(i 2pi k.R) = +-1)
+    a = sum(Float64(round(cos(2π * dot(k, r)))) * (eltype(v) <: Real ? v : real.(v)) for (r, v) in blocks)
+    return SparseMatrixCSC{Float64,Int}(0.5 .* (a + transpose(a)))
+end
+
+function _nf_is_effectively_real(a::SparseMatrixCSC; atol::Float64=1e-12)
+    eltype(a) <: Real && return true
+    return maximum(x -> abs(imag(x)), nonzeros(a); init=0.0) <= atol
+end
+
+function _nf_is_effectively_real(a::AbstractMatrix; atol::Float64=1e-12)
+    eltype(a) <: Real && return true
+    return maximum(x -> abs(imag(x)), a; init=0.0) <= atol
+end
+
+function _nf_to_real_sym(a::SparseMatrixCSC)
+    ar = eltype(a) <: Real ? SparseMatrixCSC{Float64,Int}(a) :
+         SparseMatrixCSC{Float64,Int}(a.m, a.n, copy(a.colptr), copy(a.rowval), Float64.(real.(a.nzval)))
+    return 0.5 .* (ar + transpose(ar))
+end
+
+function _nf_to_real_sym(a::AbstractMatrix)
+    ar = Float64.(real.(a))
+    return 0.5 .* (ar + transpose(ar))
+end
+
+"""Explicitly verify that both H(k) and S(k) are real AND symmetric (never true for complex SOC/magnetic H(k))."""
+function _nf_is_real_symmetric_hs(h, s; atol_imag::Float64=1e-12, atol_sym::Float64=1e-10)
+    size(h, 1) == size(h, 2) && size(s) == size(h) || return false
+    _nf_is_effectively_real(h; atol=atol_imag) || return false
+    _nf_is_effectively_real(s; atol=atol_imag) || return false
+    hr = h isa SparseMatrixCSC ? (eltype(h) <: Real ? h : SparseMatrixCSC(h.m, h.n, h.colptr, h.rowval, real.(h.nzval))) : real.(h)
+    sr = s isa SparseMatrixCSC ? (eltype(s) <: Real ? s : SparseMatrixCSC(s.m, s.n, s.colptr, s.rowval, real.(s.nzval))) : real.(s)
+    h_scale = max(1.0, norm(hr, Inf))
+    s_scale = max(1.0, norm(sr, Inf))
+    return norm(hr - transpose(hr), Inf) <= atol_sym * h_scale &&
+           norm(sr - transpose(sr), Inf) <= atol_sym * s_scale
+end
+
+function _nf_pardiso_iparm2()
+    v = strip(get(ENV, "AW_PARDISO_IPARM2", "3"))
+    return something(tryparse(Int, v), 3)
+end
+
+function _nf_pardiso_iparm8()
+    # Verified on w003 MKL 2025.0.1: iparm(8)=0 skips redundant iterative refinement when no
+    # perturbed pivots occur (3.6x faster Phase-33 solve, res ~1e-12) and auto-refines on
+    # perturbed pivots; iparm(8)=-1 turns on slow extended-precision accumulation (~9x slower).
+    v = strip(get(ENV, "AW_PARDISO_IPARM8", "0"))
+    return something(tryparse(Int, v), 0)
+end
+
+"""Reusable Phase-11 symbolic analysis pool (separate handles for real -2 and complex -4)."""
+mutable struct PardisoSymbolicEntry
+    ps::Union{Nothing,MKLPardisoSolver}
+    n::Int
+    mtype::Pardiso.MatrixType
+    colptr::Vector{Int}
+    rowval::Vector{Int}
+    peak_bytes::Int
+    analyzed::Bool
+end
+
+PardisoSymbolicEntry(mtype::Pardiso.MatrixType) =
+    PardisoSymbolicEntry(nothing, 0, mtype, Int[], Int[], 0, false)
+
+mutable struct PardisoSymbolicPool
+    real_entry::PardisoSymbolicEntry
+    complex_entry::PardisoSymbolicEntry
+    phase11_count::Int
+    phase11_reused::Int
+end
+
+PardisoSymbolicPool() = PardisoSymbolicPool(
+    PardisoSymbolicEntry(Pardiso.REAL_SYM_INDEF),
+    PardisoSymbolicEntry(Pardiso.COMPLEX_HERM_INDEF),
+    0, 0,
+)
+
+function _release_entry!(e::PardisoSymbolicEntry)
+    if !isnothing(e.ps)
+        try
+            set_phase!(e.ps, Pardiso.RELEASE_ALL)
+            pardiso(e.ps)
+        catch
+        end
+        e.ps = nothing
+        e.n = 0
+        empty!(e.colptr)
+        empty!(e.rowval)
+        e.peak_bytes = 0
+        e.analyzed = false
+    end
+    return nothing
+end
+
+function release!(pool::PardisoSymbolicPool)
+    _release_entry!(pool.real_entry)
+    _release_entry!(pool.complex_entry)
+    return nothing
+end
+
+function _configure_pardiso!(ps::MKLPardisoSolver, mtype::Pardiso.MatrixType;
+                             iparm2::Int=_nf_pardiso_iparm2(),
+                             iparm8::Int=_nf_pardiso_iparm8(),
+                             mkl_threads::Union{Nothing,Int}=nothing)
+    set_matrixtype!(ps, mtype)
+    pardisoinit(ps)
+    fix_iparm!(ps, :N)
+    set_iparm!(ps, 2, iparm2)
+    set_iparm!(ps, 8, iparm8)
+    if !isnothing(mkl_threads) && mkl_threads > 0
+        set_nprocs!(ps, mkl_threads)
+    end
+    return ps
 end
 
 function _sparse_solver_mode(n::Int, nb::Int)
@@ -20,60 +142,214 @@ function _sparse_solver_mode(n::Int, nb::Int)
     end
 end
 
-function near_fermi(h, s, ef, nb; dense=false, tol=1e-11)
+function _dense_blas_threads(n::Int)
+    n < 512 && return BLAS.get_num_threads()
+    env_t = get(ENV, "AW_DENSE_BLAS_THREADS", get(ENV, "MKL_NUM_THREADS", ""))
+    parsed = tryparse(Int, strip(env_t))
+    return !isnothing(parsed) && parsed > 0 ? parsed : Sys.CPU_THREADS
+end
+
+function near_fermi(
+    h, s, ef, nb;
+    dense::Bool=false,
+    tol::Float64=1e-11,
+    sym_pool::Union{Nothing,PardisoSymbolicPool}=nothing,
+    inertia_out::Union{Nothing,Base.RefValue{Int}}=nothing,
+    peak_lu_out::Union{Nothing,Base.RefValue{Int}}=nothing,
+    V0::Union{Nothing,AbstractMatrix}=nothing,
+    stats::Union{Nothing,Dict{String,Any}}=nothing,
+    mkl_threads::Union{Nothing,Int}=nothing,
+)
     n = size(h, 1)
+    disable_trim_real = lowercase(strip(get(ENV, "AW_DISABLE_TRIM_REAL", "0"))) in ("1", "true", "yes")
+    real_sym = !disable_trim_real && _nf_is_real_symmetric_hs(h, s)
+
     if dense
         1 <= nb <= n || error("Invalid number of interior eigenpairs")
-        f = eigen(Hermitian(Matrix(h)), Hermitian(Matrix(s)))
-        nb == n && return f.values, f.vectors
-        ids = sort(partialsortperm(abs.(f.values .- ef), 1:nb))
-        return f.values[ids], f.vectors[:, ids]
+        prev_blas = BLAS.get_num_threads()
+        target_blas = _dense_blas_threads(n)
+        if target_blas != prev_blas
+            BLAS.set_num_threads(target_blas)
+        end
+        try
+            f = if real_sym
+                eigen(Symmetric(Matrix(_nf_to_real_sym(h))), Symmetric(Matrix(_nf_to_real_sym(s))))
+            else
+                eigen(Hermitian(Matrix{ComplexF64}(h)), Hermitian(Matrix{ComplexF64}(s)))
+            end
+            if !isnothing(inertia_out)
+                inertia_out[] = count(<(Float64(ef)), f.values)
+            end
+            if !isnothing(stats)
+                stats["backend"] = real_sym ? "dense_dsygvd" : "dense_zhegvd"
+                stats["is_real"] = real_sym
+            end
+            if nb == n
+                return Vector{Float64}(f.values), Matrix{ComplexF64}(f.vectors)
+            end
+            ids = sort(partialsortperm(abs.(f.values .- ef), 1:nb))
+            return Vector{Float64}(f.values[ids]), Matrix{ComplexF64}(f.vectors[:, ids])
+        finally
+            if BLAS.get_num_threads() != prev_blas
+                BLAS.set_num_threads(prev_blas)
+            end
+        end
     end
+
     1 <= nb < n - 1 || error("Invalid number of interior eigenpairs")
-    A = h - ef * s
-    ps = MKLPardisoSolver()
-    set_matrixtype!(ps, Pardiso.COMPLEX_HERM_INDEF)
-    pardisoinit(ps)
-    fix_iparm!(ps, :N)
-    A_pardiso = get_matrix(ps, A, :N)
+
+    if real_sym
+        H_use = _nf_to_real_sym(h)
+        S_use = _nf_to_real_sym(s)
+        A = H_use - Float64(ef) * S_use
+        mtype = Pardiso.REAL_SYM_INDEF
+        T = Float64
+    else
+        H_use = h isa SparseMatrixCSC{ComplexF64,Int} ? h : SparseMatrixCSC{ComplexF64,Int}(h)
+        S_use = s isa SparseMatrixCSC{ComplexF64,Int} ? s : SparseMatrixCSC{ComplexF64,Int}(s)
+        A = H_use - ComplexF64(ef) * S_use
+        mtype = Pardiso.COMPLEX_HERM_INDEF
+        T = ComplexF64
+    end
+
+    own_ps = isnothing(sym_pool)
+    local ps::MKLPardisoSolver
+    local A_pardiso
+    reused_p11 = false
+    t_p11 = 0.0
+    t_p22 = 0.0
+
+    prev_blas_fact = BLAS.get_num_threads()
+    if prev_blas_fact > 1
+        BLAS.set_num_threads(1)
+    end
     try
-        b0 = zeros(ComplexF64, n)
-        set_phase!(ps, Pardiso.ANALYSIS_NUM_FACT)
-        pardiso(ps, A_pardiso, b0)
+        b0 = zeros(T, n)
+        if own_ps
+            ps = MKLPardisoSolver()
+            _configure_pardiso!(ps, mtype; mkl_threads=mkl_threads)
+            A_pardiso = get_matrix(ps, A, :N)
+            t_p11 = @elapsed begin
+                set_phase!(ps, Pardiso.ANALYSIS)
+                pardiso(ps, A_pardiso, b0)
+            end
+            t_p22 = @elapsed begin
+                set_phase!(ps, Pardiso.NUM_FACT)
+                pardiso(ps, A_pardiso, b0)
+            end
+        else
+            entry = real_sym ? sym_pool.real_entry : sym_pool.complex_entry
+            can_check = entry.analyzed && !isnothing(entry.ps) && entry.n == n && entry.mtype == mtype
+            ps = can_check ? entry.ps : _configure_pardiso!(MKLPardisoSolver(), mtype; mkl_threads=mkl_threads)
+            A_pardiso = get_matrix(ps, A, :N)
+            if can_check && (A_pardiso.colptr == entry.colptr) && (A_pardiso.rowval == entry.rowval)
+                reused_p11 = true
+                sym_pool.phase11_reused += 1
+                if !isnothing(mkl_threads) && mkl_threads > 0
+                    set_nprocs!(ps, mkl_threads)
+                end
+                t_p22 = @elapsed begin
+                    set_phase!(ps, Pardiso.NUM_FACT)
+                    pardiso(ps, A_pardiso, b0)
+                end
+            else
+                if can_check
+                    _release_entry!(entry)
+                    ps = _configure_pardiso!(MKLPardisoSolver(), mtype; mkl_threads=mkl_threads)
+                    A_pardiso = get_matrix(ps, A, :N)
+                end
+                t_p11 = @elapsed begin
+                    set_phase!(ps, Pardiso.ANALYSIS)
+                    pardiso(ps, A_pardiso, b0)
+                end
+                t_p22 = @elapsed begin
+                    set_phase!(ps, Pardiso.NUM_FACT)
+                    pardiso(ps, A_pardiso, b0)
+                end
+                entry.ps = ps
+                entry.n = n
+                entry.mtype = mtype
+                entry.colptr = copy(A_pardiso.colptr)
+                entry.rowval = copy(A_pardiso.rowval)
+                entry.analyzed = true
+                sym_pool.phase11_count += 1
+            end
+        end
+
+        lu_peak_kb = max(Int(get_iparm(ps, 15)), Int(get_iparm(ps, 16)) + Int(get_iparm(ps, 17)))
+        lu_peak_bytes = max(0, lu_peak_kb) * 1024
+        if !own_ps
+            entry = real_sym ? sym_pool.real_entry : sym_pool.complex_entry
+            entry.peak_bytes = max(entry.peak_bytes, lu_peak_bytes)
+        end
+        if !isnothing(peak_lu_out)
+            peak_lu_out[] = lu_peak_bytes
+        end
+
+        # Free exact inertia from REAL_SYM_INDEF factorization at TRIM/real k-points!
+        if real_sym && !isnothing(inertia_out)
+            neg = Int(get_iparm(ps, 23))
+            pos = Int(get_iparm(ps, 22))
+            if neg + pos == n
+                inertia_out[] = neg
+            end
+        end
+
+        if !isnothing(stats)
+            stats["is_real"] = real_sym
+            stats["mtype"] = Int(mtype)
+            stats["reused_phase11"] = reused_p11
+            stats["t_phase11"] = t_p11
+            stats["t_phase22"] = t_p22
+            stats["lu_peak_bytes"] = lu_peak_bytes
+            stats["perturbed_pivots"] = Int(get_iparm(ps, 14))
+        end
 
         if _sparse_solver_mode(n, nb) == :block_krylov
-            e_bks, c_bks, ok, res_bks = block_krylov_schur_si(h, s, ps, A_pardiso, Float64(ef), nb; residual_tol=1e-7)
+            e_bks, c_bks, ok, res_bks = block_krylov_schur_si(
+                H_use, S_use, ps, A_pardiso, Float64(ef), nb;
+                residual_tol=1e-7, V0=V0, stats=stats,
+            )
             if ok
-                return e_bks, c_bks
+                return Vector{Float64}(e_bks), Matrix{ComplexF64}(c_bks)
             end
             @warn "Block Krylov-Schur did not reach 1e-7 residual (got $res_bks); falling back to Arpack on same LU factorization"
         end
 
-        op = LinearMap{ComplexF64}(
+        op = LinearMap{T}(
             (y, x) -> begin
                 set_phase!(ps, Pardiso.SOLVE_ITERATIVE_REFINE)
-                pardiso(ps, y, A_pardiso, s * x)
+                pardiso(ps, y, A_pardiso, S_use * x)
             end,
             n;
             ismutating=true,
         )
         d, x, nconv = eigs(op; nev=nb, which=:LM, tol=tol, maxiter=2000)
         nconv == nb || error("Only $nconv of $nb eigenpairs converged")
-        e, c = s_orthonormal_eigenpairs(real.(inv.(d)) .+ ef, x, s)
-        sc = s * c
-        defect = h * c - sc * Diagonal(e)
+        e, c = s_orthonormal_eigenpairs(real.(inv.(d)) .+ Float64(ef), Matrix{ComplexF64}(x), S_use)
+        sc = S_use * c
+        defect = H_use * c - sc * Diagonal(e)
         residual = maximum(norm(view(defect, :, i)) / max(norm(view(sc, :, i)), eps()) for i in eachindex(e))
         residual < 1e-7 || error("Interior eigenpair residual $residual eV")
         return e, c
     finally
-        set_phase!(ps, Pardiso.RELEASE_ALL)
-        pardiso(ps)
+        if BLAS.get_num_threads() != prev_blas_fact
+            BLAS.set_num_threads(prev_blas_fact)
+        end
+        if own_ps && @isdefined(ps)
+            set_phase!(ps, Pardiso.RELEASE_ALL)
+            pardiso(ps)
+        end
     end
 end
 
 # A request directory is unique to one batch. Array workers read the same immutable request.
-function shard_request(deeph, ks, ef, nb)
-    return Dict("input" => realpath(deeph), "points" => collect(eachcol(ks)), "ef" => ef, "nb" => nb)
+function shard_request(deeph, ks, ef, nb; channel=nothing)
+    req = Dict{String,Any}("input" => realpath(deeph), "points" => collect(eachcol(ks)), "ef" => ef, "nb" => nb)
+    if !isnothing(channel) && !isempty(string(channel))
+        req["spin_channel"] = string(channel)
+    end
+    return req
 end
 
 function local_shards(dir, request, workers, cpus; cache=nothing)
@@ -81,11 +357,20 @@ function local_shards(dir, request, workers, cpus; cache=nothing)
     open(io -> JSON.print(io, request), path, "w")
     cache_env = isnothing(cache) ? "" : abspath(cache)
     solver = joinpath(@__DIR__, "../experiments/sparse-m0/kworker.jl")
-    threads = string(max(1, cpus ÷ workers))
+    mkl_t = max(1, cpus ÷ workers)
+    julia_t = min(mkl_t, 8)
+    threads_s = string(mkl_t)
     @sync for id in 1:workers
         indices = collect(id:workers:length(request["points"]))
-        cmd = `$(Base.julia_cmd()) --project=$(dirname(Base.active_project())) $solver $path $indices`
-        @async Base.run(addenv(cmd, "AW_WORKER_CACHE" => cache_env, "MKL_NUM_THREADS" => threads, "OPENBLAS_NUM_THREADS" => threads, "OMP_NUM_THREADS" => threads))
+        isempty(indices) && continue
+        cmd = `$(Base.julia_cmd()) -t $julia_t --project=$(dirname(Base.active_project())) $solver $path $indices`
+        # Keep OPENBLAS_NUM_THREADS=1 to prevent OpenBLAS spin contention with MKL Pardiso OpenMP threads.
+        @async Base.run(addenv(cmd,
+            "AW_WORKER_CACHE" => cache_env,
+            "MKL_NUM_THREADS" => threads_s,
+            "OMP_NUM_THREADS" => threads_s,
+            "OPENBLAS_NUM_THREADS" => "1",
+        ))
     end
 end
 
@@ -100,60 +385,187 @@ function read_shards(dir, request)
     end
 end
 
-struct LazyBlochS <: AbstractVector{SparseMatrixCSC{ComplexF64,Int}}
-    S_R::Dict{Vector{Int}, SparseMatrixCSC{ComplexF64,Int}}
+struct LazyBlochS{M<:SparseMatrixCSC} <: AbstractVector{SparseMatrixCSC{ComplexF64,Int}}
+    S_R::Dict{Vector{Int}, M}
     ks::Matrix{Float64}
 end
 Base.size(L::LazyBlochS) = (size(L.ks, 2),)
 Base.getindex(L::LazyBlochS, i::Int) = bloch_sparse(L.S_R, L.ks[:, i])
 
+function _choose_packed_workers(n::Int, n_missing_unique::Int, cpus::Int, budget::Int,
+                                est_worker_bytes::Int, max_k_workers::Int)
+    (n_missing_unique < 2 || cpus < 2 || est_worker_bytes <= 0) && return 1
+    mem_workers = max(1, floor(Int, 0.72 * budget / est_worker_bytes))
+    # Ensure each packed worker retains enough MKL threads for fast sparse LU factorization
+    min_threads = n >= 40000 ? 6 : (n >= 10000 ? 4 : 2)
+    cpu_workers = max(1, cpus ÷ min_threads)
+    # Cap concurrency on very large systems to avoid memory-bandwidth saturation
+    bw_cap = n >= 40000 ? 3 : (n >= 10000 ? 4 : cpus)
+    return min(mem_workers, cpu_workers, bw_cap, max_k_workers, n_missing_unique)
+end
+
 function prepare_interior(config, H_R, S_R, B, pos, deeph, ks, mesh, build_neighbors)
-    ef = config["fermi_level"]
-    nb = get(config, "num_band", 32)
+    ef = Float64(config["fermi_level"])
+    nb = Int(get(config, "num_band", 32))
     dense = config["eigensolver"] == "dense_interior"
     channel = get(config, "spin_channel", nothing)
     trs = is_real_hs(H_R, S_R)
-    E = Vector{Float64}[]
-    C = Matrix{ComplexF64}[]
-    peaks = Int[]
+    nk = size(ks, 2)
+    E = Vector{Vector{Float64}}(undef, nk)
+    C = Vector{Matrix{ComplexF64}}(undef, nk)
+    peaks = Vector{Int}(undef, nk)
     cpus = Int(get(config, "node_cpus", 24))
-    peak = get(config, "single_k_peak_bytes", nothing)
-    budget = get(config, "node_memory_bytes", 93 * 2^30)
-    workers = isnothing(peak) ? 1 : min(cpus, get(config, "max_k_workers", cpus), size(ks, 2), max(1, floor(Int, 0.8 * budget / peak)))
+    peak_cfg = get(config, "single_k_peak_bytes", nothing)
+    budget = Int(get(config, "node_memory_bytes", 93 * 2^30))
+    max_k_workers = Int(get(config, "max_k_workers", cpus))
     shards = get(config, "k_shard_dir", get(ENV, "AW_K_SHARDS", nothing))
     cache = get(config, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
     directory = eigen_cache_directory(cache, deeph; channel)
     n = size(first(values(H_R)), 1)
     lazy_s = n > 4096
-    S_eager = SparseMatrixCSC{ComplexF64,Int}[]
+    S_eager = lazy_s ? SparseMatrixCSC{ComplexF64,Int}[] : Vector{SparseMatrixCSC{ComplexF64,Int}}(undef, nk)
+    use_warmstart = Bool(get(config, "bks_warmstart", lowercase(strip(get(ENV, "AW_BKS_WARMSTART", "0"))) in ("1", "true", "yes")))
+    disable_packing = lowercase(strip(get(ENV, "AW_DISABLE_K_PACKING", "0"))) in ("1", "true", "yes")
+
     isdefined(Main, :RunTiming) && Main.RunTiming.phase!("k_solve")
     solve_seconds = @elapsed begin
-        if !dense && (shards !== nothing || (n <= 20000 && workers > 1))
-            request = shard_request(deeph, ks, ef, nb)
-            results = if shards !== nothing
-                read_shards(shards, request)
-            else
-                mktempdir() do dir
-                    local_shards(dir, request, workers, cpus; cache)
-                    read_shards(dir, request)
-                end
-            end
+        if !dense && shards !== nothing
+            request = shard_request(deeph, ks, ef, nb; channel=channel)
+            results = read_shards(shards, request)
             for (idx, (e, c, peak_bytes)) in enumerate(results)
-                push!(E, e); push!(C, c); push!(peaks, peak_bytes)
-                lazy_s || push!(S_eager, bloch_sparse(S_R, ks[:, idx]))
+                E[idx] = e; C[idx] = c; peaks[idx] = peak_bytes
+                lazy_s || (S_eager[idx] = bloch_sparse(S_R, ks[:, idx]))
             end
         else
-            for k in eachcol(ks)
-                s_local = lazy_s ? nothing : bloch_sparse(S_R, k)
-                # Lazy H(k) & S(k) assembly: skip sparse Bloch assembly completely on cache hit for large n.
-                e, c = cached_eigenpairs(directory, k, ef, nb, dense; trs) do
-                    s_use = isnothing(s_local) ? bloch_sparse(S_R, k) : s_local
-                    h = bloch_sparse(H_R, k)
-                    near_fermi(h, s_use, ef, nb; dense)
+            # Identify irreducible unique k-points (fold TRS k <-> -k before solving or packing!)
+            # and check which ones are cache misses.
+            canonical_owner = Dict{NTuple{3,Int64}, Int}()
+            solve_order = Int[]
+            trs_partner_of = Dict{Int, Int}()
+            for ik in 1:nk
+                kn = _normalize_k(ks[:, ik])
+                ki = _k_ints(kn)
+                if trs
+                    kn_neg = _trs_k(kn)
+                    ki_neg = _k_ints(kn_neg)
+                    if ki != ki_neg && haskey(canonical_owner, ki_neg)
+                        trs_partner_of[ik] = canonical_owner[ki_neg]
+                        continue
+                    end
                 end
-                push!(E, e); push!(C, c)
-                lazy_s || push!(S_eager, s_local)
-                push!(peaks, Sys.maxrss())
+                canonical_owner[ki] = ik
+                push!(solve_order, ik)
+            end
+
+            # Partition unique k-points into cache hits vs cache misses.
+            miss_unique = Int[]
+            hit_unique = Int[]
+            for ik in solve_order
+                st = probe_eigenpair(directory, ks[:, ik], ef, nb, dense; trs=trs)
+                if st in (:exact, :trs, :superset, :superset_trs)
+                    push!(hit_unique, ik)
+                else
+                    push!(miss_unique, ik)
+                end
+            end
+
+            # Load cache hits immediately.
+            for ik in hit_unique
+                k = ks[:, ik]
+                e, c = cached_eigenpairs(directory, k, ef, nb, dense; trs=trs) do
+                    error("Unexpected cache miss after probe")
+                end
+                E[ik] = e; C[ik] = c; peaks[ik] = Sys.maxrss()
+                lazy_s || (S_eager[ik] = bloch_sparse(S_R, k))
+            end
+
+            sym_pool = PardisoSymbolicPool()
+            try
+                # Helper to solve a single k-point in-process with Phase-11 symbolic reuse + TRIM real solver + free TRIM inertia!
+                function _solve_inproc!(ik::Int; V0_in=nothing)
+                    k = ks[:, ik]
+                    s_local = lazy_s ? nothing : bloch_sparse(S_R, k)
+                    inertia_ref = Ref(-1)
+                    lu_peak_ref = Ref(0)
+                    e, c = cached_eigenpairs(directory, k, ef, nb, dense; trs=trs) do
+                        use_real_asm = trs && _nf_is_trim_k(k)
+                        if use_real_asm
+                            s_use = bloch_sparse_real(S_R, k)
+                            h_use = bloch_sparse_real(H_R, k)
+                            near_fermi(h_use, s_use, ef, nb; dense=dense, sym_pool=sym_pool,
+                                       inertia_out=inertia_ref, peak_lu_out=lu_peak_ref, V0=V0_in)
+                        else
+                            s_use = isnothing(s_local) ? bloch_sparse(S_R, k) : s_local
+                            h_use = bloch_sparse(H_R, k)
+                            near_fermi(h_use, s_use, ef, nb; dense=dense, sym_pool=sym_pool,
+                                       inertia_out=inertia_ref, peak_lu_out=lu_peak_ref, V0=V0_in)
+                        end
+                    end
+                    if inertia_ref[] >= 0 && !isnothing(directory)
+                        cached_inertia(() -> inertia_ref[], directory, k, ef; trs=trs)
+                    end
+                    E[ik] = e; C[ik] = c; peaks[ik] = Sys.maxrss()
+                    lazy_s || (S_eager[ik] = s_local)
+                    return lu_peak_ref[], (trs && _nf_is_trim_k(k))
+                end
+
+                # Decide whether memory-aware multi-k node packing is beneficial & safe for remaining misses.
+                remaining = copy(miss_unique)
+                if !dense && !disable_packing && length(remaining) >= 2 && (n >= 4096 || !isnothing(peak_cfg))
+                    est_worker_bytes = if !isnothing(peak_cfg)
+                        Int(peak_cfg)
+                    else
+                        # Solve 1 probe k-point (preferring TRIM Gamma so its inertia is cached for free!)
+                        # to obtain an exact MKL Pardiso LU peak-memory measurement before packing.
+                        probe_pos = something(findfirst(ik -> _nf_is_trim_k(ks[:, ik]), remaining), 1)
+                        probe_ik = popat!(remaining, probe_pos)
+                        rss_before = Sys.maxrss()
+                        lu_bytes, was_real = _solve_inproc!(probe_ik)
+                        # Complex non-TRIM LU takes ~1.8-2.0x real TRIM LU peak memory.
+                        est_complex_lu = was_real ? 2 * lu_bytes : lu_bytes
+                        # Base per-worker process memory (~RSS of loaded H_R/S_R + Julia runtime + safety margin).
+                        base_bytes = max(rss_before, 512 * 2^20)
+                        round(Int, 1.15 * (base_bytes + est_complex_lu))
+                    end
+
+                    workers = _choose_packed_workers(n, length(remaining), cpus, budget, est_worker_bytes, max_k_workers)
+                    # Only launch subprocess workers when >= 2 workers fit AND enough work amortizes worker startup.
+                    if workers >= 2 && (length(remaining) >= workers) && (n >= 8000 || !isnothing(peak_cfg))
+                        # Release parent symbolic pool before spawning packed workers so RAM stays minimal!
+                        release!(sym_pool)
+                        ks_sub = ks[:, remaining]
+                        request = shard_request(deeph, ks_sub, ef, nb; channel=channel)
+                        results = mktempdir() do dir
+                            local_shards(dir, request, workers, cpus; cache=cache)
+                            read_shards(dir, request)
+                        end
+                        for (pos_i, ik) in enumerate(remaining)
+                            e, c, peak_bytes = results[pos_i]
+                            E[ik] = e; C[ik] = c; peaks[ik] = peak_bytes
+                            lazy_s || (S_eager[ik] = bloch_sparse(S_R, ks[:, ik]))
+                        end
+                        empty!(remaining)
+                    end
+                end
+
+                # Solve any remaining unique k-points in-process with Phase-11 symbolic reuse
+                # (and optional adjacent-k BKS warm start).
+                prev_c = nothing
+                for ik in remaining
+                    V0_in = (use_warmstart && !dense) ? prev_c : nothing
+                    _solve_inproc!(ik; V0_in=V0_in)
+                    prev_c = C[ik]
+                end
+
+                # Populate TRS partners (-k -> conj(C(k)), same E(k)) at zero solve cost!
+                for (ik, owner_ik) in trs_partner_of
+                    E[ik] = copy(E[owner_ik])
+                    C[ik] = conj.(C[owner_ik])
+                    peaks[ik] = peaks[owner_ik]
+                    lazy_s || (S_eager[ik] = bloch_sparse(S_R, ks[:, ik]))
+                end
+            finally
+                release!(sym_pool)
             end
         end
     end

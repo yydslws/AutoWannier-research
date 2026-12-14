@@ -411,47 +411,76 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     ref_target = Vector{Vector{Float64}}(undef, length(points))
     ref_ef2 = Vector{Vector{Float64}}(undef, length(points))
     ref_full = Vector{Vector{Float64}}(undef, length(points))
-    for (idx, k) in enumerate(points)
-        H_box = Ref{Any}(nothing)
-        S_box = Ref{Any}(nothing)
-        function get_hs()
-            if isnothing(H_box[])
-                H_box[] = job.bloch_sparse(d.H, k)
-                S_box[] = job.bloch_sparse(d.S, k)
-            end
-            return H_box[], S_box[]
-        end
-        solve(nb) = job.cached_eigenpairs(directory, k, ef, nb, dense; trs) do
-            H, S = get_hs()
-            job.near_fermi(H, S, ef, nb; dense)
-        end
-        if !isnothing(wlo)
-            nb_max = (dense && d.n <= 256) ? d.n : cfg["num_band"]
-            hit = job.find_bracketing_eigenpairs(directory, k, ef, r_br, dense; trs)
-            if !isnothing(hit)
-                e = hit[1]
-            else
-                nb = (dense && d.n <= 256) ? d.n : min(32, nb_max)
-                e, _ = solve(nb)
-                while !brackets(e, k, get_hs) && nb < nb_max
-                    nb = min(2nb, nb_max)
-                    e, _ = solve(nb)
+    sym_pool = job.PardisoSymbolicPool()
+    try
+        for (idx, k) in enumerate(points)
+            H_box = Ref{Any}(nothing)
+            S_box = Ref{Any}(nothing)
+            function get_hs()
+                if isnothing(H_box[])
+                    H_box[] = job.bloch_sparse(d.H, k)
+                    S_box[] = job.bloch_sparse(d.S, k)
                 end
+                return H_box[], S_box[]
             end
-            brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
-            ref_target[idx] = filter(x -> wlo <= x <= whi, e)
-        else
-            nb_ref = (dense && d.n <= 256) ? d.n : cfg["num_band"]
-            e, _ = solve(nb_ref)
-            below_k = job.cached_inertia(directory, k, ef; trs) do
-                H, S = get_hs()
-                occupied_below(H, S, ef)
+            function solve(nb)
+                inertia_ref = Ref(-1)
+                res = job.cached_eigenpairs(directory, k, ef, nb, dense; trs) do
+                    if !dense && trs && job._nf_is_trim_k(k)
+                        H_r = job.bloch_sparse_real(d.H, k)
+                        S_r = job.bloch_sparse_real(d.S, k)
+                        job.near_fermi(H_r, S_r, ef, nb; dense=false, sym_pool=sym_pool, inertia_out=inertia_ref)
+                    else
+                        H, S = get_hs()
+                        job.near_fermi(H, S, ef, nb; dense=dense, sym_pool=sym_pool, inertia_out=inertia_ref)
+                    end
+                end
+                if inertia_ref[] >= 0 && !isnothing(directory)
+                    job.cached_inertia(() -> inertia_ref[], directory, k, ef; trs=trs)
+                end
+                return res
             end
-            offset = below_k - count(<(ef), e)
-            ref_target[idx] = e[cfg["selection"]["bands"] .- offset]
+            if !isnothing(wlo)
+                nb_max = (dense && d.n <= 256) ? d.n : cfg["num_band"]
+                hit = job.find_bracketing_eigenpairs(directory, k, ef, r_br, dense; trs)
+                if !isnothing(hit)
+                    e = hit[1]
+                else
+                    nb = (dense && d.n <= 256) ? d.n : min(32, nb_max)
+                    e, _ = solve(nb)
+                    while !brackets(e, k, get_hs) && nb < nb_max
+                        nb = min(2nb, nb_max)
+                        e, _ = solve(nb)
+                    end
+                end
+                brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
+                ref_target[idx] = filter(x -> wlo <= x <= whi, e)
+            else
+                nb_ref = (dense && d.n <= 256) ? d.n : cfg["num_band"]
+                e, _ = solve(nb_ref)
+            end
+            ref_ef2[idx] = filter(x -> (true_ef - 2.0) <= x <= (true_ef + 2.0), e)
+            ref_full[idx] = collect(Float64, e)
         end
-        ref_ef2[idx] = filter(x -> (true_ef - 2.0) <= x <= (true_ef + 2.0), e)
-        ref_full[idx] = collect(Float64, e)
+        if isnothing(wlo) && !isempty(points)
+            ks_val = reduce(hcat, [Float64.(collect(k)) for k in points])
+            below_val = if all(e -> length(e) == d.n, ref_full)
+                [count(<(ef), e) for e in ref_full]
+            else
+                occupied_below_all(
+                    d.H, d.S, ks_val, ref_full, ef;
+                    bloch_fn=job.bloch_sparse,
+                    cached_inertia_fn=(solve_k, k, e_val) -> job.cached_inertia(solve_k, directory, k, e_val; trs=trs),
+                    store_inertia_fn=(k, e_val, val) -> isnothing(directory) ? nothing : job.cached_inertia(() -> val, directory, k, e_val; trs=trs),
+                )
+            end
+            for idx in eachindex(points)
+                offset = below_val[idx] - count(<(ef), ref_full[idx])
+                ref_target[idx] = ref_full[idx][cfg["selection"]["bands"] .- offset]
+            end
+        end
+    finally
+        job.release!(sym_pool)
     end
     return ref_target, ref_ef2, ref_full
 end
@@ -928,9 +957,13 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
         below = [count(<(ef), e) for e in data.E]
     else
         inertia_seconds = @elapsed begin
-            below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
-                occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef)
-            end for ik in 1:nk]
+            below = occupied_below_all(
+                d.H, d.S, data.ks, data.E, ef;
+                S_list=data.S,
+                bloch_fn=job.bloch_sparse,
+                cached_inertia_fn=(solve_k, k, e_val) -> job.cached_inertia(solve_k, directory, k, e_val; trs=trs),
+                store_inertia_fn=(k, e_val, val) -> isnothing(directory) ? nothing : job.cached_inertia(() -> val, directory, k, e_val; trs=trs),
+            )
         end
     end
     offsets = below .- [count(<(ef), e) for e in data.E]
@@ -1240,7 +1273,7 @@ function build(pre_in, out, cli, report, state)
             params["kmesh"] = recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n)
             sources["kmesh"] = "controller"
         end
-        backend = resolve_eigensolver_backend(opts, d.n)
+        backend = resolve_eigensolver_backend(opts, d.n; H_R=d.H)
         if !haskey(opts, "num_band") && backend == "dense_interior" && d.n <= 256
             # Dense LAPACK already computes all d.n eigenpairs; keeping all bands preserves exact
             # global band-index alignment across k-points (prevents near_fermi offset shifts from
