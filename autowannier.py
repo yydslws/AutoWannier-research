@@ -56,6 +56,26 @@ def git_commit():
 
 
 def run(args):
+    if getattr(args, 'spin', None) == 'both':
+        base_out = Path(args.scdm_dir)
+        base_out.mkdir(parents=True, exist_ok=True)
+        rcs = {}
+        for ch, sub in (('up', 'spin_up'), ('dn', 'spin_dn')):
+            ch_args = argparse.Namespace(**vars(args))
+            ch_args.spin = ch
+            ch_args.scdm_dir = str(base_out / sub)
+            rcs[ch] = run(ch_args)
+        summary = {
+            'spin_mode': 'collinear',
+            'spin_channel': 'both',
+            'channels': {
+                'up': {'dir': 'spin_up', 'returncode': rcs['up']},
+                'dn': {'dir': 'spin_dn', 'returncode': rcs['dn']},
+            },
+            'status': 'passed' if (rcs['up'] == 0 and rcs['dn'] == 0) else 'failed',
+        }
+        (base_out / 'collinear_summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+        return 0 if (rcs['up'] == 0 and rcs['dn'] == 0) else 1
     config = json.loads(Path(args.config).read_text())
     stages, normalized = stages_for(config)
     columns = config.get('chosen_orbitals')
@@ -81,6 +101,8 @@ def run(args):
             cfg['save_w_ao'] = bool(args.save_w_ao)
         if getattr(args, 'benchmark_external', False):
             cfg['benchmark_external'] = True
+        if getattr(args, 'spin', None) in ('up', 'dn'):
+            cfg['spin_channel'] = args.spin
         if stage == 'anchor' and args.anchor == 'search' and normalized['selection_rule'] != 'c2' and 'anchor_point' not in config:
             # Without this the anchor job silently falls back to Gamma and the
             # find_valid_anchors result is unused. c2 reads selection.json itself.
@@ -172,6 +194,8 @@ def main(argv=None):
                    help='omit W_AO.h5 materialization')
     r.add_argument('--benchmark-external', dest='benchmark_external', action='store_true', default=False,
                    help='run external wannier90.x SMV / Wannier.jl benchmark baselines')
+    r.add_argument('--spin', dest='spin', choices=['up', 'dn', 'both'], default=None,
+                   help='collinear spin channel: up, dn, or both (builds spin_up/ and spin_dn/)')
     sel = sub.add_parser('select', help='14 candidates, development selection, four seeds, minimum log Omega')
     sel.add_argument('--config', required=True, help='target (offset/count, orbitals or energy) and optional reference/expanded presets')
     sel.add_argument('--deeph_dir', required=True)

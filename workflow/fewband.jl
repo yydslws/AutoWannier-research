@@ -7,6 +7,10 @@ for file in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_locali
 end
 include("inertia.jl")
 include("fewband_lib.jl")
+include(joinpath(@__DIR__, "fewband_score.jl"))
+include(joinpath(@__DIR__, "fermi_level.jl"))
+include(joinpath(@__DIR__, "physical_predicates.jl"))
+include(joinpath(@__DIR__, "mdr_ws.jl"))
 include("w90_bridge.jl")
 include("reconstruct_w_ao.jl")
 include("spin_mode.jl")
@@ -15,6 +19,10 @@ include(joinpath(@__DIR__, "solver_backend.jl"))
 include(joinpath(@__DIR__, "dock_bridge.jl"))
 include(joinpath(@__DIR__, "pdwf_shells.jl"))
 using .FewbandLib
+using .FewbandScore
+using .FermiLevel
+import .PhysicalPredicates
+using .GatedMDR
 const job = job_scdm_entanglement
 
 function _bloch_pos_sparse(blocks::Dict{Vector{Int}, <:SparseMatrixCSC}, k)
@@ -706,7 +714,7 @@ end
 """Compute dominant atomic-orbital shell character (Lowdin |S^{1/2} c|^2) of the worst-error
 validation target state so automated diagnostic/agent tuners know which shell is missing."""
 function _worst_band_ao_character(pre::AbstractString, d, worst_states; isspinful::Bool=false)
-    (isempty(worst_states) || d.n > 512) && return nothing
+    (isempty(worst_states) || !PhysicalPredicates.use_dense_eigensolver(d.H, d.n; min_dense_n=512)) && return nothing
     try
         ws = first(worst_states)
         k = Float64.(ws["k_frac"])
@@ -1318,8 +1326,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
     open(io -> JSON.print(io, (; points=vec(points), ref, ef, true_ef, hw, window=win_json, ref_ef2, ref_full,
                                 evaluation_set="selection", evaluation=get(opts, "evaluation", Dict()))), joinpath(dir, "reference.json"), "w")
-    run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $dir`)
-    metrics = JSON.parsefile(joinpath(dir, "metrics.json"))
+    metrics = FewbandScore.score_directory(dir, "wannier90_hr.dat"; write_metrics=true)
     metrics["num_wann"] = nw
     metrics["effective_nb"] = length(use_data.E[1])
     metrics["nk"] = length(use_data.E)
@@ -1681,16 +1688,45 @@ function build(pre_in, out, cli, report, state)
         is_nc_mag = (spin == "noncollinear_magnetic")
         report["trs_breaking_max_eV"] = isspinful ? trs_breaking_norm(d) : 0.0
         spec = target_spec(opts; auto_target=cli.auto_target)
+        ef = get(opts, "fermi_energy_eV", d.fermi_energy_eV)
+        if isnothing(ef)
+            # Physics-validated Auto-Ef via FermiLevel (never silently defaults to 0.0 eV!)
+            meta_ef = FermiLevel.read_metadata_physics_inputs(pre)
+            ef_nelec = get(opts, "electron_count", meta_ef["electron_count"])
+            ef_charge = get(opts, "charge", meta_ef["charge"])
+            ef_val_map = get(opts, "valence_electrons_per_species", meta_ef["valence_electrons_per_species"])
+            ef_species = get(opts, "species", meta_ef["species"])
+            ef_smear_K = Float64(get(opts, "smearing_K", 300.0))
+            ef_mesh = haskey(opts, "kmesh") ? Int.(opts["kmesh"]) : recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n)
+            ks_ef = kmesh.constructmeshkpts(ef_mesh)
+            kw_ef = fill(1.0 / size(ks_ef, 2), size(ks_ef, 2))
+            ef_res = FermiLevel.determine_fermi_level(
+                d, ks_ef;
+                electron_count=ef_nelec,
+                species=ef_species,
+                valence_electrons_per_species=ef_val_map,
+                charge=ef_charge,
+                spin_mode=spin,
+                kweights=kw_ef,
+                smearing_K=ef_smear_K,
+            )
+            report["auto_fermi"] = FermiLevel.fermi_result_to_dict(ef_res)
+            if ef_res.status === :missing_physics_inputs
+                report["missing_fields"] = ef_res.missing_fields
+                error("[ERR_MISSING_PHYSICS_INPUTS] $(ef_res.message) (set fermi_energy_eV or provide $(join(ef_res.missing_fields, ", ")))")
+            elseif ef_res.status !== :ok
+                error("[ERR_INCONSISTENT_PHYSICS_INPUTS] $(ef_res.message)")
+            end
+            ef = ef_res.ef_eV
+        end
         if spin == "collinear"
-            haskey(opts, "spin_channel") || error("Collinear magnetic input: set spin_channel = \"up\" or \"dn\" and run once per channel")
+            haskey(opts, "spin_channel") || error("Collinear magnetic input: set spin_channel = \"up\", \"dn\", or \"both\" (or pass --spin up|dn|both)")
             if !spec.auto && !(haskey(opts, "target_halfwidth_eV") || haskey(opts, "target_window_eV") || haskey(opts, "target_window_relative_eV") || haskey(opts, "n_valence"))
                 error("Collinear index targets need n_valence = electrons in the chosen channel")
             end
             d = channel_inputs(d, opts["spin_channel"])
             report["spin_channel"] = opts["spin_channel"]
         end
-        ef = get(opts, "fermi_energy_eV", d.fermi_energy_eV)
-        isnothing(ef) && error("Set fermi_energy_eV in wannier.toml")
         win = !isnothing(spec.rel_window) ? (ef + spec.rel_window[1], ef + spec.rel_window[2]) : spec.window
         if !isnothing(win)
             report["target_window_eV"] = [win[1], win[2]]
@@ -1708,7 +1744,26 @@ function build(pre_in, out, cli, report, state)
             sources["kmesh"] = "controller"
         end
         backend = resolve_eigensolver_backend(opts, d.n; H_R=d.H)
-        if !haskey(opts, "num_band") && backend == "dense_interior" && d.n <= 256
+        lat_phys = Matrix{Float64}(2π * inv(d.B)')
+        nnz_H_bloch = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
+        nnz_S_bloch = PhysicalPredicates.bloch_union_nnz(d.S, d.n)
+        p_axes_phys = PhysicalPredicates.detect_periodic_axes(lat_phys, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
+        is_dense_cell = PhysicalPredicates.use_dense_eigensolver(d.n, nnz_H_bloch; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
+        lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_bloch; is_real=false, dim=count(p_axes_phys))
+        ram_budget_gb = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
+        k_worker_cap = PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads())
+        pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
+        report["physical_predicates"] = Dict{String,Any}(
+            "use_dense_eigensolver" => is_dense_cell,
+            "bloch_nnz_H" => nnz_H_bloch,
+            "bloch_nnz_S" => nnz_S_bloch,
+            "lu_memory_gb" => lu_mem_gb,
+            "ram_budget_gb" => ram_budget_gb,
+            "max_concurrent_k_workers" => k_worker_cap,
+            "periodic_axes" => collect(p_axes_phys),
+            "position_operator_mode" => String(pos_op_dec.mode),
+        )
+        if !haskey(opts, "num_band") && backend == "dense_interior" && is_dense_cell
             # Dense LAPACK already computes all d.n eigenpairs; keeping all bands preserves exact
             # global band-index alignment across k-points (prevents near_fermi offset shifts from
             # hiding semi-core gaps or isolated manifolds).
@@ -1740,7 +1795,7 @@ function build(pre_in, out, cli, report, state)
         report["manual_input_overrides"] = manual_audit.input_overrides
         report["manual_input_override_count"] = manual_audit.input_override_count
         mesh = params["kmesh"]
-        scdm_basis = String(get(opts, "scdm_basis", d.n > 4096 ? "mulliken" : "lowdin"))
+        scdm_basis = String(get(opts, "scdm_basis", (!is_dense_cell && lu_mem_gb > 0.25) ? "mulliken" : "lowdin"))
         cfg = Dict{String,Any}("kmesh" => mesh, "num_band" => params["num_band"], "fermi_level" => eff_ef, "eigensolver" => backend,
             "scdm_entanglement" => params["scdm_entanglement_kernel"], "scdm_basis" => scdm_basis, "scdm_anchor" => "optimal",
             "scdm_mu" => eff_ef, "scdm_sigma" => params["scdm_sigma"], "scdm_frozen" => true, "scdm_allow_rank_deficient_init" => (params["subspace_opt_mode"] != "none"),
@@ -2180,7 +2235,7 @@ function build(pre_in, out, cli, report, state)
             # Small cells: build all nw candidates of a phase concurrently (each writes its own directory;
             # k-loops inside keep their own threading). Every candidate is evaluated, so the winner is the
             # best of the phase rather than the first one under tolerance.
-            par = (length(nws) > 1 && !single_direct && d.n <= 256 && Threads.nthreads() > 1 &&
+            par = (length(nws) > 1 && !single_direct && is_dense_cell && k_worker_cap > 1 &&
                    get(opts, "parallel_candidates", true) != false)
             built = Dict{Int,Any}()
             if par
@@ -2271,7 +2326,7 @@ function build(pre_in, out, cli, report, state)
             isempty(cfg_nws) && return false
             passed_any = false
             last_err = nothing
-            par = (length(cfg_nws) > 1 && d.n <= 256 && Threads.nthreads() > 1 &&
+            par = (length(cfg_nws) > 1 && is_dense_cell && k_worker_cap > 1 &&
                    get(opts, "parallel_candidates", true) != false)
             built = Vector{Any}(undef, length(cfg_nws))
             dirs = [joinpath(out, "candidates", "$(phase_tag)-s$(idx)-nw-$(nw_i)") for (idx, (_, nw_i)) in enumerate(cfg_nws)]
@@ -2355,7 +2410,7 @@ function build(pre_in, out, cli, report, state)
         # Phase 2a as a callable so 3D cells can run it before the default SCDM scan.
         function _phase2a_pdwf!()
             # Phase 2a: Complete-shell S-orthogonal PDWF (small/medium spinless, collinear, or non-collinear magnetic cells)
-            if d.n <= 512 && !is_soc_trs
+            if is_dense_cell && !is_soc_trs
               # With exact overlaps the full outer window (no ill-conditioned-virtual cut) is trustworthy and is what
               # transition metals need for an spd model (Fe_up 1.7 meV, nw = 18), while W prefers the cut window
               # (nw = 9: 3.8 meV cut vs 23.7 meV full). Run PDWF on both and let the selection set decide.
@@ -2455,7 +2510,7 @@ function build(pre_in, out, cli, report, state)
         p_axes_1 = report["input_validation"]["periodic_axes"]
         passed = false
         pdwf_done = false
-        if can_auto_recover && d.n <= 512 && !is_soc_trs && count(p_axes_1) == 3 && get(opts, "pdwf_first", true) != false
+        if can_auto_recover && is_dense_cell && !is_soc_trs && count(p_axes_phys) == 3 && get(opts, "pdwf_first", true) != false
             try
                 passed = _phase2a_pdwf!()
             catch err
@@ -2467,7 +2522,7 @@ function build(pre_in, out, cli, report, state)
         # Phase 1: default automated strategy (use fast screening budgets on small-cell multi-candidate scans;
         # easy systems still converge well within 300 iters, while hard metals avoid wasting 10-15 min before recovery)
         cfg_p1 = cfg
-        use_fast_screen = (d.n <= 512 && !is_soc_trs && can_auto_recover &&
+        use_fast_screen = (is_dense_cell && !is_soc_trs && can_auto_recover &&
                            !haskey(opts, "subspace_opt_iters") && !haskey(opts, "subspace_opt_seconds") &&
                            !haskey(opts, "mlwf_iterations") && !haskey(opts, "mlwf_seconds"))
         if use_fast_screen && length(candidates) > 1
@@ -3050,7 +3105,7 @@ function build(pre_in, out, cli, report, state)
                 spin_dft, _ = detect_spin_mode(d_dft_raw)
                 d_dft = spin_dft == "collinear" ? channel_inputs(d_dft_raw, opts["spin_channel"]) : d_dft_raw
                 ef_dft = Float64(something(d_dft.fermi_energy_eV, ef))
-                dense_dft = d_dft.n <= 512
+                dense_dft = PhysicalPredicates.use_dense_eigensolver(d_dft.H, d_dft.n; min_dense_n=512)
                 _, _, dft_full = reference_spectra(d_dft, vec(points), ef_dft, hw, cfg, nothing;
                                                    trs=job.is_real_hs(d_dft.H, d_dft.S), dense=dense_dft,
                                                    win=(ef_dft - 2.0, ef_dft + 2.0), true_ef=ef_dft)
@@ -3125,8 +3180,7 @@ function build(pre_in, out, cli, report, state)
             open(io -> JSON.print(io, (; points=hpts, ref=ho_ref, ef=eff_ef, true_ef=ef, hw, window=win_json,
                                        ref_ef2=ho_ef2, ref_full=ho_full, evaluation_set="holdout",
                                        evaluation=get(opts, "evaluation", Dict()))), joinpath(out, "reference.json"), "w")
-            run(`$(get(ENV, "AW_PYTHON", "python3")) $(joinpath(@__DIR__, "fewband_score.py")) $out`)
-            ho_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
+            ho_metrics = FewbandScore.score_directory(out, "wannier90_hr.dat"; write_metrics=true)
             report["selection_metrics"] = Dict{String,Any}(k => chosen[k] for k in keys(ho_metrics) if haskey(chosen, k))
             merge!(report, ho_metrics)
             report["validation_set_source"] = "holdout_irrational_offset"
@@ -3167,6 +3221,41 @@ function build(pre_in, out, cli, report, state)
         if judge_quality(report, params)[1] != "passed" && haskey(report, "worst_target_states")
             wao = _worst_band_ao_character(pre, d, report["worst_target_states"]; isspinful=isspinful)
             isnothing(wao) || (report["worst_band_ao_character"] = wao)
+        end
+        # Strictly fail-closed GatedMDR interpolation audit (writes wannier90_mdr_hr.dat only when all 4 gates pass)
+        if get(opts, "gated_mdr", true) != false &&
+           isfile(joinpath(out, "wannier90_hr.dat")) &&
+           isfile(joinpath(out, "wannier90_centres.xyz")) &&
+           isfile(joinpath(out, "reference.json"))
+            report["gated_mdr"] = try
+                hr_final = FewbandScore.read_hr_dat(joinpath(out, "wannier90_hr.dat"))
+                ref_final = JSON.parsefile(joinpath(out, "reference.json"))
+                c_final = GatedMDR.read_centres_xyz(joinpath(out, "wannier90_centres.xyz"))
+                smax_v = get(report, "spread_max", nothing)
+                spreads_v = if haskey(report, "spread_per_orbital") && report["spread_per_orbital"] isa AbstractVector
+                    Float64.(report["spread_per_orbital"])
+                elseif !isnothing(smax_v)
+                    fill(Float64(smax_v), hr_final.nw)
+                else
+                    fill(Float64(get(report, "Omega", 0.0)) / max(1, hr_final.nw), hr_final.nw)
+                end
+                mdr_res = GatedMDR.evaluate_gated_mdr(
+                    hr_final.cells, hr_final.weights, hr_final.H_R,
+                    lat_phys, Int.(mesh), c_final, spreads_v, ref_final;
+                    centres_method=get(report, "wannier_centres_method", "marzari_vanderbilt_berry_phase"),
+                    periodic_axes=p_axes_phys,
+                    alpha=Float64(get(opts, "mdr_alpha", 0.25)),
+                )
+                mdr_dict = GatedMDR.gated_mdr_result_to_dict(mdr_res)
+                if mdr_res.accepted
+                    GatedMDR.write_hr_dat(joinpath(out, "wannier90_mdr_hr.dat"),
+                                          mdr_res.cells, mdr_res.weights, mdr_res.H_R)
+                    mdr_dict["mdr_hr_file"] = "wannier90_mdr_hr.dat"
+                end
+                mdr_dict
+            catch err
+                Dict{String,Any}("accepted" => false, "selected_mode" => "standard_ws", "error" => sprint(showerror, err))
+            end
         end
         if haskey(report, "input_vs_dft")
             report["input_vs_dft"]["wannier_fit_rms_meV"] = get(report, "target_rms_meV", nothing)
@@ -3258,6 +3347,147 @@ function build(pre_in, out, cli, report, state)
     end
 end
 
+function _run_collinear_dual_spin(cli)
+    out = cli.out
+    t0 = time()
+    mkpath(dirname(out))
+    stage = mktempdir(dirname(out))
+    dock_tmp = nothing
+    try
+        pre_eff = cli.pre
+        if !isnothing(cli.from_dft)
+            dock_tmp = mktempdir(stage; prefix="dock_convert_")
+            pre_eff = convert_dft_via_dock(cli.pre, cli.from_dft, dock_tmp)
+        end
+        d_full = solver_inputs(pre_eff)
+        spin_mode_full, coupling_full = detect_spin_mode(d_full)
+        if spin_mode_full != "collinear"
+            println(stderr, "[ERR_USAGE] --spin both requires a collinear magnetic input (detected spin_mode='$spin_mode_full', max spin coupling=$coupling_full eV)")
+            return FewbandLib.EXIT_USAGE
+        end
+
+        # Resolve shared Fermi energy once on the full collinear spinful Hamiltonian if missing
+        opts_chk, _, _ = load_options(pre_eff; config_path=cli.config_path)
+        shared_overrides = copy(cli.overrides)
+        if isnothing(get(shared_overrides, "fermi_energy_eV", get(opts_chk, "fermi_energy_eV", d_full.fermi_energy_eV)))
+            meta_ef = FermiLevel.read_metadata_physics_inputs(pre_eff)
+            lat_c = Matrix{Float64}(2π * inv(d_full.B)')
+            p_ax = PhysicalPredicates.detect_periodic_axes(lat_c, collect(keys(d_full.H)); H_R=d_full.H, S_R=d_full.S, n=d_full.n)
+            ef_mesh = haskey(shared_overrides, "kmesh") ? Int.(shared_overrides["kmesh"]) :
+                      (haskey(opts_chk, "kmesh") ? Int.(opts_chk["kmesh"]) : recommend_kmesh(p_ax, d_full.B, d_full.n))
+            ks_ef = kmesh.constructmeshkpts(ef_mesh)
+            kw_ef = fill(1.0 / size(ks_ef, 2), size(ks_ef, 2))
+            ef_res = FermiLevel.determine_fermi_level(
+                d_full, ks_ef;
+                electron_count=get(shared_overrides, "electron_count", get(opts_chk, "electron_count", meta_ef["electron_count"])),
+                species=get(shared_overrides, "species", get(opts_chk, "species", meta_ef["species"])),
+                valence_electrons_per_species=get(shared_overrides, "valence_electrons_per_species", get(opts_chk, "valence_electrons_per_species", meta_ef["valence_electrons_per_species"])),
+                charge=get(shared_overrides, "charge", get(opts_chk, "charge", meta_ef["charge"])),
+                spin_mode="collinear",
+                kweights=kw_ef,
+                smearing_K=Float64(get(shared_overrides, "smearing_K", get(opts_chk, "smearing_K", 300.0))),
+            )
+            if ef_res.status !== :ok
+                err_rep = Dict{String,Any}(
+                    "input" => cli.pre,
+                    "spin_mode" => "collinear",
+                    "spin_channel" => "both",
+                    "status" => "failed",
+                    "error_code" => ef_res.status === :missing_physics_inputs ? "ERR_MISSING_PHYSICS_INPUTS" : "ERR_INCONSISTENT_PHYSICS_INPUTS",
+                    "missing_fields" => ef_res.missing_fields,
+                    "auto_fermi" => FermiLevel.fermi_result_to_dict(ef_res),
+                    "process" => Dict("reason" => ef_res.message),
+                )
+                mkpath(out)
+                open(io -> JSON.print(io, err_rep, 2), joinpath(out, "report.json"), "w")
+                open(io -> JSON.print(io, err_rep, 2), joinpath(out, "collinear_summary.json"), "w")
+                println(stderr, ef_res.message)
+                return FewbandLib.EXIT_FAILED
+            end
+            shared_overrides["fermi_energy_eV"] = ef_res.ef_eV
+        end
+
+        channels_info = Dict{String,Any}()
+        rcs = Dict{String,Int}()
+        for (ch, sub) in (("up", "spin_up"), ("dn", "spin_dn"))
+            ch_dir = joinpath(stage, sub)
+            mkpath(ch_dir)
+            ch_ov = copy(shared_overrides)
+            ch_ov["spin_channel"] = ch
+            ch_cli = merge(cli, (; pre=pre_eff, out=ch_dir, from_dft=nothing, overrides=ch_ov))
+            ch_report = Dict{String,Any}("input" => cli.pre, "software_version" => detect_software_version(ROOT))
+            ch_state = Dict{Symbol,Any}(
+                :params => nothing,
+                :policy_cfg => resolve_output_policy(Dict{String,Any}();
+                    cli_policy=cli.output_policy, cli_keep_cache=cli.keep_cache, cli_keep_temp=cli.keep_temp,
+                    cli_save_w_ao=hasproperty(cli, :save_w_ao) ? cli.save_w_ao : nothing),
+                :external_cache_dir => nothing,
+                :explicit_export_w90 => false,
+            )
+            ch_failure = try
+                build(ch_cli.pre, ch_dir, ch_cli, ch_report, ch_state)
+                nothing
+            catch err
+                showerror(stderr, err, catch_backtrace())
+                println(stderr)
+                sprint(showerror, err)
+            end
+            rc_ch = FewbandLib.finalize!(ch_report, ch_dir, ch_state[:params];
+                error=ch_failure,
+                policy_cfg=ch_state[:policy_cfg],
+                external_cache_dir=ch_state[:external_cache_dir],
+                explicit_export_w90=ch_state[:explicit_export_w90])
+            rcs[ch] = rc_ch
+            channels_info[ch] = Dict{String,Any}(
+                "dir" => sub,
+                "exit_code" => rc_ch,
+                "status" => get(ch_report, "status", rc_ch == 0 ? "passed" : "failed"),
+                "error_code" => get(ch_report, "error_code", nothing),
+                "fermi_energy_eV" => get(ch_report, "fermi_energy_eV", nothing),
+                "model_dimension" => get(ch_report, "model_dimension", nothing),
+                "input_dimension" => get(ch_report, "input_dimension", nothing),
+                "target_rms_meV" => get(ch_report, "target_rms_meV", nothing),
+                "target_max_meV" => get(ch_report, "target_max_meV", nothing),
+                "spurious_count" => get(ch_report, "spurious_count", nothing),
+                "spread_mean" => get(ch_report, "spread_mean", nothing),
+                "spread_max" => get(ch_report, "spread_max", nothing),
+                "elapsed_seconds" => get(ch_report, "elapsed_seconds", nothing),
+                "gated_mdr" => get(ch_report, "gated_mdr", nothing),
+            )
+        end
+
+        all_passed = (rcs["up"] == 0 && rcs["dn"] == 0)
+        rc_total = all_passed ? 0 : max(rcs["up"], rcs["dn"])
+        rms_vals = [Float64(channels_info[c]["target_rms_meV"]) for c in ("up", "dn") if !isnothing(channels_info[c]["target_rms_meV"])]
+        max_vals = [Float64(channels_info[c]["target_max_meV"]) for c in ("up", "dn") if !isnothing(channels_info[c]["target_max_meV"])]
+        spur_vals = [Int(channels_info[c]["spurious_count"]) for c in ("up", "dn") if !isnothing(channels_info[c]["spurious_count"])]
+        summary = Dict{String,Any}(
+            "input" => cli.pre,
+            "software_version" => detect_software_version(ROOT),
+            "spin_mode" => "collinear",
+            "spin_channel" => "both",
+            "status" => all_passed ? "passed" : (any(c -> channels_info[c]["status"] == "failed", ("up", "dn")) ? "failed" : "quality_failed"),
+            "exit_code" => rc_total,
+            "channels" => channels_info,
+            "max_target_rms_meV" => isempty(rms_vals) ? nothing : maximum(rms_vals),
+            "max_target_max_meV" => isempty(max_vals) ? nothing : maximum(max_vals),
+            "total_spurious_count" => isempty(spur_vals) ? nothing : sum(spur_vals),
+            "elapsed_seconds" => time() - t0,
+        )
+        open(io -> JSON.print(io, summary, 2), joinpath(stage, "collinear_summary.json"), "w")
+        open(io -> JSON.print(io, summary, 2), joinpath(stage, "report.json"), "w")
+        mkpath(out)
+        for name in readdir(stage)
+            startswith(name, "dock_convert_") && continue
+            mv(joinpath(stage, name), joinpath(out, name); force=true)
+        end
+        return rc_total
+    finally
+        scdm_entanglement.clear_cache!()
+        rm(stage; recursive=true, force=true)
+    end
+end
+
 function main(args)
     cli = try
         parse_cli(args)
@@ -3269,6 +3499,18 @@ function main(args)
     if ispath(out) && !isempty(readdir(out))
         println(stderr, "Output directory must be empty: $out")
         return FewbandLib.EXIT_USAGE
+    end
+    # Native Collinear Dual-Spin (`--spin both` or `spin_channel = "both"` in config)
+    spin_req = get(cli.overrides, "spin_channel", nothing)
+    if isnothing(spin_req) && ispath(cli.pre)
+        try
+            opts_peek, _, _ = load_options(cli.pre; config_path=cli.config_path)
+            spin_req = get(opts_peek, "spin_channel", nothing)
+        catch
+        end
+    end
+    if !isnothing(spin_req) && lowercase(strip(string(spin_req))) == "both"
+        return _run_collinear_dual_spin(cli)
     end
     mkpath(dirname(out))
     stage = mktempdir(dirname(out))

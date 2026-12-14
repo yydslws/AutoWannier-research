@@ -154,11 +154,41 @@ function parse_cli(args)
             parts = split(split(a, "=", limit=2)[2], ",")
             length(parts) == 3 || throw(ArgumentError("--kmesh expects nx,ny,nz"))
             overrides["kmesh"] = [parse(Int, strip(x)) for x in parts]; i += 1
-        elseif a == "--spin-channel"
-            i < n || throw(ArgumentError("Missing value for --spin-channel"))
-            overrides["spin_channel"] = args[i + 1]; i += 2
-        elseif startswith(a, "--spin-channel=")
-            overrides["spin_channel"] = split(a, "=", limit=2)[2]; i += 1
+        elseif a == "--spin-channel" || a == "--spin"
+            i < n || throw(ArgumentError("Missing value for $a"))
+            v = lowercase(strip(args[i + 1]))
+            v == "down" && (v = "dn")
+            v in ("up", "dn", "both") || throw(ArgumentError("Invalid $a '$v'; expected up, dn, or both"))
+            overrides["spin_channel"] = v; i += 2
+        elseif startswith(a, "--spin-channel=") || startswith(a, "--spin=")
+            v = lowercase(strip(split(a, "=", limit=2)[2]))
+            v == "down" && (v = "dn")
+            v in ("up", "dn", "both") || throw(ArgumentError("Invalid spin option '$v'; expected up, dn, or both"))
+            overrides["spin_channel"] = v; i += 1
+        elseif a == "--ef" || a == "--fermi-energy"
+            i < n || throw(ArgumentError("Missing value for $a"))
+            overrides["fermi_energy_eV"] = parse(Float64, args[i + 1]); i += 2
+        elseif startswith(a, "--ef=") || startswith(a, "--fermi-energy=")
+            overrides["fermi_energy_eV"] = parse(Float64, split(a, "=", limit=2)[2]); i += 1
+        elseif a == "--electron-count"
+            i < n || throw(ArgumentError("Missing value for --electron-count"))
+            overrides["electron_count"] = parse(Float64, args[i + 1]); i += 2
+        elseif startswith(a, "--electron-count=")
+            overrides["electron_count"] = parse(Float64, split(a, "=", limit=2)[2]); i += 1
+        elseif a == "--charge"
+            i < n || throw(ArgumentError("Missing value for --charge"))
+            overrides["charge"] = parse(Float64, args[i + 1]); i += 2
+        elseif startswith(a, "--charge=")
+            overrides["charge"] = parse(Float64, split(a, "=", limit=2)[2]); i += 1
+        elseif a == "--smearing-K"
+            i < n || throw(ArgumentError("Missing value for --smearing-K"))
+            overrides["smearing_K"] = parse(Float64, args[i + 1]); i += 2
+        elseif startswith(a, "--smearing-K=")
+            overrides["smearing_K"] = parse(Float64, split(a, "=", limit=2)[2]); i += 1
+        elseif a == "--gated-mdr"
+            overrides["gated_mdr"] = true; i += 1
+        elseif a == "--no-gated-mdr"
+            overrides["gated_mdr"] = false; i += 1
         elseif a == "--backend"
             i < n || throw(ArgumentError("Missing value for --backend"))
             overrides["eigensolver_backend"] = args[i + 1]; i += 2
@@ -932,7 +962,7 @@ function classify_error_code(status, err)
     status == "quality_failed" && return "ERR_QUALITY_FAILED"
     status == "files_incomplete" && return "ERR_FILES_INCOMPLETE"
     msg = isnothing(err) ? "" : string(err)
-    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_LEGACY_FORMAT", "ERR_INPUT_INVALID", "ERR_DOCK_UNAVAILABLE")
+    for tag in ("ERR_NON_HERMITIAN", "ERR_S_NOT_PD", "ERR_INPUT_FORMAT", "ERR_LEGACY_FORMAT", "ERR_INPUT_INVALID", "ERR_DOCK_UNAVAILABLE", "ERR_MISSING_PHYSICS_INPUTS", "ERR_INCONSISTENT_PHYSICS_INPUTS")
         occursin(tag, msg) && return tag
     end
     occursin("Missing configuration", msg) && return "ERR_CONFIG_MISSING"
@@ -1342,7 +1372,7 @@ end
 
 const CANDIDATE_LARGE_FILES = Set([
     "W_AO.h5", "H_k_wann.h5", "U_optimized.h5",
-    "wannier90_hr.dat", "wannier90_tb.dat", "wannier_hr.dat",
+    "wannier90_hr.dat", "wannier90_mdr_hr.dat", "wannier90_tb.dat", "wannier_hr.dat",
     "wannier90_centres.xyz", "wannier90.spn", "wannier90_spin.npz",
     "reference.json",
 ])

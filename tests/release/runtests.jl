@@ -59,3 +59,17 @@ include(joinpath(@__DIR__, "p3_cli_pos_soc.jl"))
 include(joinpath(@__DIR__, "exact_overlap.jl"))
 include(joinpath(@__DIR__, "solver_phase_a2.jl"))
 include(joinpath(@__DIR__, "perf_wave1.jl"))
+
+# Wave 1 & Wave 2 release tests
+isdefined(Main, :IncrementalWannier) || include(joinpath(@__DIR__, "..", "..", "workflow", "incremental_wannier.jl"))
+isdefined(Main, :ChkExport) || include(joinpath(@__DIR__, "..", "..", "workflow", "chk_export.jl"))
+isdefined(Main, :AdaptiveKMesh) || include(joinpath(@__DIR__, "..", "..", "workflow", "adaptive_kmesh.jl"))
+include(joinpath(@__DIR__, "incremental_wannier.jl"))
+include(joinpath(@__DIR__, "chk_export.jl"))
+include(joinpath(@__DIR__, "adaptive_kmesh.jl"))
+module _ReleaseTestPhaseB
+    include(joinpath(@__DIR__, "phase_b_connectivity_spin.jl"))
+end
+module _ReleaseTestArchWave2
+    include(joinpath(@__DIR__, "arch_wave2.jl"))
+end

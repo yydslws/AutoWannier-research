@@ -437,4 +437,26 @@ using .GatedMDR
         @test res_g4.mdr_rms_meV > res_g4.ws_rms_meV
     end
 
+    # =========================================================================
+    # 5. Wave 2B CLI Parsing (--spin both, --ef, --electron-count, --charge)
+    # =========================================================================
+    @testset "Wave 2B CLI: --spin both, --ef, --electron-count, --charge" begin
+        include(joinpath(ROOT, "workflow", "fewband_lib.jl"))
+        cli1 = FewbandLib.parse_cli(["/tmp/in", "-o", "/tmp/out", "--spin", "both", "--ef", "-5.6", "--electron-count", "32", "--charge", "0", "--no-gated-mdr"])
+        @test cli1.overrides["spin_channel"] == "both"
+        @test cli1.overrides["fermi_energy_eV"] == -5.6
+        @test cli1.overrides["electron_count"] == 32.0
+        @test cli1.overrides["charge"] == 0.0
+        @test cli1.overrides["gated_mdr"] == false
+
+        cli2 = FewbandLib.parse_cli(["/tmp/in", "-o", "/tmp/out", "--spin=down", "--fermi-energy=-3.8", "--gated-mdr"])
+        @test cli2.overrides["spin_channel"] == "dn"
+        @test cli2.overrides["fermi_energy_eV"] == -3.8
+        @test cli2.overrides["gated_mdr"] == true
+
+        @test_throws ArgumentError FewbandLib.parse_cli(["/tmp/in", "-o", "/tmp/out", "--spin", "invalid"])
+        @test FewbandLib.classify_error_code("failed", "[ERR_MISSING_PHYSICS_INPUTS] missing nelec") == "ERR_MISSING_PHYSICS_INPUTS"
+        @test FewbandLib.classify_error_code("failed", "[ERR_INCONSISTENT_PHYSICS_INPUTS] bad spin") == "ERR_INCONSISTENT_PHYSICS_INPUTS"
+    end
+
 end
