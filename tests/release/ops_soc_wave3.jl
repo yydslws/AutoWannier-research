@@ -1,10 +1,10 @@
 using Test, LinearAlgebra, Random, HDF5, JSON
 
-const ROOT = dirname(dirname(@__DIR__))
-include(joinpath(ROOT, "kmesh.jl"))
-include(joinpath(ROOT, "spread_functional.jl"))
-include(joinpath(ROOT, "subspace_opt.jl"))
-include(joinpath(ROOT, "workflow", "large_operators.jl"))
+const _OPS_SOC_ROOT = dirname(dirname(@__DIR__))
+isdefined(@__MODULE__, :kmesh) || include(joinpath(_OPS_SOC_ROOT, "kmesh.jl"))
+isdefined(@__MODULE__, :spread_functional) || include(joinpath(_OPS_SOC_ROOT, "spread_functional.jl"))
+isdefined(@__MODULE__, :subspace_opt) || include(joinpath(_OPS_SOC_ROOT, "subspace_opt.jl"))
+isdefined(@__MODULE__, :LargeOperators) || include(joinpath(_OPS_SOC_ROOT, "workflow", "large_operators.jl"))
 using .kmesh, .spread_functional, .subspace_opt, .LargeOperators
 
 @testset "Wave 3 S2: LargeOperators streaming engine & invariants" begin
