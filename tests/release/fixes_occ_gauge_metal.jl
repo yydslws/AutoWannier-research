@@ -291,4 +291,57 @@ end
             @test err_hit
         end
     end
+
+    @testset "6. --auto-adapt candidate escalation & preflight end-to-end" begin
+        using TOML
+        # parse_cli recognizes --auto-adapt / --no-auto-adapt
+        c1 = FewbandLib.parse_cli(["dummy_in", "-o", "dummy_out", "--auto-adapt"])
+        @test get(c1.overrides, "auto_adapt", false) === true
+        c2 = FewbandLib.parse_cli(["dummy_in", "-o", "dummy_out", "--no-auto-adapt"])
+        @test get(c2.overrides, "auto_adapt", true) === false
+
+        # auto_adapt_num_wann_candidates rescues Si 8x8x8 case (requested [16], nf=24, nb=48)
+        ad1, flag1 = FewbandLib.auto_adapt_num_wann_candidates([16], 24, 48; spinful=false)
+        @test flag1 === true
+        @test !isempty(ad1)
+        @test all(w -> 24 <= w <= 48, ad1)
+        @test first(ad1) == 24
+
+        # Existing valid candidate is preserved untouched
+        ad2, flag2 = FewbandLib.auto_adapt_num_wann_candidates([16, 24], 24, 48; spinful=false)
+        @test flag2 === false
+        @test ad2 == [24]
+
+        # Spinful odd nf rounds up to even candidates inside [nf, nb]
+        ad3, flag3 = FewbandLib.auto_adapt_num_wann_candidates([8], 13, 32; spinful=true)
+        @test flag3 === true
+        @test all(w -> 14 <= w <= 32 && iseven(w), ad3)
+
+        # Impossible case (nf > nb) stays empty (never fabricates bands)
+        ad4, flag4 = FewbandLib.auto_adapt_num_wann_candidates([16], 52, 48; spinful=false)
+        @test flag4 === false
+        @test isempty(ad4)
+
+        # End-to-end preflight CLI on real repo fixture tests/MoTe2/preprocessed
+        fixture = joinpath(REPO_ROOT, "tests", "MoTe2", "preprocessed")
+        @test isdir(fixture)
+        mktempdir() do td
+            jpath = joinpath(td, "preflight.json")
+            tpath = joinpath(td, "safe.toml")
+            cmd = addenv(`$(Base.julia_cmd()) --project=$(REPO_ROOT) $(joinpath(REPO_ROOT, "tools", "preflight.jl")) $(fixture) --rel-window -2.0,2.0 --write-toml $(tpath) --json $(jpath)`, "AW_ALLOW_LEGACY_E3" => "1")
+            @test success(cmd)
+            @test isfile(jpath)
+            @test isfile(tpath)
+            jdata = JSON.parsefile(jpath)
+            @test jdata["n_ao"] > 0
+            @test jdata["nf_probe"] >= 1
+            rec = jdata["recommended"]
+            @test all(w -> jdata["nf_probe"] <= w <= rec["num_band"], rec["num_wann_candidates"])
+            @test rec["auto_adapt"] === true
+            tdata = TOML.parsefile(tpath)
+            @test tdata["num_band"] == rec["num_band"]
+            @test tdata["num_wann_candidates"] == rec["num_wann_candidates"]
+            @test tdata["auto_adapt"] === true
+        end
+    end
 end

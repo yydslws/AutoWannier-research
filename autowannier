@@ -9,6 +9,7 @@ Usage:
   autowannier <deeph_dir> --target <spec> [--tolerance-meV <val>] -o <out_dir> [options]
   autowannier check <out_dir> [--spin-down <dn_dir>] [--kgrid N] [--fermi-energy <eV>] [--strict] [--out <json>]
   autowannier property <model_dir> [--properties <spec>] [--out-dir <dir>] [options]
+  autowannier preflight <deeph_dir> [--ef <eV>] [--window <lo,hi>] [--write-toml <path>] [options]
 
 Options:
   -o, --output <dir>         Output directory (required, must be empty or absent)
@@ -23,6 +24,7 @@ Options:
   --electron-count <N>       Total neutral valence electrons (for physics-validated auto-Ef when info.json omits Ef)
   --charge <Q>               Net system charge in +|e| (default required explicitly for auto-Ef, e.g. 0)
   --config <path>            Explicit TOML config file (CLI flags override config)
+  --auto-adapt               Auto-escalate num_wann_candidates when nf exceeds configured values (within num_band)
   --backend <name>           Solver backend: auto|dense_interior|sparse_interior|petsc_slepc
   --from-dft <fmt>           Convert raw DFT directory via DeepH-dock subprocess first
                              (openmx|abacus|fhi-aims|qe|siesta|vasp|deeph-v0)
@@ -60,6 +62,11 @@ if [ "${1:-}" = "property" ]; then
     [ "$#" -ge 1 ] || usage
     export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
     exec "${AW_PYTHON:-python3}" -m physics property "$@"
+fi
+if [ "${1:-}" = "preflight" ]; then
+    shift
+    [ "$#" -ge 1 ] || usage
+    exec "${AW_JULIA:-julia}" --project="$root" "$root/tools/preflight.jl" "$@"
 fi
 [ "$#" -ge 3 ] || usage
 exec "${AW_JULIA:-julia}" --project="$root" "$root/workflow/fewband.jl" "$@"

@@ -1054,7 +1054,17 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         (e, _), get_hs = solve_at(k, nb)
                     end
                     nb_hint[] = max(nb_hint[], nb)
-                    brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
+                    if !brackets(e, k, get_hs)
+                        lo_flag = lo_ok(e, k, get_hs)
+                        hi_flag = hi_ok(e, k, get_hs)
+                        n_win_k = count(x -> wlo <= x <= whi, e)
+                        error("Validation spectrum does not bracket target " *
+                              "(k=$(round.(k; digits=4)), solve_ef=$(round(solve_ef; digits=4)), " *
+                              "win=($(round(wlo; digits=4)), $(round(whi; digits=4))), " *
+                              "nb=$(length(e))/$(nb_max), E_range=($(round(first(e); digits=4)), $(round(last(e); digits=4))), " *
+                              "n_in_win=$(n_win_k), lo_ok=$(lo_flag), hi_ok=$(hi_flag)). " *
+                              "Hint: increase num_band (> $(nb_max)) or narrow target_window_eV.")
+                    end
                 end
                 ref_target[idx] = filter(x -> wlo <= x <= whi, e)
             else
@@ -3454,7 +3464,38 @@ function build(pre_in, out, cli, report, state)
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n,
                                          metal_3d=is_3d_entangled_metal)
         nb_cfg = cfg["num_band"]
-        all(w -> nf <= w <= nb_cfg, candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions (nf=$(nf), num_band=$(nb_cfg), candidates=$(candidates))")
+        if (!all(w -> nf <= w <= nb_cfg, candidates) || isempty(candidates)) && Bool(get(opts, "auto_adapt", false)) && nf <= nb_cfg
+            req_nw = get(params, "num_wann_candidates", Int[])
+            adapted_cands, did_adapt = auto_adapt_num_wann_candidates(req_nw, nf, nb_cfg; spinful=is_soc_trs)
+            if did_adapt && !isempty(adapted_cands)
+                @warn "Auto-adapting num_wann_candidates from $(req_nw) to $(adapted_cands) because target manifold has nf=$(nf) <= num_band=$(nb_cfg)."
+                report["auto_adapted_candidates"] = Dict{String,Any}(
+                    "requested" => collect(Int, req_nw),
+                    "adapted" => adapted_cands,
+                    "nf" => nf,
+                    "num_band" => nb_cfg,
+                )
+                candidates = adapted_cands
+            end
+        end
+        if !(all(w -> nf <= w <= nb_cfg, candidates) && !isempty(candidates))
+            k_cnts = if !isnothing(win)
+                [count(x -> win[1] <= x <= win[2], e) for e in data.E]
+            elseif haskey(cfg, "target_local_ids")
+                [length(v) for v in cfg["target_local_ids"]]
+            else
+                [nf]
+            end
+            peak_ik = argmax(k_cnts)
+            peak_k = round.(data.ks[:, min(peak_ik, size(data.ks, 2))]; digits=4)
+            req_nw = get(params, "num_wann_candidates", candidates)
+            hint = nf > nb_cfg ?
+                "Hint: raise num_band above $(max(nb_cfg, 2 * nf)) or narrow target_window_eV." :
+                "Hint: set num_wann_candidates >= $(nf) (e.g. [$(nf), $(min(nb_cfg, ceil(Int, 1.5 * nf)))]) or pass --auto-adapt."
+            error("Invalid num_wann for target and outer dimensions " *
+                  "(nf=$(nf), num_band=$(nb_cfg), requested=$(req_nw), filtered=$(candidates), " *
+                  "per_k_target_range=$(minimum(k_cnts))..$(maximum(k_cnts)), peak_k=$(peak_k)). " * hint)
+        end
         holdout_mesh = holdout_mesh_for(mesh, d.n)
         val_mode = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
         val_mode in VALIDATION_MODES || error("[ERR_USAGE] Invalid validation_mode='$val_mode'; expected kpath or legacy_split")

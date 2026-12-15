@@ -4,7 +4,7 @@
 module FewbandLib
 using TOML, JSON
 using LinearAlgebra: svdvals
-export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, EXECUTION_MODES, DEFAULT_EXECUTION_MODE, SOLVER_PRECISIONS, DEFAULT_SOLVER_PRECISION, DISTRIBUTED_SOLVERS, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
+export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, EXECUTION_MODES, DEFAULT_EXECUTION_MODE, SOLVER_PRECISIONS, DEFAULT_SOLVER_PRECISION, DISTRIBUTED_SOLVERS, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, auto_adapt_num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -265,6 +265,10 @@ function parse_cli(args)
             overrides["snap_degenerate_target"] = false; i += 1
         elseif a == "--snap-degeneracy"
             overrides["snap_degenerate_target"] = true; i += 1
+        elseif a == "--auto-adapt"
+            overrides["auto_adapt"] = true; i += 1
+        elseif a == "--no-auto-adapt"
+            overrides["auto_adapt"] = false; i += 1
         elseif a == "--mode"
             i < n || throw(ArgumentError("Missing value for --mode"))
             val = lowercase(strip(args[i + 1]))
@@ -949,6 +953,33 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
     end
     out = unique(raw)
     return length(out) > 4 ? out[1:4] : out
+end
+
+"""Auto-adapt user-requested num_wann_candidates when nf exceeds all requested values
+while still fitting inside the solved outer band count nb. Returns (candidates, adapted::Bool)."""
+function auto_adapt_num_wann_candidates(requested, nf::Int, nb::Int; spinful::Bool=false)
+    req_vec = Int[Int(w) for w in requested]
+    valid = filter(w -> nf <= w <= nb && (!spinful || iseven(w)), req_vec)
+    if !isempty(valid)
+        return unique(valid), false
+    end
+    min_legal = spinful ? _round_even_up(nf, nb) : nf
+    if min_legal > nb || (spinful && !iseven(min_legal))
+        return Int[], false
+    end
+    raw = Int[
+        min_legal,
+        clamp(ceil(Int, 1.35 * nf), min_legal, nb),
+        clamp(ceil(Int, 1.75 * nf), min_legal, nb),
+        clamp(2 * nf, min_legal, nb),
+    ]
+    if spinful
+        raw = Int[_round_even_up(w, nb) for w in raw]
+        raw = filter(w -> min_legal <= w <= nb && iseven(w), raw)
+    end
+    adapted = unique(raw)
+    length(adapted) > 3 && (adapted = adapted[1:3])
+    return adapted, true
 end
 
 const SUBSPACE_DISCONTINUITY_SV_MIN = 0.1
