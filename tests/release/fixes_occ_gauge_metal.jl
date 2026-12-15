@@ -207,4 +207,88 @@ end
             @test all(i -> maximum(abs, ref_t2[i] .- ref_t[i]) < 1e-12, 1:3)
         end
     end
+
+    @testset "5. reference_spectra gapped boundary Sylvester inertia certification" begin
+        if !isdefined(Main, :_FewbandRefSpecTest)
+            @eval Main module _FewbandRefSpecTest
+                include(joinpath(dirname(dirname(@__DIR__)), "workflow", "fewband.jl"))
+            end
+        end
+        FB = Main._FewbandRefSpecTest
+        using SparseArrays
+        Random.seed!(109)
+        n = 24
+        Q, _ = qr(randn(Float64, n, n))
+        U0 = Matrix{ComplexF64}(Matrix(Q))
+        evals0 = vcat(
+            collect(range(7.50, 8.20; length=8)),
+            [8.35, 8.36, 8.38, 8.39],
+            [9.67, 9.69, 9.72, 9.76],
+            collect(range(9.90, 10.50; length=8)),
+        )
+        H0_d = Hermitian(U0 * Diagonal(evals0) * U0')
+        H0 = sparse(0.5 * (H0_d + H0_d'))
+        H1 = sparse(0.002 * Diagonal(vcat(fill(-1.0, 12), fill(1.0, 12))))
+        S0 = sparse(Matrix{ComplexF64}(I, n, n))
+        H_R = Dict([0, 0, 0] => H0, [1, 0, 0] => H1, [-1, 0, 0] => sparse(H1'))
+        S_R = Dict([0, 0, 0] => S0)
+        d_gap = (
+            n = n,
+            H = H_R,
+            S = S_R,
+            B = Matrix{Float64}(I, 3, 3),
+            pos = zeros(Float64, 3, n),
+        )
+        kpts = [[0.0, 0.0, 0.0], [0.25, 0.0, 0.0], [0.5, 0.0, 0.0]]
+
+        # Case 1: upper window edge inside band gap (last(e) ~ 8.39 < whi = 8.46)
+        mktempdir() do cdir
+            ref_t, _, _ = FB.reference_spectra(
+                d_gap, kpts, 8.90, 0.06, Dict{String,Any}("num_band" => 8), cdir;
+                trs=true, dense=false, win=(8.34, 8.46), true_ef=8.90,
+            )
+            @test length(ref_t) == 3
+            for (idx, k) in enumerate(kpts)
+                Hk = FB.job.bloch_sparse(H_R, k)
+                Sk = FB.job.bloch_sparse(S_R, k)
+                ed = sort(real.(eigvals(Hermitian(Matrix(Hk)), Hermitian(Matrix(Sk)))))
+                ex_in = filter(x -> 8.34 <= x <= 8.46, ed)
+                @test length(ex_in) == 4
+                @test length(ref_t[idx]) == 4
+                @test maximum(abs, ref_t[idx] .- ex_in) < 1e-10
+            end
+        end
+
+        # Case 2: symmetric lower window edge inside band gap (first(e) ~ 9.67 > wlo = 9.50)
+        mktempdir() do cdir
+            ref_t, _, _ = FB.reference_spectra(
+                d_gap, kpts, 8.90, 0.15, Dict{String,Any}("num_band" => 8), cdir;
+                trs=true, dense=false, win=(9.50, 9.80), true_ef=8.90,
+            )
+            @test length(ref_t) == 3
+            for (idx, k) in enumerate(kpts)
+                Hk = FB.job.bloch_sparse(H_R, k)
+                Sk = FB.job.bloch_sparse(S_R, k)
+                ed = sort(real.(eigvals(Hermitian(Matrix(Hk)), Hermitian(Matrix(Sk)))))
+                ex_in = filter(x -> 9.50 <= x <= 9.80, ed)
+                @test length(ex_in) == 4
+                @test length(ref_t[idx]) == 4
+                @test maximum(abs, ref_t[idx] .- ex_in) < 1e-10
+            end
+        end
+
+        # Case 3: genuinely under-bracketed (num_band=2 vs 4 states in [8.34, 8.46]) still errors
+        mktempdir() do cdir
+            err_hit = false
+            try
+                FB.reference_spectra(
+                    d_gap, [kpts[1]], 8.90, 0.06, Dict{String,Any}("num_band" => 2), cdir;
+                    trs=true, dense=false, win=(8.34, 8.46), true_ef=8.90,
+                )
+            catch ex
+                err_hit = occursin("Validation spectrum does not bracket target", sprint(showerror, ex))
+            end
+            @test err_hit
+        end
+    end
 end

@@ -870,12 +870,37 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     win_half = isnothing(wlo) ? 0.0 : 0.5 * (Float64(whi) - Float64(wlo))
     # Center sparse shift-invert on the target window when ef lies off-center (e.g., wide-gap mid-gap ef vs valence flat bands).
     solve_ef = (!isnothing(wlo) && !dense && abs(Float64(ef) - win_mid) > max(0.05, 0.5 * win_half)) ? win_mid : Float64(ef)
-    lo_ok(e, k, get_hs) = (first(e) < wlo) || (job.cached_inertia(directory, k, wlo; trs) do
-        H, S = get_hs(); occupied_below(H, S, wlo)
-    end == 0)
-    hi_ok(e, k, get_hs) = (last(e) > whi) || (job.cached_inertia(directory, k, whi; trs) do
-        H, S = get_hs(); occupied_below(H, S, whi)
-    end == d.n)
+    inertia_at(k, shift, get_hs) = job.cached_inertia(directory, k, shift; trs) do
+        H, S = get_hs(); occupied_below(H, S, shift)
+    end
+    function _interior_inertia_pivot(e::Vector{Float64}, ref_shift::Float64)
+        isempty(e) && return nothing
+        if first(e) + 1e-6 < ref_shift < last(e) - 1e-6 && minimum(abs.(e .- ref_shift)) > 1e-6
+            return ref_shift
+        elseif length(e) >= 2
+            j = argmax([e[i + 1] - e[i] for i in 1:(length(e) - 1)])
+            return (e[j + 1] - e[j] > 2e-6) ? 0.5 * (e[j] + e[j + 1]) : nothing
+        end
+        return nothing
+    end
+    function lo_ok(e, k, get_hs)
+        first(e) < wlo && return true
+        n_wlo = inertia_at(k, Float64(wlo) - 1e-9, get_hs)
+        piv = _interior_inertia_pivot(e, solve_ef)
+        if !isnothing(piv)
+            return inertia_at(k, piv, get_hs) - n_wlo == count(<(piv), e)
+        end
+        return n_wlo == 0
+    end
+    function hi_ok(e, k, get_hs)
+        last(e) > whi && return true
+        n_whi = inertia_at(k, Float64(whi) + 1e-9, get_hs)
+        piv = _interior_inertia_pivot(e, solve_ef)
+        if !isnothing(piv)
+            return n_whi - inertia_at(k, piv, get_hs) == count(>=(piv), e)
+        end
+        return n_whi == d.n
+    end
     brackets(e, k, get_hs) = length(e) == d.n || (lo_ok(e, k, get_hs) && hi_ok(e, k, get_hs))
     ref_target = Vector{Vector{Float64}}(undef, length(points))
     ref_ef2 = Vector{Vector{Float64}}(undef, length(points))
@@ -971,6 +996,11 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 lu_peak_ref = Ref(0)
                 if !isnothing(wlo)
                     nb = min(nb_hint[], nb_max)
+                    if nb < nb_max && !isnothing(directory) &&
+                       job.probe_eigenpair(directory, k_probe, solve_ef, nb, dense; trs=trs) == :missing &&
+                       job.probe_eigenpair(directory, k_probe, solve_ef, nb_max, dense; trs=trs) in (:exact, :trs, :superset, :superset_trs)
+                        nb = nb_max
+                    end
                     (e_p, _), get_hs_p = solve_at(k_probe, nb; lu_peak_ref=lu_peak_ref)
                     while !brackets(e_p, k_probe, get_hs_p) && nb < nb_max
                         nb = min(2nb, nb_max)
@@ -1013,6 +1043,11 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                     e = hit[1]
                 else
                     nb = (dense && d.n <= 256) ? d.n : min(nb_hint[], nb_max)
+                    if nb < nb_max && !isnothing(directory) &&
+                       job.probe_eigenpair(directory, k, solve_ef, nb, dense; trs=trs) == :missing &&
+                       job.probe_eigenpair(directory, k, solve_ef, nb_max, dense; trs=trs) in (:exact, :trs, :superset, :superset_trs)
+                        nb = nb_max
+                    end
                     (e, _), get_hs = solve_at(k, nb)
                     while !brackets(e, k, get_hs) && nb < nb_max
                         nb = min(2nb, nb_max)
@@ -3418,7 +3453,8 @@ function build(pre_in, out, cli, report, state)
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=is_soc_trs,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n,
                                          metal_3d=is_3d_entangled_metal)
-        all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
+        nb_cfg = cfg["num_band"]
+        all(w -> nf <= w <= nb_cfg, candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions (nf=$(nf), num_band=$(nb_cfg), candidates=$(candidates))")
         holdout_mesh = holdout_mesh_for(mesh, d.n)
         val_mode = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
         val_mode in VALIDATION_MODES || error("[ERR_USAGE] Invalid validation_mode='$val_mode'; expected kpath or legacy_split")
