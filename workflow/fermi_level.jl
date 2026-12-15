@@ -576,6 +576,16 @@ function determine_fermi_level_spectrum(
     n_occ_real = nelec_target / g_s
     n_occ_int = round(Int, n_occ_real)
     is_integer_filling = abs(n_occ_real - n_occ_int) <= 1e-8
+    open_shell_unpolarized = (abs(g_s - 2.0) < 1e-9) && !is_integer_filling
+    open_shell_diag = Dict{String,Any}(
+        "open_shell_unpolarized" => open_shell_unpolarized,
+        "n_occ_bands_real" => n_occ_real,
+        "n_full_bands" => floor(Int, n_occ_real),
+        "half_occupied_band_1based" => open_shell_unpolarized ? ceil(Int, n_occ_real) : nothing,
+        "fractional_band_occupancy_per_spin" => open_shell_unpolarized ? (n_occ_real - floor(Int, n_occ_real)) : 0.0,
+        "spin_polarization_warning" => open_shell_unpolarized ?
+            "Odd/fractional valence electron count ($(nelec_target)) in non-spin-polarized mode: half-occupied band does NOT model spin polarization, magnetic moments, or zero-field splitting; supply spin-polarized/collinear input for physical spin states." : nothing,
+    )
     vbm = nothing
     cbm = nothing
     gap = 0.0
@@ -682,7 +692,7 @@ function determine_fermi_level_spectrum(
         ef, phase_sym, vbm, cbm, is_insulator ? gap : 0.0, dos_ef,
         v.nelec_neutral, v.charge, nelec_target, v.spin_mode, g_s,
         v.smearing_K, kT, :spectrum, n_up_v, n_dn_v, mag_v,
-        Dict{String,Any}("nk" => nk, "dos_sigma_eV" => kT > 0.0 ? kT : dos_sigma_eV),
+        merge(Dict{String,Any}("nk" => nk, "dos_sigma_eV" => kT > 0.0 ? kT : dos_sigma_eV), open_shell_diag),
     )
 end
 

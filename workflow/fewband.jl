@@ -38,6 +38,44 @@ using .DefectExtract
 using .AdaptiveKMesh
 using .ConfigDerivatives
 
+"""Resolve band occupation and open-shell spin-degeneracy diagnostics for integer or odd electron counts.
+Never silently treats an odd-electron non-spin-polarized system as closed-shell: returns exact full-band count,
+half-occupied band index, fractional occupancy per spin, and an explicit warning string."""
+function resolve_electron_occupation(electrons::Real, spin::String, isspinful::Bool)
+    n_e = Float64(electrons)
+    if spin == "collinear" || isspinful
+        is_frac = abs(n_e - round(n_e)) > 1e-8
+        occ = ceil(Int, n_e)
+        return (
+            occ = occ,
+            n_full = floor(Int, n_e),
+            half_occupied_band = is_frac ? occ : nothing,
+            fractional_occupancy_per_spin = is_frac ? (n_e - floor(n_e)) : 0.0,
+            open_shell_unpolarized = false,
+            electrons = n_e,
+            warning = is_frac ? "Fractional electron count ($(n_e)) in spin-resolved mode." : nothing,
+        )
+    else
+        n_half = n_e / 2.0
+        n_full = floor(Int, n_half + 1e-12)
+        rem_occ = n_half - n_full
+        is_open = abs(rem_occ) > 1e-8
+        occ = is_open ? (n_full + 1) : n_full
+        warn_msg = is_open ?
+            "Open-shell odd/fractional electron count (n_valence=$(n_e)) in spin-degenerate mode: band $(occ) is partially occupied (occ=$(round(rem_occ; digits=4))/spin). Non-spin-polarized Hamiltonians cannot describe spin polarization, magnetic moments, or zero-field splitting; use spin-polarized input for physical spin states." :
+            nothing
+        return (
+            occ = occ,
+            n_full = n_full,
+            half_occupied_band = is_open ? occ : nothing,
+            fractional_occupancy_per_spin = is_open ? rem_occ : 0.0,
+            open_shell_unpolarized = is_open,
+            electrons = n_e,
+            warning = warn_msg,
+        )
+    end
+end
+
 function _bloch_pos_sparse(blocks::Dict{Vector{Int}, <:SparseMatrixCSC}, k)
     first_val = first(values(blocks))
     n = size(first_val, 1)
@@ -1497,8 +1535,11 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
             count(==(maximum(freq)), freq) == 1 || return nothing, "tied"
             return modes[argmax(freq)], "Ef count mode"
         else
-            occ = (spin == "collinear" || isspinful) ? Int(electrons) : ceil(Int, electrons / 2)
-            return occ, (haskey(opts, "n_valence") ? "config" : "DeepH")
+            occ_info = resolve_electron_occupation(electrons, spin, isspinful)
+            if occ_info.open_shell_unpolarized && !isnothing(occ_info.warning)
+                @warn occ_info.warning
+            end
+            return occ_info.occ, (haskey(opts, "n_valence") ? "config" : "DeepH")
         end
     end
 
@@ -3044,8 +3085,21 @@ function build(pre_in, out, cli, report, state)
                     source = "Ef count mode"
                 else
                     # Spin-degenerate inputs hold two electrons per band; spinful/collinear one.
-                    occ = (spin == "collinear" || isspinful) ? Int(electrons) : ceil(Int, electrons / 2)
+                    occ_info = resolve_electron_occupation(electrons, spin, isspinful)
+                    occ = occ_info.occ
                     source = haskey(opts, "n_valence") ? "config" : "DeepH"
+                    if occ_info.open_shell_unpolarized && !isnothing(occ_info.warning)
+                        @warn occ_info.warning
+                    end
+                    report["occupation_diagnostics"] = Dict{String,Any}(
+                        "electrons" => occ_info.electrons,
+                        "occ_band_1based" => occ_info.occ,
+                        "n_full_bands" => occ_info.n_full,
+                        "half_occupied_band_1based" => occ_info.half_occupied_band,
+                        "fractional_occupancy_per_spin" => occ_info.fractional_occupancy_per_spin,
+                        "open_shell_unpolarized" => occ_info.open_shell_unpolarized,
+                        "warning" => occ_info.warning,
+                    )
                 end
                 gaps = Union{Float64,Nothing}[]
                 for m in 1:8
@@ -3225,9 +3279,37 @@ function build(pre_in, out, cli, report, state)
             isolated_nws = _isolated_prefix_counts(data.E, max(nf, max_id), iso_cap; spinful=is_soc_trs)
         end
         report["sparse_frozen_fallback"] = sparse_frozen
+        if !haskey(report, "occupation_diagnostics")
+            infofile_od = joinpath(pre, "info.json")
+            info_od = isfile(infofile_od) ? JSON.parsefile(infofile_od) : Dict()
+            el_od = get(opts, "n_valence", get(info_od, "n_valence", get(info_od, "occupation", nothing)))
+            if !isnothing(el_od)
+                oi = resolve_electron_occupation(el_od, spin, isspinful)
+                report["occupation_diagnostics"] = Dict{String,Any}(
+                    "electrons" => oi.electrons,
+                    "occ_band_1based" => oi.occ,
+                    "n_full_bands" => oi.n_full,
+                    "half_occupied_band_1based" => oi.half_occupied_band,
+                    "fractional_occupancy_per_spin" => oi.fractional_occupancy_per_spin,
+                    "open_shell_unpolarized" => oi.open_shell_unpolarized,
+                    "warning" => oi.warning,
+                )
+            end
+        end
+        p_axes_m3d = report["input_validation"]["periodic_axes"]
+        _vbm_m3d = maximum((e -> any(<(ef), e) ? maximum(filter(<(ef), e)) : -Inf).(data.E))
+        _cbm_m3d = minimum((e -> any(>=(ef), e) ? minimum(filter(>=(ef), e)) : Inf).(data.E))
+        _gap_m3d = (isfinite(_vbm_m3d) && isfinite(_cbm_m3d)) ? max(0.0, _cbm_m3d - _vbm_m3d) : 0.0
+        is_3d_entangled_metal = (d.n > 512 && length(p_axes_m3d) == 3 && _gap_m3d < 0.05)
+        if is_3d_entangled_metal && prod(mesh) <= 27
+            m3d_warn = "3D gapless entangled metallic supercell (n_ao=$(d.n)) using coarse kmesh=$(mesh): steep folded s/p/d bands typically require kmesh >= [4,4,4] and expanded Wannier capacity (>= 48 W) for meV-level interpolation."
+            @warn m3d_warn
+            report["metallic_kmesh_warning"] = m3d_warn
+        end
         auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates")
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=is_soc_trs,
-                                         min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n)
+                                         min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n,
+                                         metal_3d=is_3d_entangled_metal)
         all(w -> nf <= w <= cfg["num_band"], candidates) && !isempty(candidates) || error("Invalid num_wann for target and outer dimensions")
         holdout_mesh = holdout_mesh_for(mesh, d.n)
         val_mode = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")

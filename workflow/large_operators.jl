@@ -26,8 +26,10 @@ using HDF5
 using JSON
 using LinearAlgebra
 using Printf
+using SHA
 
 export stream_project_large_operators, load_hr_ws_grid, load_w_bloch_frames,
+       verify_cached_eigenvector_gauge,
        build_spectral_k_diff, project_from_inmemory_blocks
 
 const QUAD_PAIRS = ((1, 1), (1, 2), (1, 3), (2, 2), (2, 3), (3, 3))
@@ -234,21 +236,176 @@ function _resolve_cache_subdir(cache_dir::AbstractString)
     return String(cache_dir)
 end
 
+function _gauge_sample_rows(n_ao::Int; max_rows::Int=256)
+    n_ao <= max_rows && return collect(1:n_ao)
+    return unique(round.(Int, range(1, n_ao; length=max_rows)))
+end
+
+"""Exact SHA-256 eigenvector gauge digest matching workflow/reconstruct_w_ao.jl (catches any phase flip,
+band permutation, or degenerate-subspace unitary rotation between cached C(k) and U_optimized.h5)."""
+function _eigenvector_gauge_digest(Ck::AbstractMatrix{ComplexF64}; max_rows::Int=256)
+    n_ao, nb = size(Ck)
+    rows = _gauge_sample_rows(n_ao; max_rows=max_rows)
+    sub = Matrix{ComplexF64}(Ck[rows, :])
+    col_norms = Float64[sum(abs2, @view(Ck[:, b])) for b in 1:nb]
+    ctx = SHA.SHA256_CTX()
+    SHA.update!(ctx, reinterpret(UInt8, Int64[n_ao, nb, length(rows)]))
+    SHA.update!(ctx, reinterpret(UInt8, Int64.(rows)))
+    SHA.update!(ctx, reinterpret(UInt8, vec(sub)))
+    SHA.update!(ctx, reinterpret(UInt8, col_norms))
+    return bytes2hex(SHA.digest!(ctx))
+end
+
+@inline function _eigenvalues_sha256(ek::AbstractVector{<:Real})
+    return bytes2hex(sha256(reinterpret(UInt8, Float64.(ek))))
+end
+
+@inline function _file_sha256_lo(path::AbstractString)
+    return bytes2hex(open(sha256, path))
+end
+
+"""Load and strictly verify cached eigenvector matrix C_k against a w_ao_manifest.json per_k entry.
+Verifies exact band slice, eigenvalue digest, and complex eigenvector gauge SHA-256 digest."""
+function verify_cached_eigenvector_gauge(cdir::AbstractString, entry::AbstractDict,
+                                         expected_n_ao::Int, expected_nb::Int; trs::Bool=true)
+    k_idx = Int(entry["k_index"])
+    k_frac = Float64.(entry["k_frac"])
+    expected_c_sha = String(entry["c_gauge_sha256"])
+    expected_e_sha = get(entry, "e_sha256", nothing)
+    cache_file = get(entry, "cache_file", nothing)
+    is_conj_hint = Bool(get(entry, "trs_conjugate", false))
+    band_ids_hint = get(entry, "cache_band_ids", nothing)
+
+    cand_files = Tuple{String, Bool}[]
+    if !isnothing(cache_file) && isfile(joinpath(cdir, String(cache_file)))
+        push!(cand_files, (joinpath(cdir, String(cache_file)), is_conj_hint))
+    end
+    # Also allow scanning matching k-tag files in case cache directory was relocated/merged
+    norm_k(kv) = [let y = mod(Float64(x), 1.0); (y < 1e-12 || abs(y - 1.0) < 1e-12) ? 0.0 : y end for x in kv]
+    k_tag(kv) = begin
+        local kt = norm_k(kv)
+        local a = mod(round(Int64, kt[1] * 1_000_000_000), Int64(1_000_000_000))
+        local b = mod(round(Int64, kt[2] * 1_000_000_000), Int64(1_000_000_000))
+        local c = mod(round(Int64, kt[3] * 1_000_000_000), Int64(1_000_000_000))
+        "k_$(a)_$(b)_$(c)"
+    end
+    kn = norm_k(k_frac)
+    kneg = norm_k(-k_frac)
+    all_h5 = filter(f -> endswith(f, ".h5"), readdir(cdir))
+    for fn in sort(filter(f -> startswith(f, k_tag(kn) * "__"), all_h5))
+        fp = joinpath(cdir, fn)
+        any(x -> x[1] == fp && !x[2], cand_files) || push!(cand_files, (fp, false))
+    end
+    if trs && k_tag(kneg) != k_tag(kn)
+        for fn in sort(filter(f -> startswith(f, k_tag(kneg) * "__"), all_h5))
+            fp = joinpath(cdir, fn)
+            any(x -> x[1] == fp && x[2], cand_files) || push!(cand_files, (fp, true))
+        end
+    end
+
+    mismatch_reasons = String[]
+    for (fpath, is_conj) in cand_files
+        res = try
+            h5open(fpath, "r") do f
+                (haskey(f, "k") && haskey(f, "vectors")) || return nothing
+                kf_file = norm_k(Vector{Float64}(read(f["k"])))
+                k_target = is_conj ? kneg : kn
+                maximum(abs.(kf_file .- k_target)) < 1e-7 || return nothing
+                vecs = read(f["vectors"])
+                C_full = if size(vecs, 1) == expected_n_ao
+                    Matrix{ComplexF64}(vecs)
+                elseif size(vecs, 2) == expected_n_ao
+                    Matrix{ComplexF64}(transpose(vecs))
+                else
+                    push!(mismatch_reasons, "$(basename(fpath)): n_ao mismatch $(size(vecs)) vs $(expected_n_ao)")
+                    return nothing
+                end
+                b_ids = if !isnothing(band_ids_hint)
+                    Int.(band_ids_hint)
+                else
+                    collect(1:expected_nb)
+                end
+                if length(b_ids) != expected_nb || maximum(b_ids) > size(C_full, 2) || minimum(b_ids) < 1
+                    push!(mismatch_reasons, "$(basename(fpath)): band slice $(b_ids) out of range $(size(C_full, 2))")
+                    return nothing
+                end
+                if !isnothing(expected_e_sha) && haskey(f, "values")
+                    e_all = Float64.(vec(read(f["values"])))
+                    e_sub = e_all[b_ids]
+                    got_e_sha = _eigenvalues_sha256(e_sub)
+                    if got_e_sha != String(expected_e_sha)
+                        push!(mismatch_reasons, "$(basename(fpath)): eigenvalue SHA mismatch (got $(got_e_sha[1:12]) != $(String(expected_e_sha)[1:12]))")
+                        return nothing
+                    end
+                end
+                Ck = is_conj ? conj.(C_full[:, b_ids]) : C_full[:, b_ids]
+                got_c_sha = _eigenvector_gauge_digest(Ck)
+                if got_c_sha != expected_c_sha
+                    push!(mismatch_reasons, "$(basename(fpath)): eigenvector gauge SHA mismatch (got $(got_c_sha[1:12]) != $(expected_c_sha[1:12]))")
+                    return nothing
+                end
+                return Ck
+            end
+        catch err
+            push!(mismatch_reasons, "$(basename(fpath)): read error $(err)")
+            nothing
+        end
+        !isnothing(res) && return res
+    end
+    error("Strict cached eigenvector gauge verification FAILED at k_index=$(k_idx) (k=$(k_frac)): " *
+          "cached C(k) in $(cdir) does NOT match w_ao_manifest.json for U_optimized.h5. " *
+          "Refusing to compute corrupted position/QGT operators! Details: " * join(mismatch_reasons, "; "))
+end
+
 """Load Wannier Bloch frames W_all (Vector of nk matrices of size n_ao x nw).
 Streams C_k * U_k one k-point at a time from AW_EIGEN_CACHE + U_optimized.h5 when cache_dir is provided
-(completely avoiding multi-GiB W_AO.h5), or falls back to W_AO.h5 if present."""
+(completely avoiding multi-GiB W_AO.h5), enforcing strict SHA-256 gauge verification against w_ao_manifest.json
+by default so stale or re-solved eigenvectors can NEVER be silently mixed with U_optimized.h5."""
 function load_w_bloch_frames(model_dir::AbstractString, ks::AbstractMatrix{Float64}, n_ao::Int;
                              cache_dir::Union{Nothing,AbstractString}=nothing,
-                             prefer_cache::Bool=true, trs::Bool=true)
+                             prefer_cache::Bool=true, trs::Bool=true,
+                             verify_gauge::Bool=true, allow_unverified_legacy::Bool=false)
     nk = size(ks, 2)
     u_path = joinpath(model_dir, "U_optimized.h5")
     w_path = joinpath(model_dir, "W_AO.h5")
+    manifest_path = joinpath(model_dir, "w_ao_manifest.json")
 
     if prefer_cache && !isnothing(cache_dir) && isdir(cache_dir) && isfile(u_path)
         cdir = _resolve_cache_subdir(cache_dir)
         U_raw = h5read(u_path, "U_optimized")  # Julia dims: (nb, nw, nk)
         nb, nw, nk_u = size(U_raw)
         nk_u == nk || error("U_optimized.h5 nk=$nk_u != mesh nk=$nk")
+        if verify_gauge
+            if isfile(manifest_path)
+                manifest = JSON.parsefile(manifest_path)
+                u_sha_expected = get(manifest, "u_optimized_sha256", nothing)
+                if !isnothing(u_sha_expected)
+                    u_sha_got = _file_sha256_lo(u_path)
+                    u_sha_got == String(u_sha_expected) || error(
+                        "U_optimized.h5 SHA-256 mismatch vs w_ao_manifest.json (got $(u_sha_got[1:12]) != $(String(u_sha_expected)[1:12])). Refusing to mix mismatched U and cached C(k)!")
+                end
+                Int(manifest["n_ao"]) == n_ao || error("w_ao_manifest.json n_ao=$(manifest["n_ao"]) != expected $(n_ao)")
+                per_k = manifest["per_k"]
+                length(per_k) == nk || error("w_ao_manifest.json per_k length $(length(per_k)) != nk=$(nk)")
+                W_list = Vector{Matrix{ComplexF64}}(undef, nk)
+                for ik in 1:nk
+                    entry = per_k[ik]
+                    kf_m = Float64.(entry["k_frac"])
+                    maximum(abs.(mod.(kf_m .- ks[:, ik] .+ 0.5, 1.0) .- 0.5)) < 1e-6 || error(
+                        "k-point ordering mismatch at ik=$ik: manifest k=$(kf_m) vs mesh k=$(ks[:, ik])")
+                    Ck = verify_cached_eigenvector_gauge(cdir, entry, n_ao, nb; trs=trs)
+                    Uk = Matrix{ComplexF64}(@view(U_raw[:, :, ik]))
+                    Wk = Matrix{ComplexF64}(undef, n_ao, nw)
+                    mul!(Wk, Ck, Uk)
+                    W_list[ik] = Wk
+                end
+                return W_list, "streamed_cache_C_times_U_gauge_verified"
+            elseif !allow_unverified_legacy
+                error("Missing w_ao_manifest.json in $(model_dir): refusing unverified cache C(k)*U(k) combination for operator/QGT projection. Rebuild model with manifest or pass allow_unverified_legacy=true explicitly.")
+            else
+                @warn "w_ao_manifest.json missing in $(model_dir); proceeding with UNVERIFIED legacy cache load (allow_unverified_legacy=true). Gauge match between C(k) and U_optimized.h5 is NOT guaranteed!"
+            end
+        end
         W_list = Vector{Matrix{ComplexF64}}(undef, nk)
         for ik in 1:nk
             Ck = _load_cached_C_k(cdir, @view(ks[:, ik]), n_ao, nb; trs=trs)
@@ -257,7 +414,7 @@ function load_w_bloch_frames(model_dir::AbstractString, ks::AbstractMatrix{Float
             mul!(Wk, Ck, Uk)
             W_list[ik] = Wk
         end
-        return W_list, "streamed_cache_C_times_U"
+        return W_list, "streamed_cache_C_times_U_unverified_legacy"
     elseif isfile(w_path)
         W_list = Vector{Matrix{ComplexF64}}(undef, nk)
         h5open(w_path, "r") do f
@@ -358,7 +515,9 @@ function stream_project_large_operators(deeph_dir::AbstractString,
                                         chunk_blocks::Int=65536,
                                         k_batch_size::Int=0,
                                         prefer_cache::Bool=true,
-                                        trs::Bool=true)
+                                        trs::Bool=true,
+                                        verify_gauge::Bool=true,
+                                        allow_unverified_legacy::Bool=false)
     t0 = time()
     meta = read_deeph_metadata(deeph_dir)
     n_ao = meta.n_ao
@@ -393,7 +552,8 @@ function stream_project_large_operators(deeph_dir::AbstractString,
 
     t_w0 = time()
     W_all, w_source = load_w_bloch_frames(model_dir, ks, n_ao;
-                                          cache_dir=cache_dir, prefer_cache=prefer_cache, trs=trs)
+                                          cache_dir=cache_dir, prefer_cache=prefer_cache, trs=trs,
+                                          verify_gauge=verify_gauge, allow_unverified_legacy=allow_unverified_legacy)
     t_w_sec = time() - t_w0
 
     # Auto-choose k_batch_size so dW_batch stays <= ~1.2 GiB
@@ -1088,6 +1248,8 @@ function stream_project_large_operators(deeph_dir::AbstractString,
         "max_G_herm_err" => max_G_herm_err,
         "min_g_cont_eig" => min_g_cont_eig,
         "position_operator_mode" => "exact_continuum_ao",
+        "gauge_verified" => (w_source == "streamed_cache_C_times_U_gauge_verified" || w_source == "W_AO.h5"),
+        "gauge_verification_mode" => w_source,
     )
 
     if !isnothing(out_h5)
@@ -1115,6 +1277,8 @@ function stream_project_large_operators(deeph_dir::AbstractString,
             attributes(f)["n_ao"] = Int64(n_ao)
             attributes(f)["has_quadrupole"] = has_Q
             attributes(f)["has_spin"] = spinful
+            attributes(f)["gauge_verified"] = (w_source == "streamed_cache_C_times_U_gauge_verified" || w_source == "W_AO.h5")
+            attributes(f)["gauge_verification_mode"] = w_source
         end
         mv(tmp_out, out_h5; force=true)
     end

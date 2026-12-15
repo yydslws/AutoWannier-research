@@ -889,7 +889,8 @@ _round_even_up(x::Int, hi::Int) = iseven(x) ? x : (x + 1 <= hi ? x + 1 : max(2, 
 
 """Candidate Wannier counts for the controller: explicit num_wann wins, else a short scan."""
 function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinful::Bool=false,
-                             min_nw::Int=nf, isolated_nws::Vector{Int}=Int[], n_ao::Int=0)
+                             min_nw::Int=nf, isolated_nws::Vector{Int}=Int[], n_ao::Int=0,
+                             metal_3d::Bool=false)
     nb = params["num_band"]
     if haskey(opts, "num_wann")
         return [opts["num_wann"]]
@@ -907,6 +908,20 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
     end
     if auto_escalate && n_ao > 50_000 && !spinful && min_nw <= nf && isempty(isolated_nws) && nf <= 8 && nb >= 8 * nf
         return unique(Int[clamp(6 * nf, floor_nw, nb), clamp(8 * nf, floor_nw, nb)])
+    end
+    if metal_3d && auto_escalate && n_ao > 512 && isempty(isolated_nws)
+        # 3D gapless entangled metallic supercells (e.g. Cu-Ni, Al V_Al) require broader disentanglement headroom
+        c_hi = min(nb, max(4 * nf + 16, 48))
+        raw_m = Int[
+            clamp(max(2 * nf + 8, 3 * nf), floor_nw, nb),
+            clamp(4 * nf, floor_nw, nb),
+            clamp(c_hi, floor_nw, nb),
+        ]
+        if spinful
+            raw_m = [_round_even_up(w, nb) for w in raw_m]
+            raw_m = filter(w -> w >= floor_nw && w <= nb && iseven(w), raw_m)
+        end
+        return unique(raw_m)
     end
     iso = filter(w -> floor_nw <= w <= nb && (!spinful || iseven(w)), isolated_nws)
     if min_nw > nf
