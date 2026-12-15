@@ -857,11 +857,19 @@ end
 
 """Reference spectra at the validation points, through the shared solve & inertia cache.
 Returns `(ref_target, ref_ef2, ref_full)` where `ref_ef2` holds all reference states in `true_ef ± 2 eV`
-and `ref_full` holds the solved spectrum at each point (for exact band-gap error diagnostics)."""
-function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, dense::Bool=false, win=nothing, true_ef::Float64=ef)
+and `ref_full` holds the solved spectrum at each point (for exact band-gap error diagnostics).
+When an explicit window `[wlo, whi]` is provided and `ef` is offset from the window center,
+validation shifts are centered on `0.5 * (wlo + whi)` so sparse shift-invert brackets the target
+states cleanly, remembers `nb_hint` across k-points, and uses memory-aware multi-k packing for `n >= 8000`."""
+function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, dense::Bool=false, win=nothing,
+                           true_ef::Float64=ef, deeph::Union{Nothing,AbstractString}=nothing,
+                           cache_root::Union{Nothing,AbstractString}=nothing, channel=nothing)
     wlo = isnothing(win) ? (isnothing(hw) ? nothing : ef - hw) : win[1]
     whi = isnothing(win) ? (isnothing(hw) ? nothing : ef + hw) : win[2]
-    r_br = isnothing(wlo) ? nothing : max(abs(wlo - ef), abs(whi - ef))
+    win_mid = isnothing(wlo) ? Float64(ef) : 0.5 * (Float64(wlo) + Float64(whi))
+    win_half = isnothing(wlo) ? 0.0 : 0.5 * (Float64(whi) - Float64(wlo))
+    # Center sparse shift-invert on the target window when ef lies off-center (e.g., wide-gap mid-gap ef vs valence flat bands).
+    solve_ef = (!isnothing(wlo) && !dense && abs(Float64(ef) - win_mid) > max(0.05, 0.5 * win_half)) ? win_mid : Float64(ef)
     lo_ok(e, k, get_hs) = (first(e) < wlo) || (job.cached_inertia(directory, k, wlo; trs) do
         H, S = get_hs(); occupied_below(H, S, wlo)
     end == 0)
@@ -872,9 +880,11 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     ref_target = Vector{Vector{Float64}}(undef, length(points))
     ref_ef2 = Vector{Vector{Float64}}(undef, length(points))
     ref_full = Vector{Vector{Float64}}(undef, length(points))
+    nb_max = (dense && d.n <= 256) ? d.n : Int(cfg["num_band"])
+    nb_hint = Ref((dense && d.n <= 256) ? d.n : min(32, nb_max))
     sym_pool = job.PardisoSymbolicPool()
     try
-        for (idx, k) in enumerate(points)
+        function solve_at(k, nb; lu_peak_ref=nothing)
             H_box = Ref{Any}(nothing)
             S_box = Ref{Any}(nothing)
             function get_hs()
@@ -884,41 +894,137 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 end
                 return H_box[], S_box[]
             end
-            function solve(nb)
-                inertia_ref = Ref(-1)
-                res = job.cached_eigenpairs(directory, k, ef, nb, dense; trs) do
-                    if !dense && trs && job._nf_is_trim_k(k)
-                        H_r = job.bloch_sparse_real(d.H, k)
-                        S_r = job.bloch_sparse_real(d.S, k)
-                        job.near_fermi(H_r, S_r, ef, nb; dense=false, sym_pool=sym_pool, inertia_out=inertia_ref)
+            inertia_ref = Ref(-1)
+            res = job.cached_eigenpairs(directory, k, solve_ef, nb, dense; trs) do
+                if !dense && trs && job._nf_is_trim_k(k)
+                    H_r = job.bloch_sparse_real(d.H, k)
+                    S_r = job.bloch_sparse_real(d.S, k)
+                    job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool,
+                                   inertia_out=inertia_ref, peak_lu_out=lu_peak_ref)
+                else
+                    H, S = get_hs()
+                    job.near_fermi(H, S, solve_ef, nb; dense=dense, sym_pool=sym_pool,
+                                   inertia_out=inertia_ref, peak_lu_out=lu_peak_ref)
+                end
+            end
+            if inertia_ref[] >= 0 && !isnothing(directory)
+                job.cached_inertia(() -> inertia_ref[], directory, k, solve_ef; trs=trs)
+            end
+            return res, get_hs
+        end
+
+        function cache_hit_at(k)
+            isnothing(directory) && return nothing
+            if !isnothing(wlo)
+                return job.find_bracketing_eigenpairs(directory, k, win_mid, win_half, dense; trs)
+            end
+            return nothing
+        end
+
+        # Memory-aware multi-k packing for large sparse models (mirrors prepare_interior).
+        disable_packing = lowercase(strip(get(ENV, "AW_DISABLE_K_PACKING", "0"))) in ("1", "true", "yes")
+        deeph_str = isnothing(deeph) ? nothing : String(deeph)
+        if !dense && !disable_packing && !isnothing(deeph_str) && !isnothing(directory) && d.n >= 8000 && length(points) >= 2
+            seen_keys = Set{NTuple{3,Int64}}()
+            miss_pts = Vector{Float64}[]
+            for k_raw in points
+                kn = job._normalize_k(k_raw)
+                ki = job._k_ints(kn)
+                ki_canon = if trs
+                    ki_neg = job._k_ints(job._trs_k(kn))
+                    ki <= ki_neg ? ki : ki_neg
+                else
+                    ki
+                end
+                ki_canon in seen_keys && continue
+                push!(seen_keys, ki_canon)
+                if !isnothing(wlo)
+                    isnothing(cache_hit_at(k_raw)) || continue
+                else
+                    st = job.probe_eigenpair(directory, k_raw, solve_ef, nb_max, dense; trs=trs)
+                    (st in (:exact, :trs, :superset, :superset_trs)) && continue
+                end
+                push!(miss_pts, Float64.(collect(kn)))
+            end
+
+            if length(miss_pts) >= 2
+                cpus = Int(get(cfg, "node_cpus", 24))
+                peak_cfg = get(cfg, "single_k_peak_bytes", nothing)
+                budget = Int(get(cfg, "node_memory_bytes", 93 * 2^30))
+                max_k_workers = Int(get(cfg, "max_k_workers", cpus))
+
+                # Solve 1 uncached probe point first (preferring TRIM) to lock sticky nb and measure LU memory.
+                probe_pos = if isnothing(peak_cfg)
+                    pos1 = findfirst(kp -> job._nf_is_trim_k(kp) &&
+                        job.probe_eigenpair(directory, kp, solve_ef, nb_hint[], dense; trs=trs) == :missing, miss_pts)
+                    if isnothing(pos1)
+                        pos2 = findfirst(kp -> job.probe_eigenpair(directory, kp, solve_ef, nb_hint[], dense; trs=trs) == :missing, miss_pts)
+                        isnothing(pos2) ? 1 : pos2
                     else
-                        H, S = get_hs()
-                        job.near_fermi(H, S, ef, nb; dense=dense, sym_pool=sym_pool, inertia_out=inertia_ref)
+                        pos1
+                    end
+                else
+                    something(findfirst(kp -> job._nf_is_trim_k(kp), miss_pts), 1)
+                end
+                k_probe = popat!(miss_pts, probe_pos)
+                rss_before = Sys.maxrss()
+                lu_peak_ref = Ref(0)
+                if !isnothing(wlo)
+                    nb = min(nb_hint[], nb_max)
+                    (e_p, _), get_hs_p = solve_at(k_probe, nb; lu_peak_ref=lu_peak_ref)
+                    while !brackets(e_p, k_probe, get_hs_p) && nb < nb_max
+                        nb = min(2nb, nb_max)
+                        (e_p, _), get_hs_p = solve_at(k_probe, nb; lu_peak_ref=lu_peak_ref)
+                    end
+                    nb_hint[] = max(nb_hint[], nb)
+                else
+                    solve_at(k_probe, nb_max; lu_peak_ref=lu_peak_ref)
+                end
+
+                if !isempty(miss_pts) && (!isnothing(peak_cfg) || lu_peak_ref[] > 0)
+                    was_real = trs && job._nf_is_trim_k(k_probe)
+                    est_worker_bytes = if !isnothing(peak_cfg)
+                        Int(peak_cfg)
+                    else
+                        est_complex_lu = was_real ? 2 * lu_peak_ref[] : lu_peak_ref[]
+                        base_bytes = max(rss_before, 512 * 2^20)
+                        round(Int, 1.15 * (base_bytes + est_complex_lu))
+                    end
+                    workers = job._choose_packed_workers(d.n, length(miss_pts), cpus, budget, est_worker_bytes, max_k_workers)
+                    if workers >= 2 && length(miss_pts) >= workers
+                        job.release!(sym_pool)
+                        nb_pack = isnothing(wlo) ? nb_max : nb_hint[]
+                        ks_sub = reduce(hcat, miss_pts)
+                        req = job.shard_request(deeph_str, ks_sub, solve_ef, nb_pack; channel=channel)
+                        croot = !isnothing(cache_root) ? String(cache_root) : dirname(abspath(directory))
+                        mktempdir() do dir
+                            job.local_shards(dir, req, workers, cpus; cache=croot)
+                            job.read_shards(dir, req)
+                        end
                     end
                 end
-                if inertia_ref[] >= 0 && !isnothing(directory)
-                    job.cached_inertia(() -> inertia_ref[], directory, k, ef; trs=trs)
-                end
-                return res
             end
+        end
+
+        for (idx, k) in enumerate(points)
             if !isnothing(wlo)
-                nb_max = (dense && d.n <= 256) ? d.n : cfg["num_band"]
-                hit = job.find_bracketing_eigenpairs(directory, k, ef, r_br, dense; trs)
+                hit = cache_hit_at(k)
                 if !isnothing(hit)
                     e = hit[1]
                 else
-                    nb = (dense && d.n <= 256) ? d.n : min(32, nb_max)
-                    e, _ = solve(nb)
+                    nb = (dense && d.n <= 256) ? d.n : min(nb_hint[], nb_max)
+                    (e, _), get_hs = solve_at(k, nb)
                     while !brackets(e, k, get_hs) && nb < nb_max
                         nb = min(2nb, nb_max)
-                        e, _ = solve(nb)
+                        (e, _), get_hs = solve_at(k, nb)
                     end
+                    nb_hint[] = max(nb_hint[], nb)
+                    brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
                 end
-                brackets(e, k, get_hs) || error("Validation spectrum does not bracket target")
                 ref_target[idx] = filter(x -> wlo <= x <= whi, e)
             else
-                nb_ref = (dense && d.n <= 256) ? d.n : cfg["num_band"]
-                e, _ = solve(nb_ref)
+                nb_ref = (dense && d.n <= 256) ? d.n : nb_max
+                (e, _), _ = solve_at(k, nb_ref)
             end
             ref_ef2[idx] = filter(x -> (true_ef - 2.0) <= x <= (true_ef + 2.0), e)
             ref_full[idx] = collect(Float64, e)
@@ -2635,9 +2741,11 @@ function _run_incremental_build!(pre::AbstractString, out::AbstractString, cli, 
     p_axes = report["input_validation"]["periodic_axes"]
     kpath_meta = high_symmetry_kpath(d.B, p_axes; n_ao=d.n)
     val_pts = kpath_meta.kpoints
+    inc_cache_root = get(cfg, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
     ref_seconds = @elapsed (ref_target, ref_ef2, ref_full) = reference_spectra(
         d, val_pts, eff_ef, hw, cfg, (d.n <= 256 ? nothing : directory);
         trs=trs, dense=is_dense, win=win, true_ef=ef,
+        deeph=pre, cache_root=inc_cache_root, channel=(spin == "collinear" ? get(opts, "spin_channel", nothing) : nothing),
     )
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
     open(io -> JSON.print(io, (; points=val_pts, ref=ref_target, ef=eff_ef, true_ef=ef, hw=hw,
@@ -3359,7 +3467,8 @@ function build(pre_in, out, cli, report, state)
         report["eigensolver_backend"] = cfg["eigensolver"]
         reference_seconds = @elapsed (ref, ref_ef2, ref_full) = reference_spectra(d, vec(points), eff_ef, hw, cfg,
                                                                                    (dense_selection ? nothing : directory);
-                                                                                   trs, dense=dense_backend, win, true_ef=ef)
+                                                                                   trs, dense=dense_backend, win, true_ef=ef,
+                                                                                   deeph=pre, cache_root=cache_root, channel=channel)
         if !isnothing(win)
             empty_val_k = count(isempty, ref)
             report["empty_target_validation_points"] = empty_val_k
@@ -4330,7 +4439,8 @@ function build(pre_in, out, cli, report, state)
                 push!(get!(report, "warnings", String[]), "Hold-out points coincide with the chosen k-mesh $(chosen_mesh)")
             ho_seconds = @elapsed (ho_ref, ho_ef2, ho_full) = reference_spectra(d, hpts, eff_ef, hw, cfg,
                                                                                 (d.n <= 256 ? nothing : directory);
-                                                                                trs, dense=dense_backend, win, true_ef=ef)
+                                                                                trs, dense=dense_backend, win, true_ef=ef,
+                                                                                deeph=pre, cache_root=cache_root, channel=channel)
             for (f, g) in (("reference.json", "reference_selection.json"), ("metrics.json", "metrics_selection.json"))
                 isfile(joinpath(out, f)) && mv(joinpath(out, f), joinpath(out, g); force=true)
             end

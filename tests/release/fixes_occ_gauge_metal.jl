@@ -140,4 +140,71 @@ end
         # Non-3D / small-cell behavior remains unchanged
         @test c_std == [24, 36, 48]
     end
+
+    @testset "4. reference_spectra window-centered shift & cache reuse" begin
+        if !isdefined(Main, :_FewbandRefSpecTest)
+            @eval Main module _FewbandRefSpecTest
+                include(joinpath(dirname(dirname(@__DIR__)), "workflow", "fewband.jl"))
+            end
+        end
+        FB = Main._FewbandRefSpecTest
+        using SparseArrays
+        Random.seed!(108)
+        n = 48
+        # Build a clean gapped Hermitian sparse H(R) and SPD S(R):
+        # 24 valence states in [-0.45, +0.15] and 24 conduction states in [+1.55, +2.15]
+        Q, _ = qr(randn(ComplexF64, n, n))
+        U0 = Matrix(Q)
+        evals0 = vcat(collect(range(-0.45, 0.15; length=24)), collect(range(1.55, 2.15; length=24)))
+        H0_d = Hermitian(U0 * Diagonal(evals0) * U0')
+        H0 = sparse(0.5 * (H0_d + H0_d'))
+        H1 = sparse(0.03 * Diagonal(vcat(fill(-1.0, 24), fill(1.0, 24))))
+        S0 = sparse(Matrix{ComplexF64}(I, n, n))
+        H_R = Dict([0, 0, 0] => H0, [1, 0, 0] => H1, [-1, 0, 0] => sparse(H1'))
+        S_R = Dict([0, 0, 0] => S0)
+        d_mock = (
+            n = n,
+            H = H_R,
+            S = S_R,
+            B = Matrix{Float64}(I, 3, 3),
+            pos = zeros(Float64, 3, n),
+        )
+        cfg = Dict{String,Any}("num_band" => 40)
+        kpts = [[0.11, 0.0, 0.0], [0.23, 0.0, 0.0], [0.37, 0.0, 0.0]]
+        win = (-0.25, 0.15)
+        ef_offcenter = 0.90   # wide-gap mid-gap ef, 0.95 eV away from win_mid = -0.05!
+        mktempdir() do cdir
+            FB.job.reset_cache_stats!()
+            ref_t, _, ref_f = FB.reference_spectra(
+                d_mock, kpts, ef_offcenter, 0.20, cfg, cdir;
+                trs=true, dense=false, win=win, true_ef=ef_offcenter,
+            )
+            @test length(ref_t) == 3
+            for (idx, k) in enumerate(kpts)
+                Hk = FB.job.bloch_sparse(H_R, k)
+                Sk = FB.job.bloch_sparse(S_R, k)
+                ed = sort(real.(eigvals(Hermitian(Matrix(Hk)), Hermitian(Matrix(Sk)))))
+                ex_in = filter(x -> win[1] <= x <= win[2], ed)
+                @test length(ref_t[idx]) == length(ex_in)
+                @test maximum(abs, ref_t[idx] .- ex_in) < 1e-10
+            end
+            # Confirm cached interior spectra used window-centered shift (-0.05), NOT 0.90!
+            h5s = filter(f -> endswith(f, ".h5"), readdir(cdir))
+            @test length(h5s) == 3
+            for fn in h5s
+                ef_cached = h5open(joinpath(cdir, fn), "r") do f
+                    Float64(read(f["ef"]))
+                end
+                @test abs(ef_cached - (-0.05)) < 1e-12
+            end
+            # Second call hits cache with zero new solves
+            h_before = FB.job.CACHE_STATS["eigen_hits"]
+            ref_t2, _, _ = FB.reference_spectra(
+                d_mock, kpts, ef_offcenter, 0.20, cfg, cdir;
+                trs=true, dense=false, win=win, true_ef=ef_offcenter,
+            )
+            @test FB.job.CACHE_STATS["eigen_hits"] >= h_before + 3
+            @test all(i -> maximum(abs, ref_t2[i] .- ref_t[i]) < 1e-12, 1:3)
+        end
+    end
 end
