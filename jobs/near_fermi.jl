@@ -5,13 +5,18 @@ using ..scdm_utils: construct_linear_map, s_orthonormal_eigenpairs
 
 function _bloch_union_hermitian(blocks, k, ::Type{T}) where {T<:Union{Float64,ComplexF64}}
     isempty(blocks) && error("Cannot assemble Bloch matrix from empty block dictionary")
-    n = size(first(values(blocks)), 1)
-    mats = SparseMatrixCSC[]
+    first_v = first(values(blocks))
+    n = size(first_v, 1)
+    V = promote_type(Float64, eltype(first_v))
+    for v in values(blocks)
+        V = promote_type(V, eltype(v))
+    end
+    mats = Vector{SparseMatrixCSC{V,Int}}()
     phases = T[]
     sizehint!(mats, length(blocks))
     sizehint!(phases, length(blocks))
     for (r, v) in blocks
-        sp = v isa SparseMatrixCSC ? v : sparse(v)
+        sp = v isa SparseMatrixCSC{V,Int} ? v : SparseMatrixCSC{V,Int}(v isa SparseMatrixCSC ? v : sparse(v))
         size(sp) == (n, n) || throw(DimensionMismatch("Block size $(size(sp)) != ($n, $n)"))
         push!(mats, sp)
         if T === Float64
@@ -20,8 +25,16 @@ function _bloch_union_hermitian(blocks, k, ::Type{T}) where {T<:Union{Float64,Co
             push!(phases, cis(2π * dot(k, r)))
         end
     end
+    return _bloch_union_hermitian_typed(mats, phases, n, T)
+end
 
-    # Two-pass union assembly with zero intermediate full-size CSC temporaries:
+function _bloch_union_hermitian_typed(
+    mats::Vector{SparseMatrixCSC{V,Int}},
+    phases::Vector{T},
+    n::Int,
+    ::Type{T},
+) where {V,T<:Union{Float64,ComplexF64}}
+    # Two-pass union assembly with zero intermediate full-size CSC temporaries (fully specialized on V, T):
     seen = zeros(Int, n)
     dir_cp = Vector{Int}(undef, n + 1)
     dir_cp[1] = 1
