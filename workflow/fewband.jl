@@ -6,6 +6,7 @@ for file in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_locali
     include(joinpath(ROOT,file))
 end
 include("inertia.jl")
+include(joinpath(@__DIR__, "window_bracket.jl"))
 include("fewband_lib.jl")
 include(joinpath(@__DIR__, "fewband_score.jl"))
 include(joinpath(@__DIR__, "fermi_level.jl"))
@@ -873,35 +874,9 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     inertia_at(k, shift, get_hs) = job.cached_inertia(directory, k, shift; trs) do
         H, S = get_hs(); occupied_below(H, S, shift)
     end
-    function _interior_inertia_pivot(e::Vector{Float64}, ref_shift::Float64)
-        isempty(e) && return nothing
-        if first(e) + 1e-6 < ref_shift < last(e) - 1e-6 && minimum(abs.(e .- ref_shift)) > 1e-6
-            return ref_shift
-        elseif length(e) >= 2
-            j = argmax([e[i + 1] - e[i] for i in 1:(length(e) - 1)])
-            return (e[j + 1] - e[j] > 2e-6) ? 0.5 * (e[j] + e[j + 1]) : nothing
-        end
-        return nothing
-    end
-    function lo_ok(e, k, get_hs)
-        first(e) < wlo && return true
-        n_wlo = inertia_at(k, Float64(wlo) - 1e-9, get_hs)
-        piv = _interior_inertia_pivot(e, solve_ef)
-        if !isnothing(piv)
-            return inertia_at(k, piv, get_hs) - n_wlo == count(<(piv), e)
-        end
-        return n_wlo == 0
-    end
-    function hi_ok(e, k, get_hs)
-        last(e) > whi && return true
-        n_whi = inertia_at(k, Float64(whi) + 1e-9, get_hs)
-        piv = _interior_inertia_pivot(e, solve_ef)
-        if !isnothing(piv)
-            return n_whi - inertia_at(k, piv, get_hs) == count(>=(piv), e)
-        end
-        return n_whi == d.n
-    end
-    brackets(e, k, get_hs) = length(e) == d.n || (lo_ok(e, k, get_hs) && hi_ok(e, k, get_hs))
+    lo_ok(e, k, get_hs) = WindowBracket.lo_edge_bracketed(e, wlo, solve_ef, s -> inertia_at(k, s, get_hs))
+    hi_ok(e, k, get_hs) = WindowBracket.hi_edge_bracketed(e, whi, solve_ef, s -> inertia_at(k, s, get_hs))
+    brackets(e, k, get_hs) = WindowBracket.brackets_window(e, wlo, whi, d.n, solve_ef, s -> inertia_at(k, s, get_hs))
     ref_target = Vector{Vector{Float64}}(undef, length(points))
     ref_ef2 = Vector{Vector{Float64}}(undef, length(points))
     ref_full = Vector{Vector{Float64}}(undef, length(points))
@@ -3172,15 +3147,13 @@ function build(pre_in, out, cli, report, state)
         data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
         function brackets_train(ik)
             e = data.E[ik]
-            length(e) == d.n && return true
             k = data.ks[:, ik]
-            lo_ok = (first(e) < win[1]) || (job.cached_inertia(directory, k, win[1]; trs) do
-                occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[1])
-            end == 0)
-            hi_ok = (last(e) > win[2]) || (job.cached_inertia(directory, k, win[2]; trs) do
-                occupied_below(job.bloch_sparse(d.H, k), data.S[ik], win[2])
-            end == d.n)
-            return lo_ok && hi_ok
+            return WindowBracket.brackets_window(
+                e, win[1], win[2], d.n, eff_ef,
+                shift -> job.cached_inertia(directory, k, shift; trs) do
+                    occupied_below(job.bloch_sparse(d.H, k), data.S[ik], shift)
+                end,
+            )
         end
         inertia_seconds = 0.0
         semicore_dropped = 0
