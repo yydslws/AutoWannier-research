@@ -33,7 +33,7 @@ python3 -m unittest discover -s tests/cli -p 'test_sync_dev_lws.py'
 
 检查覆盖仓库 Markdown 的本地行内链接、图片与章节锚点。外部链接和 w003 专用路径需另行核实。实验目录允许源码、作业脚本、Markdown、CSV、TOML 及 configs 下的 JSON；其他留存产物逐项登记在[清单](../tools/experiment-artifacts.txt)。新产物先核对用途，原始大文件留集群。检测到缺失登记文件、陌生目录或未登记产物时检查失败。
 
-2026-12-12 在本机隔离环境中独立运行 fewband_status.jl，6 组 111 项通过。评价、调优、同步和文档检查共 18 项 Python 测试通过。这些测试不要求完整求解器。
+核心无求解器 Python 回归套件：`python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_docs_consistency.py tests/cli/test_evaluate.py tests/cli/test_six_metrics.py tests/cli/test_check_repository.py`（`43` 项测试），以及 `python3 tools/update_results_csv.py --csv docs/data/results.csv --validate` 与 `python3 tools/check_repository.py`。
 
 当前统一离网评估口径见 [STATUS.md](STATUS.md)（已取消开发集/盲测集划分，运行文档与单元测试见下方命令及 `tests/test_eval_offgrid.py`、`tests/test_bench_perf.py`、`tests/test_docs_consistency.py`）。
 

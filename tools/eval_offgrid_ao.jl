@@ -20,6 +20,7 @@ include(joinpath(ROOT, "scdm_entanglement.jl"))
 include(joinpath(ROOT, "subspace_opt.jl"))
 include(joinpath(ROOT, "jobs/job_scdm_entanglement.jl"))
 include(joinpath(ROOT, "workflow/inertia.jl"))
+include(joinpath(ROOT, "workflow/window_bracket.jl"))
 include(joinpath(ROOT, "workflow/spin_mode.jl"))
 include(joinpath(ROOT, "workflow/solver_inputs.jl"))
 const job = job_scdm_entanglement
@@ -31,17 +32,6 @@ function _read_vmhwm_gb()
             toks = split(line)
             length(toks) >= 2 && return parse(Float64, toks[2]) / (1024.0 * 1024.0)
         end
-    end
-    return nothing
-end
-
-function _interior_pivot(e::Vector{Float64}, ref_shift::Float64)
-    isempty(e) && return nothing
-    if first(e) + 1e-6 < ref_shift < last(e) - 1e-6 && minimum(abs.(e .- ref_shift)) > 1e-6
-        return ref_shift
-    elseif length(e) >= 2
-        j = argmax([e[i + 1] - e[i] for i in 1:(length(e) - 1)])
-        return (e[j + 1] - e[j] > 2e-6) ? 0.5 * (e[j] + e[j + 1]) : nothing
     end
     return nothing
 end
@@ -151,24 +141,10 @@ function main()
             return collect(Float64, e_vec), inertia_ref[], dt, from_cache, rmax, omax, Hk, Sk
         end
 
-        function _window_bracketed(e::Vector{Float64}, Hk, Sk, k::Vector{Float64}, wlo::Float64, whi::Float64)
-            length(e) == n_ao && return true
-            lo_ok = if first(e) < wlo
-                true
-            else
-                n_wlo = occupied_below(Hk, Sk, wlo - 1e-9)
-                piv = _interior_pivot(e, solve_ef)
-                isnothing(piv) ? (n_wlo == 0) : (occupied_below(Hk, Sk, piv) - n_wlo == count(<(piv), e))
-            end
-            lo_ok || return false
-            hi_ok = if last(e) > whi
-                true
-            else
-                n_whi = occupied_below(Hk, Sk, whi + 1e-9)
-                piv = _interior_pivot(e, solve_ef)
-                isnothing(piv) ? (n_whi == n_ao) : (n_whi - occupied_below(Hk, Sk, piv) == count(>=(piv), e))
-            end
-            return hi_ok
+        function _window_bracketed(e::Vector{Float64}, Hk, Sk, wlo::Float64, whi::Float64, inert_at_solve::Int)
+            inertia_fn = shift -> (inert_at_solve >= 0 && abs(shift - solve_ef) < 1e-12) ?
+                inert_at_solve : occupied_below(Hk, Sk, shift)
+            return WindowBracket.brackets_window(e, wlo, whi, n_ao, solve_ef, inertia_fn)
         end
 
         for idx in 1:nk
@@ -178,11 +154,13 @@ function main()
 
             if has_win
                 wlo, whi = win
-                while !_window_bracketed(e_vec, Hk, Sk, k, wlo, whi) && nb < nb_cap
+                is_bracketed = _window_bracketed(e_vec, Hk, Sk, wlo, whi, inert)
+                while !is_bracketed && nb < nb_cap
                     nb = min(nb_cap, max(nb + 16, 2 * nb))
                     e_vec, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
+                    is_bracketed = _window_bracketed(e_vec, Hk, Sk, wlo, whi, inert)
                 end
-                if !_window_bracketed(e_vec, Hk, Sk, k, wlo, whi)
+                if !is_bracketed
                     error("Off-grid AO spectrum did not bracket target_window=$(win) at k=$(k) (nb=$(length(e_vec))/$(nb_cap), range=($(first(e_vec)), $(last(e_vec))))")
                 end
                 ao_target[idx] = filter(x -> wlo <= x <= whi, e_vec)
@@ -196,7 +174,7 @@ function main()
                     elseif inert >= 0 && minimum(abs.(e_vec .- solve_ef)) > 1e-7
                         inert
                     else
-                        piv = _interior_pivot(e_vec, solve_ef)
+                        piv = WindowBracket.interior_inertia_pivot(e_vec, solve_ef)
                         isnothing(piv) ? occupied_below(Hk, Sk, solve_ef) : occupied_below(Hk, Sk, piv)
                     end
                     ref_piv = if length(e_vec) == n_ao
@@ -204,7 +182,7 @@ function main()
                     elseif inert >= 0 && minimum(abs.(e_vec .- solve_ef)) > 1e-7
                         solve_ef
                     else
-                        piv = _interior_pivot(e_vec, solve_ef)
+                        piv = WindowBracket.interior_inertia_pivot(e_vec, solve_ef)
                         isnothing(piv) ? solve_ef : piv
                     end
                     offset = below_cnt - count(<(ref_piv), e_vec)

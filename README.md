@@ -2,7 +2,7 @@
 
 面向 **DeepH-UMM** 预测的大规模非正交原子轨道（AO）哈密顿量，自动构造高精度、低维度的 Wannier 有效紧束缚模型，以降低大体系电子结构计算的时间与内存开销。
 
-**统一入口：`./autowannier`** · [研究现状](docs/STATUS.md) · [研究路线图](docs/roadmap.md) · [工作规则](docs/workflow.md) · [架构说明](docs/architecture.md)
+**统一入口：`./autowannier`** · [研究现状](docs/STATUS.md) · [速度与内存基准](docs/PERFORMANCE.md) · [研究路线图](docs/roadmap.md) · [工作规则](docs/workflow.md) · [架构说明](docs/architecture.md)
 
 ## 核心目标与当前范围
 
@@ -17,7 +17,7 @@
 
 - **输入标准（DeepH-pack）**：原生对接新版 **DeepH-pack** 目录（`POSCAR`、`info.json`、`hamiltonian.h5` / `hamiltonian_pred.h5`、`overlap.h5` 及可选 `position_matrix.h5`）。旧版 DeepH-E3 与原始 DFT 数据通过 `--from-dft` 调用 DeepH-dock 转换。
 - **评估原则**：以同一份 DeepH-UMM 哈密顿量的 AO 直接求解为参考（多版本 $H$ 按目录名区分，仅引用最新版本）；在严格离网 $k$ 点上采用按带序 1-to-1 匹配（无全局能量平移、能量零点取 $E_F$）；**不设通过/不通过硬阈值**，如实汇报全部数值指标；金属体系针对 $E_F$ 附近能窗内全部态（$O(1)$ 压缩比）；已取消开发集/盲测集划分与轮换。
-- **唯一数据源**：`docs/data/results.csv`。`docs/STATUS.md`、论文/组会图表及汇报统一从该表拉取，详细精度与速度评估规范见 [docs/STATUS.md](docs/STATUS.md)。
+- **唯一数据源**：`docs/data/results.csv`。`docs/STATUS.md`、图表与组会汇报统一从该表拉取，精度规范见 [docs/STATUS.md](docs/STATUS.md)，速度与内存基准见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)。
 - **范围边界**：保留既有量子几何/拓扑/输运与外部物性软件接口（`./autowannier property`），本阶段不再继续投入扩展，也不专门验证材料特异性物性；仅在遇到明确瓶颈时修改算法；同一体系上同类问题失败两次即记录为边界并推进下一体系。
 
 ## 安装
@@ -125,6 +125,10 @@ python3 tools/check_repository.py
 
 # Julia 回归测试套件
 julia --project=. tests/release/runtests.jl
+
+# 离网评估、性能基准、文档一致性与 CSV 校验
+python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_docs_consistency.py tests/cli/test_check_repository.py
+python3 tools/update_results_csv.py --csv docs/data/results.csv --validate
 
 # Python CLI 与物性模块测试
 python3 -m unittest discover -s tests/cli -p 'test_*.py'

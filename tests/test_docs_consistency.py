@@ -1,4 +1,4 @@
-"""Anti-regression tests keeping docs/STATUS.md synced with docs/data/results.csv."""
+"""Anti-regression tests for active docs, CSV sync, refuted claims, and size cap."""
 import csv
 import re
 import unittest
@@ -8,14 +8,43 @@ from tools.check_repository import check_links
 
 ROOT = Path(__file__).resolve().parents[1]
 STATUS_MD = ROOT / "docs/STATUS.md"
+PERF_MD = ROOT / "docs/PERFORMANCE.md"
 RESULTS_CSV = ROOT / "docs/data/results.csv"
+SIZE_LIMIT_BYTES = 20480
 
-# Refuted legacy claims that must never re-enter docs/STATUS.md.
+# Refuted legacy claims that must never re-enter active summary docs.
 FORBIDDEN_PATTERNS = [
     (r"63\.4\s*%", "Refuted Phase B TBG11164 -63.4% off-grid RMS (21 spurious bands)"),
     (r"TBG11164_smooth", "Refuted Phase B TBG11164_smooth model"),
     (r"hBN.{0,30}(6x6|6×6|36\s*块)", "Superseded hBN 72x72 6x6 tiling result"),
     (r"wave3.{0,40}(精确保持|不变|unchanged)", "Refuted wave3 '4 flat bands unchanged' claim"),
+]
+
+ACTIVE_DOCS = [
+    "README.md",
+    "AGENTS.md",
+    "docs/STATUS.md",
+    "docs/PERFORMANCE.md",
+    "docs/roadmap.md",
+    "docs/workflow.md",
+    "docs/architecture.md",
+    "docs/version-map.md",
+    "docs/testing.md",
+    "docs/experiment-index.md",
+    "docs/multi-agent/parallel-dev.md",
+    "methods/README.md",
+]
+
+PERF_BENCH_SYSTEMS = [
+    "TBG1084",
+    "TBG3676",
+    "TBG11164",
+    "tMoS2_2p88",
+    "hBN_72x72_Vb_5x5",
+    "MoS2_8x8_Vs",
+    "Si_4x4x4_VSi",
+    "Si_6x6x6_VSi",
+    "Al_5x5x5_VAl",
 ]
 
 
@@ -54,13 +83,35 @@ class DocsConsistencyTests(unittest.TestCase):
 
         self.assertEqual(mismatches, [], "\n".join(mismatches))
 
-    def test_status_forbids_refuted_conclusions(self):
-        status_text = STATUS_MD.read_text(encoding="utf-8")
+    def test_status_and_perf_forbid_refuted_conclusions(self):
         hits = []
-        for pattern, reason in FORBIDDEN_PATTERNS:
-            if re.search(pattern, status_text, re.IGNORECASE):
-                hits.append(f"{reason} (matched /{pattern}/)")
+        for doc in (STATUS_MD, PERF_MD):
+            text = doc.read_text(encoding="utf-8")
+            for pattern, reason in FORBIDDEN_PATTERNS:
+                if re.search(pattern, text, re.IGNORECASE):
+                    hits.append(f"{doc.name}: {reason} (matched /{pattern}/)")
         self.assertEqual(hits, [], "\n".join(hits))
+
+    def test_performance_doc_labels_measured_vs_extrapolated(self):
+        perf_text = PERF_MD.read_text(encoding="utf-8")
+        self.assertIn("[实测]", perf_text)
+        self.assertIn("[外推]", perf_text)
+        self.assertIn("[重构]", perf_text)
+        for sys_name in PERF_BENCH_SYSTEMS:
+            match = re.search(rf"^\| `{re.escape(sys_name)}`.*$", perf_text, re.M)
+            self.assertIsNotNone(match, f"Missing perf row in docs/PERFORMANCE.md: {sys_name}")
+            if sys_name in ("TBG3676", "TBG11164", "hBN_72x72_Vb_5x5"):
+                self.assertIn("[重构]", match.group(0), f"{sys_name} t_build must be labeled [重构]")
+
+    def test_active_docs_under_hook_size_limit(self):
+        oversized = []
+        for rel in ACTIVE_DOCS:
+            p = ROOT / rel
+            self.assertTrue(p.is_file(), f"Missing active doc: {rel}")
+            sz = p.stat().st_size
+            if sz > SIZE_LIMIT_BYTES:
+                oversized.append(f"{rel}: {sz} B > {SIZE_LIMIT_BYTES} B")
+        self.assertEqual(oversized, [], "\n".join(oversized))
 
     def test_no_broken_links_in_active_docs(self):
         active_docs = [ROOT / "README.md", ROOT / "AGENTS.md"]

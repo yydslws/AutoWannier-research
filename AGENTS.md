@@ -17,7 +17,8 @@ AutoWannier constructs compact, high-accuracy low-energy Wannier effective model
 
 ## Key Docs
 
-- `docs/STATUS.md` — current verified results, accuracy & T1/T2/T3 speed protocols, and known boundaries
+- `docs/STATUS.md` — current verified off-grid accuracy (synced 1-to-1 from `results.csv`), accuracy protocol, and known boundaries (`< 20 KB`)
+- `docs/PERFORMANCE.md` — T1/T2/T3 speed/memory benchmark (measured vs extrapolated/reconstructed) and 3D memory-wall diagnosis (`< 20 KB`)
 - `docs/roadmap.md` — 4-stage execution plan and Priority 1–3 material extensions
 - `docs/workflow.md` — general research rules and what requires advisor approval
 - `docs/multi-agent/parallel-dev.md` — parallel development ownership and branch/test workflow

@@ -1,6 +1,6 @@
 # 版本、证据与双仓同步
 
-2026-12-12 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。research 默认展示 dev-lws；RJ-Xue 默认仍为 main，使用上方链接进入开发版。实时分支头用下方命令查询。
+2026-12-16 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。research 默认展示 dev-lws；RJ-Xue 默认仍为 main，使用上方链接进入开发版。实时分支头用下方命令查询。
 
 [进展总览](STATUS.md) · [研究路线图](roadmap.md) · [工作规则](workflow.md)
 
@@ -16,6 +16,8 @@
 | 00210093 | 双仓同步工具、测试和实验索引 | 2026-12-12 复盘基线，计算路径与 a5c3940 一致 |
 | a681d6a | 文档评审与定向测试记录 | 2026-12-13 `w003` 核验基线（MKL / `runtests.jl` / `structured` 26/26 / `cli` 69/69 全过） |
 | integration-1213 | 合入 `feat/six-metrics-1212`、`agy/aw-next-property-framework`（含原型）、opt-in `agy/tail-objective`、`agy/data-engine`；归档 `agy/qo-proto` | 2026-12-13 集成批次（`w003` 独立 worktree 核验，保留原有运行目录未原地切换） |
+| `7f6668a` | 统一离网评估工具、30 项 `results.csv`、9/9 性能基准与新版文档 | [STATUS.md](STATUS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [results.csv](data/results.csv) |
+| `fffbd1c` | `/tidy`：合并 5 处重复代码规则、清理 95 个过时文档/死脚本、瘦身 `AGENTS.md`、安装 `>20 KB` 提交钩子与一致性测试 | 双端 `research`/`rj` `dev-lws` 同步 |
 
 运行版本以作业的工作目录、提交和未提交差异为准。2026-12-13 已完成 `w003` 核验（全部旧 worktree 干净无未推送提交），后续测试均在独立 worktree 中固定运行版本，不在运行中的目录原地切换。
 
@@ -23,7 +25,7 @@
 
 1. 使用独立的 research、rj 远端，各自只有一个读写 URL。旧工作区可能有多个 origin 推送地址，先查 `git remote -v`。新工作区可用以下命令。
 2. 按[并行分工](multi-agent/parallel-dev.md)领取任务。从 research/dev-lws 分出独立分支。拉取最新集成分支，解决冲突，按[测试说明](testing.md)验证。行为变动同步更新测试，默认算法变动在代表性体系跑标准离网复测并核对 `docs/data/results.csv`。
-3. 把已审核提交集成到干净的本地 dev-lws，再执行发布。只有集成人执行发布，其他开发者仅推 research 的任务分支。保留两端返回的 SHA，更新看板和实验记录。
+3. 把已审核提交集成到干净的本地 `dev-lws`，再执行发布（`w003` 上 HTTPS HTTP/2 偶发超时时统一使用 `git -c http.version=HTTP/1.1` 推送与 `ls-remote` 核验）。保留两端返回的 SHA，确保 `research/dev-lws` 与 `rj/dev-lws` 一致。
 
 ```sh
 git clone -o research -b dev-lws https://github.com/yydslws/AutoWannier-research.git repo
