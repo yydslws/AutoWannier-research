@@ -1,6 +1,6 @@
 # 方法与入口（路线 A：`autowannier.py`）
 
-> 本页是路线 A 旧入口 `autowannier.py select/run` 的开关说明（2026-11）。当前主线 `./autowannier`（`workflow/fewband.jl`）不读这些开关，它有自己的四阶段恢复链（含 PDWF、SMV、联合优化、多外窗），见 [README](../README.md) 与 [能力矩阵](../docs/capability-matrix.md)。下文“已删除”“默认”都只就 `autowannier.py` 而言。
+> 本页是路线 A 旧入口 `autowannier.py select/run` 的开关说明（2026-11）。当前主线 `./autowannier`（`workflow/fewband.jl`）不读这些开关，它有自己的四阶段恢复链（含 PDWF、SMV、联合优化、多外窗），见 [README](../README.md) 与 [研究现状](../docs/STATUS.md)。下文“已删除”“默认”都只就 `autowannier.py` 而言。
 
 当时的推荐流程是 `autowannier.py select`：14 个固定候选→开发集分别挑全目标/Ef±2配置→每配置四种子→最小 Ω_log。
 全部 16×16，筛选 native600 s，确认 native3600 s。完整规则、目标、结果见 [顶层 README](../README.md)。

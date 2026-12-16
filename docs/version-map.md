@@ -2,15 +2,15 @@
 
 2026-12-12 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。research 默认展示 dev-lws；RJ-Xue 默认仍为 main，使用上方链接进入开发版。实时分支头用下方命令查询。
 
-[进展总览](STATUS.md) · [历史结果与运行条件](progress-history.md) · [回归任务清单](benchmark-tasks.md)
+[进展总览](STATUS.md) · [研究路线图](roadmap.md) · [工作规则](workflow.md)
 
 | 提交 | 对应工作 | 可引用的证据 |
 |---|---|---|
-| 69a32c3 | P14 阶段，3D 网格上限测试 | [原始进展记录](archive/2026-12-11/STATUS.md) 中 p14-overnight-69a32c3 |
+| 69a32c3 | P14 阶段，3D 网格上限测试 | git 历史 `2026-12-11` 快照中 `p14-overnight-69a32c3` |
 | 36b8264 | 非共线磁性物性检查与离网 TRS 审计 | P15 目录名含此提交，逐算例版本待核 |
 | 2712c1a | 判别实验设计 | [X1、X2、X3](experiment-index.md) 的共同分叉点 |
-| c333eb7 | OpenMX 输入查找、自旋相关修正 | [能力矩阵](capability-matrix.md) 标注的 P15 实测范围 |
-| a5c3940 | 合并物理功能和迭代预算，含测试修正 | [看板](multi-agent/board.md) 记录合并测试，开发集成绩沿用原提交标识 |
+| c333eb7 | OpenMX 输入查找、自旋相关修正 | P15 实测范围（详录见 git 历史） |
+| a5c3940 | 合并物理功能和迭代预算，含测试修正 | 合并测试记录（详录见 git 历史） |
 | 9d65812 | 增加协作分工与看板 | 相对 a5c3940 仅文档 |
 | a5157cc | 更新 P15 证据、限制和状态 | 双仓首次整理时的共同快照，相对 9d65812 仅三份文档 |
 | 00210093 | 双仓同步工具、测试和实验索引 | 2026-12-12 复盘基线，计算路径与 a5c3940 一致 |
@@ -22,7 +22,7 @@
 ## 每次集成
 
 1. 使用独立的 research、rj 远端，各自只有一个读写 URL。旧工作区可能有多个 origin 推送地址，先查 `git remote -v`。新工作区可用以下命令。
-2. 按[并行分工](multi-agent/parallel-dev.md)领取任务。从 research/dev-lws 分出独立分支。拉取最新集成分支，解决冲突，按[测试说明](testing.md)验证。行为变动同步更新测试，默认算法变动另跑开发集。遵守[盲测协议](benchmark-protocol.md)。
+2. 按[并行分工](multi-agent/parallel-dev.md)领取任务。从 research/dev-lws 分出独立分支。拉取最新集成分支，解决冲突，按[测试说明](testing.md)验证。行为变动同步更新测试，默认算法变动在代表性体系跑标准离网复测并核对 `docs/data/results.csv`。
 3. 把已审核提交集成到干净的本地 dev-lws，再执行发布。只有集成人执行发布，其他开发者仅推 research 的任务分支。保留两端返回的 SHA，更新看板和实验记录。
 
 ```sh

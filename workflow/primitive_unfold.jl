@@ -23,6 +23,8 @@ module PrimitiveUnfold
 
 using LinearAlgebra
 using SparseArrays
+
+include(joinpath(@__DIR__, "deeph_pack_detect.jl"))
 using JSON
 using HDF5
 
@@ -207,8 +209,8 @@ Load a DeepH-pack directory (`POSCAR`, `info.json`, `hamiltonian_pred.h5` or `ha
 and `overlap.h5`) into `(StructureMeta, H_R, S_R)`.
 """
 function load_deeph_pack_system(pre::AbstractString)
-    hfile = isfile(joinpath(pre, "hamiltonian_pred.h5")) ? "hamiltonian_pred.h5" : "hamiltonian.h5"
-    isfile(joinpath(pre, hfile)) || error("No hamiltonian(.h5/_pred.h5) found in $pre")
+    hfile = deeph_hamiltonian_file(pre)
+    isnothing(hfile) && error("No hamiltonian(.h5/_pred.h5) found in $pre")
     info = JSON.parsefile(joinpath(pre, "info.json"))
     lines = readlines(joinpath(pre, "POSCAR"))
     scale = only(parse.(Float64, split(lines[2])))

@@ -3850,7 +3850,7 @@ function build(pre_in, out, cli, report, state)
         end
 
         # 3D, nonmagnetic-collinear-or-spinless small cells: PDWF wins far more often than the default SCDM scan
-        # (dev set: Fe, W, CaO, InP, AsB), so try it first and skip the scan when it already passes.
+        # (e.g. Fe, W, CaO, InP, AsB), so try it first and skip the scan when it already passes.
         p_axes_1 = report["input_validation"]["periodic_axes"]
         passed = false
         pdwf_done = false

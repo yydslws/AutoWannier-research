@@ -75,7 +75,13 @@ def check():
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"],
         cwd=ROOT, text=True,
     )
-    documents = [ROOT / name for name in names.split("\0") if name]
+    deleted = set(
+        subprocess.check_output(
+            ["git", "ls-files", "-z", "--deleted", "*.md"],
+            cwd=ROOT, text=True,
+        ).split("\0")
+    )
+    documents = [ROOT / name for name in names.split("\0") if name and name not in deleted]
     errors = list(check_experiments(ROOT))
     errors.extend(check_links(ROOT, documents))
     if errors:

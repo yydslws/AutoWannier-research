@@ -92,37 +92,58 @@ def write_wannier_hr(
 
 
 def read_wannier_hr(path: str | Path) -> tuple[int, np.ndarray, np.ndarray, np.ndarray]:
-    """Read `wannier90_hr.dat` -> (nw, R (nr,3), deg (nr,), H (nr, nw, nw))."""
-    raw_lines = Path(path).read_text(encoding="utf-8").splitlines()
-    lines = [ln.strip() for ln in raw_lines[1:] if ln.strip()]
-    nw = int(lines[0])
-    nr = int(lines[1])
-    deg: list[int] = []
-    idx = 2
-    while len(deg) < nr:
-        deg.extend(int(x) for x in lines[idx].split())
-        idx += 1
-    deg_arr = np.asarray(deg[:nr], dtype=np.float64)
-    if np.any(deg_arr <= 0):
-        raise ValueError(f"Invalid non-positive degeneracy in {path}")
-    R = np.zeros((nr, 3), dtype=int)
+    """Read `wannier90_hr.dat` -> (nw, R (nr,3) int, deg (nr,), H (nr, nw, nw))."""
+    hr_path = Path(path)
+    with hr_path.open("r", encoding="utf-8") as fh:
+        header = fh.readline()
+        if not header:
+            raise ValueError(f"Empty hr.dat file: {hr_path}")
+        line = ""
+        while not line:
+            nxt = fh.readline()
+            if not nxt:
+                raise ValueError(f"Unexpected EOF reading nw in {hr_path}")
+            line = nxt.strip()
+        nw = int(line)
+        line = ""
+        while not line:
+            nxt = fh.readline()
+            if not nxt:
+                raise ValueError(f"Unexpected EOF reading nr in {hr_path}")
+            line = nxt.strip()
+        nr = int(line)
+        deg: list[int] = []
+        while len(deg) < nr:
+            nxt = fh.readline()
+            if not nxt:
+                raise ValueError(f"Unexpected EOF reading degeneracies in {hr_path}")
+            deg.extend(int(x) for x in nxt.split())
+        deg_arr = np.asarray(deg[:nr], dtype=np.float64)
+        if np.any(deg_arr <= 0):
+            raise ValueError(f"Invalid non-positive degeneracy in {hr_path}")
+        body = fh.read()
+
+    raw = np.fromstring(body, dtype=np.float64, sep=" ")
+    expected = nr * nw * nw * 7
+    if raw.size != expected:
+        raise ValueError(f"Malformed hr.dat body in {hr_path}: expected {expected} numbers, got {raw.size}")
+    arr = raw.reshape(nr, nw * nw, 7)
+    r_int = np.rint(arr[:, :, :3]).astype(int)
+    r_vecs = r_int[:, 0, :].copy()
+    if not np.all(r_int == r_vecs[:, None, :]):
+        bad = np.argwhere(np.any(r_int != r_vecs[:, None, :], axis=2))[0]
+        ir, k = int(bad[0]), int(bad[1])
+        raise ValueError(f"Inconsistent R {tuple(r_int[ir, k])} != {tuple(r_vecs[ir])} in {hr_path}")
+    m_idx = np.rint(arr[:, :, 3]).astype(int)
+    n_idx = np.rint(arr[:, :, 4]).astype(int)
+    if np.any((m_idx < 1) | (m_idx > nw) | (n_idx < 1) | (n_idx > nw)):
+        bad = np.argwhere((m_idx < 1) | (m_idx > nw) | (n_idx < 1) | (n_idx > nw))[0]
+        ir, k = int(bad[0]), int(bad[1])
+        raise ValueError(f"Orbital index ({int(m_idx[ir, k])}, {int(n_idx[ir, k])}) out of range 1..{nw} in {hr_path}")
     H = np.zeros((nr, nw, nw), dtype=np.complex128)
-    for ir in range(nr):
-        r_blk = None
-        for _ in range(nw * nw):
-            p = lines[idx].split()
-            idx += 1
-            rx, ry, rz = int(p[0]), int(p[1]), int(p[2])
-            if r_blk is None:
-                r_blk = (rx, ry, rz)
-            elif (rx, ry, rz) != r_blk:
-                raise ValueError(f"Inconsistent R {(rx, ry, rz)} != {r_blk} in {path}")
-            m, n = int(p[3]), int(p[4])
-            if not (1 <= m <= nw and 1 <= n <= nw):
-                raise ValueError(f"Orbital index ({m}, {n}) out of range 1..{nw} in {path}")
-            R[ir, 0], R[ir, 1], R[ir, 2] = rx, ry, rz
-            H[ir, m - 1, n - 1] = float(p[5]) + 1j * float(p[6])
-    return nw, R, deg_arr, H
+    r_grid = np.broadcast_to(np.arange(nr)[:, None], (nr, nw * nw))
+    H[r_grid, m_idx - 1, n_idx - 1] = arr[:, :, 5] + 1j * arr[:, :, 6]
+    return nw, r_vecs, deg_arr, H
 
 
 def read_wannier_tb(path: str | Path) -> tuple[np.ndarray, np.ndarray, float, int, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -174,26 +195,32 @@ def eval_hr_bloch(
     k_fracs: np.ndarray,
     *,
     return_vectors: bool = False,
+    batch_size: int = 1024,
 ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
     """Evaluate Bloch eigenvalues (and optionally eigenvectors) from real-space Wannier HR model."""
     kfs = np.atleast_2d(np.asarray(k_fracs, dtype=np.float64))
     nk = len(kfs)
     nw = H_R.shape[1]
+    if nk == 0:
+        empty_e = np.zeros((0, nw), dtype=np.float64)
+        return (empty_e, np.zeros((0, nw, nw), dtype=np.complex128)) if return_vectors else empty_e
     evals_out = np.empty((nk, nw), dtype=np.float64)
     evecs_out = np.empty((nk, nw, nw), dtype=np.complex128) if return_vectors else None
-    chunk = 1024
-    for s in range(0, nk, chunk):
-        kf = kfs[s : s + chunk]
-        phases = np.exp(2j * np.pi * (kf @ R.T)) / deg[None, :]
-        Hk = np.tensordot(phases, H_R, axes=([1], [0]))
+    R_f = np.asarray(R, dtype=np.float64)
+    H_weighted = (H_R / np.asarray(deg, dtype=np.float64)[:, None, None]).reshape(H_R.shape[0], nw * nw)
+    two_pi_i = 2j * np.pi
+    for s in range(0, nk, batch_size):
+        kf = kfs[s : s + batch_size]
+        phases = np.exp(two_pi_i * (kf @ R_f.T))
+        Hk = (phases @ H_weighted).reshape(len(kf), nw, nw)
         Hk = 0.5 * (Hk + np.swapaxes(Hk.conj(), -1, -2))
         if return_vectors:
             e, v = np.linalg.eigh(Hk)
-            evals_out[s : s + chunk] = e
+            evals_out[s : s + len(kf)] = e
             assert evecs_out is not None
-            evecs_out[s : s + chunk] = v
+            evecs_out[s : s + len(kf)] = v
         else:
-            evals_out[s : s + chunk] = np.linalg.eigvalsh(Hk)
+            evals_out[s : s + len(kf)] = np.linalg.eigvalsh(Hk)
     if return_vectors:
         assert evecs_out is not None
         return evals_out, evecs_out

@@ -1263,7 +1263,7 @@ end
 # Calibrated on w003 single-node exclusive clean micro-benchmarks:
 #   Date:       2026-12-11
 #   Commit:     1c55849 (branch agy/iter-budget)
-#   Cases:      Cu4Sc2, W, Fe_up, AsB, O2Pb2, hBN (6 dev-set materials)
+#   Cases:      Cu4Sc2, W, Fe_up, AsB, O2Pb2, hBN (historical 2026-12-11 calibration set)
 #   Settings:   JULIA_NUM_THREADS=8, OPENBLAS_NUM_THREADS=1, MKL_NUM_THREADS=1,
 #               parallel_candidates=false, calibration_fixed_iters=30
 #   Filtering:  Exclude first invocation of each underlying solver algorithm per

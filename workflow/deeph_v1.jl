@@ -1,3 +1,5 @@
+isdefined(@__MODULE__, :deeph_hamiltonian_file) || include(joinpath(@__DIR__, "deeph_pack_detect.jl"))
+
 if !@isdefined(_DEEPH_V1_CACHE_LOCK)
     const _DEEPH_V1_CACHE_LOCK = ReentrantLock()
     const _DEEPH_V1_CACHE = Vector{Pair{Tuple{String,String}, Any}}()
@@ -185,7 +187,7 @@ function deeph_v1_inputs(pre; use_cache::Bool=true)
     if any(f -> startswith(f, "hamiltonian") && endswith(f, ".h5") && occursin("_part", f), readdir(pre))
         error("[ERR_INPUT_FORMAT] Split DeepH H(R) shards (split_hkb) must be merged before Wannierization")
     end
-    hfile = isfile(joinpath(pre, "hamiltonian_pred.h5")) ? "hamiltonian_pred.h5" : "hamiltonian.h5"
+    hfile = something(deeph_hamiltonian_file(pre), "hamiltonian.h5")
     cache_key = (realpath(pre), _v1_dir_fingerprint(pre, hfile))
     if use_cache
         hit = lock(_DEEPH_V1_CACHE_LOCK) do

@@ -26,48 +26,10 @@ include(joinpath(ROOT, "jobs/job_scdm_entanglement.jl"))
 include(joinpath(ROOT, "workflow/inertia.jl"))
 include(joinpath(ROOT, "workflow/solver_inputs.jl"))
 include(joinpath(ROOT, "workflow/fewband_lib.jl"))
+include(joinpath(ROOT, "workflow/fewband_score.jl"))
 const job = job_scdm_entanglement
 using .FewbandLib: high_symmetry_kpath
-
-function load_hr_dat(path::AbstractString)
-    lines = readlines(path)
-    nw = parse(Int, strip(lines[2]))
-    nr = parse(Int, strip(lines[3]))
-    deg = Int[]
-    idx = 4
-    while length(deg) < nr
-        append!(deg, parse.(Int, split(lines[idx])))
-        idx += 1
-    end
-    Rlist = Vector{NTuple{3,Int}}()
-    Ridx = Dict{NTuple{3,Int},Int}()
-    Hblocks = Vector{Matrix{ComplexF64}}()
-    for l in @view(lines[idx:end])
-        s = strip(l)
-        isempty(s) && continue
-        toks = split(s)
-        length(toks) < 7 && continue
-        r = (parse(Int, toks[1]), parse(Int, toks[2]), parse(Int, toks[3]))
-        m = parse(Int, toks[4]); n = parse(Int, toks[5])
-        ri = get!(Ridx, r) do
-            push!(Rlist, r)
-            push!(Hblocks, zeros(ComplexF64, nw, nw))
-            length(Rlist)
-        end
-        Hblocks[ri][m, n] = ComplexF64(parse(Float64, toks[6]), parse(Float64, toks[7]))
-    end
-    return nw, Rlist, deg, Hblocks
-end
-
-function wannier_eval(nw::Int, Rlist, deg, Hblocks, k::AbstractVector{<:Real})
-    H = zeros(ComplexF64, nw, nw)
-    for i in eachindex(Rlist)
-        r = Rlist[i]
-        phase = cis(2π * (r[1] * k[1] + r[2] * k[2] + r[3] * k[3])) / deg[i]
-        @. H += phase * Hblocks[i]
-    end
-    return eigvals(Hermitian(0.5 * (H + H')))
-end
+using .FewbandScore: read_hr_dat, eval_hr_energies
 
 function is_on_mesh(k::AbstractVector{<:Real}, mesh::AbstractVector{<:Integer})
     for a in 1:3
@@ -96,17 +58,20 @@ function main()
 
     t_load = @elapsed d = solver_inputs(pre)
     println("[$label] Loaded sparse AO Hamiltonian n_ao=$(d.n) in $(round(t_load; digits=2))s (kmesh_train=$kmesh_train, ef=$ef)")
-    nw, Rlist, deg, Hblocks = load_hr_dat(joinpath(wdir, "wannier90_hr.dat"))
+    hr = read_hr_dat(joinpath(wdir, "wannier90_hr.dat"))
+    nw = hr.nw
     per_axes = [m > 1 for m in kmesh_train]
 
     kp_dense = high_symmetry_kpath(d.B, per_axes; n_ao=100, points_per_segment=60)
     kp_ao = high_symmetry_kpath(d.B, per_axes; n_ao=d.n)
+    ew_dense = eval_hr_energies(hr.cells, hr.weights, hr.H_R, kp_dense.kpoints)
+    ew_ao = eval_hr_energies(hr.cells, hr.weights, hr.H_R, kp_ao.kpoints)
 
     open(joinpath(odir, "$(label)_wann_dense.csv"), "w") do io
         println(io, join(vcat(["k_idx", "s_dist", "kx", "ky", "kz"], ["wann_b$(b)" for b in 0:(nw - 1)]), ","))
         for i in eachindex(kp_dense.kpoints)
             k = kp_dense.kpoints[i]
-            ew = wannier_eval(nw, Rlist, deg, Hblocks, k)
+            ew = ew_dense[i]
             println(io, join(vcat([string(i - 1), @sprintf("%.6f", kp_dense.s_dist[i]),
                                    @sprintf("%.6f", k[1]), @sprintf("%.6f", k[2]), @sprintf("%.6f", k[3])],
                                   [@sprintf("%.6f", x) for x in ew]), ","))
@@ -161,7 +126,7 @@ function main()
         println(io, join(hdr, ","))
         for i in eachindex(kp_ao.kpoints)
             ui = k_map[i]; k = kp_ao.kpoints[i]
-            ea = E_uniq[ui]; ew = wannier_eval(nw, Rlist, deg, Hblocks, k)
+            ea = E_uniq[ui]; ew = ew_ao[i]
             row = vcat([string(i - 1), @sprintf("%.6f", kp_ao.s_dist[i]),
                         @sprintf("%.6f", k[1]), @sprintf("%.6f", k[2]), @sprintf("%.6f", k[3]),
                         is_on_mesh(k, kmesh_train) ? "1" : "0",

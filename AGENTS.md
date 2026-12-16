@@ -1,27 +1,24 @@
-# Repository collaboration instructions
+# AutoWannier — Agent Guide
 
-Integrate on yydslws/AutoWannier-research (remote research), branch
-dev-lws. Mirror the same commit to RJ-Xue/AutoWannier (remote rj), dev-lws.
-Use separate single-URL remotes. Never force-push or update either main.
-For legacy origin checkouts inspect all fetch and push URLs before using them.
-See docs/version-map.md for the integration and recovery procedure.
-Verify and report both remote heads separately after each update.
+AutoWannier constructs compact, high-accuracy low-energy Wannier effective models from large-scale DeepH-UMM atomic-orbital (AO) Hamiltonians (`./autowannier`). This stage answers four questions: accuracy, speed/memory, scale, and material breadth.
 
-## Before acting
+## Hard Rules
 
-Read `docs/workflow.md` (general rules: what needs the advisor's approval,
-research principles, repository layout) and `docs/STATUS.md`.
+- **File size hook**: If a commit is rejected by the pre-commit file-size hook (`> 20 KB` / `~5,000` tokens), split the file by feature/responsibility before committing.
+- **No duplicate rules**: Before writing a new helper or domain rule, search the codebase for an existing implementation and reuse it.
+- **Single source of truth**: `docs/data/results.csv` holds all verified off-grid accuracy and speed metrics. Keep `docs/STATUS.md` synchronized (`tests/test_docs_consistency.py` enforces sync, blocks refuted claims, and checks links).
+- **No pass/fail thresholds**: Report raw off-grid metrics honestly (no global shift, `E_F = 0`, 1-to-1 band-index matching; full `E_F` window for metals). Stop after two failures on the same issue/system and record the boundary.
 
-## Parallel development (since 2026-12-11)
+## Cluster & Git Hygiene (`w003`)
 
-Two agents currently commit to `dev-lws` in parallel (Claude for automation,
-agy-physics for physics capability). Before starting work, read
-`docs/multi-agent/parallel-dev.md` (who owns which files, branch and merge rules,
-benchmark rules) and `docs/multi-agent/board.md` (claim your task there).
+- **Never run heavy compute on the login node** — submit PBS jobs obeying `w003` node limits. Record kernel `VmHWM`/MaxRSS (PBS `resources_used.mem` only reports parent-shell RSS ~13 MB).
+- **Dual-remote sync**: Integrate on `dev-lws` and push the same commit to separate single-URL remotes `research` (`yydslws/AutoWannier-research`) and `rj` (`RJ-Xue/AutoWannier`) using `git -c http.version=HTTP/1.1`. Never force-push or touch `main`. Verify and report both remote heads separately (`docs/version-map.md`).
+- **Missing `E_F` pitfall**: `info.json` with `fermi_energy_eV == 0.0` is a missing-`E_F` sentinel — determine true `E_F` via Sylvester inertia before building.
 
-## Multi-agent group mode (optional)
+## Key Docs
 
-Only when the advisor (李文盛) runs a MausBot group with Claude, Gemini and Codex
-also read `docs/multi-agent/README.md` and your role card there
-(`docs/multi-agent/codex.md` for Codex). Its hand-off and reporting rules do not
-apply outside group mode.
+- `docs/STATUS.md` — current verified results, accuracy & T1/T2/T3 speed protocols, and known boundaries
+- `docs/roadmap.md` — 4-stage execution plan and Priority 1–3 material extensions
+- `docs/workflow.md` — general research rules and what requires advisor approval
+- `docs/multi-agent/parallel-dev.md` — parallel development ownership and branch/test workflow
+- `docs/version-map.md` — dual-remote integration procedure

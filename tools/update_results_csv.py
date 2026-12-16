@@ -243,6 +243,23 @@ def validate_csv(csv_path: Path) -> List[str]:
             for col, val in row.items():
                 if val is not None and val.strip().lower() in ("none", "null", "nan", "inf"):
                     errors.append(f"Line {idx} ({sys_name}) col {col!r}: invalid literal {val!r}")
+            # Guard against PBS tracejob parent-shell RSS (~13 MB) overwriting real kernel MaxRSS.
+            ao_dim_str = (row.get("ao_dim") or "").strip()
+            mem_str = (row.get("peak_mem_gb") or "").strip()
+            if ao_dim_str and mem_str:
+                try:
+                    ao_dim_val = int(float(ao_dim_str))
+                    mem_val = float(mem_str)
+                except ValueError:
+                    errors.append(
+                        f"Line {idx} ({sys_name}): non-numeric ao_dim={ao_dim_str!r} or peak_mem_gb={mem_str!r}"
+                    )
+                else:
+                    if ao_dim_val >= 1000 and mem_val < 0.05:
+                        errors.append(
+                            f"Line {idx} ({sys_name}): implausible peak_mem_gb={mem_val} GB for ao_dim={ao_dim_val} "
+                            "(< 0.05 GB; likely PBS tracejob parent-shell RSS instead of kernel VmHWM/MaxRSS)"
+                        )
     return errors
 
 

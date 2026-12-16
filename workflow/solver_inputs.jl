@@ -1,10 +1,5 @@
+include("deeph_pack_detect.jl")
 include("deeph_v1.jl")
-
-"""Return true if `pre` uses the standard DeepH-pack layout (`POSCAR`, `info.json`, `hamiltonian*.h5`)."""
-function is_deeph_pack_dir(pre::AbstractString)
-    return isfile(joinpath(pre, "POSCAR")) &&
-           any(name -> isfile(joinpath(pre, name)), ("hamiltonian.h5", "hamiltonian_pred.h5"))
-end
 
 """Return true if `pre` uses the legacy DeepH-E3 layout (`orbital_types.dat`, `hamiltonians*.h5`)."""
 function is_legacy_deeph_e3_dir(pre::AbstractString)

@@ -178,4 +178,4 @@ AutoWannier 面向 **DeepH-UMM** 预测的大规模原子轨道（AO）哈密顿
 ## 导航与历史归档
 
 - **当前主线文档与数据**：[唯一数据源 results.csv](data/results.csv) · [研究路线图](roadmap.md) · [工作规则](workflow.md) · [架构说明](architecture.md) · [TBG11164 统一审计](TBG11164_UNIFIED_AUDIT.md) · [2026-12-15 前沿技术报告](FRONTIER_REPORT_20261215.md) · [无矩阵与混合精度报告](MATFREE_AND_MIXED_PRECISION_REPORT.md)
-- **已归档旧口径文档**（仅作历史追溯，不再作为当前规范）：[旧能力矩阵](archive/capability-matrix.md) · [旧已知限制](archive/KNOWN-LIMITATIONS.md) · [旧基准协议](archive/benchmark-protocol.md) · [旧六类指标](archive/six-metrics.md) · [2026-12-11 进展快照](archive/2026-12-11/STATUS.md) · [逐轮研究历程](progress-history.md)
+- **历史旧口径文档**：早期草稿与旧版口径快照已清理，完整内容保留在 git 历史（`7f6668a` 及更早提交）中供追溯。

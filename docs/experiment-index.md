@@ -18,11 +18,11 @@
 - **核验范围**：`TBG76`（DFT / DeepH-UMM，988 AO）、`TBG148`（1,924 AO，失败归因）、`TBG1084`（14,092 AO，$N_W=8/24/32/48$ 对照）、`TBG3676`（47,788 AO，$4×4$ 漏 $K$ 点劈裂诊断及 $6×6$ 多节点验证）、`TBG11164`（145,132 AO，中央 4 魔角平带最大误差 0.30 meV）；外部物性软件实测对拍 `WannierTools (wt.x)` 与 `postw90.x`（`hBN` DeepH-pack）。
 - **集群原始数据目录**：`/home/public/dftcourse3/liwensheng/group-meeting-20261213/tbg_kpath_overlay/`
 
-2026-12-13 更新（已完成 `w003` 现场核验与分支集成）。集成版本见[版本表](version-map.md)，能力判据见[能力矩阵](capability-matrix.md)。分支以 [research](https://github.com/yydslws/AutoWannier-research/branches) 为准。下表的提交是可恢复的源码或归档入口。
+2026-12-13 更新（已完成 `w003` 现场核验与分支集成）。集成版本见[版本表](version-map.md)，当前口径见[研究现状](STATUS.md)。分支以 [research](https://github.com/yydslws/AutoWannier-research/branches) 为准。下表的提交是可恢复的源码或归档入口。
 
 ## 阅读顺序
 
-[当前进展](STATUS.md) · [37 项任务的容差与通道](benchmark-tasks.md) · [研究历程](progress-history.md) · [实验目录与旧协议](../experiments/README.md)。历史分析中的“盲测 37”采用原登记简称，比较前请核对任务分母。
+[当前进展](STATUS.md) · [实验目录与旧协议](../experiments/README.md)。（历史旧版任务清单与研究历程保留在 git 历史中。）
 
 ## 在研工作与 2026-12-13 `w003` 核验处置
 
@@ -38,7 +38,7 @@
 | [Meta-agent](https://github.com/yydslws/AutoWannier-research/tree/da364586/experiments/meta-agent) · `exp/meta-agent` | 42 个独有提交，含窗口策略、固定初值重叠对照、ZrS2/GaS 调度和 SMV 重启记录 | 保留分支与历史调度证据，按需单点移植，不整支合并 |
 | UMM 对照 · `experiment/umm-1209` | 本地保全 `2952bb4`，4 个独有提交 | 保留独立分支作对照，不并入主线 |
 
-新盲测清单仍只在 X3 分支。开发、验证和盲测按[基准协议](benchmark-protocol.md)隔离。旧盲测集的使用次数按该协议登记。
+注：开发集/盲测集划分与轮换规则已取消，当前统一按 [STATUS.md](STATUS.md) 的离网评估口径汇总至 `docs/data/results.csv`。
 
 ## 结果归档
 

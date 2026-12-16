@@ -38,7 +38,13 @@ import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = Path(__file__).resolve().parent
-DEFAULT_SPEEDUP_NK = 200
+for _p in (str(REPO_ROOT), str(TOOLS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from physics.wannier_io import eval_hr_bloch, read_wannier_hr
+from _eval_common import DEFAULT_SPEEDUP_NK, compute_speed_metrics, count_atoms_from_poscar
+
 DEFAULT_SEED = 20261215
 
 CSV_COLUMNS = [
@@ -77,49 +83,9 @@ CSV_COLUMNS = [
 # ---------------------------------------------------------------------------
 
 def load_hr_dat(hr_path: Path) -> Tuple[int, np.ndarray, np.ndarray, np.ndarray]:
-    """Load wannier90_hr.dat into (nw, R[nr,3], deg[nr], H[nr,nw,nw])."""
-    hr_path = Path(hr_path)
-    with hr_path.open("r", encoding="utf-8") as fh:
-        header = fh.readline()
-        if not header:
-            raise ValueError(f"Empty hr.dat file: {hr_path}")
-        nw = int(fh.readline().strip())
-        nr = int(fh.readline().strip())
-        deg: List[int] = []
-        while len(deg) < nr:
-            line = fh.readline()
-            if not line:
-                raise ValueError(f"Unexpected EOF reading degeneracies in {hr_path}")
-            deg.extend(int(tok) for tok in line.split())
-        deg_arr = np.asarray(deg[:nr], dtype=np.float64)
-
-        r_map: Dict[Tuple[int, int, int], int] = {}
-        r_list: List[Tuple[int, int, int]] = []
-        h_list: List[np.ndarray] = []
-        for line in fh:
-            s = line.strip()
-            if not s:
-                continue
-            toks = s.split()
-            if len(toks) < 7:
-                continue
-            r = (int(toks[0]), int(toks[1]), int(toks[2]))
-            m = int(toks[3]) - 1
-            n = int(toks[4]) - 1
-            val = complex(float(toks[5]), float(toks[6]))
-            ri = r_map.get(r)
-            if ri is None:
-                ri = len(r_list)
-                r_map[r] = ri
-                r_list.append(r)
-                h_list.append(np.zeros((nw, nw), dtype=np.complex128))
-            h_list[ri][m, n] = val
-
-    if len(r_list) != nr:
-        raise ValueError(
-            f"hr.dat R-vector count mismatch in {hr_path}: header nr={nr}, parsed={len(r_list)}"
-        )
-    return nw, np.asarray(r_list, dtype=np.float64), deg_arr, np.asarray(h_list, dtype=np.complex128)
+    """Load wannier90_hr.dat via physics.wannier_io.read_wannier_hr."""
+    nw, r_int, deg_arr, H = read_wannier_hr(hr_path)
+    return nw, r_int.astype(np.float64), deg_arr, H
 
 
 def eval_wannier_bands(
@@ -128,14 +94,8 @@ def eval_wannier_bands(
     H: np.ndarray,
     kpts: np.ndarray,
 ) -> np.ndarray:
-    """Evaluate sorted Hermitian Wannier eigenvalues (nk, nw) in eV."""
-    kpts = np.atleast_2d(np.asarray(kpts, dtype=np.float64))
-    if kpts.shape[0] == 0:
-        return np.zeros((0, H.shape[1]), dtype=np.float64)
-    phases = np.exp(2j * np.pi * (kpts @ R.T)) / deg[None, :]
-    Hk = np.einsum("kr,rmn->kmn", phases, H, optimize=True)
-    Hk = 0.5 * (Hk + np.conj(np.swapaxes(Hk, -1, -2)))
-    return np.linalg.eigvalsh(Hk)
+    """Evaluate sorted Hermitian Wannier eigenvalues (nk, nw) via physics.wannier_io."""
+    return eval_hr_bloch(R, deg, H, kpts, return_vectors=False)  # type: ignore[return-value]
 
 
 def benchmark_wannier_interp(
@@ -583,23 +543,6 @@ def score_offgrid_spectra(
 # Metadata & reference loaders
 # ---------------------------------------------------------------------------
 
-def count_atoms_from_poscar(ao_dir: Optional[Path]) -> Optional[int]:
-    """Read total atom count from DeepH-pack POSCAR."""
-    if ao_dir is None:
-        return None
-    poscar = Path(ao_dir) / "POSCAR"
-    if not poscar.is_file():
-        return None
-    lines = poscar.read_text(encoding="utf-8", errors="replace").splitlines()
-    if len(lines) < 7:
-        return None
-    for idx in (6, 5):
-        toks = lines[idx].split()
-        if toks and all(t.isdigit() for t in toks):
-            return sum(int(t) for t in toks)
-    return None
-
-
 def infer_h_version(ao_dir: Optional[Path]) -> str:
     """Distinguish Hamiltonian versions cleanly by directory path tail."""
     if ao_dir is None:
@@ -802,33 +745,6 @@ def is_warm_cache_report(
         if float(solve_s) < 0.5 * float(ao_time_per_k_s):
             return True
     return False
-
-
-def compute_speed_metrics(
-    ao_time_per_k_s: Optional[float],
-    build_time_s: Optional[float],
-    interp_time_per_k_s: Optional[float],
-    speedup_nk: int = DEFAULT_SPEEDUP_NK,
-) -> Dict[str, Optional[float]]:
-    speedup_post: Optional[float] = None
-    speedup_total: Optional[float] = None
-    nk_breakeven: Optional[float] = None
-
-    if ao_time_per_k_s is not None and ao_time_per_k_s > 0 and interp_time_per_k_s is not None and interp_time_per_k_s > 0:
-        speedup_post = float(ao_time_per_k_s / interp_time_per_k_s)
-        if build_time_s is not None and build_time_s >= 0:
-            denom = ao_time_per_k_s - interp_time_per_k_s
-            if denom > 0:
-                nk_breakeven = float(build_time_s / denom)
-            total_w = build_time_s + speedup_nk * interp_time_per_k_s
-            if total_w > 0:
-                speedup_total = float((speedup_nk * ao_time_per_k_s) / total_w)
-
-    return {
-        "speedup_post": round(speedup_post, 2) if speedup_post is not None else None,
-        "speedup_total": round(speedup_total, 2) if speedup_total is not None else None,
-        "nk_breakeven": round(nk_breakeven, 2) if nk_breakeven is not None else None,
-    }
 
 
 def invoke_julia_ao_solver(

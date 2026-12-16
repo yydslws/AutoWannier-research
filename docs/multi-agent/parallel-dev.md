@@ -4,7 +4,7 @@
 - **Claude**：负责自动化；它的执行者是 `agy`（Claude 通过 CLI 调用）。
 - **agy-物理**：在 Antigravity 里独立运行的 agy，负责物理能力。
 
-两边提交的作者都显示为 `lws`。本文件约定谁改什么、怎么合并，避免互相覆盖、反复合并。**两边开工前都先读本文件和 [board.md](board.md)。**
+两边提交的作者都显示为 `lws`。本文件约定谁改什么、怎么合并，避免互相覆盖、反复合并。**两边开工前都先读本文件与 `AGENTS.md`。**
 
 ## 1. 分工
 
@@ -14,9 +14,9 @@
 | **物理能力**：SOC / TRS 约束、非共线（含磁性）、自旋模式、物性自检、大体系与超胞（TBG、3D 超胞加密）、求解后端 | **agy-物理** | `workflow/spin_mode.jl`；`maximally_localized.jl` 的 TRS 流形；`jobs/job_scdm_entanglement.jl` 的 SOC / 非共线分支；`tools/physics_check.py`；`workflow/solver_backend.jl` 等大体系路径 |
 | 共用文件 | 两边 | `jobs/job_scdm_entanglement.jl` 的通用部分、`kmesh.jl`、`workflow/fewband.jl` 中控制器以外的部分（输入、`construct`）、测试文件 |
 
-- 改对方负责的文件，或者共用文件里超过约 30 行的改动：先在 `board.md` 登记，写明改哪里、为什么，再动手。
+- 改对方负责的文件，或者共用文件里超过约 30 行的改动：先同步沟通并在提交说明中写明改哪里、为什么，再动手。
 - 改了行为的同时，必须在**同一个提交**里更新相关测试。（12-11 合并时，上游改了 SOC 默认值和自旋分类，但 `soc_scdm.jl`、`spin_mode.jl` 没跟着改，全套测试因此失败。）
-- 控制器里的阈值和门控归 Claude；agy-物理如果需要改，先在 `board.md` 上提需求。本阶段仅在遇到明确瓶颈时修改算法。
+- 控制器里的阈值和门控归 Claude；agy-物理如果需要改，先协商确认再改。本阶段仅在遇到明确瓶颈时修改算法。
 
 ## 2. 分支与推送
 
@@ -26,7 +26,7 @@
    - 跑全套测试：`tests/release/runtests.jl`、Python 单元测试、`tests.cli.test_fewband_contract`。在 w003 上需要设置 `LD_LIBRARY_PATH=/opt/intel/compilers_and_libraries_2020.1.217/linux/mkl/lib/intel64:$LD_LIBRARY_PATH FI_PROVIDER=tcp I_MPI_FABRICS=shm`；
    - 改了默认流程的，在代表性体系上执行标准离网评估并核对 `docs/data/results.csv`。
 3. 推送按 `AGENTS.md`：两个远端都推，然后核对两边头提交一致。不许强推，不许动 `main`。
-4. 推送尽量攒批，每次推完在 `board.md` 写一行：提交号、内容、测试结果。
+4. 推送尽量攒批，每次推完核对双端提交号与测试结果。
 
 ## 3. 评估口径（两边都遵守）
 

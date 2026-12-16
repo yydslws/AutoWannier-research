@@ -10,7 +10,7 @@ julia --project=. tests/release/runtests.jl            # Julia 单元测试（�
 julia --project=. tests/release/fewband_status.jl      # report.json 三态与退出码（已含在 runtests 中，可单独跑）
 python -m unittest tests.cli.test_fewband_contract     # 合成小模型上跑真实 CLI（有 wannier90.x 时一并对照）
 python -m unittest tests.cli.test_evaluate tests.cli.test_agent_tuner
-python workflow/regression_stage0.py --help            # hBN / MoS₂ / TBG76 端到端回归（集群上空缓存复跑，合并门槛）
+python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_docs_consistency.py
 ```
 
 按[首页](../README.md)准备独立环境。执行上面的完整测试前检查 MKL：
@@ -35,11 +35,11 @@ python3 -m unittest discover -s tests/cli -p 'test_sync_dev_lws.py'
 
 2026-12-12 在本机隔离环境中独立运行 fewband_status.jl，6 组 111 项通过。评价、调优、同步和文档检查共 18 项 Python 测试通过。这些测试不要求完整求解器。
 
-历史测试结果见[协作记录](multi-agent/board.md)。按[基准协议](benchmark-protocol.md)区分开发和盲测，同时查看[任务计数更正](benchmark-tasks.md)。运行格式或文档检查无需消耗盲测。
+当前统一离网评估口径见 [STATUS.md](STATUS.md)（已取消开发集/盲测集划分，运行文档与单元测试见下方命令及 `tests/test_eval_offgrid.py`、`tests/test_bench_perf.py`、`tests/test_docs_consistency.py`）。
 
 ## 历史：路线 A（`autowannier.py`）
 
-以下是 2026-11 路线 A 时期的测试说明，保留供复现；其中评价协议已归档到 [archive/route-a](archive/route-a/evaluation.md)。
+以下是 2026-11 路线 A 时期的测试说明，保留供复现（原路线 A 评价协议保留在 git 历史中）。
 
 ```bash
 # Julia 单元测试和物理回归
@@ -58,7 +58,7 @@ python -m unittest discover tests/release     # 评价器
 
 ### 评价器
 
-`python tools/final/evaluate.py CONFIG.json OUTPUT.json` 是统一评价入口（`autowannier.py evaluate` 也调用它）：在固定的离网格 k 点上比较模型能带和原子轨道能带，输出全目标带和 Ef ± 2 eV 的 RMS / max、带隙和有效质量误差、收敛类别。指标定义见 [evaluation.md](archive/route-a/evaluation.md)。
+`python tools/final/evaluate.py CONFIG.json OUTPUT.json` 是统一评价入口（`autowannier.py evaluate` 也调用它）：在固定的离网格 k 点上比较模型能带和原子轨道能带，输出全目标带和 Ef ± 2 eV 的 RMS / max、带隙和有效质量误差、收敛类别。当前标准离网评估口径见 [STATUS.md](STATUS.md)。
 
 SCDM纠缠实现的单位权重精确退化、核函数、全网格锚点、相位不变性与秩不足检查
 包含在 `tests/release/runtests.jl`；Python开关测试在 `tests/structured`。

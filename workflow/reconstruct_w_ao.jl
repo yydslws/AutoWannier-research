@@ -12,6 +12,8 @@
 
 using LinearAlgebra, HDF5, JSON, SHA
 
+isdefined(@__MODULE__, :DEEPH_PACK_H_FILES) || include(joinpath(@__DIR__, "deeph_pack_detect.jl"))
+
 if !@isdefined(W_AO_MANIFEST_FILENAME)
     const W_AO_MANIFEST_FILENAME = "w_ao_reconstruction_manifest.json"
     const W_AO_MANIFEST_SCHEMA = "1.0"
@@ -143,7 +145,7 @@ function _collect_input_fingerprints(pre::Union{Nothing,AbstractString}, cache_d
         end
     end
     if !isnothing(pre) && isdir(pre)
-        for fname in ("POSCAR", "info.json", "hamiltonian_pred.h5", "hamiltonian.h5", "overlap.h5", "position_matrix.h5")
+        for fname in ("POSCAR", "info.json", DEEPH_PACK_H_FILES..., "overlap.h5", "position_matrix.h5")
             p = joinpath(pre, fname)
             isfile(p) || continue
             haskey(fp, fname) && continue

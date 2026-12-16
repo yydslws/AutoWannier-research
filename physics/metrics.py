@@ -17,12 +17,19 @@ from .status import PropertyStatus, aggregate_status
 from .wannier_io import eval_hr_bloch, read_wannier_hr, read_wannier_tb
 
 
-def match_states(delta: np.ndarray, limit_meV: Optional[float]) -> tuple[np.ndarray, np.ndarray]:
-    """One-to-one state matching maximizing valid pair count (within limit_meV), then minimizing squared error."""
+def match_states(
+    delta: np.ndarray,
+    limit_meV: Optional[float],
+    *,
+    unconstrained_norm: str = "l2",
+) -> tuple[np.ndarray, np.ndarray]:
+    """One-to-one state matching maximizing valid pair count (within limit_meV), then minimizing error."""
     cost = np.abs(delta)
     if cost.size == 0:
         return np.array([], dtype=int), np.array([], dtype=int)
     if limit_meV is None:
+        if unconstrained_norm == "l1":
+            return linear_sum_assignment(cost)
         scale = max(1.0, float(np.max(cost)))
         return linear_sum_assignment(np.square(cost / scale))
     if not np.isfinite(limit_meV) or limit_meV < 0:

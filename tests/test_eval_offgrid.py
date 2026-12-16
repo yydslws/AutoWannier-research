@@ -323,6 +323,37 @@ class TestEndToEndAndCSV(unittest.TestCase):
         self.assertTrue(eo.is_warm_cache_report(rep_warm2, ao_time_per_k_s=493.0))
         self.assertFalse(eo.is_warm_cache_report(rep_cold, ao_time_per_k_s=5.0))
 
+    def test_validate_csv_rejects_pbs_parent_shell_rss_for_large_ao(self):
+        with tempfile.TemporaryDirectory() as td:
+            csv_path = Path(td) / "results.csv"
+            base = {
+                "system": "TBG1084_test",
+                "category": "moire_flat_band",
+                "ao_dim": 14092,
+                "wannier_dim": 24,
+                "peak_mem_gb": 0.013,
+                "status": "verified",
+            }
+            urc.upsert_rows(csv_path, [base])
+            errs = urc.validate_csv(csv_path)
+            self.assertEqual(len(errs), 1)
+            self.assertIn("implausible peak_mem_gb", errs[0])
+
+            # Valid kernel MaxRSS for ao_dim >= 1000 passes
+            base_ok = dict(base, peak_mem_gb=6.12)
+            urc.upsert_rows(csv_path, [base_ok], preserve_manual=False)
+            self.assertEqual(urc.validate_csv(csv_path), [])
+
+            # Empty peak_mem_gb for ao_dim >= 1000 is allowed (pending measurement)
+            base_empty = dict(base, peak_mem_gb=None)
+            urc.upsert_rows(csv_path, [base_empty], preserve_manual=False)
+            self.assertEqual(urc.validate_csv(csv_path), [])
+
+            # Small ao_dim < 1000 is not gated by the 0.05 GB floor
+            small = dict(base, system="Small_test", ao_dim=200, peak_mem_gb=0.02)
+            urc.upsert_rows(csv_path, [small], preserve_manual=False)
+            self.assertEqual(urc.validate_csv(csv_path), [])
+
 
 if __name__ == "__main__":
     unittest.main()

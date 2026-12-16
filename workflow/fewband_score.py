@@ -8,42 +8,27 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.optimize import linear_sum_assignment
+
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from physics.metrics import (
+    _match_summary as _core_match_summary,
+    _weighted_distance as weighted_distance,
+    match_states as _core_match_states,
+)
 
 
 def match_states(delta, limit):
-    """Maximize valid pair count, then minimize absolute energy differences."""
-    cost = np.abs(delta)
-    if limit is None:
-        return linear_sum_assignment(cost)
-    if not np.isfinite(limit) or limit < 0:
-        raise ValueError("max_match_delta_meV must be finite and nonnegative")
-    cutoff = limit / 1000
-    valid = cost <= cutoff + np.finfo(float).eps * max(1., cutoff) if limit else cost == 0
-    # The scaled cost of every legal edge is <= 1. One forbidden edge
-    # therefore costs more than any improvement among all legal edges.
-    squared = np.square(np.where(valid, cost, 0.) / max(1., limit / 1000))
-    i, j = linear_sum_assignment(np.where(valid, squared, min(cost.shape) + 1))
-    keep = valid[i, j]
-    return i[keep], j[keep]
+    """Maximize valid pair count, then minimize energy differences (L1 when unconstrained)."""
+    return _core_match_states(delta, limit, unconstrained_norm="l1")
 
 
 def match_summary(pairs, n_ref, n_wann):
-    n = len(pairs)
-    return dict(matched_rms=float(np.sqrt(np.mean(np.square(pairs)))) if n else None,
-                max_matched_error=float(np.max(np.abs(pairs))) if n else None,
-                unmatched_wannier_count=n_wann - n,
-                unmatched_wannier_ratio=(n_wann - n) / n_wann if n_wann else None,
-                missing_count=n_ref - n,
-                missing_ratio=(n_ref - n) / n_ref if n_ref else None,
-                coverage=n / n_ref if n_ref else None)
-
-
-def weighted_distance(delta, log_weights):
-    if not len(delta) or not np.isfinite(log_weights).any():
-        return None
-    w = np.exp(log_weights - np.max(log_weights))
-    return float(np.sqrt(np.average(np.square(delta), weights=w)))
+    summary = _core_match_summary(pairs, n_ref, n_wann)
+    summary.pop("matched_count", None)
+    return summary
 
 
 out = Path(sys.argv[1])
@@ -190,7 +175,7 @@ else:
                 t2 = ref_ef2_list[idx]
                 if len(energies) >= len(t2):
                     d2 = np.subtract.outer(t2, energies)
-                    i2, j2 = linear_sum_assignment(np.abs(d2))
+                    i2, j2 = match_states(d2, None)
                     if len(i2) == len(t2):
                         ef2_errors.extend(d2[i2, j2] * 1000.0)
     if ref_gap is not None:

@@ -1,7 +1,7 @@
 # 工作规则（所有参与者通用）
 
 不论是导师本人、单独干活的 agent，还是群协作中的 Claude / Gemini / Codex，都遵守本文件。
-多 AI 群协作的分工与交棒见 [multi-agent](multi-agent/README.md)，只在群协作时启用。
+并行开发分工见 [parallel-dev.md](multi-agent/parallel-dev.md)。
 
 ## 必须先问导师
 
@@ -17,4 +17,4 @@
 ## 仓库位置
 
 - 代码：`dev-lws` 分支；结果：`results/…` 分支（原始大文件留 w003）；唯一汇总数据表：`docs/data/results.csv`
-- 文档：`docs/STATUS.md`（现状）、`docs/roadmap.md`（路线图）；历史文档归档在 `docs/archive/` 与 `docs/projects/archive/`；多 AI 群协作流程在 `docs/multi-agent/`。本文件经导师同意再改。
+- 文档：`docs/STATUS.md`（现状）、`docs/roadmap.md`（路线图）、`docs/version-map.md`（版本同步）；并行开发分工见 `docs/multi-agent/parallel-dev.md`；已清理的早期归档保留在 git 历史。本文件经导师同意再改。

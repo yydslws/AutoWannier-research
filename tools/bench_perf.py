@@ -43,8 +43,12 @@ import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = Path(__file__).resolve().parent
-if str(TOOLS_DIR) not in sys.path:
-    sys.path.insert(0, str(TOOLS_DIR))
+for _p in (str(REPO_ROOT), str(TOOLS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from _eval_common import compute_task_speedups, count_atoms_from_poscar
+from physics.wannier_io import eval_hr_bloch, read_wannier_hr
 
 DEFAULT_JULIA = os.environ.get(
     "AW_JULIA",
@@ -452,46 +456,6 @@ def query_pbs_accounting(job_id: str) -> Dict[str, Any]:
     return out
 
 
-def compute_task_speedups(
-    t_ao_total_s: Optional[float],
-    t_w_total_s: Optional[float],
-    t_build_s: Optional[float],
-    t_ao_per_k_s: Optional[float],
-    t_w_per_k_s: Optional[float],
-) -> Dict[str, Optional[float]]:
-    """Compute exact Section 2 speedups and break-even k-point count.
-
-    - speedup_post  = T_AO / T_W
-    - speedup_total = T_AO / (t_build + T_W)
-    - nk_breakeven  = t_build / (t_AO,k - t_W,k)
-    """
-    speedup_post: Optional[float] = None
-    speedup_total: Optional[float] = None
-    nk_breakeven: Optional[float] = None
-
-    if t_ao_total_s is not None and t_ao_total_s > 0 and t_w_total_s is not None and t_w_total_s > 0:
-        speedup_post = float(t_ao_total_s / t_w_total_s)
-        if t_build_s is not None and t_build_s >= 0:
-            denom_tot = t_build_s + t_w_total_s
-            if denom_tot > 0:
-                speedup_total = float(t_ao_total_s / denom_tot)
-
-    if (
-        t_build_s is not None
-        and t_build_s >= 0
-        and t_ao_per_k_s is not None
-        and t_w_per_k_s is not None
-        and t_ao_per_k_s > t_w_per_k_s
-    ):
-        nk_breakeven = float(t_build_s / (t_ao_per_k_s - t_w_per_k_s))
-
-    return {
-        "speedup_post": speedup_post,
-        "speedup_total": speedup_total,
-        "nk_breakeven": nk_breakeven,
-    }
-
-
 def estimate_cold_ao_task_time(
     n_k: int,
     ao_load_s: float,
@@ -564,80 +528,14 @@ def measure_file_sizes(ao_dir: Optional[Path], hr_path: Optional[Path]) -> Dict[
     }
 
 
-def count_atoms_from_poscar(ao_dir: Optional[Path]) -> Optional[int]:
-    if ao_dir is None:
-        return None
-    poscar = ao_dir / "POSCAR"
-    if not poscar.exists():
-        return None
-    lines = [ln.strip() for ln in poscar.read_text(encoding="utf-8", errors="ignore").splitlines()]
-    if len(lines) < 7:
-        return None
-    for idx in (6, 5):
-        toks = lines[idx].split()
-        if toks and all(t.isdigit() for t in toks):
-            return sum(int(t) for t in toks)
-    return None
-
-
 # ---------------------------------------------------------------------------
-# Fast & exact Wannier90 hr.dat loader and batched evaluator
+# Fast & exact Wannier90 hr.dat loader and batched evaluator (delegated)
 # ---------------------------------------------------------------------------
 
 def load_hr_dat_fast(hr_path: Path) -> Tuple[int, np.ndarray, np.ndarray, np.ndarray]:
-    """Load wannier90_hr.dat into (nw, R[nr,3], deg[nr], H[nr,nw,nw]).
-
-    Produces identical matrices to eval_offgrid.load_hr_dat while being
-    significantly faster on multi-MB hr.dat files via vectorized parsing.
-    """
-    hr_path = Path(hr_path)
-    with hr_path.open("r", encoding="utf-8") as fh:
-        header = fh.readline()
-        if not header:
-            raise ValueError(f"Empty hr.dat file: {hr_path}")
-        nw = int(fh.readline().strip())
-        nr = int(fh.readline().strip())
-        deg: List[int] = []
-        while len(deg) < nr:
-            line = fh.readline()
-            if not line:
-                raise ValueError(f"Unexpected EOF reading degeneracies in {hr_path}")
-            deg.extend(int(tok) for tok in line.split())
-        deg_arr = np.asarray(deg[:nr], dtype=np.float64)
-        body = fh.read()
-
-    raw = np.fromstring(body, dtype=np.float64, sep=" ")
-    expected = nr * nw * nw * 7
-    if raw.size == expected:
-        arr = raw.reshape(nr, nw * nw, 7)
-        r_vecs = arr[:, 0, :3].copy()
-        m_idx = np.rint(arr[:, :, 3]).astype(np.int64) - 1
-        n_idx = np.rint(arr[:, :, 4]).astype(np.int64) - 1
-        r_check = arr[:, :, :3]
-        if np.all(r_check == r_vecs[:, None, :]):
-            H = np.zeros((nr, nw, nw), dtype=np.complex128)
-            r_grid = np.broadcast_to(np.arange(nr)[:, None], (nr, nw * nw))
-            H[r_grid, m_idx, n_idx] = arr[:, :, 5] + 1j * arr[:, :, 6]
-            return nw, r_vecs, deg_arr, H
-
-    arr = raw.reshape(-1, 7)
-    r_map: Dict[Tuple[int, int, int], int] = {}
-    r_list: List[Tuple[int, int, int]] = []
-    h_list: List[np.ndarray] = []
-    for row in arr:
-        r = (int(round(row[0])), int(round(row[1])), int(round(row[2])))
-        m = int(round(row[3])) - 1
-        n = int(round(row[4])) - 1
-        ri = r_map.get(r)
-        if ri is None:
-            ri = len(r_list)
-            r_map[r] = ri
-            r_list.append(r)
-            h_list.append(np.zeros((nw, nw), dtype=np.complex128))
-        h_list[ri][m, n] = complex(row[5], row[6])
-    if len(r_list) != nr:
-        raise ValueError(f"hr.dat R-vector count mismatch: header nr={nr}, parsed={len(r_list)}")
-    return nw, np.asarray(r_list, dtype=np.float64), deg_arr, np.asarray(h_list, dtype=np.complex128)
+    """Load wannier90_hr.dat into (nw, R[nr,3], deg[nr], H[nr,nw,nw])."""
+    _hdr, R, deg, H = read_wannier_hr(hr_path)
+    return int(H.shape[1]), R.astype(np.float64, copy=False), deg.astype(np.float64, copy=False), H
 
 
 def eval_wannier_batched(
@@ -648,23 +546,7 @@ def eval_wannier_batched(
     batch_size: int = 512,
 ) -> np.ndarray:
     """Evaluate sorted Hermitian Wannier eigenvalues (nk, nw) in bounded memory."""
-    kpts = np.atleast_2d(np.asarray(kpts, dtype=np.float64))
-    nk = kpts.shape[0]
-    nw = H.shape[1]
-    if nk == 0:
-        return np.zeros((0, nw), dtype=np.float64)
-
-    H_weighted = (H / deg[:, None, None]).reshape(H.shape[0], nw * nw)
-    out = np.empty((nk, nw), dtype=np.float64)
-    two_pi_i = 2j * np.pi
-    for start in range(0, nk, batch_size):
-        end = min(nk, start + batch_size)
-        kb = kpts[start:end]
-        phases = np.exp(two_pi_i * (kb @ R.T))
-        Hk = (phases @ H_weighted).reshape(end - start, nw, nw)
-        Hk = 0.5 * (Hk + np.conj(np.swapaxes(Hk, -1, -2)))
-        out[start:end] = np.linalg.eigvalsh(Hk)
-    return out
+    return eval_hr_bloch(R, deg, H, kpts, batch_size=batch_size)
 
 
 # ---------------------------------------------------------------------------

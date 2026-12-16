@@ -83,5 +83,4 @@
 
 ## 历史文档参考
 
-早期阶段路线图快照与旧版口径文档已归档保留追溯（不作为当前执行口径）：
-- [2026-12-11 路线图快照](archive/2026-12-11/roadmap.md) · [旧能力矩阵](archive/capability-matrix.md) · [旧基准协议](archive/benchmark-protocol.md) · [旧六类指标](archive/six-metrics.md) · [旧已知限制](archive/KNOWN-LIMITATIONS.md)
+早期阶段路线图快照与旧版口径文档已从工作树清理，完整内容保留在 git 历史（`7f6668a` 及更早提交）中供追溯。

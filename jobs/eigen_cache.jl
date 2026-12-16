@@ -1,5 +1,7 @@
 using SHA, JSON, HDF5, SparseArrays
 
+isdefined(@__MODULE__, :is_deeph_pack_dir) || include(joinpath(@__DIR__, "..", "workflow", "deeph_pack_detect.jl"))
+
 # Hit/miss counters for the report (per process).
 const CACHE_STATS = Dict{String,Int}(
     "eigen_hits" => 0,
@@ -75,9 +77,8 @@ _trs_k(k) = _normalize_k(-Float64.(collect(k)))
 _same_k(k1, k2) = _k_ints(k1) == _k_ints(k2)
 
 function _input_files(input)
-    v1 = isfile(joinpath(input, "POSCAR")) && any(name -> isfile(joinpath(input, name)), ("hamiltonian.h5", "hamiltonian_pred.h5"))
-    if v1
-        h = isfile(joinpath(input, "hamiltonian_pred.h5")) ? "hamiltonian_pred.h5" : "hamiltonian.h5"
+    if is_deeph_pack_dir(input)
+        h = something(deeph_hamiltonian_file(input))
         files = [h, "info.json", "POSCAR"]
         isfile(joinpath(input, "overlap.h5")) && push!(files, "overlap.h5")
     else
