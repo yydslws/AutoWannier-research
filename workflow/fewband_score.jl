@@ -3,6 +3,9 @@ module FewbandScore
 using LinearAlgebra
 using JSON
 
+include(joinpath(@__DIR__, "window_score.jl"))
+using .WindowScore: match_in_window
+
 export linear_sum_assignment,
        match_states,
        read_hr_dat,
@@ -393,12 +396,9 @@ function score_energies(
 
         nt = length(target)
         ne = length(energies)
-        diff = Matrix{Float64}(undef, nt, ne)
-        @inbounds for j in 1:ne, i in 1:nt
-            diff[i, j] = target[i] - energies[j]
-        end
-
-        a, b = match_states(diff, nothing)
+        mres = match_in_window(target, energies, win_global, limit, match_states; sweep_thresholds=sens_keys)
+        diff = mres.diff_full
+        a, b = mres.a, mres.b
         @inbounds for m in eachindex(a)
             ii, jj = a[m], b[m]
             push!(raw_errors, diff[ii, jj] * 1000.0)
@@ -406,9 +406,9 @@ function score_energies(
             push!(raw_wan, energies[jj])
         end
 
-        i_m, j_m = isnothing(limit) ? (a, b) : match_states(diff, limit)
+        i_m, j_m = mres.i_m, mres.j_m
         for threshold in sens_keys
-            x, y = match_states(diff, threshold)
+            x, y = mres.sweep_pairs[threshold]
             vals = sweep[threshold]
             @inbounds for m in eachindex(x)
                 push!(vals, diff[x[m], y[m]] * 1000.0)
@@ -681,8 +681,8 @@ function score_energies(
     metrics["validation_points"] = nk
     metrics["matched_targets"] = length(errors)
     metrics["unmatched_targets"] = missing
-    metrics["target_rms_meV"] = missing == 0 ? raw_rmse : nothing
-    metrics["target_max_meV"] = missing == 0 ? maximum_err : nothing
+    metrics["target_rms_meV"] = !isnothing(metrics["matched_rms"]) ? metrics["matched_rms"] : raw_rmse
+    metrics["target_max_meV"] = !isnothing(metrics["max_matched_error"]) ? metrics["max_matched_error"] : maximum_err
     metrics["error_percentiles_meV"] = pcts
     metrics["worst_target_states"] = worst_states
     metrics["worst_ghost_states"] = worst_ghosts

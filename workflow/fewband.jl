@@ -7,6 +7,7 @@ for file in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_locali
 end
 include("inertia.jl")
 include(joinpath(@__DIR__, "window_bracket.jl"))
+include(joinpath(@__DIR__, "subspace_policy.jl"))
 include("fewband_lib.jl")
 include(joinpath(@__DIR__, "fewband_score.jl"))
 include(joinpath(@__DIR__, "fermi_level.jl"))
@@ -1472,15 +1473,67 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     if !isnothing(win) && get(c, "scdm_frozen", false) && get(c, "scdm_entanglement", "") != "isolated" &&
        !haskey(opts, "scdm_frozen_bounds") && get(opts, "frozen_margin", true) != false &&
        get(c, "init_method", "scdm") in ("scdm", "pdwf_seed")
-        cand_m = haskey(opts, "frozen_margin_eV") ? [Float64(opts["frozen_margin_eV"])] : [0.5, 0.3, 0.15]
-        for m in cand_m
-            nfz = maximum(e -> count(x -> win[1] - m <= x <= win[2] + m, e), use_data.E)
-            if nfz <= nw - 1
-                fm = m
-                break
+        req_m = haskey(opts, "frozen_margin_eV") ? Float64(opts["frozen_margin_eV"]) : nothing
+        fm = SubspacePolicy.choose_frozen_margin(use_data.E, win, nw; requested_margin=req_m)
+        fm > 0 && (c["scdm_frozen_bounds"] = [win[1] - fm - ef, win[2] + fm - ef])
+    end
+    global_offsets_sp = nothing
+    if get(c, "subspace_opt_mode", "none") == "split_joint_manifold" &&
+       !Bool(get(opts, "force_split_joint_manifold", false))
+        if length(use_data.E[1]) == d.n
+            global_offsets_sp = fill(0, length(use_data.E))
+        else
+            # Check if quick resolution already keeps legacy isolated_constant_nf without inertia cost
+            _, pre_reason, _ = SubspacePolicy.resolve_subspace_opt_mode(
+                "split_joint_manifold", use_data.E, win, get(c, "scdm_frozen_bounds", nothing), ef;
+                target_local_ids=get(c, "target_local_ids", nothing),
+            )
+            if pre_reason != "isolated_constant_nf"
+                cache_sp = get(c, "eigen_cache_dir", nothing)
+                trs_sp = !isspinful && job.is_real_hs(d.H, d.S)
+                allow_fresh_inertia = (String(get(c, "solver_precision", "fp64")) == "fp64") && (d.n <= 50_000)
+                offs = Vector{Int}(undef, length(use_data.E))
+                ok_off = true
+                for ik in eachindex(use_data.E)
+                    ek = use_data.E[ik]
+                    piv = WindowBracket.interior_inertia_pivot(ek, ef)
+                    piv_use = isnothing(piv) ? Float64(ef) : Float64(piv)
+                    k_vec = use_data.ks[:, ik]
+                    try
+                        n_bel = job.cached_inertia(cache_sp, k_vec, piv_use; trs=trs_sp) do
+                            allow_fresh_inertia || error("skip fresh FP64 inertia on d.n=$(d.n) precision=$(get(c, "solver_precision", "fp64"))")
+                            occupied_below(job.bloch_sparse(d.H, k_vec), use_data.S[ik], piv_use)
+                        end
+                        offs[ik] = Int(n_bel) - count(<(piv_use), ek)
+                    catch
+                        ok_off = false
+                        break
+                    end
+                end
+                ok_off && (global_offsets_sp = offs)
             end
         end
-        fm > 0 && (c["scdm_frozen_bounds"] = [win[1] - fm - ef, win[2] + fm - ef])
+    end
+    resolved_mode, mode_reason, split_plan = SubspacePolicy.resolve_subspace_opt_mode(
+        String(get(c, "subspace_opt_mode", "none")),
+        use_data.E,
+        win,
+        get(c, "scdm_frozen_bounds", nothing),
+        ef;
+        target_local_ids=get(c, "target_local_ids", nothing),
+        global_offsets=global_offsets_sp,
+        nw=nw,
+        force_split=Bool(get(opts, "force_split_joint_manifold", false)),
+    )
+    if !isnothing(split_plan)
+        c["subspace_opt_split_nrv"] = split_plan.nrv
+        c["subspace_opt_split_nrc"] = split_plan.nrc
+        c["subspace_opt_mode_resolved_reason"] = mode_reason
+        @info "SubspacePolicy index-consistent split pools ($(mode_reason)) for nw=$(nw): B=[$(split_plan.B_min)..$(split_plan.B_max)] (N_span=$(split_plan.n_span)), nrv=$(minimum(split_plan.nrv))..$(maximum(split_plan.nrv)), nrc=$(minimum(split_plan.nrc))..$(maximum(split_plan.nrc))"
+    elseif resolved_mode != get(c, "subspace_opt_mode", "none")
+        @info "SubspacePolicy switched subspace_opt_mode $(c["subspace_opt_mode"]) -> $(resolved_mode) ($(mode_reason)) for nw=$(nw)"
+        c["subspace_opt_mode"] = resolved_mode
+        c["subspace_opt_mode_resolved_reason"] = mode_reason
     end
     cal_active = _apply_calibration_fixed_iters!(c, opts)
     budget_plan = if cal_active

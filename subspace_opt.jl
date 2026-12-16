@@ -1908,8 +1908,14 @@ conduction (> max frozen energy) pools. Returns `nothing` when split-side
 partitioning is not applicable (e.g. non-contiguous targets with interior
 unfrozen bands or missing energies)."""
 function _partition_split_pools(frozen_ids::Vector{Vector{Int}}, energies::Vector{Vector{Float64}}, nw::Int;
-                                target_ids::Union{Nothing, Vector{Vector{Int}}}=nothing)
+                                target_ids::Union{Nothing, Vector{Vector{Int}}}=nothing,
+                                split_nrv::Union{Nothing, AbstractVector{<:Integer}}=nothing,
+                                split_nrc::Union{Nothing, AbstractVector{<:Integer}}=nothing)
     nk = length(frozen_ids)
+    use_explicit = !isnothing(split_nrv) && !isnothing(split_nrc)
+    if use_explicit && (length(split_nrv) != nk || length(split_nrc) != nk)
+        return nothing
+    end
     v_ids = Vector{Vector{Int}}(undef, nk)
     c_ids = Vector{Vector{Int}}(undef, nk)
     nrv = Vector{Int}(undef, nk)
@@ -1944,23 +1950,33 @@ function _partition_split_pools(frozen_ids::Vector{Vector{Int}}, energies::Vecto
         end
         length(vk) + length(ck) >= nr || return nothing
         n_ut_v + n_ut_c <= nr || return nothing
-        rem_buf = nr - n_ut_v - n_ut_c
-        rem_v_cap = length(vk) - n_ut_v
-        rem_c_cap = length(ck) - n_ut_c
-        add_v = min(rem_v_cap, rem_buf ÷ 2)
-        add_c = min(rem_c_cap, rem_buf - add_v)
-        if add_v + add_c < rem_buf
-            rem2 = rem_buf - (add_v + add_c)
-            extra_v = min(rem_v_cap - add_v, rem2)
-            add_v += extra_v
-            add_c += (rem2 - extra_v)
+        if use_explicit
+            nv_k = Int(split_nrv[k])
+            nc_k = Int(split_nrc[k])
+            (nv_k >= n_ut_v && nc_k >= n_ut_c && nv_k <= length(vk) && nc_k <= length(ck) && nv_k + nc_k == nr) || return nothing
+        else
+            rem_buf = nr - n_ut_v - n_ut_c
+            rem_v_cap = length(vk) - n_ut_v
+            rem_c_cap = length(ck) - n_ut_c
+            add_v = min(rem_v_cap, rem_buf ÷ 2)
+            add_c = min(rem_c_cap, rem_buf - add_v)
+            if add_v + add_c < rem_buf
+                rem2 = rem_buf - (add_v + add_c)
+                extra_v = min(rem_v_cap - add_v, rem2)
+                add_v += extra_v
+                add_c += (rem2 - extra_v)
+            end
+            nv_k = n_ut_v + add_v
+            nc_k = n_ut_c + add_c
         end
-        nv_k = n_ut_v + add_v
-        nc_k = n_ut_c + add_c
         v_ids[k] = vk; c_ids[k] = ck
         nrv[k] = nv_k; nrc[k] = nc_k
     end
-    any(>(0), nrv) && any(>(0), nrc) || return nothing
+    if use_explicit
+        (any(>(0), nrv) || any(>(0), nrc)) || return nothing
+    else
+        (any(>(0), nrv) && any(>(0), nrc)) || return nothing
+    end
     return v_ids, c_ids, nrv, nrc
 end
 
@@ -1984,7 +2000,9 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
                                        disable_early_stop::Bool=false,
                                        lambda_scale::String="auto",
                                        trs_partners::Union{Nothing, Vector{Int}}=nothing,
-                                       trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing)
+                                       trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
+                                       split_nrv::Union{Nothing, AbstractVector{<:Integer}}=nothing,
+                                       split_nrc::Union{Nothing, AbstractVector{<:Integer}}=nothing)
     validate_spread_form(spread_form)
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid split_joint_manifold optimizer: $optimizer"))
     if isnothing(energies)
@@ -2002,7 +2020,7 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
         K, U_init, frozen_ids, target_ids; energies=energies, outer_pad_eV=outer_pad_eV
     )
     E_c = [e[act_union] for e in energies]
-    part = _partition_split_pools(frz_c, E_c, nw; target_ids=tgt_c)
+    part = _partition_split_pools(frz_c, E_c, nw; target_ids=tgt_c, split_nrv=split_nrv, split_nrc=split_nrc)
     if isnothing(part)
         return optimize_joint_manifold(K, U_init, frozen_ids, target_ids;
             energies=energies, outer_pad_eV=outer_pad_eV, spread_form=spread_form,
@@ -2043,14 +2061,37 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
         tgt_set = Set(tgt_c[k])
         ut_v_local[k] = [i for (i, b) in enumerate(v_ids[k]) if b in tgt_set]
         ut_c_local[k] = [i for (i, b) in enumerate(c_ids[k]) if b in tgt_set]
-        Qv0 = zeros(ComplexF64, nuv[k], nv)
-        for j in 1:nv
-            Qv0[nuv[k] - nv + j, j] = 1.0
+        function _init_pool_q(sub_U::AbstractMatrix{ComplexF64}, npool::Int, ntake::Int, side::Symbol)
+            Q0 = zeros(ComplexF64, npool, ntake)
+            ntake == 0 && return Q0
+            f_sub = svd(Matrix{ComplexF64}(sub_U); full=true)
+            thr = 1e-6 * max(1.0, isempty(f_sub.S) ? 0.0 : f_sub.S[1])
+            nkeep = min(ntake, count(>(thr), f_sub.S))
+            if nkeep > 0
+                Q0[:, 1:nkeep] .= f_sub.U[:, 1:nkeep]
+            end
+            if nkeep < ntake
+                # Complete rank-deficient directions from nearest-energy canonical bands
+                cand = side == :top ? collect(npool:-1:1) : collect(1:npool)
+                col = nkeep
+                for r_idx in cand
+                    col >= ntake && break
+                    v = zeros(ComplexF64, npool)
+                    v[r_idx] = 1.0
+                    for j in 1:col
+                        v .-= dot(@view(Q0[:, j]), v) .* @view(Q0[:, j])
+                    end
+                    nv_norm = norm(v)
+                    if nv_norm > 1e-8
+                        col += 1
+                        Q0[:, col] .= v ./ nv_norm
+                    end
+                end
+            end
+            return Q0
         end
-        Qc0 = zeros(ComplexF64, nuc[k], nc)
-        for j in 1:nc
-            Qc0[j, j] = 1.0
-        end
+        Qv0 = _init_pool_q(@view(U_c[k][v_ids[k], :]), nuv[k], nv, :top)
+        Qc0 = _init_pool_q(@view(U_c[k][c_ids[k], :]), nuc[k], nc, :bottom)
         if nv > 0; _view_Qv(M, x0, k) .= Qv0; end
         if nc > 0; _view_Qc(M, x0, k) .= Qc0; end
         V0 = zeros(ComplexF64, nb_c, nw)
