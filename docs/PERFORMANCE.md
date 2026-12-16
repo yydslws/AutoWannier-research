@@ -1,6 +1,6 @@
 # AutoWannier 速度、内存基准与 3D 内存墙诊断
 
-**2026-12-16 更新** · 精度与体系总览见 [docs/STATUS.md](STATUS.md) · 唯一汇总数据源：[docs/data/results.csv](data/results.csv)（**37/37** 项全部补齐冷启动 `build_time_s`）· 原始基准汇总：`w003:/home/public/dftcourse3/liwensheng/group-meeting-20261213/perf_bench_20261215/perf_bench_summary.{json,md}`
+**2026-12-17 更新** · 精度与体系总览见 [docs/STATUS.md](STATUS.md) · 唯一汇总数据源：[docs/data/results.csv](data/results.csv)（**38/38** 项全部补齐冷启动 `build_time_s`）· 原始基准汇总：`w003:/home/public/dftcourse3/liwensheng/group-meeting-20261213/perf_bench_20261215/perf_bench_summary.{json,md}`
 
 ## 一、速度与内存基准规范
 
@@ -39,7 +39,8 @@
   - **莫尔平带与大体系**：规模越大，盈亏平衡点 $N_k^*$ 越低（`82.6 → 41.2 → 18.5 → 7.5`）；后处理内存由 `5.8–50.1 GB` 降至 `0.05–0.08 GB`，磁盘由 `0.18–2.44 GB` 压至 `0.14–4.99 MB`。
   - **稀疏点缺陷（T3）**：仅需 $\Gamma$ 点时总加速比为 `0.024×–0.062× < 1`，模型价值在于 $179\times\text{–}50{,}456\times$ 维数压缩与后续多 $k$ / 格林函数复用（$N_k^* = 9.1\text{–}85.3$）。
   - **3D 强纠缠金属（`Al_5x5x5_VAl`）**：全能窗下 $N_W=96$（`hr.dat = 83.50 MB`），T1 总加速比 `1.23×`（$N_k^*=163.6$），T2（`24³` 收敛 DOS）总加速比仍达 `84.1×`。
-  - **全部 37/37 项冷启动 `build_time_s` 溯源审计已完成**：`docs/data/results.csv` 全部 **37 项**均具备已审计 `build_time_s`（**31 项 `[实测]` + 6 项 `[重构]`**，0 缺失；其中 9 项主基准含 6 项 `[实测]` + 3 项 `[重构]`，`hBN_72x72_Vb_5x5` 为两阶段 `6,460.7 s [重构]`，`Si_11x11x11_VSi` 为三阶段单节点 `fp32-ir` 冷启动 `25,954.98 s [重构]`）。
+  - **全部 38/38 项冷启动 `build_time_s` 溯源审计已完成**：`docs/data/results.csv` 全部 **38 项**均具备已审计 `build_time_s`（**26 项 `[实测]` + 12 项 `[重构]`**，0 缺失；注：Wave-3 Mission-2 的 `GaP_4x4x4` `5³` 为 `3,017.81 s [实测]`，其余 5 项 ICS 升级模型及 `Si_11x11x11_VSi` `25,954.98 s`、`TBG11164_relaxed` `17,250.39 s` 为分片/两阶段 `[重构]`；上表 9 项主基准保持 Wave-1/2 同口径基线以便横向对照）。
+  - **万原子弛豫莫尔单节点 `fp32-ir-gmres` 实测（`TBG11164_relaxed`，第 38 行）**：145,132 AO → `16 W`（`9,070.75×`，`hr.dat = 817 KB` vs `2.4 GB` H+S），单节点构建峰值仅 **`33.58 GB`**（`17,250.39 s [重构]`），$t_{\text{AO},k} = 903.91\text{ s}$ `[实测]`、$t_{W,k} = 50.15\,\mu\text{s}$ `[实测]`、$S_{\text{post}} = 1.80\times 10^7\times$、$S_{\text{tot}}(200) = 10.48\times$、$N_k^* = 19.08$。
 
 ---
 

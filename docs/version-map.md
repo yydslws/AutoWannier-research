@@ -1,6 +1,6 @@
 # 版本、证据与双仓同步
 
-2026-12-16 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。research 默认展示 dev-lws；RJ-Xue 默认仍为 main，使用上方链接进入开发版。实时分支头用下方命令查询。
+2026-12-17 核对。日常集成以 [research/dev-lws](https://github.com/yydslws/AutoWannier-research/tree/dev-lws) 为准，[RJ-Xue/dev-lws](https://github.com/RJ-Xue/AutoWannier/tree/dev-lws) 跟随。两边 main 分别保留历史提交 ec84e54 和 1278e09。research 默认展示 dev-lws；RJ-Xue 默认仍为 main，使用上方链接进入开发版。实时分支头用下方命令查询。
 
 [进展总览](STATUS.md) · [研究路线图](roadmap.md) · [工作规则](workflow.md)
 
@@ -20,6 +20,7 @@
 | `fffbd1c` | `/tidy`：合并 5 处重复代码规则、清理 95 个过时文档/死脚本、瘦身 `AGENTS.md`、安装 `>20 KB` 提交钩子与一致性测试 | 双端 `research`/`rj` `dev-lws` 同步 |
 | `66b5553` / `dd5951c` | Wave 2：`WindowBracket` 带隙惯性修复、性能 `[实测]/[外推]/[重构]` 审计与 36/36 `build_time_s` 补齐、36 体系统一叠图、拆分 `STATUS.md`/`PERFORMANCE.md` (`< 20 KB`) | [STATUS.md](STATUS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [results.csv](data/results.csv) |
 | `7a0c905` | 严格目标能窗 `missing_bands` 修复、`eval_offgrid` 模块化拆分（`< 20 KB`）、36 体系重评与活跃文档统一 | [STATUS.md](STATUS.md) · [results.csv](data/results.csv) |
+| `4272220` | 新增万原子三维 `Si_11x11x11_VSi`（10,647 原子 `fp32-ir` 单节点闭环，`11 µeV`）并同步 37/37 活跃文档 | [STATUS.md](STATUS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [results.csv](data/results.csv) |
 
 运行版本以作业的工作目录、提交和未提交差异为准。2026-12-13 已完成 `w003` 核验（全部旧 worktree 干净无未推送提交），后续测试均在独立 worktree 中固定运行版本，不在运行中的目录原地切换。
 
