@@ -10,7 +10,8 @@ julia --project=. tests/release/runtests.jl            # Julia 单元测试（�
 julia --project=. tests/release/fewband_status.jl      # report.json 三态与退出码（已含在 runtests 中，可单独跑）
 python -m unittest tests.cli.test_fewband_contract     # 合成小模型上跑真实 CLI（有 wannier90.x 时一并对照）
 python -m unittest tests.cli.test_evaluate tests.cli.test_agent_tuner
-python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_docs_consistency.py
+python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_audit_perf_provenance.py tests/test_plot_band_overlays.py tests/test_docs_consistency.py
+julia --project=. tests/test_window_bracket.jl
 ```
 
 按[首页](../README.md)准备独立环境。执行上面的完整测试前检查 MKL：
@@ -33,7 +34,7 @@ python3 -m unittest discover -s tests/cli -p 'test_sync_dev_lws.py'
 
 检查覆盖仓库 Markdown 的本地行内链接、图片与章节锚点。外部链接和 w003 专用路径需另行核实。实验目录允许源码、作业脚本、Markdown、CSV、TOML 及 configs 下的 JSON；其他留存产物逐项登记在[清单](../tools/experiment-artifacts.txt)。新产物先核对用途，原始大文件留集群。检测到缺失登记文件、陌生目录或未登记产物时检查失败。
 
-核心无求解器 Python 回归套件：`python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_docs_consistency.py tests/cli/test_evaluate.py tests/cli/test_six_metrics.py tests/cli/test_check_repository.py`（`43` 项测试），以及 `python3 tools/update_results_csv.py --csv docs/data/results.csv --validate` 与 `python3 tools/check_repository.py`。
+核心无求解器 Python 回归套件：`python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_audit_perf_provenance.py tests/test_plot_band_overlays.py tests/test_docs_consistency.py tests/cli/test_evaluate.py tests/cli/test_six_metrics.py tests/cli/test_check_repository.py`（`58` 项测试）、`julia --project=. tests/test_window_bracket.jl`（`24` 项断言），以及 `python3 tools/update_results_csv.py --csv docs/data/results.csv --validate` 与 `python3 tools/check_repository.py`。
 
 当前统一离网评估口径见 [STATUS.md](STATUS.md)（已取消开发集/盲测集划分，运行文档与单元测试见下方命令及 `tests/test_eval_offgrid.py`、`tests/test_bench_perf.py`、`tests/test_docs_consistency.py`）。
 

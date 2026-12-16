@@ -149,21 +149,49 @@ class TestMatchingAndScoring(unittest.TestCase):
         self.assertEqual(res["missing_bands"], 2)
         self.assertAlmostEqual(res["rms_mev"], 0.0, places=6)
 
-    def test_window_mode_spurious_vs_boundary_crossing(self):
+    def test_window_mode_symmetric_spurious_and_boundary_diagnostic(self):
         kpts = np.array([[0.13, 0.27, 0.0]])
         win = (1.0, 2.0)
         ao_target = [[1.20, 1.80]]
-        # Real AO band sits at 2.01 eV (10 meV outside window); Wannier places it at 1.995 eV -> boundary crossing
-        # Genuine ghost sits at 1.50 eV -> spurious_bands == 1
+        # Inside [1.0, 2.0], w_in has 4 bands (1.20, 1.50, 1.80, 1.995) vs 2 AO targets -> spurious_bands == 2
+        # (1.995 is also flagged in boundary_crossing_states diagnostic, NOT subtracted from spurious_bands)
         ao_full = [[0.50, 1.20, 1.80, 2.01]]
         wan = [[0.50, 1.20, 1.50, 1.80, 1.995, 2.50]]
         res = eo.score_offgrid_spectra(
             kpts, ao_target, wan, ef_eV=1.5, target_window_eV=win, ao_full_list=ao_full
         )
-        self.assertEqual(res["spurious_bands"], 1)
+        self.assertEqual(res["matching_window_policy"], "strict_target_window")
+        self.assertEqual(res["spurious_bands"], 2)
         self.assertEqual(res["boundary_crossing_states"], 1)
         self.assertEqual(res["missing_bands"], 0)
         self.assertAlmostEqual(res["rms_mev"], 0.0, places=6)
+
+    def test_escaped_wannier_bands_report_missing_even_when_nw_ge_ntarget(self):
+        # Regression test: wannier_dim (6) >= n_target (3), but 2 Wannier bands escape outside [1.0, 2.0].
+        # Out-of-window Wannier states MUST NEVER match target AO states -> missing_bands must be 2!
+        kpts = np.array([[0.13, 0.27, 0.0], [0.41, 0.19, 0.0]])
+        win = (1.0, 2.0)
+        ao_target = [[1.20, 1.50, 1.80], [1.20, 1.80]]
+        # k0: only 1 Wannier state inside [1.0, 2.0] (1.50); 5 others sit outside -> missing_k0 = 2, spurious_k0 = 0
+        # k1: 3 Wannier states inside [1.0, 2.0] vs 2 AO targets -> missing_k1 = 0, spurious_k1 = 1
+        wan = [
+            [0.20, 0.80, 1.50, 2.30, 2.80, 3.50],
+            [0.40, 1.20, 1.55, 1.80, 2.60, 3.10],
+        ]
+        res = eo.score_offgrid_spectra(kpts, ao_target, wan, ef_eV=1.5, target_window_eV=win)
+        self.assertEqual(res["missing_bands"], 2)
+        self.assertEqual(res["missing_k_points"], 1)
+        self.assertEqual(res["spurious_bands"], 1)
+        self.assertEqual(res["spurious_k_points"], 1)
+        self.assertEqual(res["n_matched_states"], 3)
+        self.assertAlmostEqual(res["rms_mev"], 0.0, places=6)
+
+        # Also verify band_index mode rejects far-escaped Wannier bands even when nw >= n_target
+        ao_bi = [[0.0, 0.10, 0.20, 0.30]]
+        wan_bi = [[0.0, 0.10, 0.20, 1.50]]  # nw=4 == n_target, but 4th band escaped far outside
+        res_bi = eo.score_offgrid_spectra(kpts[:1], ao_bi, wan_bi, ef_eV=0.15, target_window_eV=None)
+        self.assertEqual(res_bi["missing_bands"], 1)
+        self.assertEqual(res_bi["n_matched_states"], 3)
 
 
 class TestEndToEndAndCSV(unittest.TestCase):

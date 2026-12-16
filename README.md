@@ -126,8 +126,9 @@ python3 tools/check_repository.py
 # Julia 回归测试套件
 julia --project=. tests/release/runtests.jl
 
-# 离网评估、性能基准、文档一致性与 CSV 校验
-python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_docs_consistency.py tests/cli/test_check_repository.py
+# 离网评估、性能基准、叠图、文档一致性与 CSV 校验
+python3 -m unittest tests/test_eval_offgrid.py tests/test_bench_perf.py tests/test_audit_perf_provenance.py tests/test_plot_band_overlays.py tests/test_docs_consistency.py tests/cli/test_check_repository.py
+julia --project=. tests/test_window_bracket.jl
 python3 tools/update_results_csv.py --csv docs/data/results.csv --validate
 
 # Python CLI 与物性模块测试

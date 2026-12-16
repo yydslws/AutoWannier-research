@@ -18,6 +18,7 @@
 | integration-1213 | 合入 `feat/six-metrics-1212`、`agy/aw-next-property-framework`（含原型）、opt-in `agy/tail-objective`、`agy/data-engine`；归档 `agy/qo-proto` | 2026-12-13 集成批次（`w003` 独立 worktree 核验，保留原有运行目录未原地切换） |
 | `7f6668a` | 统一离网评估工具、30 项 `results.csv`、9/9 性能基准与新版文档 | [STATUS.md](STATUS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [results.csv](data/results.csv) |
 | `fffbd1c` | `/tidy`：合并 5 处重复代码规则、清理 95 个过时文档/死脚本、瘦身 `AGENTS.md`、安装 `>20 KB` 提交钩子与一致性测试 | 双端 `research`/`rj` `dev-lws` 同步 |
+| `66b5553` / `dd5951c` | Wave 2：`WindowBracket` 带隙惯性修复、性能 `[实测]/[外推]/[重构]` 审计与 36/36 `build_time_s` 补齐、36 体系统一叠图、拆分 `STATUS.md`/`PERFORMANCE.md` (`< 20 KB`) | [STATUS.md](STATUS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [results.csv](data/results.csv) |
 
 运行版本以作业的工作目录、提交和未提交差异为准。2026-12-13 已完成 `w003` 核验（全部旧 worktree 干净无未推送提交），后续测试均在独立 worktree 中固定运行版本，不在运行中的目录原地切换。
 

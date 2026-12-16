@@ -9,6 +9,7 @@ from tools.check_repository import check_links
 ROOT = Path(__file__).resolve().parents[1]
 STATUS_MD = ROOT / "docs/STATUS.md"
 PERF_MD = ROOT / "docs/PERFORMANCE.md"
+ROADMAP_MD = ROOT / "docs/roadmap.md"
 RESULTS_CSV = ROOT / "docs/data/results.csv"
 SIZE_LIMIT_BYTES = 20480
 
@@ -18,6 +19,12 @@ FORBIDDEN_PATTERNS = [
     (r"TBG11164_smooth", "Refuted Phase B TBG11164_smooth model"),
     (r"hBN.{0,30}(6x6|6×6|36\s*块)", "Superseded hBN 72x72 6x6 tiling result"),
     (r"wave3.{0,40}(精确保持|不变|unchanged)", "Refuted wave3 '4 flat bands unchanged' claim"),
+]
+
+# Obsolete priority-tier phrasing that must not re-enter docs/roadmap.md.
+FORBIDDEN_ROADMAP_PATTERNS = [
+    (r"\bPriority\s*[123]\b", "Obsolete Priority 1/2/3 tiering in docs/roadmap.md"),
+    (r"三级优先级", "Obsolete 3-level priority tiering in docs/roadmap.md"),
 ]
 
 ACTIVE_DOCS = [
@@ -48,11 +55,15 @@ PERF_BENCH_SYSTEMS = [
 ]
 
 
+def _load_csv_rows():
+    with RESULTS_CSV.open(encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
 class DocsConsistencyTests(unittest.TestCase):
     def test_status_matches_results_csv(self):
         status_text = STATUS_MD.read_text(encoding="utf-8")
-        with RESULTS_CSV.open(encoding="utf-8") as fh:
-            rows = list(csv.DictReader(fh))
+        rows = _load_csv_rows()
         self.assertGreater(len(rows), 0, "docs/data/results.csv must not be empty")
 
         mismatches = []
@@ -82,6 +93,37 @@ class DocsConsistencyTests(unittest.TestCase):
                     mismatches.append(f"{system} [{field}]: expected {expected!r}")
 
         self.assertEqual(mismatches, [], "\n".join(mismatches))
+
+    def test_cross_doc_row_counts_match_results_csv(self):
+        n = len(_load_csv_rows())
+        for path, label in (
+            (STATUS_MD, "docs/STATUS.md"),
+            (PERF_MD, "docs/PERFORMANCE.md"),
+            (ROADMAP_MD, "docs/roadmap.md"),
+        ):
+            text = path.read_text(encoding="utf-8")
+            self.assertRegex(
+                text,
+                rf"(?:\*\*{n}\s*项\*\*|\*\*{n}/{n}\*\*|{n}/{n}\s*(?:项|体系|`build_time_s`))",
+                f"{label} does not cite the current results.csv row count ({n})",
+            )
+            # Ensure stale "N/N" counts for the full CSV table did not linger
+            for m in re.finditer(r"(\d+)/(\d+)\s*(?:项|体系|`build_time_s`)", text):
+                a, b = int(m.group(1)), int(m.group(2))
+                if a == b and a >= 25:
+                    self.assertEqual(
+                        a,
+                        n,
+                        f"{label} cites stale full-table count {a}/{b} (expected {n}/{n})",
+                    )
+
+    def test_roadmap_has_no_obsolete_priority_tiers(self):
+        text = ROADMAP_MD.read_text(encoding="utf-8")
+        hits = []
+        for pattern, reason in FORBIDDEN_ROADMAP_PATTERNS:
+            if re.search(pattern, text, re.IGNORECASE):
+                hits.append(f"{reason} (matched /{pattern}/)")
+        self.assertEqual(hits, [], "\n".join(hits))
 
     def test_status_and_perf_forbid_refuted_conclusions(self):
         hits = []

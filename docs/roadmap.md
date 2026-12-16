@@ -1,6 +1,6 @@
 # 研究路线图与执行顺序
 
-**2026-12-16 更新** · 当前实测状态与精度规范见 [docs/STATUS.md](STATUS.md) · 速度/内存基准与 3D 内存墙见 [docs/PERFORMANCE.md](PERFORMANCE.md) · 工作规则见 [docs/workflow.md](workflow.md) · 唯一汇总数据源：[docs/data/results.csv](data/results.csv)（已入表 36 项）。
+**2026-12-16 更新** · 精度现状见 [docs/STATUS.md](STATUS.md) · 速度/内存基准与 3D 内存墙见 [docs/PERFORMANCE.md](PERFORMANCE.md) · 工作规则见 [docs/workflow.md](workflow.md) · 唯一汇总数据源：[docs/data/results.csv](data/results.csv)（已入表 **36 项**）。
 
 ## 核心目标与范围约定
 
@@ -26,58 +26,45 @@
 | 阶段 | 核心内容 | 当前状态（2026-12-16） |
 |---|---|---|
 | **阶段一** | 文档口径统一 + 离网评估工具 + 既有 16 项附录模型重评入表 | **已完成**（16/16 已审计入表） |
-| **阶段二** | 既有未闭环 2D/莫尔/3D 半导体/全能窗金属收口 + 3D 内存墙诊断 | **已完成（8/8 全部闭环入表）** |
-| **阶段三** | 代表性体系 T1 / T2 / T3 速度与内存基准 | **已完成**（9/9 `[实测]/[外推]/[重构]` 标注 + 36/36 `build_time_s` 零缺失） |
-| **阶段四** | 材料体系广度拓展（Priority 1 → Priority 2 → Priority 3） | **已覆盖 9 类结构（新增 9 项入表）**；真实 UMM `Si_11x11x11_VSi` 运行中 |
+| **阶段二** | 既有未闭环 2D/莫尔/3D 半导体/全能窗金属收口 + 3D 内存墙诊断 | **已完成**（8/8 收口入表 + 3D 内存墙诊断完成） |
+| **阶段三** | 代表性体系 T1/T2/T3 速度与内存基准 + 全部体系 `build_time_s` 溯源 | **已完成**（9/9 主基准 `[实测]/[外推]/[重构]` 标注 + **36/36** `build_time_s` 零缺失） |
+| **阶段四** | 材料与结构广度拓展（覆盖 9 类结构，新增 9 项入表） | **核心结构类别已全覆盖**；真实 UMM 万原子 `Si_11x11x11_VSi` 运行中 |
 
 ---
 
 ### 阶段一：文档口径统一与标准离网评估工具落地（已完成）
 
-1. **文档整理与口径统一（已完成）**：
-   - 旧版口径文档已原样归档至 `docs/archive/`（`capability-matrix.md`、`KNOWN-LIMITATIONS.md`、`benchmark-protocol.md`、`six-metrics.md`）；
-   - 已清除 `docs/workflow.md` 与 `docs/multi-agent/parallel-dev.md` 中的盲测/开发集划分与轮换规则；
-   - 已按四核心问题与统一评估规范重写 `README.md`、`docs/STATUS.md`、`docs/roadmap.md`。
-2. **标准化离网评估与单一数据源流水线（已完成）**：
-   - 已落地并验证 `tools/eval_offgrid.py`、`tools/update_results_csv.py` 及配套单元测试（严格剔除构造网格与模型选择点及 TRS 等价点，按带序 1-to-1 匹配、无全局平移、$E_F=0$）；
-   - 全部 16/16 项既有附录模型已完成严格离网重评、独立审计并写入 [docs/data/results.csv](data/results.csv)。
+1. **文档整理与口径统一**：清理旧版草稿与盲测/开发集规则，拆分 `docs/STATUS.md` 与 `docs/PERFORMANCE.md`（全部活跃文档 `< 20 KB`），并建立自动化一致性与链接校验（`tests/test_docs_consistency.py`、`tools/check_repository.py`）。
+2. **标准化离网评估与单一数据源流水线**：落地 `tools/eval_offgrid.py`、`tools/update_results_csv.py` 与 `tools/plot_band_overlays.py`，完成全部 16/16 项既有附录模型严格离网重评并写入 [docs/data/results.csv](data/results.csv)。
 
 ---
 
-### 阶段二：既有未闭环体系收口（已完成，8/8 全部闭环）
+### 阶段二：既有未闭环体系收口与 3D 内存墙诊断（已完成）
 
-1. **二维与莫尔大体系（5/5 已闭环入表）**：
-   - `hBN_72x72_Vb_5x5`（**5×5 分块最新版**，10,367 原子 / 134,771 AO → 12 W，11,231×，离网 RMS `0.0059 meV`，0/0）：已完成；
-   - `MoS2_58x58_VS`（10,091 原子 / 151,367 AO → 3 W，50,456×，离网 RMS `0.0000 meV`，0/0）：已完成；
-   - `tMoS2_3p89_relaxed`（`corrugated=True`，1,302 原子 → 16 W，1,221×，离网 RMS `3.2959 meV`，1/0）：已完成；
-   - `tMoS2_2p28`（刚性 `corrugated=False`，3,786 原子 → 16 W，3,549×，离网 RMS `3.4585 meV`，1/0）：已完成；
-   - `tMoS2_2p00`（刚性 `corrugated=False`，4,902 原子 → 24 W，3,064×，离网 RMS `2.8433 meV`，0/0）：已完成。
-2. **三维半导体与点缺陷（3/3 已闭环入表，内存墙诊断已完成）**：
-   - `Si_4x4x4_VSi` 与 `Si_6x6x6_VSi`（修正真实 $E_F$ 后重建为 `6 W` 孤立 $T_2$ 模型，离网 RMS `0.1418` / `0.0475 meV`，0/0）：已完成入表；
-   - `Si_8x8x8_VSi`（4,095 原子 / 53,235 AO → `6 W`，`8,872.50×`，12 随机离网点 RMS `0.1529` / P95 `0.2890` / Max `0.3262 meV`，0/0，冷启动 `18,346.80 s`）：已完成审计入表；
-   - `Si_11x11x11_VSi`（10,647 原子 / 138,411 AO）：**3D 内存墙定量诊断已完成**（定位 3D LU 填充占求解器内存 $>99\%$、`2.70B nnz(L)`；验证单节点 MKL Pardiso `fp32-ir` 仅需 `13.54 GiB / 131.6 s`，`:minres_bks` 停滞 `res=4.02`，2N SuperLU_DIST 无 OOM 但 TCP 下超时 `>3,600 s`）。
-3. **三维金属按全 $E_F$ 能窗新口径重建（4/4 已闭环入表）**：
-   - `Cu_4x4x4_Ni`（`64 W`）、`Al_5x5x5_VAl`（`96 W`）、`Cu_6x6x6_Ni`（`112 W`）、`Cu_7x7x7_Ni`（`144 W`，1,372 原子）已全部按 $E_F$ 附近全能窗重建并完成 12 点随机离网评估入表。
+1. **二维与莫尔大体系（5/5 已闭环入表）**：`hBN_72x72_Vb_5x5`（最新无接缝 **5×5 分块**，取代旧 6×6 版本）、`MoS2_58x58_VS`、`tMoS2_3p89_relaxed`（`corrugated=True`）、`tMoS2_2p28`（刚性）、`tMoS2_2p00`（刚性），详细离网指标见 [docs/STATUS.md](STATUS.md)。
+2. **三维半导体与点缺陷（3/3 已闭环入表 + 3D 内存墙诊断完成）**：修正真实 $E_F$ 后完成 `Si_4x4x4_VSi`、`Si_6x6x6_VSi`、`Si_8x8x8_VSi`（4,095 原子）离网收口；完成 `Si 4³→11³` 内存墙逐项解剖（直接 LU 填充占求解器 RAM $>99\%$），并推动真实 125/125 块 DeepH-UMM `Si_11x11x11_VSi`（10,647 原子 / 138,411 AO）进入单节点 `fp32-ir` 端到端实算（详见 [docs/PERFORMANCE.md](PERFORMANCE.md)）。
+3. **三维金属全 $E_F$ 能窗新口径重建（4/4 已闭环入表）**：`Cu_4x4x4_Ni`、`Al_5x5x5_VAl`、`Cu_6x6x6_Ni`、`Cu_7x7x7_Ni` 均已废弃旧 4 带口径，按 $E_F$ 附近全能窗完成重建与随机离网评估入表。
 
 ---
 
-### 阶段三：代表性体系速度与内存基准（已完成，9/9 基准 + 36/36 `build_time_s` 零缺失）
+### 阶段三：速度与内存基准（已完成，9/9 主基准 + 36/36 `build_time_s` 零缺失）
 
-已在 9 个代表性体系上完成基准汇总（详表见 [docs/PERFORMANCE.md](PERFORMANCE.md) 并同步至 [docs/data/results.csv](data/results.csv)）：
-- 严格区分**实测**（$t_{\text{AO},k}$、$t_{\text{AO},\Gamma}$、全部 $T_W$、7 项冷启动 $t_{\text{build}}$、内核 `VmHWM`/MaxRSS）与**外推/重建**（T1/T2 的 $T_{\text{AO}} = N_k \cdot t_{\text{AO},k}$ 及 `TBG3676`/`TBG11164` 的单节点冷启动重建 $t_{\text{build}}$）；
-- 单独记录 DeepH-UMM 推理耗时（不计入加速比），如实报告稀疏点缺陷 T3 总加速比 $<1$；Wave 2 同步回填其余体系缺失的冷启动 `build_time_s`。
+已在 9 个代表性体系（`TBG1084`、`TBG3676`、`TBG11164`、`tMoS2_2p88`、`hBN_72x72_Vb_5x5`、`MoS2_8x8_Vs`、`Si_4x4x4_VSi`、`Si_6x6x6_VSi`、`Al_5x5x5_VAl`）上完成基准审计（详表见 [docs/PERFORMANCE.md](PERFORMANCE.md) 并同步至 [docs/data/results.csv](data/results.csv)）：
+- 严格标注 **`[实测]`**（$t_{\text{AO},k}$、$t_{\text{AO},\Gamma}$、全部 $T_W$、9 项主基准中的 6 项单作业冷启动 $t_{\text{build}}$ 及内核 `VmHWM`/MaxRSS）、**`[外推]`**（T1/T2 的 $T_{\text{AO}} = N_k \cdot t_{\text{AO},k}$ 及派生加速比/$N_k^*$）与 **`[重构]`**（9 项主基准中的 3 项两阶段/分片冷启动 $t_{\text{build}}$：`TBG3676`、`TBG11164`、`hBN_72x72_Vb_5x5`）；
+- 全部 **36/36** 项入表体系均已完成 `build_time_s` 溯源审计（**31 项 `[实测]` + 5 项 `[重构]`**，0 缺失）；单独记录 DeepH-UMM 推理时间（不计入加速比），并如实报告稀疏点缺陷 T3 总加速比 $<1$。
 
 ---
 
-### 阶段四：材料体系广度拓展（Priority 1–3 核心代表已全部覆盖，共新增 9 项入表）
+### 阶段四：材料与结构广度拓展（已覆盖 9 类结构，新增 9 项入表）
 
-按三级优先级推进，严格执行**同一体系同类问题失败两次即记录为能力边界并转向下一体系**规则：
+不再区分旧版多级优先级，直接按材料/结构类别推进，并继续遵守“失败两次即记录边界”原则（具体离网数值以 [docs/STATUS.md](STATUS.md) 与 [docs/data/results.csv](data/results.csv) 为准）：
 
-| 优先级 | 拓展材料与结构类别 | 目标口径与当前进度（2026-12-16） |
+| 结构类别 | 已入表拓展体系 | 当前状态与后续按需方向 |
 |---|---|---|
-| **Priority 1** | **弛豫 TBG**、**弛豫 `tMoS₂` / `tMoSe₂`**、**`SiC` / `GaAs` 点缺陷**、**DDHT 扭角双层** | **已入表 5 项**：`TBG1084_relaxed`（`0.3227 meV`, 0/0）、`TBG3676_relaxed`（`0.0776 meV`, 0/0）、`tMoSe2_3p89`（`WindowBracket` 修复后 `0.2315 meV`, 0/0）、`3CSiC_4x4x4_VSi`（`0.0889 meV`, 0/0）、`GaAs_4x4x4_VAs`（`5.1182 meV`, 0/0）。<br>**进行中 / 已备资产**：真实 DeepH-UMM `Si_11x11x11_VSi`（10,647 原子）`fp32-ir` 构建与 12 点离网运行中；`TBG11164_relaxed` 弛豫结构已暂存；起伏弛豫 `tMoS₂ 2.28°/2.00°` 待构型生成；DDHT（`arXiv:2404.06449v1`）尚无公开权重链接；`w003` `BP` 为六角 `B1P1`。 |
-| **Priority 2** | **异质双层莫尔（heterobilayers）**、**石墨烯晶界与碳纳米管（GB / CNT）** | **已入表 2 项**：`MoS2_MoSe2_3p91`（异质双层，`1.0853 meV`, 0/0，`887×`）、`Gr_GB_21p79`（5-7 环对称晶界，`2.2821 meV`, 0/0，`82×`）；CNT 待按需补齐。 |
-| **Priority 3** | **非晶硅（a-Si）**、**硅锗合金（Si-Ge）**、**slab / 纳米线 / 位错** | **已入表 2 项**：`aSi_216`（非晶，`10.9752 meV`, 2/0，`88×`）、`SiGe_4x4x4`（随机合金，`32.4501 meV`, 7/0，`341×`）；slab / nanowire / dislocation 待按需补齐。 |
+| **弛豫与非石墨烯莫尔双层** | `TBG1084_relaxed`、`TBG3676_relaxed`、`tMoSe2_3p89`（`WindowBracket` 修复带隙边界后入表） | `TBG11164_relaxed` REBO+KC 弛豫结构已暂存待推理；起伏弛豫 `tMoS₂ 2.28°/2.00°` 待按需构型生成；DDHT（`arXiv:2404.06449v1`）待上游公开权重；`w003` `BP` 为六角 `B1P1`。 |
+| **宽禁带 / III-V 三维点缺陷** | `3CSiC_4x4x4_VSi`、`GaAs_4x4x4_VAs` | 真实 DeepH-UMM `Si_11x11x11_VSi`（10,647 原子 / 138,411 AO）125/125 块已拼接，单节点 `fp32-ir` 建模与 12 点离网分片运行中。 |
+| **异质双层与二维晶界** | `MoS2_MoSe2_3p91`（异质双层）、`Gr_GB_21p79`（5-7 环晶界） | 碳纳米管（CNT）待按需补齐。 |
+| **无序非晶与随机合金** | `aSi_216`（非晶硅）、`SiGe_4x4x4`（随机合金） | 表面平板（slab）、纳米线（nanowire）、位错（dislocation）待按需补齐。 |
 
 ---
 
