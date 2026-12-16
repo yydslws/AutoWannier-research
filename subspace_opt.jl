@@ -1498,9 +1498,14 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  disable_early_stop::Bool=false,
                                  lambda_scale::String="auto",
                                  trs_partners::Union{Nothing, Vector{Int}}=nothing,
-                                 trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing)
+                                 trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
+                                 ghost_weight::Float64=0.0,
+                                 ghost_guard_eV::Float64=0.02,
+                                 energy_weight::Float64=0.0,
+                                 energy_tau_eV::Float64=0.5,
+                                 target_window_eV::Union{Nothing,Tuple{Float64,Float64}}=nothing)
     validate_spread_form(spread_form)
-    lambda >= 0.0 && prox >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
+    lambda >= 0.0 && prox >= 0.0 && ghost_weight >= 0.0 && energy_weight >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
     nk = length(K); nb_orig, nw = size(U_init[1])
     K_c, U_c, frz_c, tgt_c, act_union, cstats = compress_active_problem(
@@ -1544,6 +1549,19 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     base_factor = 1.0
     extra_factor = 0.0
     lam_buf = zeros(Float64, nk); prox_buf = zeros(Float64, nk)
+    use_spec_pen = (ghost_weight > 0.0 || energy_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
+    ghost_buf = zeros(Float64, nk); eng_buf = zeros(Float64, nk)
+    unfrz_E = if use_spec_pen
+        [Float64[Float64(energies[k][act_union[i]]) for i in unfrozen_ids[k]] for k in 1:nk]
+    else
+        Vector{Float64}[]
+    end
+    unfrz_a = if use_spec_pen && energy_weight > 0.0
+        wlo_p, whi_p = target_window_eV
+        [OuterBufferPolicy.compute_energy_penalty_weights(unfrz_E[k], wlo_p, whi_p, energy_tau_eV) for k in 1:nk]
+    else
+        Vector{Float64}[]
+    end
     function fg!(F, G, x::AbstractVector{ComplexF64})
         fill!(U_buf, zero(ComplexF64))
         foreach_k(nk) do k, _
@@ -1585,6 +1603,17 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                             mul!(ov_buf[k], Q0[k]', Qk)
                             prox_buf[k] = prox * scale * (nrk - sum(abs2, ov_buf[k]))
                         end
+                        if use_spec_pen
+                            if energy_weight > 0.0
+                                eng_buf[k] = OuterBufferPolicy.energy_penalty_and_grad!(nothing, Qk, unfrz_a[k], energy_weight * scale)
+                            end
+                            if ghost_weight > 0.0 && isempty(ut_local[k])
+                                wlo_p, whi_p = target_window_eV
+                                ghost_buf[k] = OuterBufferPolicy.complementary_ghost_penalty_and_grad!(
+                                    nothing, Qk, unfrz_E[k], wlo_p, whi_p, ghost_guard_eV, ghost_weight * scale_lam,
+                                )
+                            end
+                        end
                     end
                 end
             end
@@ -1592,6 +1621,8 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                 nr[k] == 0 && continue
                 lambda > 0.0 && !isempty(ut_local[k]) && (val += lam_buf[k])
                 prox > 0.0 && (val += prox_buf[k])
+                use_spec_pen && energy_weight > 0.0 && (val += eng_buf[k])
+                use_spec_pen && ghost_weight > 0.0 && (val += ghost_buf[k])
             end
         end
         if extra_factor != 0
@@ -1629,6 +1660,17 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                             c_prox = -2.0 * prox * scale
                             mul!(ov_buf[k], Q0[k]', Qk)
                             mul!(GQk, Q0[k], ov_buf[k], c_prox, 1.0)
+                        end
+                        if use_spec_pen
+                            if energy_weight > 0.0
+                                OuterBufferPolicy.energy_penalty_and_grad!(GQk, Qk, unfrz_a[k], energy_weight * scale)
+                            end
+                            if ghost_weight > 0.0 && isempty(ut_local[k])
+                                wlo_p, whi_p = target_window_eV
+                                OuterBufferPolicy.complementary_ghost_penalty_and_grad!(
+                                    GQk, Qk, unfrz_E[k], wlo_p, whi_p, ghost_guard_eV, ghost_weight * scale_lam,
+                                )
+                            end
                         end
                     end
                 end
@@ -2290,5 +2332,7 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
 end
 
 include("tail_objective.jl")
+include(joinpath(@__DIR__, "workflow", "outer_buffer_policy.jl"))
+using .OuterBufferPolicy
 
 end # module subspace_opt

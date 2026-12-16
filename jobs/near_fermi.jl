@@ -3,9 +3,167 @@ include("eigen_cache.jl")
 include("block_krylov_schur.jl")
 using ..scdm_utils: construct_linear_map, s_orthonormal_eigenpairs
 
+function _bloch_union_hermitian(blocks, k, ::Type{T}) where {T<:Union{Float64,ComplexF64}}
+    isempty(blocks) && error("Cannot assemble Bloch matrix from empty block dictionary")
+    n = size(first(values(blocks)), 1)
+    mats = SparseMatrixCSC[]
+    phases = T[]
+    sizehint!(mats, length(blocks))
+    sizehint!(phases, length(blocks))
+    for (r, v) in blocks
+        sp = v isa SparseMatrixCSC ? v : sparse(v)
+        size(sp) == (n, n) || throw(DimensionMismatch("Block size $(size(sp)) != ($n, $n)"))
+        push!(mats, sp)
+        if T === Float64
+            push!(phases, Float64(round(cos(2π * dot(k, r)))))
+        else
+            push!(phases, cis(2π * dot(k, r)))
+        end
+    end
+
+    # Two-pass union assembly with zero intermediate full-size CSC temporaries:
+    seen = zeros(Int, n)
+    dir_cp = Vector{Int}(undef, n + 1)
+    dir_cp[1] = 1
+    @inbounds for j in 1:n
+        cnt = 0
+        for sp in mats
+            cp, rv = sp.colptr, sp.rowval
+            for p in cp[j]:(cp[j + 1] - 1)
+                row = rv[p]
+                if seen[row] != j
+                    seen[row] = j
+                    cnt += 1
+                end
+            end
+        end
+        dir_cp[j + 1] = dir_cp[j] + cnt
+    end
+    nnz_dir = dir_cp[n + 1] - 1
+    dir_rv = Vector{Int}(undef, nnz_dir)
+    dir_val = zeros(T, nnz_dir)
+    fill!(seen, 0)
+    pos_map = zeros(Int, n)
+    @inbounds for j in 1:n
+        q = dir_cp[j]
+        for (idx_m, sp) in enumerate(mats)
+            ph = phases[idx_m]
+            cp, rv, nz = sp.colptr, sp.rowval, sp.nzval
+            for p in cp[j]:(cp[j + 1] - 1)
+                row = rv[p]
+                val = T === Float64 ? ph * Float64(real(nz[p])) : ph * ComplexF64(nz[p])
+                if seen[row] != j
+                    seen[row] = j
+                    pos_map[row] = q
+                    dir_rv[q] = row
+                    dir_val[q] = val
+                    q += 1
+                else
+                    dir_val[pos_map[row]] += val
+                end
+            end
+        end
+        # Zero-allocation in-place insertion sort for column j (typical nnz/col ~ 100-500, nearly sorted)
+        lo, hi = dir_cp[j], dir_cp[j + 1] - 1
+        for p in (lo + 1):hi
+            rkey = dir_rv[p]
+            vkey = dir_val[p]
+            q2 = p - 1
+            while q2 >= lo && dir_rv[q2] > rkey
+                dir_rv[q2 + 1] = dir_rv[q2]
+                dir_val[q2 + 1] = dir_val[q2]
+                q2 -= 1
+            end
+            dir_rv[q2 + 1] = rkey
+            dir_val[q2 + 1] = vkey
+        end
+    end
+
+    # Now dir_A = SparseMatrixCSC(n, n, dir_cp, dir_rv, dir_val) is EXACT sum_R ph_R * B_R
+    # with only ONE sparse allocation. Build 0.5 * (dir_A + dir_A') in a single merged pass!
+    # Build transpose row counts of dir_A:
+    tr_cp = zeros(Int, n + 1)
+    @inbounds for p in 1:nnz_dir
+        tr_cp[dir_rv[p] + 1] += 1
+    end
+    tr_cp[1] = 1
+    @inbounds for j in 1:n
+        tr_cp[j + 1] += tr_cp[j]
+    end
+    tr_rv = Vector{Int}(undef, nnz_dir)
+    tr_val = Vector{T}(undef, nnz_dir)
+    tr_next = copy(tr_cp)
+    @inbounds for j in 1:n
+        for p in dir_cp[j]:(dir_cp[j + 1] - 1)
+            row = dir_rv[p]
+            q = tr_next[row]
+            tr_rv[q] = j
+            tr_val[q] = T === Float64 ? dir_val[p] : conj(dir_val[p])
+            tr_next[row] = q + 1
+        end
+    end
+    # Note: because j runs 1..n in ascending order, every column of tr is ALREADY sorted!
+
+    # Merge sorted columns of dir and tr into final Hermitian CSC:
+    out_cp = Vector{Int}(undef, n + 1)
+    out_cp[1] = 1
+    @inbounds for j in 1:n
+        id, id_end = dir_cp[j], dir_cp[j + 1] - 1
+        it, it_end = tr_cp[j], tr_cp[j + 1] - 1
+        cnt = 0
+        while id <= id_end && it <= it_end
+            rd, rt = dir_rv[id], tr_rv[it]
+            if rd == rt
+                cnt += 1; id += 1; it += 1
+            elseif rd < rt
+                cnt += 1; id += 1
+            else
+                cnt += 1; it += 1
+            end
+        end
+        cnt += (id_end - id + 1) + (it_end - it + 1)
+        out_cp[j + 1] = out_cp[j] + cnt
+    end
+    nnz_out = out_cp[n + 1] - 1
+    out_rv = Vector{Int}(undef, nnz_out)
+    out_val = Vector{T}(undef, nnz_out)
+    @inbounds for j in 1:n
+        id, id_end = dir_cp[j], dir_cp[j + 1] - 1
+        it, it_end = tr_cp[j], tr_cp[j + 1] - 1
+        q = out_cp[j]
+        while id <= id_end && it <= it_end
+            rd, rt = dir_rv[id], tr_rv[it]
+            if rd == rt
+                out_rv[q] = rd
+                v = 0.5 * (dir_val[id] + tr_val[it])
+                out_val[q] = (T === ComplexF64 && rd == j) ? ComplexF64(real(v), 0.0) : v
+                id += 1; it += 1; q += 1
+            elseif rd < rt
+                out_rv[q] = rd
+                out_val[q] = 0.5 * dir_val[id]
+                id += 1; q += 1
+            else
+                out_rv[q] = rt
+                out_val[q] = 0.5 * tr_val[it]
+                it += 1; q += 1
+            end
+        end
+        while id <= id_end
+            out_rv[q] = dir_rv[id]
+            out_val[q] = 0.5 * dir_val[id]
+            id += 1; q += 1
+        end
+        while it <= it_end
+            out_rv[q] = tr_rv[it]
+            out_val[q] = 0.5 * tr_val[it]
+            it += 1; q += 1
+        end
+    end
+    return SparseMatrixCSC{T,Int}(n, n, out_cp, out_rv, out_val)
+end
+
 function bloch_sparse(blocks, k)
-    a = sum(cis(2π * dot(k, r)) * v for (r, v) in blocks)
-    return SparseMatrixCSC{ComplexF64,Int}((a + a') / 2)
+    return _bloch_union_hermitian(blocks, k, ComplexF64)
 end
 
 function _nf_is_trim_k(k; atol::Float64=1e-9)
@@ -14,8 +172,7 @@ end
 
 function bloch_sparse_real(blocks, k)
     # Only call when blocks are real and k is TRIM (2k in Z^3, so exp(i 2pi k.R) = +-1)
-    a = sum(Float64(round(cos(2π * dot(k, r)))) * (eltype(v) <: Real ? v : real.(v)) for (r, v) in blocks)
-    return SparseMatrixCSC{Float64,Int}(0.5 .* (a + transpose(a)))
+    return _bloch_union_hermitian(blocks, k, Float64)
 end
 
 function _nf_is_effectively_real(a::SparseMatrixCSC; atol::Float64=1e-12)

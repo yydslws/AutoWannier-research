@@ -70,3 +70,13 @@ function resolve_eigensolver_backend(
     end
     return req
 end
+
+
+const SUPPORTED_DIRECT_SOLVERS = ("auto", "pardiso", "mumps_blr")
+
+function resolve_direct_solver(opts::AbstractDict)::Symbol
+    req = lowercase(strip(String(get(opts, "direct_solver", get(ENV, "AW_DIRECT_SOLVER", "auto")))))
+    req in SUPPORTED_DIRECT_SOLVERS ||
+        error("[ERR_USAGE] Unsupported direct_solver='$req'; choose one of $(join(SUPPORTED_DIRECT_SOLVERS, ", "))")
+    return req == "auto" ? :pardiso : Symbol(req)
+end
