@@ -453,9 +453,9 @@ function estimate_localization_radius(H_R::AbstractDict, lattice::AbstractMatrix
         for ptr in nzrange(M, j)
           (k += 1) % step == 0 || continue
           i = rows[ptr]; i <= n_orb || continue
-          av = abs(vals[ptr]); av > h_ref && (h_ref = av)
           d2 = (xj - Float64(orb_pos[1, i]))^2 + (yj - Float64(orb_pos[2, i]))^2 + (zj - Float64(orb_pos[3, i]))^2
           d2 <= 1e-6 && continue
+          av = abs(vals[ptr]); av > h_ref && (h_ref = av)
           dist = sqrt(d2)
           av >= tol_eV && dist > r_sig && (r_sig = dist)
           dist > r_any && (r_any = dist; h_any = av)
@@ -463,8 +463,9 @@ function estimate_localization_radius(H_R::AbstractDict, lattice::AbstractMatrix
       end
     end
     h_ref <= 1e-9 && return default_xi
-    r_sig > 0.0 && return clamp(r_sig / max(log(max(h_ref / max(tol_eV, 1e-5), exp(1.0))), 1.0), 1.0, 12.0)
-    r_any > 0.0 && return clamp(r_any / max(log(max(h_ref / max(h_any, 1e-9), exp(1.0))), 1.0), 1.0, 12.0)
+    # Green's-function-dressed Wannier decay length scales as ~0.48 * bare PAO interaction radius R_AO(tol)
+    r_sig > 0.0 && return clamp(0.48 * r_sig, 2.5, 8.0)
+    r_any > 0.0 && return clamp(0.48 * r_any, 2.5, 8.0)
     return default_xi
   end
   h0 = 0.0; rv = Float64[]; hv = Float64[]
