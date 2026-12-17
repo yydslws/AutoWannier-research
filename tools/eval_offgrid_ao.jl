@@ -20,9 +20,12 @@ include(joinpath(ROOT, "scdm_entanglement.jl"))
 include(joinpath(ROOT, "subspace_opt.jl"))
 include(joinpath(ROOT, "jobs/job_scdm_entanglement.jl"))
 include(joinpath(ROOT, "workflow/inertia.jl"))
+include(joinpath(ROOT, "workflow/physical_predicates.jl"))
 include(joinpath(ROOT, "workflow/window_bracket.jl"))
 include(joinpath(ROOT, "workflow/spin_mode.jl"))
 include(joinpath(ROOT, "workflow/solver_inputs.jl"))
+import .PhysicalPredicates
+Core.eval(job_scdm_entanglement, :(isdefined(@__MODULE__, :near_fermi_mixed_precision) || include(joinpath($(ROOT), "workflow", "mixed_precision_solver.jl"))))
 const job = job_scdm_entanglement
 
 function _read_vmhwm_gb()
@@ -74,6 +77,7 @@ function main()
     spin_ch = get(spec, "spin_channel", nothing)
     cache_root = get(spec, "cache_dir", nothing)
     verify_res = Bool(get(spec, "verify_residuals", true))
+    solver_prec_req = lowercase(strip(String(get(spec, "solver_precision", "auto-ram-relief"))))
 
     t_load = @elapsed d = solver_inputs(ao_dir)
     spin_mode, _ = detect_spin_mode(d)
@@ -85,6 +89,14 @@ function main()
     n_atoms = length(d.counts)
     dense = (n_ao <= 256)
     trs = !(hasproperty(d, :spinful) && Bool(d.spinful)) && job.is_real_hs(d.H, d.S)
+    lat_ao = Matrix{Float64}(2π * inv(d.B)')
+    p_axes_ao = PhysicalPredicates.detect_periodic_axes(lat_ao, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=n_ao)
+    lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(n_ao, PhysicalPredicates.bloch_union_nnz(d.H, n_ao); is_real=false, dim=count(p_axes_ao))
+    ram_budget_gb = parse(Float64, get(ENV, "AW_RAM_BUDGET_GB", string(round(Sys.total_memory() / (1024.0^3) * 0.80; digits=1))))
+    use_fp32 = (!dense) && (
+        solver_prec_req in ("fp32-ir", "fp32-ir-gmres") ||
+        (solver_prec_req == "auto-ram-relief" && lu_mem_gb >= 0.45 * ram_budget_gb)
+    )
     nb_cap = min(n_ao, max(nb_cap, nb_req))
     nb_init = dense ? n_ao : min(n_ao, nb_req)
 
@@ -112,28 +124,31 @@ function main()
             inertia_ref = Ref(-1)
             from_cache = false
             t0 = time()
+            function _solve_uncached()
+                use_d = dense || (nb >= n_ao)
+                use_real = !use_d && trs && job._nf_is_trim_k(k)
+                H_use = use_real ? job.bloch_sparse_real(d.H, k) : Hk
+                S_use = use_real ? job.bloch_sparse_real(d.S, k) : Sk
+                if use_fp32 && !use_d && nb <= n_ao - 2
+                    e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
+                        H_use, S_use, solve_ef, nb;
+                        mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=true,
+                    )
+                    if haskey(mp_info, "inertia") && !isnothing(mp_info["inertia"])
+                        inertia_ref[] = Int(mp_info["inertia"])
+                    end
+                    return Vector{Float64}(e_mp), Matrix{ComplexF64}(c_mp)
+                end
+                return job.near_fermi(H_use, S_use, solve_ef, nb; dense=use_d, sym_pool=sym_pool, inertia_out=inertia_ref)
+            end
             e_vec, C_mat = if !isnothing(eff_cache)
                 hit = job.probe_eigenpair(eff_cache, k, solve_ef, nb, dense; trs=trs)
                 from_cache = hit in (:exact, :trs, :superset, :superset_trs)
                 job.cached_eigenpairs(eff_cache, k, solve_ef, nb, dense; trs=trs) do
-                    use_d = dense || (nb >= n_ao)
-                    if !use_d && trs && job._nf_is_trim_k(k)
-                        H_r = job.bloch_sparse_real(d.H, k)
-                        S_r = job.bloch_sparse_real(d.S, k)
-                        job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool, inertia_out=inertia_ref)
-                    else
-                        job.near_fermi(Hk, Sk, solve_ef, nb; dense=use_d, sym_pool=sym_pool, inertia_out=inertia_ref)
-                    end
+                    _solve_uncached()
                 end
             else
-                use_d = dense || (nb >= n_ao)
-                if !use_d && trs && job._nf_is_trim_k(k)
-                    H_r = job.bloch_sparse_real(d.H, k)
-                    S_r = job.bloch_sparse_real(d.S, k)
-                    job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool, inertia_out=inertia_ref)
-                else
-                    job.near_fermi(Hk, Sk, solve_ef, nb; dense=use_d, sym_pool=sym_pool, inertia_out=inertia_ref)
-                end
+                _solve_uncached()
             end
             dt = time() - t0
             if inertia_ref[] >= 0 && !isnothing(eff_cache)
@@ -145,7 +160,7 @@ function main()
 
         function _window_bracketed(e::Vector{Float64}, Hk, Sk, wlo::Float64, whi::Float64, inert_at_solve::Int)
             inertia_fn = shift -> (inert_at_solve >= 0 && abs(shift - solve_ef) < 1e-12) ?
-                inert_at_solve : occupied_below(Hk, Sk, shift)
+                inert_at_solve : occupied_below(Hk, Sk, shift; fp32=use_fp32)
             return WindowBracket.brackets_window(e, wlo, whi, n_ao, solve_ef, inertia_fn)
         end
 
@@ -177,7 +192,7 @@ function main()
                         inert
                     else
                         piv = WindowBracket.interior_inertia_pivot(e_vec, solve_ef)
-                        isnothing(piv) ? occupied_below(Hk, Sk, solve_ef) : occupied_below(Hk, Sk, piv)
+                        isnothing(piv) ? occupied_below(Hk, Sk, solve_ef; fp32=use_fp32) : occupied_below(Hk, Sk, piv; fp32=use_fp32)
                     end
                     ref_piv = if length(e_vec) == n_ao
                         solve_ef
@@ -232,6 +247,8 @@ function main()
         "spin_channel" => spin_ch,
         "orthogonal_basis" => Bool(hasproperty(d, :orthogonal_basis) ? d.orthogonal_basis : false),
         "solver_backend" => dense ? "dense_lapack" : "sparse_interior_pardiso",
+        "solver_precision" => use_fp32 ? "fp32_ir_gmres" : "fp64",
+        "lu_mem_est_gb" => lu_mem_gb,
         "load_seconds" => t_load,
         "ef_eV" => ef,
         "solve_ef_eV" => solve_ef,

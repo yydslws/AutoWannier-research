@@ -88,6 +88,7 @@ def invoke_julia_ao_solver(
         "spin_channel": spin_channel,
         "cache_dir": str(cache_dir) if cache_dir is not None else None,
         "verify_residuals": True,
+        "solver_precision": "auto-ram-relief",
     }
 
     with tempfile.TemporaryDirectory(prefix="aw_offgrid_") as tmpdir:
@@ -170,6 +171,22 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             target_window_eV = (center - hw, center + hw)
         elif report.get("bands") is not None:
             target_bands = [int(b) for b in report["bands"]]
+        elif report.get("execution_mode") == "defect-extract":
+            def_rep = {}
+            def_p = model_dir / "defect_extract_report.json"
+            if def_p.is_file():
+                def_rep = json.loads(def_p.read_text(encoding="utf-8"))
+            if not def_rep and isinstance(report.get("defect_extract"), dict):
+                def_rep = report["defect_extract"]
+            de_g = def_rep.get("defect_energies_gamma_eV") or []
+            if de_g:
+                e_lo = min(float(x) for x in de_g)
+                e_hi = max(float(x) for x in de_g)
+                hvbm = def_rep.get("host_vbm_eV")
+                hcbm = def_rep.get("host_cbm_eV")
+                wlo = 0.5 * (float(hvbm) + e_lo) if (hvbm is not None and float(hvbm) < e_lo - 0.02) else (e_lo - 0.20)
+                whi = 0.5 * (float(hcbm) + e_hi) if (hcbm is not None and float(hcbm) > e_hi + 0.02) else (e_hi + 0.20)
+                target_window_eV = (wlo, whi)
 
     extra_excl = [Path(p) for p in (args.exclude_kpts or [])]
     exclude_kpts = load_selection_kpts(model_dir, extra_files=extra_excl)

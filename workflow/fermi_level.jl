@@ -746,6 +746,7 @@ function determine_fermi_level_inertia(
     gap_tol_eV::Float64=1e-3,
     dos_delta_eV::Float64=0.05,
     normalize_kweights::Bool=false,
+    fp32::Bool=false,
 )
     nk = size(ks, 2)
     n_infer = isnothing(n_ao) ? size(first(values(H_R)), 1) : n_ao
@@ -778,8 +779,8 @@ function determine_fermi_level_inertia(
     H_list = [_assemble_bloch(H_R, @view(ks[:, ik])) for ik in 1:nk]
     S_list = [_assemble_bloch(S_R, @view(ks[:, ik])) for ik in 1:nk]
 
-    sym_real = InertiaSymbolicHandle()
-    sym_complex = InertiaSymbolicHandle()
+    sym_real = InertiaSymbolicHandle(; fp32=fp32)
+    sym_complex = InertiaSymbolicHandle(; fp32=fp32)
     eval_calls = Ref(0)
 
     function eval_counts(shift::Float64)
@@ -787,7 +788,7 @@ function determine_fermi_level_inertia(
         cnts = Vector{Int}(undef, nk)
         for ik in 1:nk
             cnts[ik] = occupied_below(H_list[ik], S_list[ik], shift;
-                                      sym_real=sym_real, sym_complex=sym_complex)
+                                      sym_real=sym_real, sym_complex=sym_complex, fp32=fp32)
         end
         ntot = g_s * sum(kw[ik] * cnts[ik] for ik in 1:nk)
         return ntot, cnts
@@ -926,6 +927,7 @@ function determine_fermi_level(
     gap_tol_eV::Float64=1e-3,
     tol_eV::Float64=1e-6,
     normalize_kweights::Bool=false,
+    fp32::Bool=false,
 )
     nk = size(ks, 2)
     v = validate_fermi_inputs(;
@@ -958,7 +960,7 @@ function determine_fermi_level(
             electron_count, species, valence_electrons_per_species,
             charge, spin_mode, kweights,
             has_both_collinear_channels, channel_electron_count,
-            tol_eV, gap_tol_eV, normalize_kweights,
+            tol_eV, gap_tol_eV, normalize_kweights, fp32,
         )
     elseif chosen == :spectrum
         E_k = Vector{Vector{Float64}}(undef, nk)

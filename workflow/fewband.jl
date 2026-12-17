@@ -12,6 +12,7 @@ include(joinpath(@__DIR__, "outer_buffer_policy.jl"))
 include("fewband_lib.jl")
 include(joinpath(@__DIR__, "fewband_score.jl"))
 include(joinpath(@__DIR__, "fermi_level.jl"))
+include(joinpath(@__DIR__, "atomic_valence.jl"))
 include(joinpath(@__DIR__, "physical_predicates.jl"))
 include(joinpath(@__DIR__, "mdr_ws.jl"))
 include("w90_bridge.jl")
@@ -30,6 +31,7 @@ using .PDWFAutoLoop
 using .FewbandLib
 using .FewbandScore
 using .FermiLevel
+using .AtomicValence
 import .PhysicalPredicates
 using .GatedMDR
 const job = job_scdm_entanglement
@@ -1633,7 +1635,7 @@ Supports `auto_mode`:
   - `"fermi"`: always prefer a near-Fermi energy window around Ef (or VBM..CBM when wider).
   - `"valence"`: legacy isolated-valence / largest-boundary-gap band-index selector."""
 function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful::Bool,
-                             directory, trs::Bool, auto_mode::String)
+                             directory, trs::Bool, auto_mode::String; use_fp32::Bool=false)
     nk = length(data.E)
     vbm = -Inf
     cbm = Inf
@@ -1660,6 +1662,7 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
                 bloch_fn=job.bloch_sparse,
                 cached_inertia_fn=(solve_k, k, e_val) -> job.cached_inertia(solve_k, directory, k, e_val; trs=trs),
                 store_inertia_fn=(k, e_val, val) -> isnothing(directory) ? nothing : job.cached_inertia(() -> val, directory, k, e_val; trs=trs),
+                fp32=use_fp32,
             )
         end
     end
@@ -1906,6 +1909,24 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
                     ))
         end
     end
+    if !full_dense && !isfinite(vbm) && isfinite(cbm) && (isnothing(best_bands) || best_gap < 0.015)
+        c_span = max(0.05, e_hi_avail - cbm)
+        c_gap = max(0.05, cbm - ef)
+        gap_pad = min(0.25 * c_gap, 0.10 * c_span)
+        w_ce = _fit_bracketed_window(cbm - gap_pad, e_hi_avail - 0.15 * c_span)
+        if !isnothing(w_ce)
+            return (kind=:window, win=w_ce,
+                    target_source="auto (semiconductor_conduction_edge, CBM-anchored window)",
+                    inertia_seconds=inertia_seconds,
+                    selection_info=Dict{String,Any}(
+                        "material_class" => "semiconductor_conduction_edge",
+                        "fundamental_gap_eV" => c_gap,
+                        "cbm_relative_eV" => cbm - ef,
+                        "auto_window_relative_eV" => [w_ce[1] - ef, w_ce[2] - ef],
+                        "occupied_below_Ef" => below,
+                    ))
+        end
+    end
     isnothing(best_bands) && error("Increase num_band to resolve boundary gaps")
     return (kind=:bands, bands=best_bands, occ=occ, occ_source=occ_src,
             below=below, offsets=offsets, gaps=gaps, best_kind=best_kind,
@@ -2016,7 +2037,7 @@ function _sym_report_to_dict(sr::PrimitiveUnfold.SymmetryReport)
     )
 end
 
-function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; tol_H::Float64=1e-4)
+function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; tol_H::Float64=1e-4, solver_precision::Symbol=:fp64)
     req_mode = something(
         hasproperty(cli, :mode) ? cli.mode : nothing,
         String(get(opts, "mode", DEFAULT_EXECUTION_MODE)),
@@ -2123,7 +2144,7 @@ function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; 
         if audit.has_host_lattice && !isempty(audit.defect_sites) && audit.host_match_fraction >= 0.85
             ef_probe = something(get(opts, "fermi_energy_eV", meta.fermi_energy_eV), 0.0)
             man = try
-                DefectExtract.extract_defect_manifold(meta, H_R_pu, S_R_pu, audit; ef=ef_probe, n_probe=min(24, sum(meta.counts)))
+                DefectExtract.extract_defect_manifold(meta, H_R_pu, S_R_pu, audit; ef=ef_probe, n_probe=min(24, sum(meta.counts)), solver_precision=solver_precision)
             catch
                 nothing
             end
@@ -2255,7 +2276,7 @@ end
 
 function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli, opts::AbstractDict,
                                   d, report::Dict{String,Any}, state::Dict{Symbol,Any};
-                                  tol_H::Float64=1e-4, loaded=nothing, cached_defect=nothing, start::Float64=time())
+                                  tol_H::Float64=1e-4, loaded=nothing, cached_defect=nothing, start::Float64=time(), solver_precision::Symbol=:fp64)
     t0 = time()
     meta, H_R, S_R = isnothing(loaded) ? PrimitiveUnfold.load_deeph_pack_system(pre) : loaded
     audit = if !isnothing(cached_defect) && cached_defect isa Tuple && length(cached_defect) >= 2
@@ -2273,7 +2294,7 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
     manifold = if !isnothing(cached_defect) && cached_defect isa Tuple && length(cached_defect) >= 3
         cached_defect[3]
     else
-        DefectExtract.extract_defect_manifold(meta, H_R, S_R, audit; ef=ef_use, n_probe=n_probe)
+        DefectExtract.extract_defect_manifold(meta, H_R, S_R, audit; ef=ef_use, n_probe=n_probe, solver_precision=solver_precision)
     end
     if isempty(manifold.defect_probe_positions)
         error("[ERR_NO_DEFECT_STATES] No localized mid-gap defect states detected around Ef=$ef_use eV (defect_type=$(audit.defect_type)).")
@@ -2281,7 +2302,7 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
 
     p_axes = report["input_validation"]["periodic_axes"]
     def_mesh = haskey(opts, "kmesh") ? Int.(opts["kmesh"]) : (count(p_axes) >= 3 ? [3, 3, 3] : [3, 3, 1])
-    tb = DefectExtract.build_defect_tb_model(meta, H_R, S_R, audit, manifold; kmesh=def_mesh)
+    tb = DefectExtract.build_defect_tb_model(meta, H_R, S_R, audit, manifold; kmesh=def_mesh, solver_precision=solver_precision)
     DefectExtract.write_defect_hr(joinpath(out, "defect_hr.dat"), tb)
     cp(joinpath(out, "defect_hr.dat"), joinpath(out, "wannier90_hr.dat"); force=true)
 
@@ -2290,7 +2311,7 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
     sel_sc = unique(vcat(collect(1:step_sc:length(kp_sc.kpoints)), [length(kp_sc.kpoints)]))
     kpath_sc_frac = reduce(hcat, [Float64.(kp_sc.kpoints[i]) for i in sel_sc])
     kpath_sc_dist = Float64[kp_sc.s_dist[i] for i in sel_sc]
-    ov = DefectExtract.verify_defect_tb_overlay(meta, H_R, S_R, manifold, tb, kpath_sc_frac, kpath_sc_dist; audit=audit)
+    ov = DefectExtract.verify_defect_tb_overlay(meta, H_R, S_R, manifold, tb, kpath_sc_frac, kpath_sc_dist; audit=audit, solver_precision=solver_precision)
     open(joinpath(out, "defect_overlay.csv"), "w") do io
         println(io, "k_index,s_dist,kx,ky,kz,band_idx,E_ao_eV,E_tb_eV,err_meV")
         for ik in 1:size(ov.kpath_frac, 2)
@@ -2315,7 +2336,7 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
             kpath_p_dist = Float64[kp_p.s_dist[i] for i in sel_k]
             unf = DefectExtract.compute_defect_unfolded_spectrum(
                 meta, H_R, S_R, audit, kpath_p_frac, kpath_p_dist;
-                ef=ef_use, n_bands=min(24, d.n),
+                ef=ef_use, n_bands=min(24, d.n), solver_precision=solver_precision,
             )
             open(joinpath(out, "defect_unfolded.csv"), "w") do io
                 println(io, "k_index,s_dist,kp_x,kp_y,kp_z,band_idx,E_eV,weight_W")
@@ -2353,6 +2374,9 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
         "defect_center_cart_A" => collect(audit.defect_center_cart),
         "n_defect_states" => nw_def,
         "defect_energies_gamma_eV" => collect(manifold.defect_energies_gamma_eV),
+        "host_vbm_eV" => isfinite(manifold.host_vbm_eV) ? manifold.host_vbm_eV : nothing,
+        "host_cbm_eV" => isfinite(manifold.host_cbm_eV) ? manifold.host_cbm_eV : nothing,
+        "host_gap_eV" => isfinite(manifold.host_gap_eV) ? manifold.host_gap_eV : nothing,
         "kmesh" => def_mesh,
         "min_subspace_sv" => tb.sigma_min_gauge,
         "overlay_rms_meV" => ov.rms_meV,
@@ -3015,12 +3039,63 @@ function build(pre_in, out, cli, report, state)
             report["cli_overrides"] = sort!(collect(keys(cli.overrides)))
         end
         report["config"] = Dict("path" => path, "source" => source)
+        spin, coupling = detect_spin_mode(d)
+        report["spin_mode"] = spin
+        report["spin_coupling_max_eV"] = coupling
+        isspinful = (spin in ("noncollinear", "noncollinear_magnetic"))
+        is_soc_trs = (spin == "noncollinear")
+        is_nc_mag = (spin == "noncollinear_magnetic")
+        report["trs_breaking_max_eV"] = isspinful ? trs_breaking_norm(d) : 0.0
+
+        lat_pre = Matrix{Float64}(2π * inv(d.B)')
+        nnz_H_pre = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
+        p_axes_pre = PhysicalPredicates.detect_periodic_axes(lat_pre, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
+        lu_mem_pre = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_pre; is_real=false, dim=count(p_axes_pre))
+        ram_budget_pre = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
+        eff_prec_pre, _ = _resolve_solver_precision(cli, opts, resolve_eigensolver_backend(opts, d.n; H_R=d.H), lu_mem_pre, ram_budget_pre)
+        use_fp32_pre = (eff_prec_pre in (:fp32_ir, :fp32_ir_gmres))
+
+        if spin != "collinear" && AtomicValence.should_verify_placeholder_ef(pre, d.fermi_energy_eV, opts)
+            av = AtomicValence.infer_species_valence_from_hamiltonian(pre, d)
+            if av.ok
+                trs_pre = !isspinful && job.is_real_hs(d.H, d.S)
+                H0_g = trs_pre ? job.bloch_sparse_real(d.H, [0.0, 0.0, 0.0]) : job.bloch_sparse(d.H, [0.0, 0.0, 0.0])
+                S0_g = trs_pre ? job.bloch_sparse_real(d.S, [0.0, 0.0, 0.0]) : job.bloch_sparse(d.S, [0.0, 0.0, 0.0])
+                n_bel0 = try
+                    occupied_below(H0_g, S0_g, 0.0; fp32=use_fp32_pre)
+                catch
+                    nothing
+                end
+                g_s_pre = isspinful ? 1.0 : 2.0
+                if !isnothing(n_bel0) && !isnothing(d.fermi_energy_eV) &&
+                   abs(g_s_pre * n_bel0 - av.nelec_neutral) <= max(8.0, 0.02 * av.nelec_neutral)
+                    report["fermi_energy_source"] = "info_json_verified_zero"
+                elseif !isnothing(n_bel0) || isnothing(d.fermi_energy_eV)
+                    !isnothing(n_bel0) && @info "Detected placeholder fermi_energy_eV=0.0 (nelec_below_0=$(g_s_pre * n_bel0) vs neutral=$(av.nelec_neutral)); bisecting true E_F via Gamma Sylvester inertia (fp32=$(use_fp32_pre))..."
+                    ef_auto = FermiLevel.determine_fermi_level_inertia(
+                        d.H, d.S, zeros(3, 1);
+                        n_ao=d.n, spinful=isspinful,
+                        electron_count=av.nelec_neutral,
+                        spin_mode=spin, kweights=[1.0],
+                        tol_eV=1e-2, fp32=use_fp32_pre,
+                    )
+                    if ef_auto.status === :ok && !isnothing(ef_auto.ef_eV)
+                        opts["fermi_energy_eV"] = ef_auto.ef_eV
+                        report["auto_fermi"] = FermiLevel.fermi_result_to_dict(ef_auto)
+                        report["fermi_energy_source"] = "auto_inertia_atomic_valence"
+                        report["atomic_valence_map"] = av.valence_map
+                        @info "Resolved true E_F = $(round(ef_auto.ef_eV; digits=4)) eV (phase=$(ef_auto.phase), neutral_nelec=$(av.nelec_neutral))"
+                    end
+                end
+            end
+        end
+
         # A4 Automatic Physical-Goal Mode Routing (--mode auto|wannier|primitive-unfold|defect-extract)
         unfold_tol_H = Float64(something(
             hasproperty(cli, :unfold_tol_H) ? cli.unfold_tol_H : nothing,
             get(opts, "unfold_tol_H", 1e-4),
         ))
-        eff_mode, routing_info, routed_loaded, routed_sym = _resolve_mode_routing(pre, cli, opts, d; tol_H=unfold_tol_H)
+        eff_mode, routing_info, routed_loaded, routed_sym = _resolve_mode_routing(pre, cli, opts, d; tol_H=unfold_tol_H, solver_precision=eff_prec_pre)
         report["mode_routing"] = routing_info
         report["execution_mode"] = eff_mode
         if haskey(routing_info, "supercell_guard")
@@ -3038,15 +3113,8 @@ function build(pre_in, out, cli, report, state)
         elseif eff_mode == "defect-extract"
             return _run_defect_extract_mode(pre, out, cli, opts, d, report, state;
                                             tol_H=unfold_tol_H, loaded=routed_loaded,
-                                            cached_defect=routed_sym, start=start)
+                                            cached_defect=routed_sym, start=start, solver_precision=eff_prec_pre)
         end
-        spin, coupling = detect_spin_mode(d)
-        report["spin_mode"] = spin
-        report["spin_coupling_max_eV"] = coupling
-        isspinful = (spin in ("noncollinear", "noncollinear_magnetic"))
-        is_soc_trs = (spin == "noncollinear")
-        is_nc_mag = (spin == "noncollinear_magnetic")
-        report["trs_breaking_max_eV"] = isspinful ? trs_breaking_norm(d) : 0.0
         spec = target_spec(opts; auto_target=cli.auto_target)
         ef = get(opts, "fermi_energy_eV", d.fermi_energy_eV)
         if isnothing(ef)
@@ -3368,13 +3436,14 @@ function build(pre_in, out, cli, report, state)
             report["cache"] = directory
         end
         data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
+        use_fp32_prec = (eff_prec in (:fp32_ir, :fp32_ir_gmres))
         function brackets_train(ik)
             e = data.E[ik]
             k = data.ks[:, ik]
             return WindowBracket.brackets_window(
                 e, win[1], win[2], d.n, eff_ef,
                 shift -> job.cached_inertia(directory, k, shift; trs) do
-                    occupied_below(job.bloch_sparse(d.H, k), data.S[ik], shift)
+                    occupied_below(job.bloch_sparse(d.H, k), data.S[ik], shift; fp32=use_fp32_prec)
                 end,
             )
         end
@@ -3386,7 +3455,7 @@ function build(pre_in, out, cli, report, state)
         auto_sel = nothing
         if spec.auto
             d_with_dir = merge(d, (; dir=pre))
-            auto_sel = _auto_select_target(data, ef, d_with_dir, opts, spin, isspinful, directory, trs, spec.auto_mode)
+            auto_sel = _auto_select_target(data, ef, d_with_dir, opts, spin, isspinful, directory, trs, spec.auto_mode; use_fp32=use_fp32_prec)
             inertia_seconds = auto_sel.inertia_seconds
             if auto_sel.kind == :window
                 win = auto_sel.win
@@ -3417,7 +3486,7 @@ function build(pre_in, out, cli, report, state)
             else
                 inertia_seconds = @elapsed begin
                     below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
-                        occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef)
+                        occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef; fp32=use_fp32_prec)
                     end for ik in 1:size(data.ks, 2)]
                 end
                 offsets = below .- [count(<(ef), e) for e in data.E]
@@ -3782,7 +3851,7 @@ function build(pre_in, out, cli, report, state)
                 if cfg["eigensolver"] == "dense_interior"
                     return fill(Int(data_o.offset), length(data_o.E))
                 end
-                allow_fresh = (String(get(cfg, "solver_precision", "fp64")) == "fp64") && (lu_mem_gb <= 0.35 * ram_budget_gb)
+                allow_fresh = use_fp32_prec ? (lu_mem_gb <= 0.85 * ram_budget_gb) : (lu_mem_gb <= 0.35 * ram_budget_gb)
                 offs = Vector{Int}(undef, length(data_o.E))
                 for ik in eachindex(data_o.E)
                     ek = data_o.E[ik]
@@ -3790,8 +3859,8 @@ function build(pre_in, out, cli, report, state)
                     piv_use = isnothing(piv) ? Float64(ef) : Float64(piv)
                     k_vec = data_o.ks[:, ik]
                     n_bel = job.cached_inertia(directory, k_vec, piv_use; trs=trs) do
-                        allow_fresh || error("skip fresh FP64 inertia on d.n=$(d.n)")
-                        occupied_below(job.bloch_sparse(d.H, k_vec), data_o.S[ik], piv_use)
+                        allow_fresh || error("skip fresh inertia on d.n=$(d.n)")
+                        occupied_below(job.bloch_sparse(d.H, k_vec), data_o.S[ik], piv_use; fp32=use_fp32_prec)
                     end
                     offs[ik] = Int(n_bel) - count(<(piv_use), ek)
                 end
@@ -3833,23 +3902,92 @@ function build(pre_in, out, cli, report, state)
                     end
                 end
             end
-            win_best = loop_res.best
-            data = loop_res.data_used
-            win_cfg = _restore_full_budget!(deepcopy(win_best.cfg), opts)
-            win_cfg["screening_mode"] = false
-            win_cfg["write_hr"] = true
-            mkpath(out)
-            win_stats = _lcao_job_runner(win_cfg, data, win_best.init, win_best.cls; in_memory=false, out_dir=out)
-            isfile(joinpath(out, "wannier_hr.dat")) && mv(joinpath(out, "wannier_hr.dat"), joinpath(out, "wannier90_hr.dat"); force=true)
-            U_win = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
-            lat_win = Matrix{Float64}(2π * inv(Matrix{Float64}(d.B))')
-            ipr_fin = Float64(get(loop_res.shell_summary, "ipr_fraction", 1.0))
-            final_gate = UnsupervisedGate.evaluate_gate(U_win, data, Int.(mesh), lat_win, win, ef;
-                                                        periodic_axes=p_axes_loop, target_local_ids=tgt_local_loop,
-                                                        ipr_fraction=ipr_fin, tol_eV=Float64(params["tolerance_meV"]) / 1000.0)
+            function _finalize_lcao_loop!(dest_dir::String, cfg_base::Dict{String,Any}, lres, mesh_cur::Vector{Int})
+                wb = lres.best
+                du = lres.data_used
+                wc = _restore_full_budget!(deepcopy(wb.cfg), opts)
+                wc["screening_mode"] = false
+                wc["write_hr"] = true
+                mkpath(dest_dir)
+                ws = _lcao_job_runner(wc, du, wb.init, wb.cls; in_memory=false, out_dir=dest_dir)
+                isfile(joinpath(dest_dir, "wannier_hr.dat")) && mv(joinpath(dest_dir, "wannier_hr.dat"), joinpath(dest_dir, "wannier90_hr.dat"); force=true)
+                Uw = h5read(joinpath(dest_dir, "U_optimized.h5"), "U_optimized")
+                lw = Matrix{Float64}(2π * inv(Matrix{Float64}(d.B))')
+                ipf = Float64(get(lres.shell_summary, "ipr_fraction", 1.0))
+                fg = UnsupervisedGate.evaluate_gate(Uw, du, mesh_cur, lw, win, ef;
+                                                    periodic_axes=p_axes_loop, target_local_ids=tgt_local_loop,
+                                                    ipr_fraction=ipf, tol_eV=Float64(params["tolerance_meV"]) / 1000.0)
+                return wb, du, wc, ws, Uw, lw, fg
+            end
+            mesh_final = Int.(mesh)
+            win_best, data, win_cfg, win_stats, U_win, lat_win, final_gate = _finalize_lcao_loop!(out, cfg, loop_res, mesh_final)
+            eta_bvk_cur = Float64(get(get(final_gate, "spread", Dict()), "eta_bvk", 0.0))
+            if !haskey(opts, "kmesh") && !final_gate["passed"] && eta_bvk_cur > 0.25
+                r_rms_bvk = sqrt(max(Float64(get(final_gate["spread"], "omega_per_w", 0.0)), 0.0))
+                hex_bvk = FewbandLib.is_hexagonal_plane(d.B, p_axes_loop)
+                per_bvk = [ax for ax in 1:3 if Bool(p_axes_loop[ax])]
+                per_h_bvk = (hex_bvk && length(per_bvk) >= 2) ? per_bvk[1:2] : Int[]
+                mesh_next = copy(mesh_final)
+                for ax in per_bvk
+                    L_ax = norm(@view(lat_win[:, ax]))
+                    if mesh_next[ax] * L_ax < 4.0 * r_rms_bvk
+                        if mesh_next[ax] == 1
+                            mesh_next[ax] = (ax in per_h_bvk) ? 3 : 2
+                        elseif mesh_next[ax] < 6
+                            mesh_next[ax] = (ax in per_h_bvk && mesh_next[ax] == 3) ? 6 : min(6, mesh_next[ax] + 2)
+                        end
+                    end
+                end
+                max_k_ref = lu_mem_gb >= 15.0 ? 9 : 36
+                if mesh_next != mesh_final && prod(mesh_next) <= max_k_ref
+                    @info "UnsupervisedGate eta_bvk=$(round(eta_bvk_cur; digits=3)) > 0.25 on kmesh=$(mesh_final); refining once to $(mesh_next)"
+                    cfg_ref = deepcopy(cfg)
+                    cfg_ref["kmesh"] = mesh_next
+                    cfg_ref["num_band"] = length(data.E[1])
+                    if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+                        ds_sym = resolve_direct_solver(opts)
+                        directory = _run_mixed_precision_into_cache!(d, cfg_ref, eff_ef, cfg_ref["num_band"], mesh_next, directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
+                        cfg_ref["eigen_cache_dir"] = directory
+                    end
+                    data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
+                    loop_ref = PDWFAutoLoop.run_inmemory_search!(
+                        pre, d, cfg_ref, data_ref, mesh_next, ef, win, tgt_local_loop, opts;
+                        isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=is_metal_loop,
+                        nw_init=nw_start_loop, global_offsets_fn=_lcao_global_offsets,
+                        parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
+                    )
+                    stage_ref = mktempdir(out)
+                    try
+                        wb_r, du_r, wc_r, ws_r, Uw_r, lw_r, fg_r = _finalize_lcao_loop!(stage_ref, cfg_ref, loop_ref, mesh_next)
+                        bvk_info = Dict{String,Any}(
+                            "initial_kmesh" => mesh_final, "refined_kmesh" => mesh_next,
+                            "initial_eta_bvk" => eta_bvk_cur, "refined_eta_bvk" => fg_r["spread"]["eta_bvk"],
+                            "initial_passed" => final_gate["passed"], "refined_passed" => fg_r["passed"],
+                        )
+                        if UnsupervisedGate.is_better_gate(fg_r, final_gate)
+                            for fn in readdir(stage_ref)
+                                cp(joinpath(stage_ref, fn), joinpath(out, fn); force=true)
+                            end
+                            cfg = cfg_ref
+                            mesh = mesh_next
+                            mesh_final = mesh_next
+                            params["kmesh"] = mesh_next
+                            data = du_r
+                            loop_res = loop_ref
+                            win_best, win_cfg, win_stats, U_win, lat_win, final_gate = wb_r, wc_r, ws_r, Uw_r, lw_r, fg_r
+                            bvk_info["adopted"] = true
+                        else
+                            bvk_info["adopted"] = false
+                        end
+                        report["kmesh_bvk_refinement"] = bvk_info
+                    finally
+                        rm(stage_ref; recursive=true, force=true)
+                    end
+                end
+            end
             R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
             ov_mode = String(get(win_cfg, "overlap_mode", "midpoint"))
-            write_tb(out, lat_win, data, U_win, Int.(mesh); R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
+            write_tb(out, lat_win, data, U_win, mesh_final; R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
             write_centres_xyz(joinpath(out, "wannier90_centres.xyz"), data, U_win, d.pos)
             hr_rt = verify_hr_roundtrip(joinpath(out, "wannier90_hr.dat"), data, U_win)
             win_json = isnothing(win) ? nothing : [win[1], win[2]]

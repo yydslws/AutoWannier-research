@@ -276,9 +276,19 @@ function _default_interior_solve(
     dense::Union{Nothing,Bool}=nothing,
     sym_pool=nothing,
     mkl_threads::Union{Nothing,Int}=nothing,
+    solver_precision::Symbol=:fp64,
 )
     n = size(H_k, 1)
     use_dense = isnothing(dense) ? (n <= 512 || nb >= n - 2) : dense
+    if !use_dense && solver_precision in (:fp32_ir, :fp32_ir_gmres) &&
+       isdefined(Main, :job_scdm_entanglement) &&
+       isdefined(Main.job_scdm_entanglement, :near_fermi_mixed_precision)
+        e, c, _ = Main.job_scdm_entanglement.near_fermi_mixed_precision(
+            H_k, S_k, ef, nb;
+            mode=solver_precision, eig_tol=1e-8, allow_fallback=true,
+        )
+        return Vector{Float64}(e), Matrix{ComplexF64}(c)
+    end
     if isdefined(Main, :job_scdm_entanglement) && isdefined(Main.job_scdm_entanglement, :near_fermi)
         return Main.job_scdm_entanglement.near_fermi(
             H_k, S_k, ef, nb;
@@ -998,6 +1008,7 @@ function extract_defect_manifold(
     dense::Union{Nothing,Bool}=nothing,
     sym_pool=nothing,
     mkl_threads::Union{Nothing,Int}=nothing,
+    solver_precision::Symbol=:fp64,
 )
     ef_use = !isnothing(ef) ? ef : (!isnothing(meta.fermi_energy_eV) ? meta.fermi_energy_eV : 0.0)
     n_ao = sum(meta.counts)
@@ -1005,7 +1016,7 @@ function extract_defect_manifold(
     k0 = [0.0, 0.0, 0.0]
     H0 = assemble_bloch(H_R, k0; hermitize=true, dense=false)
     S0 = assemble_bloch(S_R, k0; hermitize=true, dense=false)
-    E0, C0 = _default_interior_solve(H0, S0, ef_use, nb; dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads)
+    E0, C0 = _default_interior_solve(H0, S0, ef_use, nb; dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads, solver_precision=solver_precision)
     max_res, ortho_err = _eig_residual_and_ortho(H0, S0, E0, C0)
 
     locs = compute_ao_localization(meta, C0, S0, E0, audit.defect_center_cart)
@@ -1142,6 +1153,7 @@ function build_defect_tb_model(
     dense::Union{Nothing,Bool}=nothing,
     sym_pool=nothing,
     mkl_threads::Union{Nothing,Int}=nothing,
+    solver_precision::Symbol=:fp64,
 )
     t0 = time()
     !isempty(manifold.defect_probe_positions) || error("No localized defect states found in DefectManifold")
@@ -1170,7 +1182,7 @@ function build_defect_tb_model(
     H0 = assemble_bloch(H_R, [0.0, 0.0, 0.0]; hermitize=true, dense=false)
     S0 = assemble_bloch(S_R, [0.0, 0.0, 0.0]; hermitize=true, dense=false)
     E0_all, C0_all = _default_interior_solve(H0, S0, manifold.ef_eV, length(manifold.probe_energies_gamma_eV);
-                                             dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads)
+                                             dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads, solver_precision=solver_precision)
     C_gamma = C0_all[:, pos_gamma]
     E_gamma = E0_all[pos_gamma]
 
@@ -1213,7 +1225,7 @@ function build_defect_tb_model(
             Hk = assemble_bloch(H_R, kv; hermitize=true, dense=false)
             Sk = assemble_bloch(S_R, kv; hermitize=true, dense=false)
             Ek_all, Ck_all = _default_interior_solve(Hk, Sk, ef_center, nb_solve;
-                                                     dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads)
+                                                     dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads, solver_precision=solver_precision)
             C_ref_k = _phase_shift_seed(C_gamma, atom_shifts, meta.counts, kv)
             sel = _match_defect_bands(Ek_all, Ck_all, Sk, C_ref_k, e_lo_ref, e_hi_ref)
             Ek = Ek_all[sel]
@@ -1372,6 +1384,7 @@ function verify_defect_tb_overlay(
     dense::Union{Nothing,Bool}=nothing,
     sym_pool=nothing,
     mkl_threads::Union{Nothing,Int}=nothing,
+    solver_precision::Symbol=:fp64,
 )
     t0 = time()
     nw = model.num_wann
@@ -1393,7 +1406,7 @@ function verify_defect_tb_overlay(
     else
         H0 = assemble_bloch(H_R, [0.0, 0.0, 0.0]; hermitize=true, dense=false)
         S0 = assemble_bloch(S_R, [0.0, 0.0, 0.0]; hermitize=true, dense=false)
-        E0, C0 = _default_interior_solve(H0, S0, ef_center, nb_solve; dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads)
+        E0, C0 = _default_interior_solve(H0, S0, ef_center, nb_solve; dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads, solver_precision=solver_precision)
         ord = sortperm(abs.(E0 .- ef_center))
         C0[:, sort(ord[1:nw])]
     end
@@ -1412,8 +1425,7 @@ function verify_defect_tb_overlay(
 
         Hk = assemble_bloch(H_R, kv; hermitize=true, dense=false)
         Sk = assemble_bloch(S_R, kv; hermitize=true, dense=false)
-        Ek_all, Ck_all = _default_interior_solve(Hk, Sk, ef_center, nb_solve;
-                                                 dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads)
+        Ek_all, Ck_all = _default_interior_solve(Hk, Sk, ef_center, nb_solve; dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads, solver_precision=solver_precision)
         C_ref_k = norm(kv) < 1e-12 ? C_ref : _phase_shift_seed(C_ref, atom_shifts, meta.counts, kv)
         sel = _match_defect_bands(Ek_all, Ck_all, Sk, C_ref_k, e_lo, e_hi)
         E_ao[:, ik] .= Ek_all[sel]
@@ -1467,6 +1479,7 @@ function compute_defect_unfolded_spectrum(
     dense::Union{Nothing,Bool}=nothing,
     sym_pool=nothing,
     mkl_threads::Union{Nothing,Int}=nothing,
+    solver_precision::Symbol=:fp64,
 )
     audit.has_host_lattice || throw(ArgumentError("Cannot unfold onto host primitive BZ: no host lattice detected ($(audit.defect_type))"))
     t0 = time()
@@ -1489,7 +1502,7 @@ function compute_defect_unfolded_spectrum(
             Hk = assemble_bloch(H_R, k_sc; hermitize=true, dense=false)
             Sk_loc = assemble_bloch(S_R, k_sc; hermitize=true, dense=false)
             E_loc, C_loc = _default_interior_solve(Hk, Sk_loc, ef_use, nb;
-                                                   dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads)
+                                                   dense=dense, sym_pool=sym_pool, mkl_threads=mkl_threads, solver_precision=solver_precision)
             (E_loc, C_loc, Sk_loc)
         end
         W_k = unfold_spectral_weights(

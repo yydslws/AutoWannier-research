@@ -35,9 +35,10 @@ mutable struct InertiaSymbolicHandle
     colptr::Vector{Int}
     rowval::Vector{Int}
     analyzed::Bool
+    fp32::Bool
 end
 
-InertiaSymbolicHandle() = InertiaSymbolicHandle(nothing, 0, Int[], Int[], false)
+InertiaSymbolicHandle(; fp32::Bool=false) = InertiaSymbolicHandle(nothing, 0, Int[], Int[], false, fp32)
 
 function release!(h::InertiaSymbolicHandle)
     if !isnothing(h.ps)
@@ -56,12 +57,15 @@ function release!(h::InertiaSymbolicHandle)
 end
 
 function _pardiso_inertia_real_sym(
-    mat::SparseMatrixCSC{Float64,Int};
+    mat::SparseMatrixCSC{<:AbstractFloat,Int};
     sym_handle::Union{Nothing,InertiaSymbolicHandle}=nothing,
     iparm2::Int=_pardiso_iparm2_default(),
+    fp32::Bool=false,
 )
-    n = size(mat, 1)
-    b0 = zeros(Float64, n)
+    T = fp32 ? Float32 : Float64
+    mat_use = mat isa SparseMatrixCSC{T,Int} ? mat : SparseMatrixCSC{T,Int}(mat)
+    n = size(mat_use, 1)
+    b0 = zeros(T, n)
     if isnothing(sym_handle)
         ps = MKLPardisoSolver()
         set_matrixtype!(ps, Pardiso.REAL_SYM_INDEF)
@@ -69,7 +73,8 @@ function _pardiso_inertia_real_sym(
         fix_iparm!(ps, :N)
         set_iparm!(ps, 2, iparm2)
         set_iparm!(ps, 8, 0)
-        Au = get_matrix(ps, mat, :N)
+        fp32 && set_iparm!(ps, 28, 1)
+        Au = get_matrix(ps, mat_use, :N)
         try
             set_phase!(ps, Pardiso.ANALYSIS_NUM_FACT)
             pardiso(ps, Au, b0)
@@ -81,7 +86,7 @@ function _pardiso_inertia_real_sym(
             pardiso(ps)
         end
     else
-        reuse = sym_handle.analyzed && !isnothing(sym_handle.ps) && sym_handle.n == n
+        reuse = sym_handle.analyzed && !isnothing(sym_handle.ps) && sym_handle.n == n && sym_handle.fp32 == fp32
         ps = reuse ? sym_handle.ps : MKLPardisoSolver()
         if !reuse
             release!(sym_handle)
@@ -90,8 +95,9 @@ function _pardiso_inertia_real_sym(
             fix_iparm!(ps, :N)
             set_iparm!(ps, 2, iparm2)
             set_iparm!(ps, 8, 0)
+            fp32 && set_iparm!(ps, 28, 1)
         end
-        Au = get_matrix(ps, mat, :N)
+        Au = get_matrix(ps, mat_use, :N)
         pattern_match = reuse && (Au.colptr == sym_handle.colptr) && (Au.rowval == sym_handle.rowval)
         if pattern_match
             set_phase!(ps, Pardiso.NUM_FACT)
@@ -105,7 +111,8 @@ function _pardiso_inertia_real_sym(
                 fix_iparm!(ps, :N)
                 set_iparm!(ps, 2, iparm2)
                 set_iparm!(ps, 8, 0)
-                Au = get_matrix(ps, mat, :N)
+                fp32 && set_iparm!(ps, 28, 1)
+                Au = get_matrix(ps, mat_use, :N)
             end
             set_phase!(ps, Pardiso.ANALYSIS_NUM_FACT)
             pardiso(ps, Au, b0)
@@ -114,6 +121,7 @@ function _pardiso_inertia_real_sym(
             sym_handle.colptr = copy(Au.colptr)
             sym_handle.rowval = copy(Au.rowval)
             sym_handle.analyzed = true
+            sym_handle.fp32 = fp32
         end
         neg = Int(get_iparm(ps, 23))
         pos = Int(get_iparm(ps, 22))
@@ -126,32 +134,34 @@ function occupied_below(
     sym_real::Union{Nothing,InertiaSymbolicHandle}=nothing,
     sym_complex::Union{Nothing,InertiaSymbolicHandle}=nothing,
     iparm2::Int=_pardiso_iparm2_default(),
+    fp32::Bool=false,
 )
     a = h - shift * s
+    T = fp32 ? Float32 : Float64
     # MKL reports exact inertia (iparm(22)=pos, iparm(23)=neg) for real symmetric indefinite matrices.
     # At TRIM points (when H(k), S(k) are verified real symmetric), factor N×N real(a) directly
     # instead of doubling to a 2N×2N real block matrix.
     real_only = _is_real_symmetric_matrix(a)
     if real_only
         mat = a isa SparseMatrixCSC ?
-            (eltype(a) <: Real ? SparseMatrixCSC{Float64,Int}(a) : SparseMatrixCSC(a.m, a.n, copy(a.colptr), copy(a.rowval), Float64.(real.(a.nzval)))) :
-            sparse(Float64.(real.(a)))
-        mat = 0.5 .* (mat + transpose(mat))
-        neg, pos = _pardiso_inertia_real_sym(mat; sym_handle=sym_real, iparm2=iparm2)
+            (eltype(a) <: Real ? SparseMatrixCSC{T,Int}(a) : SparseMatrixCSC(a.m, a.n, copy(a.colptr), copy(a.rowval), T.(real.(a.nzval)))) :
+            sparse(T.(real.(a)))
+        mat = SparseMatrixCSC{T,Int}(T(0.5) .* (mat + transpose(mat)))
+        neg, pos = _pardiso_inertia_real_sym(mat; sym_handle=sym_real, iparm2=iparm2, fp32=fp32)
         neg + pos == size(mat, 1) || error("Inconsistent inertia (real): neg=$neg pos=$pos n=$(size(mat, 1))")
         return neg
     else
         r, im_a = if a isa SparseMatrixCSC
-            SparseMatrixCSC{Float64,Int}(a.m, a.n, copy(a.colptr), copy(a.rowval), Float64.(real.(a.nzval))),
-            SparseMatrixCSC{Float64,Int}(a.m, a.n, copy(a.colptr), copy(a.rowval), Float64.(imag.(a.nzval)))
+            SparseMatrixCSC{T,Int}(a.m, a.n, copy(a.colptr), copy(a.rowval), T.(real.(a.nzval))),
+            SparseMatrixCSC{T,Int}(a.m, a.n, copy(a.colptr), copy(a.rowval), T.(imag.(a.nzval)))
         else
-            SparseMatrixCSC{Float64,Int}(sparse(Float64.(real.(Matrix(a))))),
-            SparseMatrixCSC{Float64,Int}(sparse(Float64.(imag.(Matrix(a)))))
+            SparseMatrixCSC{T,Int}(sparse(T.(real.(Matrix(a))))),
+            SparseMatrixCSC{T,Int}(sparse(T.(imag.(Matrix(a)))))
         end
-        r = SparseMatrixCSC{Float64,Int}(0.5 .* (r + transpose(r)))
-        im_a = SparseMatrixCSC{Float64,Int}(0.5 .* (im_a - transpose(im_a)))
-        mat = SparseMatrixCSC{Float64,Int}([r -im_a; im_a r])
-        neg, pos = _pardiso_inertia_real_sym(mat; sym_handle=sym_complex, iparm2=iparm2)
+        r = SparseMatrixCSC{T,Int}(T(0.5) .* (r + transpose(r)))
+        im_a = SparseMatrixCSC{T,Int}(T(0.5) .* (im_a - transpose(im_a)))
+        mat = SparseMatrixCSC{T,Int}([r -im_a; im_a r])
+        neg, pos = _pardiso_inertia_real_sym(mat; sym_handle=sym_complex, iparm2=iparm2, fp32=fp32)
         (neg + pos == size(mat, 1) && iseven(neg)) ||
             error("Inconsistent inertia (2N real block): neg=$neg pos=$pos 2n=$(size(mat, 1))")
         return neg ÷ 2
@@ -352,6 +362,7 @@ function occupied_below_all(
     edge_margin::Float64=1e-3,
     force_per_k::Bool=false,
     diag_out::Union{Nothing,Dict{String,Any}}=nothing,
+    fp32::Bool=false,
 )
     nk = size(ks, 2)
     nk == 0 && return Int[]
@@ -362,8 +373,8 @@ function occupied_below_all(
         (a + a') / 2
     end) : bloch_fn
 
-    sym_real = InertiaSymbolicHandle()
-    sym_complex = InertiaSymbolicHandle()
+    sym_real = InertiaSymbolicHandle(; fp32=fp32)
+    sym_complex = InertiaSymbolicHandle(; fp32=fp32)
 
     computed_count = Ref(0)
     function _exact_below_point(k_vec, S_override=nothing)
@@ -371,7 +382,7 @@ function occupied_below_all(
             computed_count[] += 1
             Hk = _bloch(H_R, k_vec)
             Sk = isnothing(S_override) ? _bloch(S_R, k_vec) : S_override
-            occupied_below(Hk, Sk, ef_f; sym_real=sym_real, sym_complex=sym_complex)
+            occupied_below(Hk, Sk, ef_f; sym_real=sym_real, sym_complex=sym_complex, fp32=fp32)
         end
         return isnothing(cached_inertia_fn) ? solve_k() : Int(cached_inertia_fn(solve_k, k_vec, ef_f))
     end
