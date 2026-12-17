@@ -676,18 +676,10 @@ end
 function get_k_index_from_k(ks::Matrix{Float64}, k::Vector{Float64}, rlat::Array{Float64,2})
     dim = length(k)
     rlat_dim = rlat[1:dim, 1:dim]
-    
     rk = inv(rlat_dim) * k
-    
-    for d in 1:dim
-        if (1 - rk[d]) < 1e-8 || (0 - rk[d]) < 1e-8
-            rk[d] += 1e-8
-        end
-    end
-    rk = rk .- floor.(rk)
-    
     for ik in 1:size(ks, 2)
-        if norm(rk - ks[:, ik][1:dim]) < 1e-6
+        df = rk .- @view(ks[1:dim, ik])
+        if norm(df .- round.(df)) < 1e-6
             return ik
         end
     end
