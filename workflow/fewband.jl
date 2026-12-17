@@ -1700,7 +1700,7 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
                 min_dir = min(dir_lo, dir_hi)
                 gap_ratio = min_g / w_eff
                 if straddles
-                    is_global_iso = (min_g > 0.0 && gap_ratio >= 0.25)
+                    is_global_iso = (min_g > 0.0 && gap_ratio >= 0.10)
                     is_direct_iso = (!is_global_iso && min_dir > 1e-4 &&
                                      max(dir_lo, dir_hi) / w_eff >= 0.05 &&
                                      min_g >= -0.25 * w_eff)
@@ -3053,7 +3053,7 @@ function build(pre_in, out, cli, report, state)
             ef_species = get(opts, "species", meta_ef["species"])
             ef_smear_K = Float64(get(opts, "smearing_K", 300.0))
             lat_ef_k = Matrix{Float64}(2π * inv(d.B)')
-            xi_ef_k = PhysicalPredicates.estimate_localization_radius(d.H, lat_ef_k)
+            xi_ef_k = PhysicalPredicates.estimate_localization_radius(d.H, lat_ef_k; orb_pos=d.pos)
             ef_mesh = haskey(opts, "kmesh") ? Int.(opts["kmesh"]) : recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n; xi_angstrom=xi_ef_k, lattice=lat_ef_k)
             ks_ef = kmesh.constructmeshkpts(ef_mesh)
             kw_ef = fill(1.0 / size(ks_ef, 2), size(ks_ef, 2))
@@ -3102,7 +3102,7 @@ function build(pre_in, out, cli, report, state)
         nnz_S_bloch = PhysicalPredicates.bloch_union_nnz(d.S, d.n)
         p_axes_phys = PhysicalPredicates.detect_periodic_axes(lat_phys, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
         tol_eV_phys = Float64(params["tolerance_meV"]) / 1000.0
-        xi_phys = PhysicalPredicates.estimate_localization_radius(d.H, lat_phys; tol_eV=tol_eV_phys)
+        xi_phys = PhysicalPredicates.estimate_localization_radius(d.H, lat_phys; orb_pos=d.pos, tol_eV=tol_eV_phys)
         if !haskey(opts, "kmesh")
             params["kmesh"] = recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n;
                                               xi_angstrom=xi_phys, tol_eV=tol_eV_phys, lattice=lat_phys)
@@ -5032,7 +5032,7 @@ function _run_collinear_dual_spin(cli)
             lat_c = Matrix{Float64}(2π * inv(d_full.B)')
             p_ax = PhysicalPredicates.detect_periodic_axes(lat_c, collect(keys(d_full.H)); H_R=d_full.H, S_R=d_full.S, n=d_full.n)
             ef_mesh = haskey(shared_overrides, "kmesh") ? Int.(shared_overrides["kmesh"]) :
-                      (haskey(opts_chk, "kmesh") ? Int.(opts_chk["kmesh"]) : recommend_kmesh(p_ax, d_full.B, d_full.n; xi_angstrom=PhysicalPredicates.estimate_localization_radius(d_full.H, lat_c), lattice=lat_c))
+                      (haskey(opts_chk, "kmesh") ? Int.(opts_chk["kmesh"]) : recommend_kmesh(p_ax, d_full.B, d_full.n; xi_angstrom=PhysicalPredicates.estimate_localization_radius(d_full.H, lat_c; orb_pos=d_full.pos), lattice=lat_c))
             ks_ef = kmesh.constructmeshkpts(ef_mesh)
             kw_ef = fill(1.0 / size(ks_ef, 2), size(ks_ef, 2))
             ef_res = FermiLevel.determine_fermi_level(

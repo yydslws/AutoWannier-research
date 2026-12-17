@@ -456,8 +456,30 @@ function near_fermi(
             peak_lu_out[] = lu_peak_bytes
         end
 
-        # Free exact inertia from REAL_SYM_INDEF factorization at TRIM/real k-points!
-        if real_sym && !isnothing(inertia_out)
+        sigma_use = Float64(ef)
+        n_pert = Int(get_iparm(ps, 14))
+        if n_pert > 0
+            # Exact eigenvalue pole (H - sigma*S singular): detune shift on the same symbolic pattern
+            for delta_sig in (1.37e-3, -2.91e-3, 6.13e-3)
+                sig_try = Float64(ef) + delta_sig
+                A_try = real_sym ? (H_use - sig_try * S_use) : (H_use - ComplexF64(sig_try) * S_use)
+                A_p_try = get_matrix(ps, A_try, :N)
+                if A_p_try.colptr == A_pardiso.colptr && A_p_try.rowval == A_pardiso.rowval
+                    @warn "Pardiso detected perturbed_pivots=$(n_pert) at sigma=$(round(sigma_use; digits=6)) eV (eigenvalue pole); detuning shift by $(round(delta_sig*1e3; digits=2)) meV"
+                    A_pardiso = A_p_try
+                    t_p22 += @elapsed begin
+                        set_phase!(ps, Pardiso.NUM_FACT)
+                        pardiso(ps, A_pardiso, b0)
+                    end
+                    sigma_use = sig_try
+                    n_pert = Int(get_iparm(ps, 14))
+                    n_pert == 0 && break
+                end
+            end
+        end
+
+        # Free exact inertia from REAL_SYM_INDEF factorization at TRIM/real k-points (only if unshifted & unperturbed)!
+        if real_sym && !isnothing(inertia_out) && sigma_use == Float64(ef) && n_pert == 0
             neg = Int(get_iparm(ps, 23))
             pos = Int(get_iparm(ps, 22))
             if neg + pos == n
@@ -472,12 +494,13 @@ function near_fermi(
             stats["t_phase11"] = t_p11
             stats["t_phase22"] = t_p22
             stats["lu_peak_bytes"] = lu_peak_bytes
-            stats["perturbed_pivots"] = Int(get_iparm(ps, 14))
+            stats["perturbed_pivots"] = n_pert
+            stats["sigma_used"] = sigma_use
         end
 
         if _sparse_solver_mode(n, nb) == :block_krylov
             e_bks, c_bks, ok, res_bks = block_krylov_schur_si(
-                H_use, S_use, ps, A_pardiso, Float64(ef), nb;
+                H_use, S_use, ps, A_pardiso, sigma_use, nb;
                 residual_tol=1e-7, V0=V0, stats=stats,
             )
             if ok
@@ -536,7 +559,7 @@ function near_fermi(
             e = Float64.(Fh.values[ord_rr])
             c = Matrix{ComplexF64}(Q_s * Fh.vectors[:, ord_rr])
         else
-            e, c = s_orthonormal_eigenpairs(real.(inv.(d[1:nb])) .+ Float64(ef), Matrix{ComplexF64}(x[:, 1:nb]), S_use)
+            e, c = s_orthonormal_eigenpairs(real.(inv.(d[1:nb])) .+ sigma_use, Matrix{ComplexF64}(x[:, 1:nb]), S_use)
         end
         sc = S_use * c
         defect = H_use * c - sc * Diagonal(e)
