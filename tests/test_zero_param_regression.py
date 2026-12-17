@@ -77,6 +77,8 @@ class ZeroParamBlind38RegressionTests(unittest.TestCase):
         limit = 20_480
         for rel in (
             "workflow/lcao_projectability.jl",
+            "workflow/lcao_nw_ladder.jl",
+            "workflow/physical_predicates.jl",
             "workflow/unsupervised_gate.jl",
             "workflow/pdwf_auto_loop.jl",
             "tools/run_blind_38_regression.py",
@@ -102,6 +104,30 @@ class ZeroParamBlind38RegressionTests(unittest.TestCase):
         eta2 = compute_bilateral_eta_win(ao2, wn2, -1.0, 1.0, tau_eV=0.05)
         self.assertIsNotNone(eta2)
         self.assertLess(eta2, 11.5)  # raw RMS is 11.58 meV; tapered eta_win must be strictly smaller
+
+    def test_adaptive_eta_tau_and_cross_boundary_pairing(self):
+        import py_compile, sys
+        import numpy as np
+        sys.path.insert(0, str(ROOT / "tools"))
+        from offgrid_metrics import adaptive_eta_tau, score_offgrid_spectra
+        # Narrow 57 meV magic-angle moire window -> tau_eff = 5.7 meV (0.10 * W), not 50 meV
+        self.assertAlmostEqual(adaptive_eta_tau(-0.0285, 0.0285), 0.0057, places=6)
+        # Wide 4.0 eV metal window -> capped at 50 meV
+        self.assertAlmostEqual(adaptive_eta_tau(-2.0, 2.0), 0.05, places=6)
+        # Cross-boundary state slipped 0.4 meV below wlo: strict missing_bands == 1,
+        # while buffered eta_win_mev pairs it across the boundary and recovers ~0.4 meV!
+        kpts = np.array([[0.1, 0.2, 0.3]])
+        ao_target = [[0.0001, 0.5]]
+        ao_full = [[-0.5, 0.0001, 0.5, 1.5]]
+        wan_full = [[-0.5, -0.0003, 0.5004, 1.5]]
+        res = score_offgrid_spectra(kpts, ao_target, wan_full, ef_eV=0.0, target_window_eV=(0.0, 1.0), ao_full_list=ao_full)
+        self.assertEqual(res["missing_bands"], 1)
+        self.assertEqual(res["spurious_bands"], 0)
+        self.assertIsNotNone(res["eta_win_mev"])
+        self.assertAlmostEqual(res["eta_win_mev"], 0.4, places=3)
+        # Python <= 3.11 syntax compatibility check (no nested double-quote f-strings)
+        py_compile.compile(str(ROOT / "tools" / "eval_offgrid.py"), doraise=True)
+        py_compile.compile(str(ROOT / "tools" / "offgrid_metrics.py"), doraise=True)
 
 if __name__ == "__main__":
     unittest.main()

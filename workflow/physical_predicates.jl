@@ -15,6 +15,7 @@ export DEFAULT_DENSE_DENSITY_THRESHOLD,
        detect_periodic_axes,
        periodic_axes_report,
        select_position_operator_mode,
+       estimate_localization_radius,
        position_operator_decision
 
 # Aligned with Phase A2 `workflow/solver_backend.jl`
@@ -426,6 +427,67 @@ function select_position_operator_mode(
     ram_budget_gb::Float64=Inf,
 )
     return position_operator_decision(has_pao_r, n, nnz_S; exact_pao_max_memory_gb, ram_budget_gb).mode
+end
+
+
+"""
+    estimate_localization_radius(H_R, lattice; tol_eV=0.005, default_xi=3.5) -> Float64
+
+Estimate effective orbital hopping decay length xi (Angstrom) from real-space H(R) blocks:
+fits exponential tail |H(R)| ~ h_ref * exp(-||R|| / xi) across non-zero R vectors so the
+continuous Nyquist k-mesh law N_{k,a} = ceil(c(tol, W) * xi / L_a) adapts smoothly to
+both localized insulators/defects and dispersive metals without any AO-size cutoffs.
+"""
+function estimate_localization_radius(
+    H_R::AbstractDict,
+    lattice::AbstractMatrix{<:Real};
+    tol_eV::Float64=0.005,
+    default_xi::Float64=3.5,
+)::Float64
+    isempty(H_R) && return default_xi
+    lat_f = Matrix{Float64}(lattice)
+    h0 = 0.0
+    r_vals = Float64[]
+    h_vals = Float64[]
+    for (R, M) in H_R
+        mv = 0.0
+        if M isa SparseMatrixCSC
+            nz = nonzeros(M)
+            @inbounds for v in nz
+                av = abs(v)
+                av > mv && (mv = av)
+            end
+        else
+            @inbounds for v in M
+                av = abs(v)
+                av > mv && (mv = av)
+            end
+        end
+        if R[1] == 0 && R[2] == 0 && R[3] == 0
+            h0 = mv
+        else
+            rn = norm(lat_f * Float64[R[1], R[2], R[3]])
+            if rn > 1e-6 && mv > 1e-9
+                push!(r_vals, rn)
+                push!(h_vals, mv)
+            end
+        end
+    end
+    isempty(r_vals) && return default_xi
+    h_ref = max(h0, maximum(h_vals))
+    h_ref <= 1e-9 && return default_xi
+    # Derive effective decay length from the farthest R with |H(R)| >= tol_eV (or log-slope fallback)
+    xi_est = default_xi
+    denom_tol = max(log(max(h_ref / max(tol_eV, 1e-5), exp(1.0))), 1.0)
+    sig_rs = [r_vals[i] for i in eachindex(r_vals) if h_vals[i] >= tol_eV]
+    if !isempty(sig_rs)
+        xi_est = maximum(sig_rs) / denom_tol
+    else
+        # All inter-cell hoppings already below tol_eV (ultra-large supercell / localized limit)
+        i_max = argmax(h_vals)
+        xi_est = r_vals[i_max] / max(log(max(h_ref / max(h_vals[i_max], 1e-9), exp(1.0))), 1.0)
+    end
+    return clamp(xi_est, 1.5, 12.0)
 end
 
 end # module PhysicalPredicates

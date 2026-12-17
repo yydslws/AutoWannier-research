@@ -104,20 +104,29 @@ def bilateral_fermi_weight(e: np.ndarray, wlo: float, whi: float, tau_eV: float 
     return _fermi_sigmoid((e - wlo) / t) * _fermi_sigmoid((whi - e) / t)
 
 
+def adaptive_eta_tau(wlo_rel: float, whi_rel: float, max_tau_eV: float = 0.05) -> float:
+    """Narrow-window adaptive smearing tau_eff = min(0.05 eV, 0.10 * (whi - wlo))."""
+    width = max(float(whi_rel) - float(wlo_rel), 0.0)
+    if width <= 1e-6:
+        return min(max_tau_eV, 1e-3)
+    return max(1e-4, min(float(max_tau_eV), 0.10 * width))
+
+
 def compute_bilateral_eta_win(
     ao_matched_rel: Sequence[float],
     wann_matched_rel: Sequence[float],
     wlo_rel: float,
     whi_rel: float,
-    tau_eV: float = 0.05,
+    tau_eV: Optional[float] = None,
 ) -> Optional[float]:
     """Bilateral Fermi-smoothed band distance eta_win(tau) in meV (comparable to Marzari Extended-PDWF)."""
     if not ao_matched_rel or len(ao_matched_rel) != len(wann_matched_rel):
         return None
+    tau_use = adaptive_eta_tau(wlo_rel, whi_rel) if tau_eV is None else float(tau_eV)
     ea = np.asarray(ao_matched_rel, dtype=np.float64)
     ew = np.asarray(wann_matched_rel, dtype=np.float64)
-    fa = bilateral_fermi_weight(ea, wlo_rel, whi_rel, tau_eV)
-    fw = bilateral_fermi_weight(ew, wlo_rel, whi_rel, tau_eV)
+    fa = bilateral_fermi_weight(ea, wlo_rel, whi_rel, tau_use)
+    fw = bilateral_fermi_weight(ew, wlo_rel, whi_rel, tau_use)
     ftilde = np.sqrt(np.maximum(fa * fw, 0.0))
     denom = float(np.sum(ftilde))
     if denom <= 1e-15:
@@ -193,8 +202,10 @@ def score_offgrid_spectra(
 
     signed_errs_mev: List[float] = []
     abs_errs_mev: List[float] = []
-    matched_ao_rel: List[float] = []
-    matched_w_rel: List[float] = []
+    eta_ao_rel: List[float] = []
+    eta_w_rel: List[float] = []
+    eta_bounds = win_rel if win_rel is not None else ((emin_rel, emax_rel) if (emin_rel is not None and emax_rel is not None) else None)
+    eta_tau_eff = adaptive_eta_tau(eta_bounds[0], eta_bounds[1]) if eta_bounds is not None else 0.05
     spurious_total = 0
     spurious_k_points = 0
     missing_total = 0
@@ -214,6 +225,17 @@ def score_offgrid_spectra(
         ao_t = ao_rel_list[ik]
         wan = wan_rel_list[ik]
         af = ao_full_rel_list[ik]
+        # Cross-boundary smooth pairing for eta_win on [wlo - 6*tau_eff, whi + 6*tau_eff] BEFORE hard window truncation
+        if eta_bounds is not None:
+            eb_lo, eb_hi = eta_bounds[0] - 6.0 * eta_tau_eff, eta_bounds[1] + 6.0 * eta_tau_eff
+            ao_src_eta = af if (af is not None and len(af) > 0) else ao_t
+            ao_buf = ao_src_eta[(ao_src_eta >= eb_lo) & (ao_src_eta <= eb_hi)]
+            w_buf = wan[(wan >= eb_lo) & (wan <= eb_hi)]
+            if len(ao_buf) > 0 and len(w_buf) > 0:
+                ei, ej = match_1to1_order_preserving(ao_buf, w_buf)
+                for a_idx, w_idx in zip(ei, ej):
+                    eta_ao_rel.append(float(ao_buf[a_idx]))
+                    eta_w_rel.append(float(w_buf[w_idx]))
         total_target_states += len(ao_t)
         total_wann_states += len(wan)
 
@@ -244,8 +266,6 @@ def score_offgrid_spectra(
             aerr = abs(err_mev)
             signed_errs_mev.append(err_mev)
             abs_errs_mev.append(aerr)
-            matched_ao_rel.append(e_ao)
-            matched_w_rel.append(e_w)
             k_abs_errs.append(aerr)
             worst_records.append((aerr, ik, k_round, e_ao, e_w, err_mev))
 
@@ -377,16 +397,16 @@ def score_offgrid_spectra(
         "rms_mev": round(float(np.sqrt(np.mean(np.square(abs_arr)))), 6) if has_errs else None,
         "eta_win_mev": (
             compute_bilateral_eta_win(
-                matched_ao_rel,
-                matched_w_rel,
-                win_rel[0] if win_rel is not None else float(emin_rel),
-                win_rel[1] if win_rel is not None else float(emax_rel),
-                tau_eV=0.05,
+                eta_ao_rel,
+                eta_w_rel,
+                eta_bounds[0],
+                eta_bounds[1],
+                tau_eV=eta_tau_eff,
             )
-            if has_errs and (win_rel is not None or (emin_rel is not None and emax_rel is not None))
+            if eta_bounds is not None and eta_ao_rel
             else None
         ),
-        "eta_win_tau_eV": 0.05,
+        "eta_win_tau_eV": round(float(eta_tau_eff), 6),
         "p50_mev": round(float(np.percentile(abs_arr, 50)), 6) if has_errs else None,
         "p90_mev": round(float(np.percentile(abs_arr, 90)), 6) if has_errs else None,
         "p95_mev": round(float(np.percentile(abs_arr, 95)), 6) if has_errs else None,

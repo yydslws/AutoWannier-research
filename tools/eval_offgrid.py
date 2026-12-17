@@ -414,12 +414,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     m = result["metrics"]
     meta = result["metadata"]
     t = result["timing"]
+    ao_k_str = "N/A" if t["ao_time_per_k_s"] is None else f"{t['ao_time_per_k_s']}s"
     print(
         f"[eval_offgrid] {meta['system']} | ao={meta['ao_dim']} -> nw={meta['wannier_dim']} "
         f"({meta['compression_ratio']}x) | n_offgrid_k={m['n_offgrid_k']} | "
         f"RMS={m['rms_mev']} eta_win={m.get('eta_win_mev')} P95={m['p95_mev']} Max={m['max_mev']} meV | Omega/NW={m.get('spread_per_wann_ang2')} A^2 | "
         f"spurious={m['spurious_bands']} missing={m['missing_bands']} | "
-        f"BW={m['target_bandwidth_ev']} eV | ao/k={('N/A' if t['ao_time_per_k_s'] is None else f"{t['ao_time_per_k_s']}s")} interp/k={t['interp_time_per_k_s']}s"
+        f"BW={m['target_bandwidth_ev']} eV | ao/k={ao_k_str} interp/k={t['interp_time_per_k_s']}s"
     )
     if out_json is not None:
         print(f"[eval_offgrid] Wrote {out_json}")

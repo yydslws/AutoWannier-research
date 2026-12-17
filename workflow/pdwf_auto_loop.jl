@@ -196,7 +196,8 @@ function run_inmemory_search!(
     # 2. Upward complete-shell N_W escalation ladder
     ladder = LCAOProjectability.recommend_shell_nw_ladder(
         shell_info, nw_init, nb_avail, n_atoms;
-        is_metal=is_metal, spinful=isspinful, max_tiers=4, nf_max=nf_max
+        is_metal=is_metal, spinful=isspinful, max_tiers=4, nf_max=nf_max,
+        SC=SC, S=data.S, target_ids=tgt_ids_k, counts=d.counts
     )
     p_grid = UnsupervisedGate.default_p_grid()
     entangled = !isnothing(win) && OuterBufferPolicy.is_entangled_window(data.E, win)
@@ -308,12 +309,11 @@ function run_inmemory_search!(
                     continue
                 end
                 U_fin = stats["U_final"]
-                p_2d_cnt = !isnothing(periodic_axes) ? count(Bool, periodic_axes) : count(>(1), mesh)
-                L_per_m = [norm(@view(lat_mat[:, ax])) for ax in 1:3 if Int(mesh[ax]) > 1 && (isnothing(periodic_axes) || Bool(periodic_axes[ax]))]
-                is_moire_g = (p_2d_cnt == 2) && !isempty(L_per_m) && (sum(L_per_m) / length(L_per_m) > 10.0) && !shell_info.is_localized
+                tol_eV_g = Float64(get(opts, "tol_eV", 0.005))
                 gate = UnsupervisedGate.evaluate_gate(
                     U_fin, data, mesh, lat_mat, win, ef;
-                    periodic_axes=periodic_axes, target_local_ids=tgt_ids_k, is_moire=is_moire_g
+                    periodic_axes=periodic_axes, target_local_ids=tgt_ids_k,
+                    ipr_fraction=shell_info.ipr_fraction, tol_eV=tol_eV_g
                 )
                 dt = round(time() - t_tr; digits=3)
 
@@ -364,7 +364,7 @@ function run_inmemory_search!(
         "active_shell_dim" => length(shell_info.active_ids),
         "shell_ladder_dims" => [length(v) for v in shell_info.shell_ladder],
         "nw_ladder_tiers" => ladder.tiers,
-        "metal_target_nw" => ladder.metal_target_nw,
+        "target_nw" => ladder.target_nw, "metal_target_nw" => ladder.target_nw, "svd_rank" => ladder.svd_rank, "svd_eff_rank" => ladder.svd_eff_rank,
         "needs_nb_expand" => ladder.needs_nb_expand,
     )
 

@@ -150,11 +150,21 @@ end
             @test norm(init_c.U[k]' * init_c.U[k] - I) < 1e-11
         end
 
-        dummy_info = (; shell_ladder=[collect(1:64), collect(1:256)])
-        lad = recommend_shell_nw_ladder(dummy_info, 64, 320, 256; is_metal=true)
-        @test 64 in lad.tiers
-        @test 192 in lad.tiers || 256 in lad.tiers
-        @test lad.metal_target_nw == 192
+        # SVD effective rank + minimum complete chemical shell (min p >= 1 - delta) ladder
+        # Build a clean 20-AO block-diagonal system where target states live purely in orbitals 1:8
+        S_blk = spdiagm(0 => ones(ComplexF64, 20))
+        C_blk1 = zeros(ComplexF64, 20, 10); C_blk2 = zeros(ComplexF64, 20, 10)
+        for j in 1:8; C_blk1[j, j] = 1.0; C_blk2[j, j] = 1.0; end
+        C_blk1[9, 9] = 1.0; C_blk1[10, 10] = 1.0; C_blk2[9, 9] = 1.0; C_blk2[10, 10] = 1.0
+        SC_blk = precompute_SC([S_blk, S_blk], [C_blk1, C_blk2])
+        sh_info = (; A_ids=collect(1:8), shell_ladder=[collect(1:4), collect(1:8), collect(1:14)])
+        lad = recommend_shell_nw_ladder(sh_info, 4, 10, 4; is_metal=true,
+                                        SC=SC_blk, S=[S_blk, S_blk], target_ids=[collect(1:6), collect(1:6)],
+                                        counts=[5, 5, 5, 5], proj_delta=0.05)
+        @test lad.svd_rank == 6
+        @test lad.target_nw == 8
+        @test lad.min_shell_p >= 0.95
+        @test 8 in lad.tiers
         @test lad.needs_nb_expand == false
     end
 end

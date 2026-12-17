@@ -425,34 +425,6 @@ function build_projectability_initial_subspace(E::AbstractVector{<:AbstractVecto
   return (; U, A_proj=A_out, mode="pw_scdm", anchor_orbs, min_free_sv=isfinite(smin) ? smin : nothing)
 end
 
-"""Build upward complete-shell N_W escalation ladder (metals up to >= 0.75 * n_atoms)."""
-function recommend_shell_nw_ladder(shell_info, nw_init::Int, nb_avail::Int, n_atoms::Int;
-                 is_metal::Bool=false, spinful::Bool=false, max_tiers::Int=4, nf_max::Int=1)
-  rp(x) = spinful ? (iseven(x) ? x : x + 1) : x
-  nw0 = rp(max(nw_init, nf_max))
-  tiers = Int[nw0]
-  cap_in_pool = max(nw0, floor(Int, 0.85 * nb_avail))
-  if hasproperty(shell_info, :shell_ladder)
-    for s_orbs in shell_info.shell_ladder
-      d = rp(length(s_orbs))
-      d > nw0 && d <= nb_avail && !(d in tiers) && push!(tiers, d)
-    end
-  end
-  if is_metal && n_atoms > 0
-    for raw in (ceil(Int, 0.75 * n_atoms), n_atoms)
-      d = rp(raw)
-      d > nw0 && d <= cap_in_pool && !(d in tiers) && push!(tiers, d)
-    end
-  end
-  for mult in (1.5, 2.0)
-    length(tiers) >= max_tiers && break
-    d = min(rp(ceil(Int, mult * nw0)), cap_in_pool)
-    d > maximum(tiers) && d <= cap_in_pool && !(d in tiers) && push!(tiers, d)
-  end
-  sort!(tiers)
-  length(tiers) > max_tiers && (tiers = vcat(tiers[1:(max_tiers - 1)], tiers[end]))
-  metal_target_nw = is_metal ? rp(ceil(Int, 0.75 * n_atoms)) : nw0
-  return (; tiers, metal_target_nw, needs_nb_expand=(is_metal && metal_target_nw > nb_avail))
-end
+include("lcao_nw_ladder.jl")
 
 end # module LCAOProjectability
