@@ -412,7 +412,7 @@ function _soc_trs_audit(H::Array{ComplexF64,3}, ks::Matrix{Float64}, mesh::Vecto
  )
 end
 
-function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=nothing)
+function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=nothing,lcao_init=nothing,in_memory::Bool=false)
  get(get(config,"methods",Dict()),"scdm_entanglement",false) || error("Explicit SCDM method switch required")
  data=prepared===nothing ? prepare(config,H_R,S_R,B,pos,args["deeph_dir"]) : prepared
  (;E,C,S,K,ks,offset)=data
@@ -427,10 +427,18 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  end
  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("scdm_construction")
  method=get(config,"init_method","scdm")
- method in ("scdm","pdwf","pdwf_seed","atomic_projection") || error("Unknown init_method: $method")
- pdwf=(method=="pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing
+ method in ("scdm","pdwf","pdwf_seed","lcao_pdwf","atomic_projection") || error("Unknown init_method: $method")
+ pdwf=(method=="pdwf");is_lcao_pdwf=(method=="lcao_pdwf");pd_frozen=nothing;pd_outer=nothing;pd_A=nothing;lcao_soft_tgt=nothing
  scdm_start=time()
- if method in ("pdwf","pdwf_seed")
+ if is_lcao_pdwf
+  isnothing(lcao_init) && error("init_method=lcao_pdwf requires lcao_init keyword bundle")
+  U=[Matrix{ComplexF64}(u) for u in lcao_init.U]
+  pd_frozen=[Int.(v) for v in lcao_init.frozen]
+  pd_outer=[Int.(v) for v in lcao_init.outer]
+  pd_A=hasproperty(lcao_init,:A_proj) ? lcao_init.A_proj : nothing
+  lcao_soft_tgt=hasproperty(lcao_init,:soft_targets) ? [Int.(v) for v in lcao_init.soft_targets] : [Int[] for _ in 1:length(E)]
+  audit=Dict{String,Any}("method"=>"lcao_pdwf","lcao_mode"=>String(hasproperty(lcao_init,:mode) ? lcao_init.mode : "pw_scdm"),"pmax"=>Float64(get(config,"pdwf_pmax",0.95)),"pmin"=>Float64(get(config,"pdwf_pmin",0.01)))
+ elseif method in ("pdwf","pdwf_seed")
   kramers_trs && error("PDWF baseline supports non-Kramers-TRS inputs only")
   pdwf && get(config,"scdm_frozen",false) && error("PDWF uses its own frozen states; scdm_frozen must be off")
   U,audit,pd_frozen,pd_outer,pd_A=pdwf_init(E,C,S,config)
@@ -454,7 +462,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   U,audit=scdm_entanglement.construct(E,C,config;overlaps=S,spinful=spinful,site_norbits=site_norbits)
  end
  scdm_seconds=time()-scdm_start
- nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];mkpath(out)
+ nw=config["num_wann"];nk=length(U);out=args["scdm_dir"];!in_memory && mkpath(out)
  method=="scdm" && (audit["anchor_point"]=ks[:,audit["selected"]["anchor_index"]])
  seed_audit=nothing
  if haskey(config,"mlwf_initial_ao_file")
@@ -486,7 +494,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  sform=get(config,"spread_form","log")
  first_target_idx=get(config,"common_target_offset",offset)-offset+1
  target_cnt=get(config,"common_target_count",nw)
- frozen_ids_vec=pdwf ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),kramers_trs ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
+ frozen_ids_vec=(pdwf || is_lcao_pdwf) ? pd_frozen : (get(config,"scdm_frozen",false) ? [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),kramers_trs ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) : scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk] : [Int[] for _ in 1:nk])
  if method in ("pdwf_seed","atomic_projection")
   for k in eachindex(U)
    ids=frozen_ids_vec[k]
@@ -496,15 +504,15 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   end
  end
  # PDWF disentangles without any knowledge of our target bands.
- target_ids_vec=pdwf ? [Int[] for _ in 1:nk] : [get(config,"target_policy","fixed")=="nearest_fermi" ? nearest_fermi_ids(E[k],config) : collect(first_target_idx:first_target_idx+target_cnt-1) for k in 1:nk]
- if get(config,"target_policy","fixed") in ("frozen_window","global_band_indices")
+ target_ids_vec=is_lcao_pdwf ? lcao_soft_tgt : (pdwf ? [Int[] for _ in 1:nk] : [get(config,"target_policy","fixed")=="nearest_fermi" ? nearest_fermi_ids(E[k],config) : collect(first_target_idx:first_target_idx+target_cnt-1) for k in 1:nk])
+ if !is_lcao_pdwf && get(config,"target_policy","fixed") in ("frozen_window","global_band_indices")
   target_ids_vec = get(config,"scdm_frozen",false) ? deepcopy(frozen_ids_vec) :
    [sort!(union(collect(1:get(config,"scdm_frozen_prefix",0)),
     kramers_trs ? first(scdm_entanglement.frozen_indices_soc(E[k],config;k=k)) :
                   scdm_entanglement.frozen_indices(E[k],config;k=k))) for k in 1:nk]
   target_cnt=maximum(length,target_ids_vec)
  end
- sub_frozen_ids_vec=[begin
+ sub_frozen_ids_vec=is_lcao_pdwf ? deepcopy(frozen_ids_vec) : [begin
   u=sort!(union(frozen_ids_vec[k],target_ids_vec[k]))
   (sub_freeze_targets_extra && length(u)<nw) ? u : frozen_ids_vec[k]
  end for k in 1:nk]
@@ -583,6 +591,11 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
  if pdwf
   sub_mode_run in ("none","damped_smv") || error("PDWF baseline uses SMV disentanglement only")
   U,gs=projection_gauge(U,pd_A);audit["projection_gauge_min_singular"]=gs
+ elseif is_lcao_pdwf && sub_mode_run in ("none","damped_smv") && !isnothing(pd_A) && size(pd_A[1],2) == nw
+  try
+   U,gs=projection_gauge(U,pd_A);audit["projection_gauge_min_singular"]=gs
+  catch
+  end
  end
 
  g_tol=Float64(get(config,"mlwf_g_tol",1e-6))
@@ -660,7 +673,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   local pre_smv_performed=(pre_smv_audit !== nothing)
   local omega_before_sub=as_l6 ? nothing : omega_before_sub_run
   local omega_after_sub=as_l6 ? nothing : omega_after_sub_run
-  mkpath(dir)
+  !in_memory && mkpath(dir)
   sub_opt_converged=sub_performed ? Bool(sub_audit["converged"]) : nothing
   sub_opt_gradient=(sub_performed && haskey(sub_audit,"projected_gradient_inf")) ? Float64(sub_audit["projected_gradient_inf"]) : nothing
   sub_opt_iterations=sub_performed ? Int(sub_audit["iterations"]) : 0
@@ -687,7 +700,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   omega_I_final=spread_functional.get_Omega_I(K,Uf)
   sub_drift_max=maximum(norm(Uf[k]*Uf[k]'-U_pre_sub[k]*U_pre_sub[k]') for k in 1:nk)
   final_frozen_error=0.
-  if get(config,"scdm_frozen",false) || pdwf
+  if get(config,"scdm_frozen",false) || pdwf || is_lcao_pdwf
    check_froz = (!isnothing(smooth_freeze_audit) && Bool(get(smooth_freeze_audit, "modified", false))) ? sub_frozen_ids_vec : frozen_ids_vec
    for k in 1:nk
     ids=check_froz[k]
@@ -702,18 +715,20 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   end
   H=cat([Uf[k]'*Diagonal(E[k])*Uf[k] for k in 1:nk]...;dims=3)
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_io")
-  if get(config,"write_hr",get(config,"eigensolver","")=="sparse_interior")
-   write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"]; lattice=2π*inv(B)')
-  end
-  if !get(config,"screening_mode",false)
-   h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
-   h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
-  end
-  h5open(joinpath(dir,"U_optimized.h5"),"w") do f
-   f["U_optimized"]=cat(Uf...;dims=3)
-   a_init = !isnothing(pd_A) ? pd_A : U_pre_sub
-   f["A_initial"]=cat(a_init...;dims=3)
-   f["A_initial_source"]=!isnothing(pd_A) ? "pdwf_ao_projection" : (method == "atomic_projection" ? "atomic_projection" : "scdm_initial_gauge")
+  if !in_memory
+   if get(config,"write_hr",get(config,"eigensolver","")=="sparse_interior")
+    write_wannier_hr(joinpath(dir,"wannier_hr.dat"),H,ks,config["kmesh"]; lattice=2π*inv(B)')
+   end
+   if !get(config,"screening_mode",false)
+    h5open(joinpath(dir,"H_k_wann.h5"),"w") do f;f["H_k_wann"]=H;end
+    h5open(joinpath(dir,"W_AO.h5"),"w") do f;f["W_AO"]=cat([C[k]*Uf[k] for k in 1:nk]...;dims=3);end
+   end
+   h5open(joinpath(dir,"U_optimized.h5"),"w") do f
+    f["U_optimized"]=cat(Uf...;dims=3)
+    a_init = !isnothing(pd_A) ? pd_A : U_pre_sub
+    f["A_initial"]=cat(a_init...;dims=3)
+    f["A_initial_source"]=!isnothing(pd_A) ? "pdwf_ao_projection" : (method == "atomic_projection" ? "atomic_projection" : "scdm_initial_gauge")
+   end
   end
   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("endpoint_diagnostics")
   # Near-Ef coverage measures lack of exact retention, separate from interpolated error.
@@ -721,7 +736,7 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
   first_target=get(config,"common_target_offset",offset)-offset+1
   target_count=get(config,"common_target_count",nw)
   1<=first_target && first_target+target_count-1<=length(E[1]) || error("Common target outside input bands")
-  near=[coverage[k][i] for k in 1:nk for i in (pdwf ? (first_target:first_target+target_count-1) : target_ids_vec[k]) if abs(E[k][i]-ef)<=2]
+  near=[coverage[k][i] for k in 1:nk for i in (pdwf ? (first_target:first_target+target_count-1) : (is_lcao_pdwf ? union(frozen_ids_vec[k], target_ids_vec[k]) : target_ids_vec[k])) if 1 <= i <= length(E[k]) && abs(E[k][i]-ef)<=2]
   soc_trs = spinful ? _soc_trs_audit(H, ks, Int.(config["kmesh"]), target_count) : nothing
   spin_moment = (spinful && !kramers_trs && size(C[1], 1) <= 1024) ? _spin_moment_audit(C, S, E, Uf, site_norbits, Float64(ef)) : nothing
   convergence_stages = Dict(
@@ -763,13 +778,17 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    "Omega_before_subspace_opt"=>omega_before_sub,"Omega_after_subspace_opt"=>omega_after_sub,
    "subspace_projector_drift_max"=>sub_drift_max,
    "target_fidelity_loss_final"=>sub_audit===nothing ? 0.0 : Float64(get(sub_audit, "target_fidelity_loss_final", 0.0)))
-  isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
-  open(f->JSON.print(f,report,2),joinpath(dir,"disentangle-report.json"),"w")
-  open(f->JSON.print(f,config,2),joinpath(dir,"scdm_config.json"),"w")
- if as_l6
-  report["endpoint_role"]="pre_joint_L6"
-  open(f->JSON.print(f,report,2),joinpath(dir,"disentangle-report.json"),"w")
- end
+  if in_memory
+   report["U_final"]=cat(Uf...;dims=3)
+  else
+   isdefined(Main,:RunTiming) && Main.RunTiming.phase!("output_report_io")
+   open(f->JSON.print(f,report,2),joinpath(dir,"disentangle-report.json"),"w")
+   open(f->JSON.print(f,config,2),joinpath(dir,"scdm_config.json"),"w")
+   if as_l6
+    report["endpoint_role"]="pre_joint_L6"
+    open(f->JSON.print(f,report,2),joinpath(dir,"disentangle-report.json"),"w")
+   end
+  end
   return report
  end
  if sub_mode_run in ("joint_manifold","split_joint_manifold","tail_joint_manifold") && sub_performed_run && get(config,"subspace_opt_keep_pre_joint",false)

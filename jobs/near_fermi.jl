@@ -494,9 +494,50 @@ function near_fermi(
             n;
             ismutating=true,
         )
-        d, x, nconv = eigs(op; nev=nb, which=:LM, tol=tol, maxiter=2000)
-        nconv == nb || error("Only $nconv of $nb eigenpairs converged")
-        e, c = s_orthonormal_eigenpairs(real.(inv.(d)) .+ Float64(ef), Matrix{ComplexF64}(x), S_use)
+        ncv_use = min(n, max(2 * nb + 1, nb + 32))
+        d, x, nconv = eigs(op; nev=nb, ncv=ncv_use, which=:LM, tol=tol, maxiter=2000)
+        nconv >= nb || error("Only $nconv of $nb eigenpairs converged")
+        # Extract S-independent span (handling real-ARPACK conjugate/duplicate columns via real+imag split)
+        function _rr_extract(x_in)
+            Xm = if eltype(x_in) <: Complex && T <: Real
+                # Separate real & imaginary parts of complex conjugate pairs so span is preserved strictly
+                cols = Vector{Vector{ComplexF64}}()
+                for j in 1:size(x_in, 2)
+                    vj = Vector{ComplexF64}(x_in[:, j])
+                    if maximum(abs, imag.(vj)) > 1e-10 * max(1.0, norm(vj))
+                        push!(cols, ComplexF64.(real.(vj)))
+                        push!(cols, ComplexF64.(imag.(vj)))
+                    else
+                        push!(cols, ComplexF64.(real.(vj)))
+                    end
+                end
+                reduce(hcat, cols)
+            else
+                Matrix{ComplexF64}(x_in)
+            end
+            G_raw = Xm' * (S_use * Xm)
+            Fg = eigen(Hermitian(0.5 .* (G_raw .+ G_raw')))
+            g_thr = max(1e-10, 1e-10 * maximum(Fg.values))
+            g_keep = findall(>(g_thr), Fg.values)
+            return Xm, Fg, g_keep
+        end
+        Xm, Fg, g_keep = _rr_extract(x)
+        if length(g_keep) < nb && ncv_use < min(n, 3 * nb + 24)
+            @warn "ARPACK Ritz span rank $(length(g_keep)) < $nb; retrying with larger ncv=$(min(n, 3 * nb + 24))"
+            d, x, nconv = eigs(op; nev=nb + 8, ncv=min(n, 3 * nb + 24), which=:LM, tol=tol, maxiter=2500)
+            Xm, Fg, g_keep = _rr_extract(x)
+        end
+        if length(g_keep) >= nb
+            Q_s = Xm * (Fg.vectors[:, g_keep] * Diagonal(1.0 ./ sqrt.(Fg.values[g_keep])))
+            H_sub = Q_s' * (H_use * Q_s)
+            Fh = eigen(Hermitian(0.5 .* (H_sub .+ H_sub')))
+            ord_rr = sortperm(abs.(Fh.values .- Float64(ef)))[1:nb]
+            ord_rr = ord_rr[sortperm(Fh.values[ord_rr])]
+            e = Float64.(Fh.values[ord_rr])
+            c = Matrix{ComplexF64}(Q_s * Fh.vectors[:, ord_rr])
+        else
+            e, c = s_orthonormal_eigenpairs(real.(inv.(d[1:nb])) .+ Float64(ef), Matrix{ComplexF64}(x[:, 1:nb]), S_use)
+        end
         sc = S_use * c
         defect = H_use * c - sc * Diagonal(e)
         residual = maximum(norm(view(defect, :, i)) / max(norm(view(sc, :, i)), eps()) for i in eachindex(e))

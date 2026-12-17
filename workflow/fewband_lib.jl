@@ -16,7 +16,7 @@ const EXIT_FILES_INCOMPLETE = 4
 const REQUIRED_FILES = ("wannier90_hr.dat", "wannier90_tb.dat", "wannier90_centres.xyz", "reference.json", "metrics.json")
 const OUTPUT_POLICIES = ("minimal", "research", "debug")
 const DEFAULT_OUTPUT_POLICY = "research"
-const VALIDATION_MODES = ("kpath", "legacy_split")
+const VALIDATION_MODES = ("kpath", "legacy_split", "unsupervised")
 const DEFAULT_VALIDATION_MODE = "kpath"
 const EXECUTION_MODES = ("auto", "wannier", "primitive-unfold", "defect-extract")
 const DEFAULT_EXECUTION_MODE = "wannier"
@@ -239,12 +239,18 @@ function parse_cli(args)
         elseif a == "--validation-mode"
             i < n || throw(ArgumentError("Missing value for --validation-mode"))
             val = replace(lowercase(strip(args[i + 1])), "-" => "_")
-            val in VALIDATION_MODES || throw(ArgumentError("Invalid --validation-mode '$val'; expected kpath or legacy_split"))
+            val == "none" && (val = "unsupervised")
+            val in VALIDATION_MODES || throw(ArgumentError("Invalid --validation-mode '$val'; expected kpath, legacy_split, or unsupervised"))
             overrides["validation_mode"] = val; i += 2
         elseif startswith(a, "--validation-mode=")
             val = replace(lowercase(strip(split(a, "=", limit=2)[2])), "-" => "_")
-            val in VALIDATION_MODES || throw(ArgumentError("Invalid --validation-mode '$val'; expected kpath or legacy_split"))
+            val == "none" && (val = "unsupervised")
+            val in VALIDATION_MODES || throw(ArgumentError("Invalid --validation-mode '$val'; expected kpath, legacy_split, or unsupervised"))
             overrides["validation_mode"] = val; i += 1
+        elseif a == "--pdwf-auto-loop"
+            overrides["pdwf_auto_loop"] = true; i += 1
+        elseif a == "--no-pdwf-auto-loop"
+            overrides["pdwf_auto_loop"] = false; i += 1
         elseif a == "--keep-cache"
             keep_cache = true; i += 1
         elseif a == "--no-keep-cache"
@@ -1211,6 +1217,17 @@ function finalize!(report, dir, params; error=nothing, policy_cfg=nothing,
         report["quality"] = mq
         report["status"] = q == "passed" ? "passed" : "quality_failed"
         rc = q == "passed" ? EXIT_PASSED : EXIT_QUALITY_FAILED
+    elseif String(get(report, "validation_mode", "")) == "unsupervised" && haskey(report, "unsupervised_gate")
+        report["process"] = Dict("status" => "completed")
+        ug = report["unsupervised_gate"]
+        passed_ug = Bool(get(ug, "passed", false))
+        report["quality"] = Dict{String,Any}(
+            "status" => passed_ug ? "passed" : "failed",
+            "mode" => "unsupervised_internal_gate",
+            "reasons" => get(ug, "reasons", String[]),
+        )
+        report["status"] = passed_ug ? "passed" : "quality_failed"
+        rc = passed_ug ? EXIT_PASSED : EXIT_QUALITY_FAILED
     else
         report["process"] = Dict("status" => "completed")
         q, reasons = judge_quality(report, params)

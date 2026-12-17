@@ -21,6 +21,12 @@ include("input_validate.jl")
 include(joinpath(@__DIR__, "solver_backend.jl"))
 include(joinpath(@__DIR__, "dock_bridge.jl"))
 include(joinpath(@__DIR__, "pdwf_shells.jl"))
+include(joinpath(@__DIR__, "lcao_projectability.jl"))
+include(joinpath(@__DIR__, "unsupervised_gate.jl"))
+include(joinpath(@__DIR__, "pdwf_auto_loop.jl"))
+using .LCAOProjectability
+using .UnsupervisedGate
+using .PDWFAutoLoop
 using .FewbandLib
 using .FewbandScore
 using .FermiLevel
@@ -1778,11 +1784,19 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
             # Metal (or gapless system without an isolated flat manifold): Ef +/- 2.0 eV window.
             # Guard ultra-large supercells (d.n > 2048) against grabbing dozens of bands and OOMing:
             # only accept metal_fermi_window if max target count <= 12, else fall through to symmetric band selector.
-            w = _fit_bracketed_window(ef - 2.0, ef + 2.0)
-            if !isnothing(w) && d.n > 2048
-                nf_est = maximum(e -> count(x -> w[1] <= x <= w[2], e), data.E)
-                if nf_est > 12
-                    w = nothing
+            w = nothing
+            if d.n <= 2048
+                w = _fit_bracketed_window(ef - 2.0, ef + 2.0)
+            else
+                nb_cap_m = max(12, floor(Int, 0.65 * length(data.E[1])))
+                for hw_try in (2.0, 1.0, 0.5, 0.25, 0.20, 0.15)
+                    wc = _fit_bracketed_window(ef - hw_try, ef + hw_try)
+                    isnothing(wc) && continue
+                    nf_est = maximum(e -> count(x -> wc[1] <= x <= wc[2], e), data.E)
+                    if nf_est <= nb_cap_m || hw_try == 0.15
+                        w = wc
+                        break
+                    end
                 end
             end
             if !isnothing(w)
@@ -1871,6 +1885,21 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
                     best_kind = "isolated_valence"
                 end
             end
+        end
+    end
+    if d.n > 2048 && fund_gap >= 0.05 && isfinite(vbm) && (isnothing(best_bands) || best_gap < 0.015)
+        w_ve = _fit_bracketed_window(vbm - 0.20, vbm + 0.03)
+        if !isnothing(w_ve)
+            return (kind=:window, win=w_ve,
+                    target_source="auto (semiconductor_valence_edge, VBM-anchored window)",
+                    inertia_seconds=inertia_seconds,
+                    selection_info=Dict{String,Any}(
+                        "material_class" => "semiconductor_valence_edge",
+                        "fundamental_gap_eV" => fund_gap,
+                        "vbm_relative_eV" => vbm - ef,
+                        "auto_window_relative_eV" => [w_ve[1] - ef, w_ve[2] - ef],
+                        "occupied_below_Ef" => below,
+                    ))
         end
     end
     isnothing(best_bands) && error("Increase num_band to resolve boundary gaps")
@@ -3104,6 +3133,18 @@ function build(pre_in, out, cli, report, state)
             sources["num_band"] = "controller"
         end
         recommend_large_supercell_defaults!(params, sources, opts, d.n)
+        val_mode_pre = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
+        val_mode_pre == "none" && (val_mode_pre = "unsupervised")
+        pdwf_auto_loop_active = Bool(get(opts, "pdwf_auto_loop", false)) || (spec.auto && val_mode_pre == "unsupervised")
+        if pdwf_auto_loop_active && !haskey(opts, "num_band") && backend != "dense_interior"
+            nb_base_loop = max(Int(params["num_band"]), d.n <= 25_000 ? 64 : 48)
+            nb_buf = UnsupervisedGate.recommend_buffered_nb(nb_base_loop, d.n, length(d.counts); is_metal=false, buffer_ratio=1.65)
+            if nb_buf > Int(params["num_band"])
+                @info "PDWFAutoLoop lifted initial num_band $(params["num_band"]) -> $(nb_buf) (50%-80% outer buffer)"
+                params["num_band"] = nb_buf
+                sources["num_band"] = "pdwf_auto_loop"
+            end
+        end
         manual_audit = audit_manual_parameters(opts, manual)
         for k in manual_audit.all
             sources[k] = haskey(cli.overrides, k) ? "cli" : "config"
@@ -3595,11 +3636,15 @@ function build(pre_in, out, cli, report, state)
         end
         holdout_mesh = holdout_mesh_for(mesh, d.n)
         val_mode = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
-        val_mode in VALIDATION_MODES || error("[ERR_USAGE] Invalid validation_mode='$val_mode'; expected kpath or legacy_split")
+        val_mode == "none" && (val_mode = "unsupervised")
+        val_mode in VALIDATION_MODES || error("[ERR_USAGE] Invalid validation_mode='$val_mode'; expected kpath, legacy_split, or unsupervised")
         report["validation_mode"] = val_mode
         kpath_meta = nothing
         dense_selection = false
-        if haskey(opts, "validation_points_file")
+        if val_mode == "unsupervised"
+            points = Vector{Float64}[]
+            init_val_source = "unsupervised_internal_gate"
+        elseif haskey(opts, "validation_points_file")
             points = JSON.parsefile(joinpath(pre, opts["validation_points_file"]))
             init_val_source = "custom_file"
         elseif val_mode == "kpath"
@@ -3639,19 +3684,150 @@ function build(pre_in, out, cli, report, state)
         end
         dense_backend = cfg["eigensolver"] == "dense_interior"
         report["eigensolver_backend"] = cfg["eigensolver"]
-        reference_seconds = @elapsed (ref, ref_ef2, ref_full) = reference_spectra(d, vec(points), eff_ef, hw, cfg,
-                                                                                   (dense_selection ? nothing : directory);
-                                                                                   trs, dense=dense_backend, win, true_ef=ef,
-                                                                                   deeph=pre, cache_root=cache_root, channel=channel)
-        if !isnothing(win)
-            empty_val_k = count(isempty, ref)
-            report["empty_target_validation_points"] = empty_val_k
-            if empty_val_k == length(ref)
-                error("Empty target window at all $(length(ref)) validation points; widen target window or check fermi_energy_eV.")
-            elseif empty_val_k > 0
-                push!(get!(report, "warnings", String[]),
-                      "Target window is empty at $empty_val_k of $(length(ref)) validation points.")
+        if val_mode == "unsupervised"
+            reference_seconds = 0.0
+            ref = Vector{Float64}[]; ref_ef2 = Vector{Float64}[]; ref_full = Vector{Float64}[]
+        else
+            reference_seconds = @elapsed (ref, ref_ef2, ref_full) = reference_spectra(d, vec(points), eff_ef, hw, cfg,
+                                                                                       (dense_selection ? nothing : directory);
+                                                                                       trs, dense=dense_backend, win, true_ef=ef,
+                                                                                       deeph=pre, cache_root=cache_root, channel=channel)
+            if !isnothing(win)
+                empty_val_k = count(isempty, ref)
+                report["empty_target_validation_points"] = empty_val_k
+                if empty_val_k == length(ref)
+                    error("Empty target window at all $(length(ref)) validation points; widen target window or check fermi_energy_eV.")
+                elseif empty_val_k > 0
+                    push!(get!(report, "warnings", String[]),
+                          "Target window is empty at $empty_val_k of $(length(ref)) validation points.")
+                end
             end
+        end
+        if pdwf_auto_loop_active && !is_soc_trs
+            p_axes_loop = report["input_validation"]["periodic_axes"]
+            is_metal_loop = (get(get(cfg, "selection", Dict()), "material_class", "") == "metal") ||
+                            (!isnothing(win) && all(e -> minimum(abs.(e .- ef)) < 0.05, data.E))
+            nw_start_loop = isempty(candidates) ? nf : first(candidates)
+            tgt_local_loop = get(cfg, "target_local_ids", nothing)
+            function _lcao_job_runner(cfg_t, data_t, init_t, cls_t; in_memory::Bool=true, out_dir::String=out)
+                bundle = (; U=init_t.U, frozen=cls_t.frozen, outer=cls_t.outer,
+                            A_proj=init_t.A_proj, soft_targets=cls_t.soft_targets, mode=init_t.mode)
+                return job.run(cfg_t, Dict("deeph_dir" => pre, "scdm_dir" => out_dir),
+                               d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful;
+                               prepared=data_t, lcao_init=bundle, in_memory=in_memory)
+            end
+            loop_res = PDWFAutoLoop.run_inmemory_search!(
+                pre, d, cfg, data, Int.(mesh), ef, win, tgt_local_loop, opts;
+                isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=is_metal_loop,
+                nw_init=nw_start_loop, parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
+            )
+            # Optional single controlled metal eigenpool expansion if gate failed & metal shell >= 0.75*N_atom exceeds initial nb
+            if !loop_res.gate_passed && is_metal_loop && Bool(loop_res.shell_summary["needs_nb_expand"]) && d.n <= 25_000
+                nb_exp = UnsupervisedGate.recommend_buffered_nb(Int(loop_res.shell_summary["metal_target_nw"]), d.n, length(d.counts); is_metal=true)
+                if nb_exp > length(data.E[1])
+                    @info "PDWFAutoLoop expanding metal eigenpool $(length(data.E[1])) -> $(nb_exp) for complete-shell >= 0.75*N_atom"
+                    cfg["num_band"] = nb_exp
+                    params["num_band"] = nb_exp
+                    if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+                        ds_sym = resolve_direct_solver(opts)
+                        directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, nb_exp, Int.(mesh), directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
+                    end
+                    data_exp = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
+                    loop_exp = PDWFAutoLoop.run_inmemory_search!(
+                        pre, d, cfg, data_exp, Int.(mesh), ef, win, nothing, opts;
+                        isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=true,
+                        nw_init=Int(loop_res.shell_summary["metal_target_nw"]),
+                        parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
+                    )
+                    if UnsupervisedGate.is_better_gate(loop_exp.best.gate, loop_res.best.gate)
+                        data = data_exp
+                        loop_res = loop_exp
+                    end
+                end
+            end
+            win_best = loop_res.best
+            data = loop_res.data_used
+            win_cfg = _restore_full_budget!(deepcopy(win_best.cfg), opts)
+            win_cfg["screening_mode"] = false
+            win_cfg["write_hr"] = true
+            mkpath(out)
+            win_stats = _lcao_job_runner(win_cfg, data, win_best.init, win_best.cls; in_memory=false, out_dir=out)
+            isfile(joinpath(out, "wannier_hr.dat")) && mv(joinpath(out, "wannier_hr.dat"), joinpath(out, "wannier90_hr.dat"); force=true)
+            U_win = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
+            lat_win = Matrix{Float64}(2π * inv(Matrix{Float64}(d.B))')
+            final_gate = UnsupervisedGate.evaluate_gate(U_win, data, Int.(mesh), lat_win, win, ef;
+                                                        periodic_axes=p_axes_loop, target_local_ids=tgt_local_loop)
+            R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
+            ov_mode = String(get(win_cfg, "overlap_mode", "midpoint"))
+            write_tb(out, lat_win, data, U_win, Int.(mesh); R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
+            write_centres_xyz(joinpath(out, "wannier90_centres.xyz"), data, U_win, d.pos)
+            hr_rt = verify_hr_roundtrip(joinpath(out, "wannier90_hr.dat"), data, U_win)
+            win_json = isnothing(win) ? nothing : [win[1], win[2]]
+            open(io -> JSON.print(io, (; points=vec(points), ref, ef, true_ef=ef, hw, window=win_json,
+                                        ref_ef2, ref_full, evaluation_set="unsupervised_internal_gate",
+                                        evaluation=get(opts, "evaluation", Dict()))), joinpath(out, "reference.json"), "w")
+            nw_w = win_best.nw
+            gate_clean = Dict{String,Any}(k => v for (k, v) in final_gate if k != "_rank_tuple")
+            metrics_w = Dict{String,Any}(
+                "num_wann" => nw_w, "effective_nb" => length(data.E[1]), "nk" => length(data.E),
+                "nbvec" => data.K[1].n_neighbors, "Omega" => win_stats["Omega"],
+                "hr_roundtrip_max_diff_eV" => hr_rt,
+                "m_min_sv" => final_gate["spread"]["m_min_sv"],
+                "m_max_sv" => final_gate["spread"]["m_max_sv"],
+                "subspace_discontinuous" => final_gate["spread"]["m_min_sv"] < SUBSPACE_DISCONTINUITY_SV_MIN,
+                "ongrid_rms_meV" => final_gate["ongrid"]["ongrid_rms_meV"],
+                "ongrid_max_meV" => final_gate["ongrid"]["ongrid_max_meV"],
+                "ongrid_spurious" => final_gate["ongrid"]["ongrid_spurious"],
+                "ongrid_missing" => final_gate["ongrid"]["ongrid_missing"],
+                "max_H_edge_meV" => final_gate["hr_decay"]["max_H_edge_meV"],
+                "unsupervised_gate_passed" => final_gate["passed"],
+                "lcao_mode" => win_best.init.mode,
+                "pdwf_pmax" => win_best.pmax, "pdwf_pmin" => win_best.pmin,
+                "subspace_opt_mode" => win_best.sm,
+                "phase" => "lcao_pdwf_auto_loop",
+            )
+            open(io -> JSON.print(io, metrics_w, 2), joinpath(out, "metrics.json"), "w")
+            cand_sum_w = Dict{String,Any}(
+                "chosen_candidate_id" => "lcao_pdwf-nw-$(nw_w)",
+                "chosen_num_wann" => nw_w,
+                "selection_rationale" => final_gate["passed"] ? "passed_unsupervised_3_criterion_gate" : "best_unsupervised_rank_key",
+                "candidates" => loop_res.trials,
+                "failed_candidates" => Any[],
+            )
+            open(io -> JSON.print(io, cand_sum_w, 2), joinpath(out, "candidates_summary.json"), "w")
+            haskey(cfg, "selection") && merge!(report, cfg["selection"])
+            merge!(report, Dict{String,Any}(
+                "status" => "passed",
+                "fermi_energy_eV" => ef, "input_dimension" => d.n, "model_dimension" => nw_w,
+                "dimension_ratio" => d.n / nw_w, "max_target_count" => nf,
+                "target_policy" => "lcao_projectability",
+                "Omega" => win_stats["Omega"],
+                "spread_mean" => final_gate["spread"]["omega_per_w"],
+                "m_min_sv" => final_gate["spread"]["m_min_sv"],
+                "hr_decay" => final_gate["hr_decay"],
+                "unsupervised_gate" => gate_clean,
+                "lcao_projectability" => Dict{String,Any}(
+                    "shell_summary" => loop_res.shell_summary,
+                    "chosen_pmax" => win_best.pmax, "chosen_pmin" => win_best.pmin,
+                    "chosen_mode" => win_best.init.mode, "chosen_subspace_opt" => win_best.sm,
+                    "n_trials" => length(loop_res.trials),
+                    "search_seconds" => loop_res.total_search_seconds,
+                ),
+                "elapsed_seconds" => time() - start,
+                "peak_julia_rss_bytes" => Sys.maxrss(),
+                "solve_seconds" => data.solve_seconds,
+                "overlap_seconds" => data.overlap_seconds,
+                "inertia_seconds" => inertia_seconds,
+                "reference_seconds" => 0.0,
+                "controller" => Dict{String,Any}(
+                    "chosen_candidate_id" => "lcao_pdwf-nw-$(nw_w)",
+                    "chosen_num_wann" => nw_w,
+                    "chosen_phase" => "lcao_pdwf_auto_loop",
+                    "phases_run" => ["lcao_pdwf_auto_loop"],
+                    "trials" => loop_res.trials,
+                ),
+            ))
+            return report
         end
         results = Dict{String,Any}[]
         failed_candidates = Dict{String,Any}[]
