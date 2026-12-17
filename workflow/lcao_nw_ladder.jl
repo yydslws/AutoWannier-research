@@ -30,7 +30,7 @@ function _min_complete_shell_dim(shell_info, SC, S, target_ids, counts, n_ao::In
   all(isempty, tgt_s) && return (0, NaN)
   best_dim = 0; best_pmin = -Inf
   for s_orbs in sort(shell_info.shell_ladder; by=length)
-    (isempty(s_orbs) || length(s_orbs) >= n_ao) && continue
+    (isempty(s_orbs) || length(s_orbs) >= n_ao || length(s_orbs) > max(512, 2 * max(1, maximum(length, tgt_s)))) && continue
     p_s = compute_projectability(SC_s, S_s, Int.(s_orbs); need_A=false, counts=counts).p
     pmin = minimum(p_s[i][b] for i in eachindex(p_s) for b in tgt_s[i])
     if pmin > best_pmin; best_pmin = pmin; best_dim = length(s_orbs); end
@@ -47,7 +47,7 @@ function recommend_shell_nw_ladder(shell_info, nw_init::Int, nb_avail::Int, n_at
   nw0 = rp(max(nw_init, nf_max))
   tiers = Int[nw0]
   cap_in_pool = max(nw0, floor(Int, 0.85 * nb_avail))
-  A_ref = hasproperty(shell_info, :A_ids) ? Int.(shell_info.A_ids) : Int[]
+  A_ref = hasproperty(shell_info, :active_ids) ? Int.(shell_info.active_ids) : (hasproperty(shell_info, :A_ids) ? Int.(shell_info.A_ids) : Int[])
   r_svd, r_eff = _window_svd_ranks(SC, A_ref, target_ids)
   n_ao = (!isnothing(SC) && !isempty(SC)) ? size(SC[1], 1) : (isempty(A_ref) ? 0 : maximum(A_ref) + 1)
   c_dim, min_p = _min_complete_shell_dim(shell_info, SC, S, target_ids, counts, n_ao; delta=proj_delta)
