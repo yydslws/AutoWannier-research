@@ -1700,7 +1700,7 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
                 min_dir = min(dir_lo, dir_hi)
                 gap_ratio = min_g / w_eff
                 if straddles
-                    is_global_iso = (min_g > 0.0 && gap_ratio >= 0.10)
+                    is_global_iso = (min_g >= 0.015 && gap_ratio >= 0.03)
                     is_direct_iso = (!is_global_iso && min_dir > 1e-4 &&
                                      max(dir_lo, dir_hi) / w_eff >= 0.05 &&
                                      min_g >= -0.25 * w_eff)
@@ -3113,6 +3113,49 @@ function build(pre_in, out, cli, report, state)
         ram_budget_gb = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
         k_worker_cap = PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads())
         pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
+        gamma_disp_meV = nothing
+        if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= 0.35 * ram_budget_gb
+            try
+                hex_p = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
+                per_idx = findall(Bool, p_axes_phys)
+                k_g = [0.0, 0.0, 0.0]
+                k_e = [0.0, 0.0, 0.0]
+                if hex_p && length(per_idx) >= 2 && Int(params["kmesh"][per_idx[1]]) == 1 && Int(params["kmesh"][per_idx[2]]) == 1
+                    k_e[per_idx[1]] = 1.0 / 3.0
+                    k_e[per_idx[2]] = 1.0 / 3.0
+                else
+                    for ax in per_idx
+                        Int(params["kmesh"][ax]) == 1 && (k_e[ax] = 0.5)
+                    end
+                end
+                nb_pr = is_dense_cell ? d.n : min(12, max(4, d.n - 2))
+                Hg = job.bloch_sparse(d.H, k_g); Sg = job.bloch_sparse(d.S, k_g)
+                He = job.bloch_sparse(d.H, k_e); Se = job.bloch_sparse(d.S, k_e)
+                eg, _ = job.near_fermi(Hg, Sg, eff_ef, nb_pr; dense=is_dense_cell)
+                ee, _ = job.near_fermi(He, Se, eff_ef, nb_pr; dense=is_dense_cell)
+                n_cmp = min(4, length(eg), length(ee))
+                eg_c = sort(eg[sortperm(abs.(eg .- eff_ef))[1:n_cmp]])
+                ee_c = sort(ee[sortperm(abs.(ee .- eff_ef))[1:n_cmp]])
+                disp_eV = maximum(abs.(ee_c .- eg_c))
+                gamma_disp_meV = round(disp_eV * 1000.0; digits=3)
+                if disp_eV > tol_eV_phys
+                    old_km = copy(Int.(params["kmesh"]))
+                    new_km = copy(old_km)
+                    per_h2 = (hex_p && length(per_idx) >= 2) ? per_idx[1:2] : Int[]
+                    for ax in per_idx
+                        if new_km[ax] == 1
+                            new_km[ax] = (ax in per_h2) ? 3 : 2
+                        end
+                    end
+                    params["kmesh"] = new_km
+                    @info "Gamma dispersion probe found ΔE=$(gamma_disp_meV) meV > $(round(tol_eV_phys*1000; digits=1)) meV; promoting kmesh $(old_km) -> $(new_km)"
+                else
+                    @info "Gamma dispersion probe certified ΔE=$(gamma_disp_meV) meV <= $(round(tol_eV_phys*1000; digits=1)) meV; keeping kmesh=$(params["kmesh"])"
+                end
+            catch err
+                @warn "Gamma dispersion probe skipped ($(sprint(showerror, err))); keeping Nyquist kmesh=$(params["kmesh"])"
+            end
+        end
         report["physical_predicates"] = Dict{String,Any}(
             "use_dense_eigensolver" => is_dense_cell,
             "bloch_nnz_H" => nnz_H_bloch,
@@ -3123,6 +3166,7 @@ function build(pre_in, out, cli, report, state)
             "periodic_axes" => collect(p_axes_phys),
             "position_operator_mode" => String(pos_op_dec.mode),
             "xi_angstrom" => round(xi_phys; digits=3),
+            "gamma_dispersion_probe_meV" => gamma_disp_meV,
         )
         nk_plan = max(1, prod(Int.(params["kmesh"])))
         if !haskey(opts, "num_band") && backend == "dense_interior" && is_dense_cell
