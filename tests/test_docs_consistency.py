@@ -142,8 +142,10 @@ class DocsConsistencyTests(unittest.TestCase):
         for sys_name in PERF_BENCH_SYSTEMS:
             match = re.search(rf"^\| `{re.escape(sys_name)}`.*$", perf_text, re.M)
             self.assertIsNotNone(match, f"Missing perf row in docs/PERFORMANCE.md: {sys_name}")
-            if sys_name in ("TBG3676", "TBG11164", "hBN_72x72_Vb_5x5"):
+            if sys_name in ("TBG3676", "TBG11164"):
                 self.assertIn("[重构]", match.group(0), f"{sys_name} t_build must be labeled [重构]")
+            elif sys_name == "hBN_72x72_Vb_5x5":
+                self.assertIn("[实测]", match.group(0), f"{sys_name} t_build must be labeled [实测]")
 
     def test_active_docs_under_hook_size_limit(self):
         oversized = []

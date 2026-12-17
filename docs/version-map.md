@@ -22,6 +22,8 @@
 | `7a0c905` | 严格目标能窗 `missing_bands` 修复、`eval_offgrid` 模块化拆分（`< 20 KB`）、36 体系重评与活跃文档统一 | [STATUS.md](STATUS.md) · [results.csv](data/results.csv) |
 | `4272220` | 新增万原子三维 `Si_11x11x11_VSi`（10,647 原子 `fp32-ir` 单节点闭环，`11 µeV`）并同步 37/37 活跃文档 | [STATUS.md](STATUS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [results.csv](data/results.csv) |
 
+| `3227e05` | 合并 `team/p0-p1-p2-20261217`：WP1 超胞折叠防呆（`SupercellGuard`）、WP3 `OuterBufferPolicy`（`tMoS2_2p28/2p00` 大幅提精）、WP4 进程瘦身与 FP32 可插拔后端（`Si_11³` MaxRSS `50.14→41.40 GiB`）、`Si_4³` 200 点 AO 实测与 `hBN72` 万原子空缓存 `[实测]` | [STATUS.md](STATUS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [results.csv](data/results.csv) |
+
 运行版本以作业的工作目录、提交和未提交差异为准。2026-12-13 已完成 `w003` 核验（全部旧 worktree 干净无未推送提交），后续测试均在独立 worktree 中固定运行版本，不在运行中的目录原地切换。
 
 ## 每次集成
