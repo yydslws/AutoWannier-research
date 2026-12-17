@@ -3117,7 +3117,7 @@ function build(pre_in, out, cli, report, state)
         if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= 0.35 * ram_budget_gb
             try
                 hex_p = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
-                per_idx = findall(Bool, p_axes_phys)
+                per_idx = [ax for ax in 1:3 if Bool(p_axes_phys[ax])]
                 k_g = [0.0, 0.0, 0.0]
                 k_e = [0.0, 0.0, 0.0]
                 if hex_p && length(per_idx) >= 2 && Int(params["kmesh"][per_idx[1]]) == 1 && Int(params["kmesh"][per_idx[2]]) == 1
