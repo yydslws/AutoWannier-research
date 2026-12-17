@@ -919,12 +919,13 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
         return unique(Int[clamp(6 * nf, floor_nw, nb), clamp(8 * nf, floor_nw, nb)])
     end
     if metal_3d && auto_escalate && n_ao > 512 && isempty(isolated_nws)
-        # 3D gapless entangled metallic supercells (e.g. Cu-Ni, Al V_Al) require broader disentanglement headroom
-        c_hi = min(nb, max(4 * nf + 16, 48))
+        # 3D gapless entangled metallic supercells: start with disentanglement headroom strictly below nb
+        nb_headroom = max(floor_nw, min(nb - 4, floor(Int, 0.80 * nb)))
+        c_hi = min(nb_headroom, max(4 * nf + 16, 48))
         raw_m = Int[
-            clamp(max(2 * nf + 8, 3 * nf), floor_nw, nb),
-            clamp(4 * nf, floor_nw, nb),
-            clamp(c_hi, floor_nw, nb),
+            clamp(ceil(Int, 1.35 * nf), floor_nw, nb_headroom),
+            clamp(max(2 * nf + 8, 3 * nf), floor_nw, nb_headroom),
+            clamp(c_hi, floor_nw, max(floor_nw, nb - 2)),
         ]
         if spinful
             raw_m = [_round_even_up(w, nb) for w in raw_m]
