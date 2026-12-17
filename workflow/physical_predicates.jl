@@ -438,56 +438,49 @@ fits exponential tail |H(R)| ~ h_ref * exp(-||R|| / xi) across non-zero R vector
 continuous Nyquist k-mesh law N_{k,a} = ceil(c(tol, W) * xi / L_a) adapts smoothly to
 both localized insulators/defects and dispersive metals without any AO-size cutoffs.
 """
-function estimate_localization_radius(
-    H_R::AbstractDict,
-    lattice::AbstractMatrix{<:Real};
-    tol_eV::Float64=0.005,
-    default_xi::Float64=3.5,
-)::Float64
-    isempty(H_R) && return default_xi
-    lat_f = Matrix{Float64}(lattice)
-    h0 = 0.0
-    r_vals = Float64[]
-    h_vals = Float64[]
+function estimate_localization_radius(H_R::AbstractDict, lattice::AbstractMatrix{<:Real};
+    orb_pos::Union{Nothing,AbstractMatrix{<:Real}}=nothing, tol_eV::Float64=0.005, default_xi::Float64=3.5)::Float64
+  isempty(H_R) && return default_xi
+  lat_f = Matrix{Float64}(lattice)
+  if !isnothing(orb_pos) && size(orb_pos, 1) == 3
+    n_orb = size(orb_pos, 2); h_ref = 0.0; r_sig = 0.0; r_any = 0.0; h_any = 0.0
     for (R, M) in H_R
-        mv = 0.0
-        if M isa SparseMatrixCSC
-            nz = nonzeros(M)
-            @inbounds for v in nz
-                av = abs(v)
-                av > mv && (mv = av)
-            end
-        else
-            @inbounds for v in M
-                av = abs(v)
-                av > mv && (mv = av)
-            end
+      M isa SparseMatrixCSC || continue
+      dR = lat_f * Float64[R[1], R[2], R[3]]
+      rows = rowvals(M); vals = nonzeros(M); step = max(1, cld(nnz(M), 4000)); k = 0
+      @inbounds for j in 1:min(size(M, 2), n_orb)
+        xj = Float64(orb_pos[1, j]) + dR[1]; yj = Float64(orb_pos[2, j]) + dR[2]; zj = Float64(orb_pos[3, j]) + dR[3]
+        for ptr in nzrange(M, j)
+          (k += 1) % step == 0 || continue
+          i = rows[ptr]; i <= n_orb || continue
+          av = abs(vals[ptr]); av > h_ref && (h_ref = av)
+          d2 = (xj - Float64(orb_pos[1, i]))^2 + (yj - Float64(orb_pos[2, i]))^2 + (zj - Float64(orb_pos[3, i]))^2
+          d2 <= 1e-6 && continue
+          dist = sqrt(d2)
+          av >= tol_eV && dist > r_sig && (r_sig = dist)
+          dist > r_any && (r_any = dist; h_any = av)
         end
-        if R[1] == 0 && R[2] == 0 && R[3] == 0
-            h0 = mv
-        else
-            rn = norm(lat_f * Float64[R[1], R[2], R[3]])
-            if rn > 1e-6 && mv > 1e-9
-                push!(r_vals, rn)
-                push!(h_vals, mv)
-            end
-        end
+      end
     end
-    isempty(r_vals) && return default_xi
-    h_ref = max(h0, maximum(h_vals))
     h_ref <= 1e-9 && return default_xi
-    # Derive effective decay length from the farthest R with |H(R)| >= tol_eV (or log-slope fallback)
-    xi_est = default_xi
-    denom_tol = max(log(max(h_ref / max(tol_eV, 1e-5), exp(1.0))), 1.0)
-    sig_rs = [r_vals[i] for i in eachindex(r_vals) if h_vals[i] >= tol_eV]
-    if !isempty(sig_rs)
-        xi_est = maximum(sig_rs) / denom_tol
+    r_sig > 0.0 && return clamp(r_sig / max(log(max(h_ref / max(tol_eV, 1e-5), exp(1.0))), 1.0), 1.0, 12.0)
+    r_any > 0.0 && return clamp(r_any / max(log(max(h_ref / max(h_any, 1e-9), exp(1.0))), 1.0), 1.0, 12.0)
+    return default_xi
+  end
+  h0 = 0.0; rv = Float64[]; hv = Float64[]
+  for (R, M) in H_R
+    mv = M isa SparseMatrixCSC ? maximum(abs, nonzeros(M); init=0.0) : maximum(abs, M; init=0.0)
+    if R[1] == 0 && R[2] == 0 && R[3] == 0; h0 = mv
     else
-        # All inter-cell hoppings already below tol_eV (ultra-large supercell / localized limit)
-        i_max = argmax(h_vals)
-        xi_est = r_vals[i_max] / max(log(max(h_ref / max(h_vals[i_max], 1e-9), exp(1.0))), 1.0)
+      rn = norm(lat_f * Float64[R[1], R[2], R[3]])
+      rn > 1e-6 && mv > 1e-9 && (push!(rv, rn); push!(hv, mv))
     end
-    return clamp(xi_est, 1.5, 12.0)
+  end
+  isempty(rv) && return default_xi
+  h_ref = max(h0, maximum(hv)); h_ref <= 1e-9 && return default_xi
+  sig = [rv[i] for i in eachindex(rv) if hv[i] >= tol_eV]
+  xi = !isempty(sig) ? maximum(sig) / max(log(max(h_ref / max(tol_eV, 1e-5), exp(1.0))), 1.0) :
+    let im = argmax(hv); rv[im] / max(log(max(h_ref / max(hv[im], 1e-9), exp(1.0))), 1.0) end
+  return clamp(xi, 1.0, 12.0)
 end
-
 end # module PhysicalPredicates

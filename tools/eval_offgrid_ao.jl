@@ -116,21 +116,23 @@ function main()
                 hit = job.probe_eigenpair(eff_cache, k, solve_ef, nb, dense; trs=trs)
                 from_cache = hit in (:exact, :trs, :superset, :superset_trs)
                 job.cached_eigenpairs(eff_cache, k, solve_ef, nb, dense; trs=trs) do
-                    if !dense && trs && job._nf_is_trim_k(k)
+                    use_d = dense || (nb >= n_ao)
+                    if !use_d && trs && job._nf_is_trim_k(k)
                         H_r = job.bloch_sparse_real(d.H, k)
                         S_r = job.bloch_sparse_real(d.S, k)
                         job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool, inertia_out=inertia_ref)
                     else
-                        job.near_fermi(Hk, Sk, solve_ef, nb; dense=dense, sym_pool=sym_pool, inertia_out=inertia_ref)
+                        job.near_fermi(Hk, Sk, solve_ef, nb; dense=use_d, sym_pool=sym_pool, inertia_out=inertia_ref)
                     end
                 end
             else
-                if !dense && trs && job._nf_is_trim_k(k)
+                use_d = dense || (nb >= n_ao)
+                if !use_d && trs && job._nf_is_trim_k(k)
                     H_r = job.bloch_sparse_real(d.H, k)
                     S_r = job.bloch_sparse_real(d.S, k)
                     job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool, inertia_out=inertia_ref)
                 else
-                    job.near_fermi(Hk, Sk, solve_ef, nb; dense=dense, sym_pool=sym_pool, inertia_out=inertia_ref)
+                    job.near_fermi(Hk, Sk, solve_ef, nb; dense=use_d, sym_pool=sym_pool, inertia_out=inertia_ref)
                 end
             end
             dt = time() - t0

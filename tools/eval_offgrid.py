@@ -124,7 +124,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     if args.kmesh:
         kmesh = normalize_kmesh([int(x) for x in args.kmesh.replace("x", ",").split(",")])
     else:
-        km = report.get("kmesh") or report.get("parameters", {}).get("kmesh") or scdm_cfg.get("kmesh")
+        km = report.get("kmesh") or report.get("parameters", {}).get("kmesh") or report.get("defect_extract", {}).get("kmesh") or scdm_cfg.get("kmesh")
         if km is None:
             raise ValueError("Could not infer build kmesh; pass --kmesh nx,ny,nz")
         kmesh = normalize_kmesh(km)
