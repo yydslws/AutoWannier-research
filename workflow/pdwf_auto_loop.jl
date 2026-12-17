@@ -12,12 +12,14 @@ using LinearAlgebra
 using ..LCAOProjectability
 using ..UnsupervisedGate
 using ..OuterBufferPolicy
+using ..SubspacePolicy
 
 export run_inmemory_search!
 
 function _trial_cfg(base_cfg::AbstractDict, nw::Int, pmax::Float64, pmin::Float64,
                     sub_mode::String, win, use_ob::Bool, E_vec;
-                    screening_iters::Int=200, screening_seconds::Float64=25.0)
+                    screening_iters::Int=200, screening_seconds::Float64=25.0,
+                    split_plan=nothing)
     c = deepcopy(Dict{String,Any}(base_cfg))
     c["num_wann"] = nw
     c["init_method"] = "lcao_pdwf"
@@ -36,14 +38,17 @@ function _trial_cfg(base_cfg::AbstractDict, nw::Int, pmax::Float64, pmin::Float6
         c["subspace_opt_prox"] = 0.0
         c["subspace_opt_iters"] = screening_iters
         c["subspace_opt_seconds"] = screening_seconds
-    elseif sub_mode == "joint_manifold"
+    elseif sub_mode in ("split_joint_manifold", "joint_manifold")
         c["subspace_opt_optimizer"] = "lbfgs"
         c["subspace_opt_iters"] = screening_iters
         c["subspace_opt_seconds"] = screening_seconds
         c["subspace_opt_post_mlwf"] = true
         c["subspace_opt_post_mlwf_iters"] = min(screening_iters, 200)
         c["subspace_opt_post_mlwf_seconds"] = screening_seconds
-        if use_ob && !isnothing(win)
+        if sub_mode == "split_joint_manifold" && !isnothing(split_plan)
+            c["subspace_opt_split_nrv"] = split_plan.nrv
+            c["subspace_opt_split_nrc"] = split_plan.nrc
+        elseif sub_mode == "joint_manifold" && use_ob && !isnothing(win)
             c["subspace_opt_target_window_eV"] = [Float64(win[1]), Float64(win[2])]
             c["subspace_opt_ghost_weight"] = Float64(get(base_cfg, "subspace_opt_ghost_weight", 5.0))
             c["subspace_opt_ghost_guard_eV"] = Float64(get(base_cfg, "subspace_opt_ghost_guard_eV", 0.02))
@@ -76,10 +81,54 @@ function run_inmemory_search!(
     periodic_axes=nothing,
     is_metal::Bool=false,
     nw_init::Int=8,
+    global_offsets_fn::Union{Nothing,Function}=nothing,
     parse_shells_fn::Function,
     job_run_fn::Function,
 )
     t0 = time()
+    # Helper to slice data uniformly across all k-points by per-k index lists or shared UnitRange
+    function _slice_data_per_k(dat, keep_k::Vector{Vector{Int}}, offset_shift::Int=0)
+        K_sl = [typeof(kp)(kp.k_index, kp.n_neighbors,
+                    [typeof(nb)(nb.k_index, nb.b_vector, nb.weight, nb.overlap[keep_k[ik], keep_k[nb.k_index]])
+                     for nb in kp.neighbors])
+                for (ik, kp) in enumerate(dat.K)]
+        return merge(dat, (;
+            E=[dat.E[ik][keep_k[ik]] for ik in eachindex(dat.E)],
+            C=[dat.C[ik][:, keep_k[ik]] for ik in eachindex(dat.C)],
+            K=K_sl,
+            offset=dat.offset + offset_shift,
+        ))
+    end
+
+    # Single-side band-gap isolation (pure spectral geometry, zero material hardcoding):
+    # On a VBM-only valence-edge window (global gap >= 0.10 eV above whi) or CBM-only conduction-edge
+    # window (global gap >= 0.10 eV below wlo), exclude opposite-side bands across the fundamental gap
+    # whenever the same-side pool already covers nw_init with buffer headroom (prevents cross-gap ghosts!).
+    if !isnothing(win)
+        wlo_g, whi_g = Float64(win[1]), Float64(win[2])
+        gap_thr = 0.10
+        hi_gapped = all(e -> !any(x -> whi_g < x < whi_g + gap_thr, e), data.E) &&
+                    any(e -> any(x -> x >= whi_g + gap_thr, e), data.E)
+        lo_gapped = all(e -> !any(x -> wlo_g - gap_thr < x < wlo_g, e), data.E) &&
+                    any(e -> any(x -> x <= wlo_g - gap_thr, e), data.E)
+        if hi_gapped && !lo_gapped
+            val_cnts = [count(x -> x <= whi_g + 0.05, e) for e in data.E]
+            n_val = minimum(val_cnts)
+            if n_val >= max(nw_init + 4, ceil(Int, 1.15 * nw_init), 8) && n_val < length(data.E[1])
+                keep_v = [collect((val_cnts[ik] - n_val + 1):val_cnts[ik]) for ik in eachindex(data.E)]
+                data = _slice_data_per_k(data, keep_v, val_cnts[1] - n_val)
+                @info "PDWFAutoLoop isolated VBM valence-only pool ($n_val bands <= $(round(whi_g+0.05; digits=3)) eV; excluded conduction bands across gap)"
+            end
+        elseif lo_gapped && !hi_gapped
+            cond_ids = [findall(x -> x >= wlo_g - 0.05, e) for e in data.E]
+            n_cond = minimum(length, cond_ids)
+            if n_cond >= max(nw_init + 4, ceil(Int, 1.15 * nw_init), 8) && n_cond < length(data.E[1])
+                keep_c = [cond_ids[ik][1:n_cond] for ik in eachindex(data.E)]
+                data = _slice_data_per_k(data, keep_c, first(cond_ids[1]) - 1)
+                @info "PDWFAutoLoop isolated CBM conduction-only pool ($n_cond bands >= $(round(wlo_g-0.05; digits=3)) eV; excluded valence bands across gap)"
+            end
+        end
+    end
     # On full-dense cells (nb_avail >> nw), trim extreme deep-core / high-virtual states outside
     # a generous outer envelope around win so disentanglement cannot mix -20 eV and +40 eV states.
     if !isnothing(win) && length(data.E[1]) > max(4 * max(nw_init, 32), 180)
@@ -110,6 +159,15 @@ function run_inmemory_search!(
     nb_avail = length(data.E[1])
     n_atoms = length(d.counts)
     lat_mat = Matrix{Float64}(2π * inv(Matrix{Float64}(d.B))')
+    global_offsets = if !isnothing(global_offsets_fn)
+        try
+            global_offsets_fn(data)
+        catch
+            nothing
+        end
+    else
+        nothing
+    end
 
     # 1. Precompute S(k) C(k) ONCE in RAM + sparse shell ranking (zero dense S^{1/2})
     SC = LCAOProjectability.precompute_SC(data.S, data.C)
@@ -201,8 +259,23 @@ function run_inmemory_search!(
                 continue
             end
 
+            # Resolve Index-Consistent Split Pooling (ICS) when global band offsets are known:
+            # eliminates Rayleigh-quotient ghosts on metals, alloys, and wide near-Ef windows.
+            ics_plan = nothing
+            if cls.frozen_min < nw_try && nw_try < nb_avail && !isnothing(global_offsets) && all(!isempty, cls.frozen)
+                _, _, ics_plan = SubspacePolicy.resolve_subspace_opt_mode(
+                    "split_joint_manifold", data.E, win, nothing, ef;
+                    target_local_ids=cls.frozen, global_offsets=global_offsets, nw=nw_try
+                )
+            end
             # If all nw directions are already frozen across every k, no subspace opt needed
-            modes_here = (cls.frozen_min == nw_try) ? String["none"] : sub_modes
+            modes_here = if cls.frozen_min == nw_try
+                String["none"]
+            elseif !isnothing(ics_plan)
+                unique(vcat(String["split_joint_manifold"], sub_modes))
+            else
+                sub_modes
+            end
             for sm in modes_here
                 (time() - t0) > max_total_secs && !isnothing(best) && break
                 sig = (cls.frozen, cls.outer, sm)
@@ -211,7 +284,8 @@ function run_inmemory_search!(
 
                 trial_idx += 1
                 cfg_t = _trial_cfg(base_cfg, nw_try, pmax, pmin, sm, win, entangled, data.E;
-                                   screening_iters=screen_iters, screening_seconds=screen_secs)
+                                   screening_iters=screen_iters, screening_seconds=screen_secs,
+                                   split_plan=(sm == "split_joint_manifold" ? ics_plan : nothing))
                 t_tr = time()
                 stats = try
                     job_run_fn(cfg_t, data, init, cls; in_memory=true)
