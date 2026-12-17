@@ -1735,7 +1735,11 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
             isempty(votes) && return nothing, "unavailable"
             modes = unique(votes)
             freq = [count(==(v), votes) for v in modes]
-            count(==(maximum(freq)), freq) == 1 || return nothing, "tied"
+            if count(==(maximum(freq)), freq) != 1
+                occ_tie = round(Int, sum(votes) / length(votes))
+                @warn "Occupation vote tied across k-points (modes=$(modes)); using mean occ=$(occ_tie) for partially filled manifold."
+                return occ_tie, "Ef count mean (tied)"
+            end
             return modes[argmax(freq)], "Ef count mode"
         else
             occ_info = resolve_electron_occupation(electrons, spin, isspinful)
