@@ -56,7 +56,8 @@ function recommend_buffered_nb(nw_init::Int, n_ao::Int, n_atoms::Int;
     avail_gb = max(0.5, 0.15 * max(1.0, ram_budget_gb - lu_gb))
     bytes_per_band = max(1.0, 32.0 * Float64(n_ao) * Float64(max(1, nk)))
     ram_cap = max(nw0 + min_extra, floor(Int, (avail_gb * (1024.0^3)) / bytes_per_band))
-    hard_cap = min(max(1, n_ao - 2), ram_cap)
+    krylov_cap = max(nw0 + min_extra, min(256, max(nw0, floor(Int, 0.25 * n_ao))))
+    hard_cap = min(max(1, n_ao - 2), ram_cap, krylov_cap)
     return clamp(req, min(nw0, n_ao), max(1, hard_cap))
 end
 

@@ -71,7 +71,10 @@ function recommend_shell_nw_ladder(shell_info, nw_init::Int, nb_avail::Int, n_at
   end
   sort!(tiers)
   length(tiers) > max_tiers && (tiers = vcat(tiers[1:(max_tiers - 1)], tiers[end]))
-  tgt = c_dim_p > 0 ? c_dim_p : (r_svd > 0 ? rp(max(r_svd, nw0)) : (let f = filter(>=(nw0), shell_dims); isempty(f) ? nw0 : first(f) end))
+  c_cap = min(256, max(4 * nw0, 2 * r_svd + 16))
+  c_use = (c_dim_p > 0 && c_dim_p <= c_cap) ? c_dim_p : 0
+  s_use = let f = filter(d -> nw0 <= d <= c_cap, shell_dims); isempty(f) ? 0 : first(f) end
+  tgt = c_use > 0 ? c_use : (r_svd > 0 ? min(256, rp(max(r_svd, nw0))) : (s_use > 0 ? s_use : nw0))
   return (; tiers, target_nw=tgt, metal_target_nw=tgt, svd_rank=r_svd, svd_eff_rank=r_eff,
           min_shell_p=min_p, needs_nb_expand=(tgt > nb_avail))
 end
