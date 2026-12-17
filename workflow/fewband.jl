@@ -3716,10 +3716,34 @@ function build(pre_in, out, cli, report, state)
                                d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful;
                                prepared=data_t, lcao_init=bundle, in_memory=in_memory)
             end
+            function _lcao_global_offsets(data_o)
+                if length(data_o.E[1]) == d.n
+                    return fill(Int(data_o.offset), length(data_o.E))
+                end
+                # If full-dense data was trimmed by PDWFAutoLoop (data_o.offset > 0 with dense backend), offset is exact!
+                if cfg["eigensolver"] == "dense_interior"
+                    return fill(Int(data_o.offset), length(data_o.E))
+                end
+                allow_fresh = (String(get(cfg, "solver_precision", "fp64")) == "fp64") && (d.n <= 50_000)
+                offs = Vector{Int}(undef, length(data_o.E))
+                for ik in eachindex(data_o.E)
+                    ek = data_o.E[ik]
+                    piv = WindowBracket.interior_inertia_pivot(ek, ef)
+                    piv_use = isnothing(piv) ? Float64(ef) : Float64(piv)
+                    k_vec = data_o.ks[:, ik]
+                    n_bel = job.cached_inertia(directory, k_vec, piv_use; trs=trs) do
+                        allow_fresh || error("skip fresh FP64 inertia on d.n=$(d.n)")
+                        occupied_below(job.bloch_sparse(d.H, k_vec), data_o.S[ik], piv_use)
+                    end
+                    offs[ik] = Int(n_bel) - count(<(piv_use), ek)
+                end
+                return offs
+            end
             loop_res = PDWFAutoLoop.run_inmemory_search!(
                 pre, d, cfg, data, Int.(mesh), ef, win, tgt_local_loop, opts;
                 isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=is_metal_loop,
-                nw_init=nw_start_loop, parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
+                nw_init=nw_start_loop, global_offsets_fn=_lcao_global_offsets,
+                parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
             )
             # Optional single controlled metal eigenpool expansion if gate failed & metal shell >= 0.75*N_atom exceeds initial nb
             if !loop_res.gate_passed && is_metal_loop && Bool(loop_res.shell_summary["needs_nb_expand"]) && d.n <= 25_000
@@ -3737,6 +3761,7 @@ function build(pre_in, out, cli, report, state)
                         pre, d, cfg, data_exp, Int.(mesh), ef, win, nothing, opts;
                         isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=true,
                         nw_init=Int(loop_res.shell_summary["metal_target_nw"]),
+                        global_offsets_fn=_lcao_global_offsets,
                         parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
                     )
                     if UnsupervisedGate.is_better_gate(loop_exp.best.gate, loop_res.best.gate)
