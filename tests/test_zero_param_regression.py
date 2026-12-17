@@ -1,0 +1,91 @@
+"""CI regression lock for the frozen 38-system zero-parameter `--target auto` benchmark suite."""
+from __future__ import annotations
+
+import csv
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST_PATH = ROOT / "tests" / "data" / "blind_38_manifest.json"
+RESULTS_CSV = ROOT / "docs" / "data" / "results.csv"
+RUNNER_PATH = ROOT / "tools" / "run_blind_38_regression.py"
+
+
+def _load_runner():
+    spec = importlib.util.spec_from_file_location("run_blind_38_regression", RUNNER_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ZeroParamBlind38RegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        with RESULTS_CSV.open(encoding="utf-8") as _f:
+            cls.csv_rows = list(csv.DictReader(_f))
+        cls.runner = _load_runner()
+
+    def test_manifest_freezes_all_38_results_csv_systems_1_to_1(self):
+        self.assertEqual(self.manifest["system_count"], 38)
+        self.assertEqual(len(self.manifest["systems"]), 38)
+        self.assertEqual(len(self.csv_rows), 38)
+
+        m_names = [e["system"] for e in self.manifest["systems"]]
+        c_names = [r["system"] for r in self.csv_rows]
+        self.assertEqual(m_names, c_names, "Frozen 38 manifest must match docs/data/results.csv 1-to-1")
+
+        for entry, row in zip(self.manifest["systems"], self.csv_rows):
+            self.assertEqual(entry["n_atoms"], int(row["n_atoms"]), entry["system"])
+            self.assertEqual(entry["ao_dim"], int(row["ao_dim"]), entry["system"])
+            self.assertTrue(entry["deeph_dir"], f"Missing deeph_dir for {entry['system']}")
+
+    def test_all_38_commands_use_identical_zero_param_target_auto_flags(self):
+        flag_signatures = set()
+        for entry in self.manifest["systems"]:
+            out_dir = Path("/tmp/blind38") / entry["system"]
+            cmd = self.runner.build_blind_command(entry, out_dir)
+            self.runner.validate_command_zero_param(cmd)
+            # Strip executable, project, script, deeph_dir, out_dir -> remaining flags must be identical across all 38!
+            flags_only = tuple(cmd[5:])
+            flag_signatures.add(flags_only)
+
+        self.assertEqual(
+            len(flag_signatures),
+            1,
+            f"All 38 blind regression commands MUST share one identical flag set; got {len(flag_signatures)}",
+        )
+
+    def test_validator_rejects_any_manual_per_system_override(self):
+        entry = self.manifest["systems"][0]
+        base = self.runner.build_blind_command(entry, "/tmp/blind38/test")
+        # Must reject manual --target window:... or count:...
+        bad_target = list(base)
+        bad_target[bad_target.index("--target") + 1] = "window:-0.5:0.5"
+        with self.assertRaises(ValueError):
+            self.runner.validate_command_zero_param(bad_target)
+
+        # Must reject every forbidden tuning flag
+        for flag in self.runner.FORBIDDEN_FLAGS:
+            with self.assertRaises(ValueError, msg=f"Should reject {flag}"):
+                self.runner.validate_command_zero_param(base + [flag, "16"])
+
+    def test_new_modules_under_precommit_size_limit(self):
+        limit = 20_480
+        for rel in (
+            "workflow/lcao_projectability.jl",
+            "workflow/unsupervised_gate.jl",
+            "workflow/pdwf_auto_loop.jl",
+            "tools/run_blind_38_regression.py",
+            "tests/test_zero_param_regression.py",
+        ):
+            p = ROOT / rel
+            self.assertTrue(p.is_file(), f"Missing {rel}")
+            self.assertLessEqual(p.stat().st_size, limit, f"{rel} exceeds {limit} B pre-commit hook")
+
+
+if __name__ == "__main__":
+    unittest.main()

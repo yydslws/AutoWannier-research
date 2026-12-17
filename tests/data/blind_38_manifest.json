@@ -1,0 +1,750 @@
+{
+  "schema_version": 1,
+  "policy": "zero_param_blind_38_regression",
+  "frozen_from": "docs/data/results.csv",
+  "system_count": 38,
+  "required_unified_flags": [
+    "--mode",
+    "auto",
+    "--target",
+    "auto",
+    "--validation-mode",
+    "unsupervised",
+    "--pdwf-auto-loop"
+  ],
+  "forbidden_per_system_flags": [
+    "--num-wann",
+    "--num-band",
+    "--kmesh",
+    "--scdm-mu",
+    "--scdm-sigma",
+    "--subspace-opt-mode",
+    "--subspace-opt-iters",
+    "--frozen-margin",
+    "--config"
+  ],
+  "systems": [
+    {
+      "index": 1,
+      "system": "TBG76",
+      "category": "2D_moire",
+      "n_atoms": 76,
+      "ao_dim": 988,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/runs-abc-1213/job3-b-large/inputs/dft/group/TBG76",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/runs-abc-1213/job3-b-large/aw-umm-TBG76",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 40,
+        "rms_mev": 2.0953,
+        "p95_mev": 3.6358,
+        "max_mev": 10.4799,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [151..154]"
+      }
+    },
+    {
+      "index": 2,
+      "system": "TBG148",
+      "category": "2D_moire",
+      "n_atoms": 148,
+      "ao_dim": 1924,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/inputs/dft/group/TBG148_UMM",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/models/TBG148_UMM",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 48,
+        "rms_mev": 1.3593,
+        "p95_mev": 2.8582,
+        "max_mev": 4.345,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [295..298]"
+      }
+    },
+    {
+      "index": 3,
+      "system": "tMoS2_7p34",
+      "category": "2D_moire",
+      "n_atoms": 366,
+      "ao_dim": 5490,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/tMoS2_7p34",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/models/tMoS2_7p34",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 6.4775,
+        "p95_mev": 14.2766,
+        "max_mev": 26.0216,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "12 bands [1585..1596]"
+      }
+    },
+    {
+      "index": 4,
+      "system": "tMoS2_5p09",
+      "category": "2D_moire",
+      "n_atoms": 762,
+      "ao_dim": 11430,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/tMoS2_5p09",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/models/tMoS2_5p09_vonly",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 24,
+        "rms_mev": 9.3798,
+        "p95_mev": 21.7399,
+        "max_mev": 25.6922,
+        "spurious_bands": 1,
+        "missing_bands": 0,
+        "target_bands": "2-3 bands [-0.550,-0.380] eV"
+      }
+    },
+    {
+      "index": 5,
+      "system": "Gr_hBN_3p50",
+      "category": "2D_moire",
+      "n_atoms": 1022,
+      "ao_dim": 13286,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/Gr_hBN_3p50",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/models/Gr_hBN_3p50",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 32,
+        "rms_mev": 2.2601,
+        "p95_mev": 4.9959,
+        "max_mev": 9.8591,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "8 bands [2041..2048]"
+      }
+    },
+    {
+      "index": 6,
+      "system": "TBG1084",
+      "category": "2D_moire",
+      "n_atoms": 1084,
+      "ao_dim": 14092,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/deeph_10k_e2e/tbg1084_fresh/inputs/dft/TBG1084",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/deeph_10k_e2e/tbg1084_fresh/model",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 32,
+        "rms_mev": 0.2864,
+        "p95_mev": 0.5288,
+        "max_mev": 0.672,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [2167..2170]"
+      }
+    },
+    {
+      "index": 7,
+      "system": "TBG1084_relaxed",
+      "category": "2D_moire",
+      "n_atoms": 1084,
+      "ao_dim": 14092,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/p1_umm/inputs/dft/group/TBG1084_relaxed",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/p1_models/TBG1084_relaxed",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 32,
+        "rms_mev": 0.3227,
+        "p95_mev": 0.6163,
+        "max_mev": 0.8209,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [2167..2170]"
+      }
+    },
+    {
+      "index": 8,
+      "system": "tMoS2_3p89",
+      "category": "2D_moire",
+      "n_atoms": 1302,
+      "ao_dim": 19530,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/tMoS2_3p89",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/models/tMoS2_3p89_vonly",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 24,
+        "rms_mev": 0.3827,
+        "p95_mev": 0.818,
+        "max_mev": 1.2089,
+        "spurious_bands": 1,
+        "missing_bands": 0,
+        "target_bands": "3-5 bands [-0.540,-0.380] eV"
+      }
+    },
+    {
+      "index": 9,
+      "system": "tMoS2_3p89_relaxed",
+      "category": "2D_moire",
+      "n_atoms": 1302,
+      "ao_dim": 19530,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/tMoS2_3p89_relaxed/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster_2d_closeout_20261215/models/tMoS2_3p89_relaxed",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 3.331,
+        "p95_mev": 8.0412,
+        "max_mev": 12.5249,
+        "spurious_bands": 1,
+        "missing_bands": 1,
+        "target_bands": "3-4 bands [-0.630,-0.350] eV"
+      }
+    },
+    {
+      "index": 10,
+      "system": "tMoS2_2p88",
+      "category": "2D_moire",
+      "n_atoms": 2382,
+      "ao_dim": 35730,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/tMoS2_2p88/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/models/tMoS2_2p88",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 1.3445,
+        "p95_mev": 3.1965,
+        "max_mev": 4.4359,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "6-7 bands [-0.570,-0.420] eV"
+      }
+    },
+    {
+      "index": 11,
+      "system": "TBG3676",
+      "category": "2D_moire",
+      "n_atoms": 3676,
+      "ao_dim": 47788,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/autowannier-data/pz2-1207/stitch/halo18",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/tbg3676_6x6_run/out",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 40,
+        "rms_mev": 0.0697,
+        "p95_mev": 0.142,
+        "max_mev": 0.1578,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [7351..7354]"
+      }
+    },
+    {
+      "index": 12,
+      "system": "TBG3676_relaxed",
+      "category": "2D_moire",
+      "n_atoms": 3676,
+      "ao_dim": 47788,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/tbg3676_rel_tiled/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/p1_models/TBG3676_relaxed",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 40,
+        "rms_mev": 0.0776,
+        "p95_mev": 0.1551,
+        "max_mev": 0.2116,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [7351..7354]"
+      }
+    },
+    {
+      "index": 13,
+      "system": "tMoS2_2p28",
+      "category": "2D_moire",
+      "n_atoms": 3786,
+      "ao_dim": 56790,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/tMoS2_2p28/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/team_bench_20261217/runs/tMoS2_2p28_ob",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 24,
+        "rms_mev": 0.7817,
+        "p95_mev": 1.7219,
+        "max_mev": 2.7793,
+        "spurious_bands": 0,
+        "missing_bands": 2,
+        "target_bands": "7-9 bands [-0.570,-0.400] eV"
+      }
+    },
+    {
+      "index": 14,
+      "system": "tMoS2_2p00",
+      "category": "2D_moire",
+      "n_atoms": 4902,
+      "ao_dim": 73530,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/tMoS2_2p00/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/team_bench_20261217/runs/tMoS2_2p00_ob",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 1.1377,
+        "p95_mev": 2.5184,
+        "max_mev": 3.2125,
+        "spurious_bands": 0,
+        "missing_bands": 6,
+        "target_bands": "7-8 bands [-0.560,-0.430] eV"
+      }
+    },
+    {
+      "index": 15,
+      "system": "TBG11164",
+      "category": "2D_moire",
+      "n_atoms": 11164,
+      "ao_dim": 145132,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/autowannier-data/diagA-1207/stitch-v2/halo18",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/deep_opt_wave3_20261214/audit_s1/runs/wave3_fixed_tbg11164_sf_split",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 32,
+        "rms_mev": 0.5305,
+        "p95_mev": 0.8664,
+        "max_mev": 4.2381,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "16 bands [22323..22338]"
+      }
+    },
+    {
+      "index": 16,
+      "system": "MoS2_8x8_Vs",
+      "category": "2D_defect",
+      "n_atoms": 191,
+      "ao_dim": 2867,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/inputs/dft/group/MoS2_8x8_Vs",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/models/MoS2_8x8_Vs",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 0.8693,
+        "p95_mev": 2.1575,
+        "max_mev": 3.2369,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [828..831]"
+      }
+    },
+    {
+      "index": 17,
+      "system": "hBN_10x10_Vb",
+      "category": "2D_defect",
+      "n_atoms": 199,
+      "ao_dim": 2587,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/inputs/dft/group/hBN_10x10_Vb",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/models/hBN_10x10_Vb",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 0.5465,
+        "p95_mev": 1.3377,
+        "max_mev": 1.678,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "5 bands [396..400]"
+      }
+    },
+    {
+      "index": 18,
+      "system": "MoS2_58x58_VS",
+      "category": "2D_defect",
+      "n_atoms": 10091,
+      "ao_dim": 151367,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/MoS2_58x58_VS/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster_2d_closeout_20261215/models/MoS2_58x58_VS_3W",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 3,
+        "rms_mev": 0.0,
+        "p95_mev": 0.0,
+        "max_mev": 0.0,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [-0.820,+0.480] eV"
+      }
+    },
+    {
+      "index": 19,
+      "system": "hBN_72x72_Vb_5x5",
+      "category": "2D_defect",
+      "n_atoms": 10367,
+      "ao_dim": 134771,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/hbn72_5x5/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/team_bench_20261217/runs/hBN_72x72_Vb_5x5_cold",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 12,
+        "rms_mev": 0.0008,
+        "p95_mev": 0.0023,
+        "max_mev": 0.0026,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [20733..20736]"
+      }
+    },
+    {
+      "index": 20,
+      "system": "GaP_4x4x4",
+      "category": "3D_semiconductor",
+      "n_atoms": 128,
+      "ao_dim": 2048,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/inputs/dft/group/GaP_4x4x4",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/metal_missing_diag_20261216/models/GaP4_k5_auto",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 32,
+        "rms_mev": 2.9581,
+        "p95_mev": 5.0841,
+        "max_mev": 5.8939,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "1-5 bands [-1.100,-0.650] eV"
+      }
+    },
+    {
+      "index": 21,
+      "system": "GaP_4x4x4_Vp",
+      "category": "3D_defect",
+      "n_atoms": 127,
+      "ao_dim": 2035,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/inputs_gap_vp/dft/group/GaP_4x4x4_Vp",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/umm_large_supercells/models/GaP_4x4x4_Vp",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 8,
+        "rms_mev": 9.472,
+        "p95_mev": 19.3431,
+        "max_mev": 22.8057,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [-0.250,+0.710] eV"
+      }
+    },
+    {
+      "index": 22,
+      "system": "3CSiC_4x4x4_VSi",
+      "category": "3D_defect",
+      "n_atoms": 511,
+      "ao_dim": 6643,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/p1_umm/inputs/dft/group/3CSiC_4x4x4_VSi",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/p1_models/3CSiC_4x4x4_VSi",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 6,
+        "rms_mev": 0.0889,
+        "p95_mev": 0.1836,
+        "max_mev": 0.2358,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [-0.352,+0.298] eV"
+      }
+    },
+    {
+      "index": 23,
+      "system": "Diamond_4x4x4_NV",
+      "category": "3D_defect",
+      "n_atoms": 511,
+      "ao_dim": 6643,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/Diamond_4x4x4_NV",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/models/Diamond_4x4x4_NV",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 1.3029,
+        "p95_mev": 3.0185,
+        "max_mev": 3.1763,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [-2.000,-0.300] eV"
+      }
+    },
+    {
+      "index": 24,
+      "system": "GaAs_4x4x4_VAs",
+      "category": "3D_defect",
+      "n_atoms": 511,
+      "ao_dim": 9709,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/GaAs_4x4x4_VAs",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/p1_models/GaAs_4x4x4_VAs_clean",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 8,
+        "rms_mev": 5.1182,
+        "p95_mev": 9.1683,
+        "max_mev": 19.6043,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3-4 bands [-0.286,+0.164] eV"
+      }
+    },
+    {
+      "index": 25,
+      "system": "Si_4x4x4_VSi",
+      "category": "3D_defect",
+      "n_atoms": 511,
+      "ao_dim": 6643,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/Si_4x4x4_VSi",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/models/Si_4x4x4_VSi_t2win",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 6,
+        "rms_mev": 0.1418,
+        "p95_mev": 0.2396,
+        "max_mev": 0.4861,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [-0.314,+0.106] eV"
+      }
+    },
+    {
+      "index": 26,
+      "system": "Si_6x6x6_VSi",
+      "category": "3D_defect",
+      "n_atoms": 1727,
+      "ao_dim": 22451,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/Si_6x6x6_VSi/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/models/Si_6x6x6_VSi_t2win",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 6,
+        "rms_mev": 0.0475,
+        "p95_mev": 0.1049,
+        "max_mev": 0.1312,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [-0.068,+0.082] eV"
+      }
+    },
+    {
+      "index": 27,
+      "system": "Cu_4x4x4_Ni",
+      "category": "3D_metal",
+      "n_atoms": 256,
+      "ao_dim": 3584,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/Cu_4x4x4_Ni",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/metal_missing_diag_20261216/models/Cu4_ics_nf_nw192",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 192,
+        "rms_mev": 8.5859,
+        "p95_mev": 17.9483,
+        "max_mev": 29.9485,
+        "spurious_bands": 0,
+        "missing_bands": 4,
+        "target_bands": "12-20 bands [-0.250,+0.250] eV"
+      }
+    },
+    {
+      "index": 28,
+      "system": "Al_5x5x5_VAl",
+      "category": "3D_metal",
+      "n_atoms": 499,
+      "ao_dim": 6487,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/multi_system_campaign_20261215/inputs/dft/group/Al_5x5x5_VAl",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/metal_missing_diag_20261216/models/Al5_ics",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 112,
+        "rms_mev": 17.5987,
+        "p95_mev": 37.8487,
+        "max_mev": 68.3443,
+        "spurious_bands": 14,
+        "missing_bands": 29,
+        "target_bands": "33-58 bands [-0.200,+0.200] eV"
+      }
+    },
+    {
+      "index": 29,
+      "system": "Cu_6x6x6_Ni",
+      "category": "3D_metal",
+      "n_atoms": 864,
+      "ao_dim": 12096,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/umm_batches/solo_Cu_6x6x6_Ni/inputs/dft/group/Cu_6x6x6_Ni",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/metal_missing_diag_20261216/models/Cu6_ics",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 128,
+        "rms_mev": 17.8986,
+        "p95_mev": 37.7445,
+        "max_mev": 100.5184,
+        "spurious_bands": 0,
+        "missing_bands": 76,
+        "target_bands": "42-64 bands [-0.200,+0.200] eV"
+      }
+    },
+    {
+      "index": 30,
+      "system": "Cu_7x7x7_Ni",
+      "category": "3D_metal",
+      "n_atoms": 1372,
+      "ao_dim": 19208,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/Cu_7x7x7_Ni/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/metal_missing_diag_20261216/models/Cu7_ics",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 192,
+        "rms_mev": 9.1457,
+        "p95_mev": 20.3122,
+        "max_mev": 50.4042,
+        "spurious_bands": 0,
+        "missing_bands": 90,
+        "target_bands": "69-94 bands [-0.200,+0.200] eV"
+      }
+    },
+    {
+      "index": 31,
+      "system": "Si_8x8x8_VSi",
+      "category": "3D_defect",
+      "n_atoms": 4095,
+      "ao_dim": 53235,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/frontier_campaign_20261215/tiled_safe/Si_8x8x8_VSi/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/models/Si_8x8x8_VSi_t2c",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 6,
+        "rms_mev": 0.1529,
+        "p95_mev": 0.289,
+        "max_mev": 0.3262,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [8190..8192]"
+      }
+    },
+    {
+      "index": 32,
+      "system": "MoS2_MoSe2_3p91",
+      "category": "2D_heterobilayer",
+      "n_atoms": 840,
+      "ao_dim": 14196,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_diversity/umm_het/inputs/dft/group/MoS2_MoSe2_3p91",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_diversity/models/MoS2_MoSe2_3p91",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 0.7744,
+        "p95_mev": 1.5083,
+        "max_mev": 2.8411,
+        "spurious_bands": 1,
+        "missing_bands": 3,
+        "target_bands": "6-7 bands [+0.578,+0.638] eV"
+      }
+    },
+    {
+      "index": 33,
+      "system": "Gr_GB_21p79",
+      "category": "2D_grain_boundary",
+      "n_atoms": 252,
+      "ao_dim": 3276,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_diversity/umm_small/inputs/dft/group/Gr_GB_21p79",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_diversity/models/Gr_GB_21p79_v2",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 40,
+        "rms_mev": 2.2821,
+        "p95_mev": 5.1441,
+        "max_mev": 6.6353,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "2-4 bands [-0.401,+0.399] eV"
+      }
+    },
+    {
+      "index": 34,
+      "system": "aSi_216",
+      "category": "3D_amorphous",
+      "n_atoms": 216,
+      "ao_dim": 2808,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_diversity/umm_small/inputs/dft/group/aSi_216",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_diversity/models/aSi_216_v2",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 32,
+        "rms_mev": 13.0295,
+        "p95_mev": 25.5868,
+        "max_mev": 58.2394,
+        "spurious_bands": 4,
+        "missing_bands": 2,
+        "target_bands": "9-12 bands [-0.157,+0.163] eV"
+      }
+    },
+    {
+      "index": 35,
+      "system": "SiGe_4x4x4",
+      "category": "3D_alloy",
+      "n_atoms": 512,
+      "ao_dim": 8192,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_diversity/umm_sige/inputs/dft/group/SiGe_4x4x4",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/metal_missing_diag_20261216/models/SiGe4_ics",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 48,
+        "rms_mev": 7.952,
+        "p95_mev": 11.8677,
+        "max_mev": 33.8804,
+        "spurious_bands": 2,
+        "missing_bands": 1,
+        "target_bands": "1-4 bands [-0.497,-0.147] eV"
+      }
+    },
+    {
+      "index": 36,
+      "system": "tMoSe2_3p89",
+      "category": "2D_moire",
+      "n_atoms": 1302,
+      "ao_dim": 24738,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/p1_umm/inputs/dft/group/tMoSe2_3p89",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/wave2_tmose2_fast/model",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 12,
+        "rms_mev": 0.189,
+        "p95_mev": 0.4259,
+        "max_mev": 0.5007,
+        "spurious_bands": 0,
+        "missing_bands": 2,
+        "target_bands": "3-4 bands [-0.603,-0.463] eV"
+      }
+    },
+    {
+      "index": 37,
+      "system": "Si_11x11x11_VSi",
+      "category": "3D_defect",
+      "n_atoms": 10647,
+      "ao_dim": 138411,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/si11_real_umm/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/cluster3d_closeout_20261215/si11_real_umm/models/Si_11x11x11_VSi_fp32",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 3,
+        "rms_mev": 0.011,
+        "p95_mev": 0.0222,
+        "max_mev": 0.024,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "3 bands [-0.095,+0.065] eV"
+      }
+    },
+    {
+      "index": 38,
+      "system": "TBG11164_relaxed",
+      "category": "2D_moire",
+      "n_atoms": 11164,
+      "ao_dim": 145132,
+      "deeph_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/tbg11164_relaxed/assembled",
+      "baseline_data_dir": "/home/public/dftcourse3/liwensheng/group-meeting-20261213/ext_campaign_20261215/tbg11164_relaxed/models/TBG11164_relaxed",
+      "baseline_ao_ref": null,
+      "baseline": {
+        "wannier_dim": 16,
+        "rms_mev": 0.0509,
+        "p95_mev": 0.1063,
+        "max_mev": 0.1838,
+        "spurious_bands": 0,
+        "missing_bands": 0,
+        "target_bands": "4 bands [-0.023,+0.034] eV"
+      }
+    }
+  ]
+}
