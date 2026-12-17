@@ -308,9 +308,12 @@ function run_inmemory_search!(
                     continue
                 end
                 U_fin = stats["U_final"]
+                p_2d_cnt = !isnothing(periodic_axes) ? count(Bool, periodic_axes) : count(>(1), mesh)
+                L_per_m = [norm(@view(lat_mat[:, ax])) for ax in 1:3 if Int(mesh[ax]) > 1 && (isnothing(periodic_axes) || Bool(periodic_axes[ax]))]
+                is_moire_g = (p_2d_cnt == 2) && !isempty(L_per_m) && (sum(L_per_m) / length(L_per_m) > 10.0) && !shell_info.is_localized
                 gate = UnsupervisedGate.evaluate_gate(
                     U_fin, data, mesh, lat_mat, win, ef;
-                    periodic_axes=periodic_axes, target_local_ids=tgt_ids_k
+                    periodic_axes=periodic_axes, target_local_ids=tgt_ids_k, is_moire=is_moire_g
                 )
                 dt = round(time() - t_tr; digits=3)
 

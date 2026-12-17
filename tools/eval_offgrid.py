@@ -286,6 +286,14 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
         target_window_eV=target_window_eV,
         ao_full_list=ao_full,
     )
+    spread_per_w = None
+    if isinstance(report.get("spread_mean"), (int, float)):
+        spread_per_w = round(float(report["spread_mean"]), 4)
+    elif isinstance((report.get("unsupervised_gate") or {}).get("spread", {}).get("omega_per_w"), (int, float)):
+        spread_per_w = round(float(report["unsupervised_gate"]["spread"]["omega_per_w"]), 4)
+    elif isinstance(report.get("Omega"), (int, float)) and nw:
+        spread_per_w = round(float(report["Omega"]) / float(nw), 4)
+    metrics["spread_per_wann_ang2"] = spread_per_w
 
     ao_dim = (
         args.ao_dim
@@ -409,7 +417,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print(
         f"[eval_offgrid] {meta['system']} | ao={meta['ao_dim']} -> nw={meta['wannier_dim']} "
         f"({meta['compression_ratio']}x) | n_offgrid_k={m['n_offgrid_k']} | "
-        f"RMS={m['rms_mev']} P95={m['p95_mev']} Max={m['max_mev']} meV | "
+        f"RMS={m['rms_mev']} eta_win={m.get('eta_win_mev')} P95={m['p95_mev']} Max={m['max_mev']} meV | Omega/NW={m.get('spread_per_wann_ang2')} A^2 | "
         f"spurious={m['spurious_bands']} missing={m['missing_bands']} | "
         f"BW={m['target_bandwidth_ev']} eV | ao/k={('N/A' if t['ao_time_per_k_s'] is None else f"{t['ao_time_per_k_s']}s")} interp/k={t['interp_time_per_k_s']}s"
     )

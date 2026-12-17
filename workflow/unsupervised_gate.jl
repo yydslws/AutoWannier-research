@@ -70,7 +70,7 @@ Exact Marzari-Vanderbilt spread decomposition (Omega_I, Omega_D, Omega_OD, Omega
 cross-k overlap minimum singular value sigma_min(M(k,b)) and lattice-scale normalized spreads.
 """
 function compute_spread_decomposition(K, U_in, lattice::AbstractMatrix{<:Real};
-                                      periodic_axes=nothing)
+                                      periodic_axes=nothing, mesh=nothing)
     U_vec = _as_U_vec(U_in)
     nk = length(K)
     nb, nw = size(U_vec[1])
@@ -123,10 +123,15 @@ function compute_spread_decomposition(K, U_in, lattice::AbstractMatrix{<:Real};
     omega_tot = omega_I + omega_D + omega_OD
 
     # Effective periodic lattice length scale (Angstrom), floored at 4.0 A for primitive cells
-    p_axes = if !isnothing(periodic_axes) && length(periodic_axes) == 3
-        [i for i in 1:3 if Bool(periodic_axes[i])]
-    else
-        [1, 2, 3]
+    # Strictly exclude non-periodic vacuum axes (2D vacuum L_z where mesh[ax] == 1 or periodic_axes[ax] == false)
+    p_axes = Int[]
+    for ax in 1:3
+        is_p = isnothing(periodic_axes) || length(periodic_axes) != 3 ? true : Bool(periodic_axes[ax])
+        is_m = isnothing(mesh) || length(mesh) != 3 ? true : (Int(mesh[ax]) > 1)
+        (is_p && is_m) && push!(p_axes, ax)
+    end
+    if isempty(p_axes) && !isnothing(periodic_axes) && length(periodic_axes) == 3
+        p_axes = [i for i in 1:3 if Bool(periodic_axes[i])]
     end
     isempty(p_axes) && (p_axes = [1, 2, 3])
     lat_f = Float64.(lattice)
@@ -368,23 +373,43 @@ function evaluate_gate(U_in, data, mesh::AbstractVector{<:Integer},
                        lattice::AbstractMatrix{<:Real}, win, ef::Real;
                        periodic_axes=nothing,
                        target_local_ids=nothing,
+                       is_moire::Bool=false,
                        h_edge_tol_eV::Float64=1e-3,
+                       h_edge_ratio_tol::Float64=0.05,
                        omega_i_norm_max::Float64=0.35,
                        omega_d_norm_max::Float64=0.25,
+                       abs_omega_per_w_max::Float64=50.0,
                        m_min_sv_min::Float64=0.10,
                        ongrid_max_tol_meV::Float64=5.0,
                        match_limit_eV::Float64=0.05)
-    sp = compute_spread_decomposition(data.K, U_in, lattice; periodic_axes=periodic_axes)
+    sp = compute_spread_decomposition(data.K, U_in, lattice; periodic_axes=periodic_axes, mesh=mesh)
     hr = compute_hr_decay_inmemory(U_in, data.E, data.ks, mesh, lattice)
     og = audit_ongrid_window(U_in, data.E, win, ef; target_local_ids=target_local_ids, limit_eV=match_limit_eV)
+
+    p_axes_m = [ax for ax in 1:min(3, length(mesh)) if Int(mesh[ax]) > 1 &&
+                (isnothing(periodic_axes) || length(periodic_axes) != 3 || Bool(periodic_axes[ax]))]
+    coarse_mesh = !isempty(p_axes_m) && any(ax -> Int(mesh[ax]) <= 3, p_axes_m)
+    hr["gate_mode"] = coarse_mesh ? "relative_ratio_coarse_mesh" : "absolute_1meV"
+    sp["is_moire"] = is_moire
+    sp["abs_omega_per_w_max"] = is_moire ? nothing : abs_omega_per_w_max
 
     reasons = String[]
     sp["Omega_I"] < -1e-6 && push!(reasons, "negative_omega_I=$(round(sp["Omega_I"]; digits=4))")
     sp["omega_i_norm"] > omega_i_norm_max && push!(reasons, "omega_i_norm=$(round(sp["omega_i_norm"]; digits=3))>$(omega_i_norm_max)")
     sp["omega_d_norm"] > omega_d_norm_max && push!(reasons, "omega_d_norm=$(round(sp["omega_d_norm"]; digits=3))>$(omega_d_norm_max)")
+    if !is_moire && sp["omega_per_w"] > abs_omega_per_w_max
+        push!(reasons, "omega_per_w=$(round(sp["omega_per_w"]; digits=2))A2>$(abs_omega_per_w_max)A2")
+    end
     sp["m_min_sv"] < m_min_sv_min && push!(reasons, "subspace_discontinuous_sv=$(round(sp["m_min_sv"]; digits=4))<$(m_min_sv_min)")
 
-    hr["max_H_edge_eV"] >= h_edge_tol_eV && push!(reasons, "H_edge=$(round(hr["max_H_edge_meV"]; digits=3))meV>=$(round(h_edge_tol_eV*1000; digits=2))meV")
+    hr_failed = coarse_mesh ? (Float64(hr["edge_to_origin_ratio"]) >= h_edge_ratio_tol) : (Float64(hr["max_H_edge_eV"]) >= h_edge_tol_eV)
+    if hr_failed
+        if coarse_mesh
+            push!(reasons, "H_edge_ratio=$(round(hr["edge_to_origin_ratio"]; sigdigits=3))>=$(h_edge_ratio_tol)")
+        else
+            push!(reasons, "H_edge=$(round(hr["max_H_edge_meV"]; digits=3))meV>=$(round(h_edge_tol_eV*1000; digits=2))meV")
+        end
+    end
 
     og["ongrid_spurious"] > 0 && push!(reasons, "ongrid_spurious=$(og["ongrid_spurious"])")
     og["ongrid_missing"] > 0 && push!(reasons, "ongrid_missing=$(og["ongrid_missing"])")
@@ -392,13 +417,14 @@ function evaluate_gate(U_in, data, mesh::AbstractVector{<:Integer},
     og["ongrid_max_meV"] > ongrid_max_tol_meV && push!(reasons, "ongrid_max=$(round(og["ongrid_max_meV"]; digits=2))meV>$(ongrid_max_tol_meV)meV")
 
     passed = isempty(reasons)
+    hr_rank_val = coarse_mesh ? round(Float64(hr["edge_to_origin_ratio"]); digits=5) : round(Float64(hr["max_H_edge_eV"]); digits=5)
     rank_key = (
         Int(og["ongrid_missing"]) + Int(og["ongrid_spurious"]),
         Int(og["cross_gap_occ_defect"]),
         sp["m_min_sv"] < m_min_sv_min ? 1 : 0,
-        hr["max_H_edge_eV"] >= h_edge_tol_eV ? 1 : 0,
+        hr_failed ? 1 : 0,
         sp["Omega_I"] < -1e-6 ? 1 : 0,
-        round(Float64(hr["max_H_edge_eV"]); digits=5),
+        hr_rank_val,
         round(Float64(sp["omega_i_norm"]) + Float64(sp["omega_d_norm"]); digits=4),
         round(Float64(og["ongrid_rms_meV"]); digits=3),
     )

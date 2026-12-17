@@ -92,6 +92,40 @@ def _band_index_margins(
     return float(m_lo), float(m_hi)
 
 
+
+def _fermi_sigmoid(x: np.ndarray) -> np.ndarray:
+    """Numerically stable logistic 1 / (1 + exp(-x))."""
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -60.0, 60.0)))
+
+
+def bilateral_fermi_weight(e: np.ndarray, wlo: float, whi: float, tau_eV: float = 0.05) -> np.ndarray:
+    """Bilateral Fermi-smearing window weight f_win(e) = sigma((e-wlo)/tau) * sigma((whi-e)/tau)."""
+    t = max(float(tau_eV), 1e-6)
+    return _fermi_sigmoid((e - wlo) / t) * _fermi_sigmoid((whi - e) / t)
+
+
+def compute_bilateral_eta_win(
+    ao_matched_rel: Sequence[float],
+    wann_matched_rel: Sequence[float],
+    wlo_rel: float,
+    whi_rel: float,
+    tau_eV: float = 0.05,
+) -> Optional[float]:
+    """Bilateral Fermi-smoothed band distance eta_win(tau) in meV (comparable to Marzari Extended-PDWF)."""
+    if not ao_matched_rel or len(ao_matched_rel) != len(wann_matched_rel):
+        return None
+    ea = np.asarray(ao_matched_rel, dtype=np.float64)
+    ew = np.asarray(wann_matched_rel, dtype=np.float64)
+    fa = bilateral_fermi_weight(ea, wlo_rel, whi_rel, tau_eV)
+    fw = bilateral_fermi_weight(ew, wlo_rel, whi_rel, tau_eV)
+    ftilde = np.sqrt(np.maximum(fa * fw, 0.0))
+    denom = float(np.sum(ftilde))
+    if denom <= 1e-15:
+        return None
+    diff_mev = (ew - ea) * 1000.0
+    return round(float(np.sqrt(np.sum(ftilde * (diff_mev ** 2)) / denom)), 6)
+
+
 def score_offgrid_spectra(
     kpts: np.ndarray,
     ao_target_list: Sequence[Sequence[float]],
@@ -159,6 +193,8 @@ def score_offgrid_spectra(
 
     signed_errs_mev: List[float] = []
     abs_errs_mev: List[float] = []
+    matched_ao_rel: List[float] = []
+    matched_w_rel: List[float] = []
     spurious_total = 0
     spurious_k_points = 0
     missing_total = 0
@@ -208,6 +244,8 @@ def score_offgrid_spectra(
             aerr = abs(err_mev)
             signed_errs_mev.append(err_mev)
             abs_errs_mev.append(aerr)
+            matched_ao_rel.append(e_ao)
+            matched_w_rel.append(e_w)
             k_abs_errs.append(aerr)
             worst_records.append((aerr, ik, k_round, e_ao, e_w, err_mev))
 
@@ -337,6 +375,18 @@ def score_offgrid_spectra(
         "n_matched_states": int(len(abs_errs_mev)),
         "n_total_wannier_states": int(total_wann_states),
         "rms_mev": round(float(np.sqrt(np.mean(np.square(abs_arr)))), 6) if has_errs else None,
+        "eta_win_mev": (
+            compute_bilateral_eta_win(
+                matched_ao_rel,
+                matched_w_rel,
+                win_rel[0] if win_rel is not None else float(emin_rel),
+                win_rel[1] if win_rel is not None else float(emax_rel),
+                tau_eV=0.05,
+            )
+            if has_errs and (win_rel is not None or (emin_rel is not None and emax_rel is not None))
+            else None
+        ),
+        "eta_win_tau_eV": 0.05,
         "p50_mev": round(float(np.percentile(abs_arr, 50)), 6) if has_errs else None,
         "p90_mev": round(float(np.percentile(abs_arr, 90)), 6) if has_errs else None,
         "p95_mev": round(float(np.percentile(abs_arr, 95)), 6) if has_errs else None,

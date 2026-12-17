@@ -48,8 +48,11 @@ end
             @test all(x -> -1e-12 <= x <= 1.0 + 1e-12, res_dense.p[k])
             @test maximum(abs.(res_dense.p[k] .- res_chol.p[k])) < 1e-12
             @test maximum(abs.(res_dense.p[k] .- res_pcg.p[k])) < 1e-8
+            @test res_pcg.max_pcg_rel_res < 1e-4
             @test maximum(abs.(res_dense.p[k] .- res_pcg_jac.p[k])) < 1e-8
-            res_full = compute_projectability([SC[k]], [S_vec[k]], collect(1:n_ao); pcg_threshold=0, counts=counts)
+            @test_throws ArgumentError compute_projectability([SC[k]], [S_vec[k]], collect(1:n_ao); pcg_threshold=0, counts=counts)
+            res_full = compute_projectability([SC[k]], [S_vec[k]], collect(1:n_ao); pcg_threshold=0, counts=counts, allow_full_basis=true)
+            @test res_full.max_pcg_rel_res < 1e-4
             @test maximum(abs.(res_full.p[1] .- 1.0)) < 1e-7
         end
     end
@@ -101,6 +104,7 @@ end
         @test info_deloc.is_localized == false
         @test info_deloc.ipr_fraction > 0.8
         @test length(info_deloc.active_ids) == 60
+        @test length(info_deloc.active_ids) < n_ao
     end
 
     @testset "Unified (pmax, pmin) classification never force-freezes low-p states" begin

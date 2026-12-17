@@ -87,5 +87,21 @@ class ZeroParamBlind38RegressionTests(unittest.TestCase):
             self.assertLessEqual(p.stat().st_size, limit, f"{rel} exceeds {limit} B pre-commit hook")
 
 
+    def test_bilateral_fermi_eta_win_math(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        from offgrid_metrics import compute_bilateral_eta_win
+        # Uniform 2.0 meV shift inside [-1, 1] eV -> eta_win must equal exactly 2.0 meV
+        ao = [-0.5, 0.0, 0.5]
+        wn = [x + 0.002 for x in ao]
+        eta = compute_bilateral_eta_win(ao, wn, -1.0, 1.0, tau_eV=0.05)
+        self.assertAlmostEqual(eta, 2.0, places=4)
+        # Boundary spike right at window edge (-1.0 eV) is smoothly tapered relative to interior states
+        ao2 = [-1.0, 0.0, 0.0]
+        wn2 = [-1.0 + 0.020, 0.001, 0.001]
+        eta2 = compute_bilateral_eta_win(ao2, wn2, -1.0, 1.0, tau_eV=0.05)
+        self.assertIsNotNone(eta2)
+        self.assertLess(eta2, 11.5)  # raw RMS is 11.58 meV; tapered eta_win must be strictly smaller
+
 if __name__ == "__main__":
     unittest.main()

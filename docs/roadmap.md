@@ -50,8 +50,8 @@
 ### 阶段三：速度与内存基准（已完成，9/9 主基准 + 38/38 `build_time_s` 零缺失）
 
 已在 9 个代表性体系（`TBG1084`、`TBG3676`、`TBG11164`、`tMoS2_2p88`、`hBN_72x72_Vb_5x5`、`MoS2_8x8_Vs`、`Si_4x4x4_VSi`、`Si_6x6x6_VSi`、`Al_5x5x5_VAl`）上完成基准审计（详表见 [docs/PERFORMANCE.md](PERFORMANCE.md) 并同步至 [docs/data/results.csv](data/results.csv)）：
-- 严格标注 **`[实测]`**（$t_{\text{AO},k}$、$t_{\text{AO},\Gamma}$、全部 $T_W$、9 项主基准中的 6 项单作业冷启动 $t_{\text{build}}$ 及内核 `VmHWM`/MaxRSS）、**`[外推]`**（T1/T2 的 $T_{\text{AO}} = N_k \cdot t_{\text{AO},k}$ 及派生加速比/$N_k^*$）与 **`[重构]`**（9 项主基准中的 3 项两阶段/分片冷启动 $t_{\text{build}}$：`TBG3676`、`TBG11164`、`hBN_72x72_Vb_5x5`）；
-- 全部 **38/38** 项入表体系均已完成 `build_time_s` 溯源审计（**26 项 `[实测]` + 12 项 `[重构]`**，0 缺失）；单独记录 DeepH-UMM 推理时间（不计入加速比），并如实报告稀疏点缺陷 T3 总加速比 $<1$。
+- 严格标注 **`[实测]`**（$t_{\text{AO},k}$、$t_{\text{AO},\Gamma}$、全部 $T_W$、9 项主基准中的 7 项单作业冷启动 $t_{\text{build}}$ 及内核 `VmHWM`/MaxRSS）、**`[外推]`**（T1/T2 的 $T_{\text{AO}} = N_k \cdot t_{\text{AO},k}$ 及派生加速比/$N_k^*$）与 **`[重构]`**（9 项主基准中的 2 项两阶段/分片冷启动 $t_{\text{build}}$：`TBG3676`、`TBG11164`）；
+- 全部 **38/38** 项入表体系均已完成 `build_time_s` 溯源审计（**27 项 `[实测]` + 11 项 `[重构]`**，0 缺失）；单独记录 DeepH-UMM 推理时间（不计入加速比），并如实报告稀疏点缺陷 T3 总加速比 $<1$。
 
 ---
 

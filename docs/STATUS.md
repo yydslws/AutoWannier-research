@@ -1,6 +1,6 @@
 # AutoWannier 当前研究现状
 
-**2026-12-17 更新** · 唯一汇总数据源：[docs/data/results.csv](data/results.csv)（已入表 **38 项**经独立审计通过的离网实测模型，覆盖 9 类结构，全部补齐冷启动 `build_time_s`：`35/38` RMS `< 10 meV`、`18/38` `< 1 meV`、`27/38` 零漏带）· [速度与内存基准](PERFORMANCE.md) · [研究路线图](roadmap.md) · [工作规则](workflow.md)
+**2026-12-17 更新** · 唯一汇总数据源：[docs/data/results.csv](data/results.csv)（已入表 **38 项**经独立审计通过的离网实测模型，覆盖 9 类结构，全部补齐冷启动 `build_time_s`：`35/38` RMS `< 10 meV`、`19/38` `< 1 meV`、`27/38` 零漏带）· [速度与内存基准](PERFORMANCE.md) · [研究路线图](roadmap.md) · [工作规则](workflow.md)
 
 ## 核心定位与范围约定
 

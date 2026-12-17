@@ -177,6 +177,8 @@ def summarize_runs(manifest: dict[str, Any], run_root: Path) -> dict[str, Any]:
             "ongrid_sp": (ug.get("ongrid") or {}).get("ongrid_spurious"),
             "ongrid_ms": (ug.get("ongrid") or {}).get("ongrid_missing"),
             "blind_rms_meV": ev.get("rms_mev"),
+            "blind_eta_win_meV": (ev_raw.get("metrics") or {}).get("eta_win_mev"),
+            "spread_per_wann_ang2": (ev_raw.get("metrics") or {}).get("spread_per_wann_ang2", rep.get("spread_mean")),
             "blind_max_meV": ev.get("max_mev"),
             "blind_sp": ev.get("spurious_bands"),
             "blind_ms": ev.get("missing_bands"),

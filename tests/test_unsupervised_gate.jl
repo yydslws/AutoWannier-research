@@ -95,4 +95,62 @@ end
         @test length(grid) >= 5
         @test all(x -> 0.0 <= x[2] < x[1] <= 1.0, grid)
     end
+
+    @testset "First-principles guards: 2D vacuum exclusion, non-moire abs cap, coarse-mesh ratio exemption" begin
+        # 1. 2D slab with huge 40 A vacuum along z (mesh=[4,1,1]): L_eff MUST exclude L_z even if periodic_axes=nothing
+        sys_2d = _make_clean_tb_system(; t1=-0.4, t2=0.0)
+        lat_vac = Matrix{Float64}(Diagonal([5.0, 5.0, 40.0]))
+        sp_vac = compute_spread_decomposition(sys_2d.K, sys_2d.U, lat_vac; periodic_axes=nothing, mesh=[4, 1, 1])
+        @test sp_vac["L_eff_angstrom"] == 5.0
+
+        # 2. Non-moire huge 150 A point-defect supercell: absolute Omega/N_W > 50 A^2 MUST fail even if Omega/(N_W L^2) << 0.35
+        lat_big = Matrix{Float64}(Diagonal([150.0, 150.0, 150.0]))
+        # Build synthetic spread > 50 A^2 by giving slight phase/off-diag mismatch on large L=150 A cell
+        sys_def = _make_clean_tb_system(; t1=-0.4, t2=0.0)
+        # Scale b-vectors to L=150 A with mild overlap drop -> Omega_I/nw ~ 90 A^2 (90/150^2 = 0.004 << 0.35!)
+        B_big = 2π * inv(lat_big)'
+        b_p = B_big[:, 1] / 4; w_b = 1.0 / (2.0 * dot(b_p, b_p))
+        K_big = kmesh.KPoints(undef, 4)
+        for i in 1:4
+            ov = 0.99 * Matrix{ComplexF64}(I, 4, 4)
+            K_big[i] = kmesh.KPoint(i, 2, [
+                kmesh.Neighbor(mod1(i + 1, 4), b_p, w_b, ov),
+                kmesh.Neighbor(mod1(i - 1, 4), -b_p, w_b, ov),
+            ])
+        end
+        sys_big = merge(sys_def, (; K=K_big, lat=lat_big))
+        g_def = evaluate_gate(sys_big.U, sys_big, [4, 1, 1], lat_big, sys_big.win, sys_big.ef;
+                              periodic_axes=[true, true, true], is_moire=false, abs_omega_per_w_max=50.0)
+        @test g_def["spread"]["omega_i_norm"] < 0.35
+        @test g_def["spread"]["omega_per_w"] > 50.0
+        @test g_def["passed"] == false
+        @test any(r -> startswith(r, "omega_per_w="), g_def["reasons"])
+        # Same spread on a genuine 2D moire supercell (is_moire=true) is NOT rejected by the 50 A^2 atomic-defect cap
+        g_moi = evaluate_gate(sys_big.U, sys_big, [4, 1, 1], lat_big, sys_big.win, sys_big.ef;
+                              periodic_axes=[true, false, false], is_moire=true, abs_omega_per_w_max=50.0)
+        @test !any(r -> startswith(r, "omega_per_w="), g_moi["reasons"])
+
+        # 3. Coarse mesh (N_k = 3 <= 3): real physical NN hopping 4 meV (> 1 meV) with ratio < 0.05 MUST pass Criterion 2
+        lat_c = Matrix{Float64}(Diagonal([15.0, 15.0, 30.0]))
+        B_c = 2π * inv(lat_c)'
+        mesh_c = [3, 1, 1]; nk_c = 3
+        ks_c = zeros(Float64, 3, nk_c)
+        for i in 1:nk_c; ks_c[1, i] = (i - 1) / nk_c; end
+        b_c = B_c[:, 1] / nk_c; w_c = 1.0 / (2.0 * dot(b_c, b_c))
+        K_c = kmesh.KPoints(undef, nk_c)
+        for i in 1:nk_c
+            K_c[i] = kmesh.KPoint(i, 2, [
+                kmesh.Neighbor(mod1(i + 1, nk_c), b_c, w_c, Matrix{ComplexF64}(I, 4, 4)),
+                kmesh.Neighbor(mod1(i - 1, nk_c), -b_c, w_c, Matrix{ComplexF64}(I, 4, 4)),
+            ])
+        end
+        E_c = [sort([-3.0, 0.5 + 0.008 * cos(2π * ks_c[1, i]), 1.0 + 0.004 * cos(2π * ks_c[1, i]), 4.0]) for i in 1:nk_c]
+        U_c = [let u = zeros(ComplexF64, 4, 2); u[2, 1] = 1.0; u[3, 2] = 1.0; u; end for _ in 1:nk_c]
+        sys_c = (; E=E_c, U=U_c, ks=ks_c, K=K_c, mesh=mesh_c, lat=lat_c, win=(0.0, 1.5), ef=0.5)
+        g_coarse = evaluate_gate(U_c, sys_c, mesh_c, lat_c, sys_c.win, sys_c.ef;
+                                 periodic_axes=[true, false, false], is_moire=true)
+        @test g_coarse["hr_decay"]["gate_mode"] == "relative_ratio_coarse_mesh"
+        @test g_coarse["hr_decay"]["max_H_edge_meV"] > 1.0
+        @test g_coarse["passed"] == true
+    end
 end
