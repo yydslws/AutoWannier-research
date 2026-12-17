@@ -570,9 +570,7 @@ function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int=0;
             mesh[i] = 1
         elseif i in per_h
             # Hexagonal plane: keep Gamma-only at raw==1; align to 3 or 6 when raw >= 3 to preserve Dirac K
-            if raw == 2
-                mesh[i] = 2
-            elseif raw == 3
+            if raw <= 3
                 mesh[i] = 3
             else
                 mesh[i] = clamp(6 * cld(raw, 6), 6, max_k)
