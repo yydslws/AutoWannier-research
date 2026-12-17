@@ -119,7 +119,13 @@ function v1_blocks(path, orbital_counts, spinful; overlap=false)
     pairs, bounds, shapes, entries = h5open(path, "r") do f
         Tuple(read(f[key]) for key in ("atom_pairs", "chunk_boundaries", "chunk_shapes", "entries"))
     end
-    return _assemble_v1_sparse_blocks(pairs, bounds, shapes, entries, orbital_counts, spinful; overlap, path)
+    n_entries = length(entries)
+    blocks = _assemble_v1_sparse_blocks(pairs, bounds, shapes, entries, orbital_counts, spinful; overlap, path)
+    pairs = nothing; bounds = nothing; shapes = nothing; entries = nothing
+    if n_entries >= 10_000_000
+        GC.gc()
+    end
+    return blocks
 end
 
 """Read DeepH-pack/dock `position_matrix.h5` (Angstrom).
@@ -223,7 +229,9 @@ function deeph_v1_inputs(pre; use_cache::Bool=true)
     R_pos = isfile(pos_file) ? v1_position_blocks(pos_file, orbitals, spinful) : nothing
     res = (; fermi_energy_eV=get(info, "fermi_energy_eV", get(info, "fermi_level", nothing)),
              orthogonal_basis, spinful, counts, n=sum(counts), H, S, B=Matrix(B), pos, R_pos)
-    if use_cache
+    # Do not permanently pin giant (>=50k AO) datasets in process-global cache;
+    # retaining a second 4+ GiB dataset can double process RSS under Pardiso LU.
+    if use_cache && res.n < 50_000
         lock(_DEEPH_V1_CACHE_LOCK) do
             filter!(p -> p.first != cache_key, _DEEPH_V1_CACHE)
             push!(_DEEPH_V1_CACHE, cache_key => res)

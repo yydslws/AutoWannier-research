@@ -14,6 +14,7 @@
 #     lossless fallback to exact FP64 `near_fermi`.
 
 using LinearAlgebra, SparseArrays, Pardiso, Random
+isdefined(@__MODULE__, :AbstractFP32DirectSolver) || include(joinpath(@__DIR__, "fp32_direct_backend.jl"))
 
 """
 Evaluate exact generalized eigenpair residual `max_j ||H c_j - e_j S c_j|| / ||S c_j||`
@@ -27,6 +28,10 @@ function evaluate_eigenpair_quality(H::AbstractMatrix, S::AbstractMatrix,
     max_res = 0.0
     for j in 1:nb
         r = norm(@view(HC[:, j]) .- e[j] .* @view(SC[:, j])) / max(norm(@view(SC[:, j])), eps())
+        if !isfinite(r)
+            max_res = Inf
+            break
+        end
         r > max_res && (max_res = r)
     end
     orth_err = norm(_bks_AtB(C, SC) - I)
@@ -38,6 +43,41 @@ Column-normalized batched FP32 MKL Pardiso triangular solve:
 scales each RHS column to unit norm before casting to Float32/ComplexF32 (preventing
 subnormal/underflow precision loss on 1e-8..1e-12 IR residuals!) and unscales in FP64.
 """
+function _fp32_direct_apply!(X64::AbstractMatrix{T64}, solver::AbstractFP32DirectSolver,
+                             B64::AbstractMatrix{T64}) where {T64<:Union{Float64,ComplexF64}}
+    T32 = T64 === Float64 ? Float32 : ComplexF32
+    n, nrhs = size(B64)
+    scales = Vector{Float64}(undef, nrhs)
+    B32 = Matrix{T32}(undef, n, nrhs)
+    @inbounds for j in 1:nrhs
+        sc = norm(@view B64[:, j])
+        isfinite(sc) || error("Non-finite RHS norm in _fp32_direct_apply! at col $j")
+        if sc > 1e-300
+            scales[j] = sc
+            inv_sc = 1.0 / sc
+            for i in 1:n
+                B32[i, j] = T32(B64[i, j] * inv_sc)
+            end
+        else
+            scales[j] = 0.0
+            fill!(@view(B32[:, j]), zero(T32))
+        end
+    end
+    X32 = Matrix{T32}(undef, n, nrhs)
+    solve32!(X32, solver, B32)
+    @inbounds for j in 1:nrhs
+        sc = scales[j]
+        if sc > 0.0
+            for i in 1:n
+                X64[i, j] = T64(X32[i, j]) * sc
+            end
+        else
+            fill!(@view(X64[:, j]), zero(T64))
+        end
+    end
+    return X64
+end
+
 function _fp32_pardiso_apply!(X64::AbstractMatrix{T64}, ps32::MKLPardisoSolver, Au32,
                               B64::AbstractMatrix{T64}) where {T64<:Union{Float64,ComplexF64}}
     T32 = T64 === Float64 ? Float32 : ComplexF32
@@ -81,13 +121,13 @@ final residual matrix `R` plus `active` column indices are returned so FGMRES es
 Returns `(converged::Bool, iters::Int, max_rel_res::Float64, rhs_solves::Int, R::Matrix{T64}, active::Vector{Int})`.
 """
 function _solve_fp32_ir!(
-    X::Matrix{T64}, A64::AbstractMatrix{T64}, ps32::MKLPardisoSolver, Au32,
+    X::Matrix{T64}, A64::AbstractMatrix{T64}, solver::AbstractFP32DirectSolver,
     B::AbstractMatrix{T64};
     tol::Float64=1e-11, max_iters::Int=5,
 ) where {T64<:Union{Float64,ComplexF64}}
     n, nrhs = size(B)
     bnorms = [max(norm(@view B[:, j]), eps()) for j in 1:nrhs]
-    _fp32_pardiso_apply!(X, ps32, Au32, B)
+    _fp32_direct_apply!(X, solver, B)
     rhs_solves = nrhs
 
     # Initial FP64 residual across all columns
@@ -107,7 +147,7 @@ function _solve_fp32_ir!(
         na = length(active)
         R_act = R[:, active]
         dX_act = Matrix{T64}(undef, n, na)
-        _fp32_pardiso_apply!(dX_act, ps32, Au32, R_act)
+        _fp32_direct_apply!(dX_act, solver, R_act)
         rhs_solves += na
 
         # Update X and residual ONLY for active columns!
@@ -145,7 +185,7 @@ and accepts an already-computed residual `R_init` from `_solve_fp32_ir!` (zero r
 Returns `(converged::Bool, iters::Int, max_rel_res::Float64, rhs_solves::Int)`.
 """
 function _solve_fp32_gmres!(
-    X::Matrix{T64}, A64::AbstractMatrix{T64}, ps32::MKLPardisoSolver, Au32,
+    X::Matrix{T64}, A64::AbstractMatrix{T64}, solver::AbstractFP32DirectSolver,
     B::AbstractMatrix{T64};
     tol::Float64=1e-11, max_iters::Int=8, use_initial_guess::Bool=false,
     R_init::Union{Nothing,Matrix{T64}}=nothing,
@@ -165,7 +205,17 @@ function _solve_fp32_gmres!(
     active_cols = if !isnothing(active_init)
         copy(active_init)
     else
-        [j for j in 1:nrhs if norm(@view R0[:, j]) / bnorms[j] > tol]
+        begin
+            ac = Int[]
+            for j in 1:nrhs
+                rj = norm(@view R0[:, j]) / bnorms[j]
+                if !isfinite(rj)
+                    return false, 0, Inf, 0
+                end
+                rj > tol && push!(ac, j)
+            end
+            ac
+        end
     end
     if isempty(active_cols)
         mr = maximum(norm(@view R0[:, j]) / bnorms[j] for j in 1:nrhs)
@@ -197,7 +247,7 @@ function _solve_fp32_gmres!(
             V_batch[:, s] .= @view V[loc][:, k]
         end
         Z_batch = Matrix{T64}(undef, n, ns)
-        _fp32_pardiso_apply!(Z_batch, ps32, Au32, V_batch)
+        _fp32_direct_apply!(Z_batch, solver, V_batch)
         rhs_solves += ns
         W_batch = _bks_spmul(A64, Z_batch)
 
@@ -243,6 +293,10 @@ function _solve_fp32_gmres!(
     max_res = 0.0
     for (loc, j) in enumerate(active_cols)
         rj = norm(@view R_chk[:, loc]) / bnorms[j]
+        if !isfinite(rj)
+            max_res = Inf
+            break
+        end
         rj > max_res && (max_res = rj)
     end
     return (isfinite(max_res) && max_res <= tol), iters_done, max_res, rhs_solves
@@ -253,21 +307,21 @@ end
 and 1-step IR contraction factor `rho = r2 / r1` in `< 0.05s`.
 """
 function _probe_fp32_factorization(
-    A64::SparseMatrixCSC{T64,Int}, ps32::MKLPardisoSolver, Au32,
+    A64::SparseMatrixCSC{T64,Int}, solver::AbstractFP32DirectSolver,
 ) where {T64<:Union{Float64,ComplexF64}}
     n = size(A64, 1)
     rng = MersenneTwister(20261214)
     b = randn(rng, T64, n, 1)
     b ./= max(norm(b), eps())
     x = Matrix{T64}(undef, n, 1)
-    _fp32_pardiso_apply!(x, ps32, Au32, b)
+    _fp32_direct_apply!(x, solver, b)
     r = b .- _bks_spmul(A64, x)
     r1 = norm(r)
     if !isfinite(r1)
         return Inf, Inf, Inf
     end
     dx = Matrix{T64}(undef, n, 1)
-    _fp32_pardiso_apply!(dx, ps32, Au32, r)
+    _fp32_direct_apply!(dx, solver, r)
     x .+= dx
     r2 = norm(b .- _bks_spmul(A64, x))
     rho = r2 / max(r1, 1e-30)
@@ -275,28 +329,17 @@ function _probe_fp32_factorization(
 end
 
 """
-Factorize `A64 = H - sigma * S` in FP32 Pardiso, optionally reusing an already-analyzed
-Phase-11 handle `ps32` (so trying an offset shift `sigma + delta` skips METIS ordering!).
+Factorize `A64 = H - sigma * S` via `AbstractFP32DirectSolver` using zero-temporary
+`fused_shifted_csc` + direct lower-triangular FP32 extraction (`extract_tril_fp32`).
 """
 function _factorize_fp32_at_shift!(
-    ps32::MKLPardisoSolver,
+    solver::AbstractFP32DirectSolver,
     H_use::SparseMatrixCSC{T64,Int}, S_use::SparseMatrixCSC{T64,Int},
-    sigma::Float64, analyzed::Bool,
+    sigma::Float64,
 ) where {T64<:Union{Float64,ComplexF64}}
-    T32 = T64 === Float64 ? Float32 : ComplexF32
-    n = size(H_use, 1)
-    A64 = H_use - T64(sigma) * S_use
-    A32 = SparseMatrixCSC{T32,Int}(A64.m, A64.n, copy(A64.colptr), copy(A64.rowval), T32.(A64.nzval))
-    Au32 = get_matrix(ps32, A32, :N)
-    b0_32 = zeros(T32, n)
-    t_p11 = 0.0
-    if !analyzed
-        t_p11 = @elapsed (set_phase!(ps32, Pardiso.ANALYSIS); pardiso(ps32, Au32, b0_32))
-    end
-    t_p22 = @elapsed (set_phase!(ps32, Pardiso.NUM_FACT); pardiso(ps32, Au32, b0_32))
-    lu_peak_kb = max(Int(get_iparm(ps32, 15)), Int(get_iparm(ps32, 16)) + Int(get_iparm(ps32, 17)))
-    pert = Int(get_iparm(ps32, 14))
-    return A64, Au32, t_p11, t_p22, max(0, lu_peak_kb) * 1024, pert
+    A64 = fused_shifted_csc(H_use, S_use, sigma)
+    t_p11, t_p22, lu_bytes, pert = factorize_fp32!(solver, A64)
+    return A64, t_p11, t_p22, lu_bytes, pert
 end
 
 """
@@ -333,6 +376,8 @@ function near_fermi_mixed_precision(
     probe_res_threshold::Float64=0.10,
     adaptive_tol::Bool=true,
     block_size::Int=0,
+    direct_solver::Symbol=:pardiso,
+    blr_tol::Float64=1e-5,
 )
     mode in (:bare_fp32, :fp32_ir, :fp32_gmres, :fp32_ir_gmres) ||
         error("Unsupported mixed-precision mode: $mode")
@@ -375,54 +420,58 @@ function near_fermi_mixed_precision(
     c_out = zeros(ComplexF64, n, 0)
     bks_stats = Dict{String,Any}()
 
-    ps32 = MKLPardisoSolver()
-    fp32_active = false
+    info["direct_solver"] = String(direct_solver)
+    if direct_solver == :mumps_blr
+        error("[ERR_BACKEND_UNAVAILABLE] direct_solver=:mumps_blr requires MUMPS.jl installed in the active project; refusing silent FP64 fallback.")
+    end
+    solver = nothing
     try
-        set_matrixtype!(ps32, mtype)
-        pardisoinit(ps32)
-        fix_iparm!(ps32, :N)
-        set_iparm!(ps32, 2, _nf_pardiso_iparm2())
-        set_iparm!(ps32, 8, 0)
-        set_iparm!(ps32, 28, 1) # Single-precision LU factorization & triangular solves
-        if !isnothing(mkl_threads) && mkl_threads > 0
-            set_nprocs!(ps32, mkl_threads)
-        end
-
+        solver = create_fp32_direct_solver(T64, direct_solver; iparm2=_nf_pardiso_iparm2(), mkl_threads=mkl_threads, blr_tol=blr_tol)
         # Determine initial shift and run FP32 factorization + health probe
         init_delta = (shift_offset isa Float64) ? shift_offset : 0.0
         sigma_eff = ef_f + init_delta
-        A64, Au32, t_p11, t_p22, lu_bytes, pert = _factorize_fp32_at_shift!(ps32, H_use, S_use, sigma_eff, false)
-        fp32_active = true
+        A64, t_p11, t_p22, lu_bytes, pert = _factorize_fp32_at_shift!(solver, H_use, S_use, sigma_eff)
+        best_trial = 0
+        last_trial = 0
         t_p22_tot = t_p22
 
         # Fast 1-vector FP32 factorization health probe
-        t_probe = @elapsed r1, r2, rho_ir = _probe_fp32_factorization(A64, ps32, Au32)
+        t_probe = @elapsed r1, r2, rho_ir = _probe_fp32_factorization(A64, solver)
         info["probe_r1_initial"] = r1
         info["probe_r2_initial"] = r2
         info["probe_rho_initial"] = rho_ir
         info["perturbed_pivots_initial"] = pert
 
-        unhealthy = (pert > 0) || !isfinite(r1) || (r1 > probe_res_threshold) || (rho_ir > 0.25)
+        unhealthy = (pert > 0) || !isfinite(r1) || !isfinite(rho_ir) || (r1 > probe_res_threshold) || (rho_ir > 0.25)
         if unhealthy && shift_offset == :auto && mode != :bare_fp32
             # Smart Shift Offset: keep Phase-11 symbolic ordering, re-factorize Phase-22 at sigma + delta!
             best_score = (pert > 0 ? 1e6 : 0.0) + (isfinite(rho_ir) ? rho_ir : 1e5) + (isfinite(r1) ? r1 : 1e5)
-            for delta in shift_candidates
+            for (trial_idx, delta) in enumerate(shift_candidates)
                 info["shift_retries"] += 1
                 cand_sigma = ef_f + delta
-                A_c, Au_c, _, t22_c, lub_c, pert_c = _factorize_fp32_at_shift!(ps32, H_use, S_use, cand_sigma, true)
+                A_c, _, t22_c, lub_c, pert_c = _factorize_fp32_at_shift!(solver, H_use, S_use, cand_sigma)
+                last_trial = trial_idx
                 t_p22_tot += t22_c
-                t_probe += @elapsed r1_c, r2_c, rho_c = _probe_fp32_factorization(A_c, ps32, Au_c)
-                cand_healthy = (pert_c == 0) && isfinite(r1_c) && (r1_c <= probe_res_threshold) && (rho_c <= 0.25)
+                t_probe += @elapsed r1_c, r2_c, rho_c = _probe_fp32_factorization(A_c, solver)
+                cand_healthy = (pert_c == 0) && isfinite(r1_c) && isfinite(rho_c) && (r1_c <= probe_res_threshold) && (rho_c <= 0.25)
                 score_c = (pert_c > 0 ? 1e6 : 0.0) + (isfinite(rho_c) ? rho_c : 1e5) + (isfinite(r1_c) ? r1_c : 1e5)
                 if cand_healthy || score_c < best_score
                     best_score = score_c
+                    best_trial = trial_idx
                     sigma_eff = cand_sigma
-                    A64, Au32, lu_bytes, pert = A_c, Au_c, lub_c, pert_c
+                    A64, lu_bytes, pert = A_c, lub_c, pert_c
                     r1, r2, rho_ir = r1_c, r2_c, rho_c
                     if cand_healthy
                         break
                     end
                 end
+            end
+            # Exact trial-index restoration: if winning shift was not the last trial, restore its factors
+            if best_trial != last_trial
+                A64, _, t22_ref, lub_ref, pert = _factorize_fp32_at_shift!(solver, H_use, S_use, sigma_eff)
+                t_p22_tot += t22_ref
+                lu_bytes = max(lu_bytes, lub_ref)
+                info["shift_refactorized_best"] = true
             end
         end
 
@@ -465,14 +514,14 @@ function near_fermi_mixed_precision(
             info["inner_solve_calls"] += 1
             cur_tol = current_inner_tol()
             if mode == :bare_fp32
-                _fp32_pardiso_apply!(Z, ps32, Au32, RHS)
+                _fp32_direct_apply!(Z, solver, RHS)
                 info["inner_rhs_solves_total"] += size(RHS, 2)
                 R = RHS .- _bks_spmul(A64, Z)
                 lres = maximum(norm(@view R[:, j]) / max(norm(@view RHS[:, j]), eps()) for j in 1:size(RHS, 2))
                 info["max_linear_res"] = max(info["max_linear_res"], lres)
                 return Z
             elseif mode == :fp32_ir
-                ok_ir, it_ir, lres, nr, _, _ = _solve_fp32_ir!(Z, A64, ps32, Au32, RHS; tol=cur_tol, max_iters=max_ir)
+                ok_ir, it_ir, lres, nr, _, _ = _solve_fp32_ir!(Z, A64, solver, RHS; tol=cur_tol, max_iters=max_ir)
                 info["inner_iters_total"] += it_ir
                 info["inner_rhs_solves_total"] += nr
                 info["max_linear_res"] = max(info["max_linear_res"], lres)
@@ -483,7 +532,7 @@ function near_fermi_mixed_precision(
                 end
                 return Z
             elseif mode == :fp32_gmres
-                ok_g, it_g, lres, nr = _solve_fp32_gmres!(Z, A64, ps32, Au32, RHS; tol=cur_tol, max_iters=max_gmres)
+                ok_g, it_g, lres, nr = _solve_fp32_gmres!(Z, A64, solver, RHS; tol=cur_tol, max_iters=max_gmres)
                 info["inner_iters_total"] += it_g
                 info["inner_rhs_solves_total"] += nr
                 info["max_linear_res"] = max(info["max_linear_res"], lres)
@@ -494,7 +543,7 @@ function near_fermi_mixed_precision(
                 end
                 return Z
             else # :fp32_ir_gmres
-                ok_ir, it_ir, lres, nr_ir, R_ir, act_ir = _solve_fp32_ir!(Z, A64, ps32, Au32, RHS; tol=cur_tol, max_iters=max_ir)
+                ok_ir, it_ir, lres, nr_ir, R_ir, act_ir = _solve_fp32_ir!(Z, A64, solver, RHS; tol=cur_tol, max_iters=max_ir)
                 info["inner_iters_total"] += it_ir
                 info["inner_rhs_solves_total"] += nr_ir
                 if ok_ir
@@ -504,7 +553,7 @@ function near_fermi_mixed_precision(
                 # Seamless zero-duplicate-SpMM escalation on ONLY the unconverged active columns!
                 info["gmres_escalations"] += 1
                 ok_g, it_g, lres_g, nr_g = _solve_fp32_gmres!(
-                    Z, A64, ps32, Au32, RHS;
+                    Z, A64, solver, RHS;
                     tol=cur_tol, max_iters=max_gmres,
                     use_initial_guess=true, R_init=R_ir, active_init=act_ir,
                 )
@@ -548,7 +597,7 @@ function near_fermi_mixed_precision(
             R_cov = max(abs(e_bks[1] - sigma_eff), abs(e_bks[end] - sigma_eff))
             bracketed = (r_sel + abs(sigma_eff - ef_f) < R_cov - 1e-9) ||
                         (e_bks[1] < ef_f - r_sel - 1e-9 && e_bks[end] > ef_f + r_sel + 1e-9) ||
-                        (length(e_bks) == nb_i)
+                        (length(e_bks) >= n - 2)
             info["shift_bracketed"] = bracketed
             e_out = e_sel
             c_out = Matrix{ComplexF64}(c_sel)
@@ -573,10 +622,9 @@ function near_fermi_mixed_precision(
     catch ex
         fallback_reason = "fp32_solver_exception($(sprint(showerror, ex)))"
     finally
-        if fp32_active
+        if !isnothing(solver)
             try
-                set_phase!(ps32, Pardiso.RELEASE_ALL)
-                pardiso(ps32)
+                release!(solver)
             catch
             end
         end
@@ -592,6 +640,7 @@ function near_fermi_mixed_precision(
         info["eig_residual"] = eig_res
         info["s_orth_err"] = orth_err
         info["fp64_stats"] = fp64_stats
+        info["fp64_fallback_lu_peak_bytes"] = Int(get(fp64_stats, "lu_peak_bytes", 0))
     elseif !isempty(fallback_reason)
         info["fallback_reason"] = fallback_reason
     end

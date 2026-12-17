@@ -8,6 +8,7 @@ end
 include("inertia.jl")
 include(joinpath(@__DIR__, "window_bracket.jl"))
 include(joinpath(@__DIR__, "subspace_policy.jl"))
+include(joinpath(@__DIR__, "outer_buffer_policy.jl"))
 include("fewband_lib.jl")
 include(joinpath(@__DIR__, "fewband_score.jl"))
 include(joinpath(@__DIR__, "fermi_level.jl"))
@@ -29,6 +30,7 @@ const job = job_scdm_entanglement
 include(joinpath(ROOT, "continuous_gauge.jl"))
 include(joinpath(@__DIR__, "incremental_wannier.jl"))
 include(joinpath(@__DIR__, "primitive_unfold.jl"))
+include(joinpath(@__DIR__, "supercell_guard.jl"))
 include(joinpath(@__DIR__, "defect_extract.jl"))
 include(joinpath(@__DIR__, "adaptive_kmesh.jl"))
 include(joinpath(@__DIR__, "config_derivatives.jl"))
@@ -1470,15 +1472,21 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     # errors sit on the upper target edge). Freeze [lo - m, hi + m] but keep scoring on [lo, hi]; m is the
     # largest of 0.5 / 0.3 / 0.15 eV that leaves at least one free direction at every k.
     fm = 0.0
+    ob_active = (Bool(get(opts, "outer_buffer_enabled", false)) || Float64(get(opts, "subspace_opt_ghost_weight", 0.0)) > 0.0 || Float64(get(opts, "subspace_opt_energy_weight", 0.0)) > 0.0) &&
+                !isnothing(win) && OuterBufferPolicy.is_entangled_window(use_data.E, win)
     if !isnothing(win) && get(c, "scdm_frozen", false) && get(c, "scdm_entanglement", "") != "isolated" &&
        !haskey(opts, "scdm_frozen_bounds") && get(opts, "frozen_margin", true) != false &&
        get(c, "init_method", "scdm") in ("scdm", "pdwf_seed")
         req_m = haskey(opts, "frozen_margin_eV") ? Float64(opts["frozen_margin_eV"]) : nothing
-        fm = SubspacePolicy.choose_frozen_margin(use_data.E, win, nw; requested_margin=req_m)
+        fm = if ob_active
+            OuterBufferPolicy.choose_adaptive_frozen_margin(use_data.E, win, nw; requested_margin=req_m)
+        else
+            SubspacePolicy.choose_frozen_margin(use_data.E, win, nw; requested_margin=req_m)
+        end
         fm > 0 && (c["scdm_frozen_bounds"] = [win[1] - fm - ef, win[2] + fm - ef])
     end
     global_offsets_sp = nothing
-    if get(c, "subspace_opt_mode", "none") == "split_joint_manifold" &&
+    if !ob_active && get(c, "subspace_opt_mode", "none") == "split_joint_manifold" &&
        !Bool(get(opts, "force_split_joint_manifold", false))
         if length(use_data.E[1]) == d.n
             global_offsets_sp = fill(0, length(use_data.E))
@@ -1534,6 +1542,16 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         @info "SubspacePolicy switched subspace_opt_mode $(c["subspace_opt_mode"]) -> $(resolved_mode) ($(mode_reason)) for nw=$(nw)"
         c["subspace_opt_mode"] = resolved_mode
         c["subspace_opt_mode_resolved_reason"] = mode_reason
+    end
+    if ob_active
+        if get(c, "subspace_opt_mode", "none") == "split_joint_manifold" && !Bool(get(opts, "force_split_joint_manifold", false))
+            c["subspace_opt_mode"] = "joint_manifold"
+        end
+        c["subspace_opt_target_window_eV"] = [Float64(win[1]), Float64(win[2])]
+        haskey(c, "subspace_opt_ghost_weight") || (c["subspace_opt_ghost_weight"] = Float64(get(opts, "subspace_opt_ghost_weight", 5.0)))
+        haskey(c, "subspace_opt_ghost_guard_eV") || (c["subspace_opt_ghost_guard_eV"] = Float64(get(opts, "subspace_opt_ghost_guard_eV", 0.02)))
+        haskey(c, "subspace_opt_energy_weight") || (c["subspace_opt_energy_weight"] = Float64(get(opts, "subspace_opt_energy_weight", 0.5)))
+        haskey(c, "subspace_opt_energy_tau_eV") || (c["subspace_opt_energy_tau_eV"] = OuterBufferPolicy.recommend_energy_tau(use_data.E, (Float64(win[1]), Float64(win[2])), nw))
     end
     cal_active = _apply_calibration_fixed_iters!(c, opts)
     budget_plan = if cal_active
@@ -1984,9 +2002,21 @@ function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; 
         "has_incremental_from" => has_inc,
     )
 
+    req_nw_list = SupercellGuard.extract_requested_nw(opts)
+    allow_sc_fold = Bool(get(opts, "allow_supercell_folding", false))
+
     if req_mode == "wannier"
         routing["selected_mode"] = "wannier"
         routing["reason"] = "explicit_or_default_wannier_mode"
+        if !allow_sc_fold && !isempty(req_nw_list)
+            guard = SupercellGuard.inspect_supercell_guard(pre, req_nw_list; tol_H=tol_H)
+            if guard.checked && (guard.is_pristine || guard.is_near_pristine)
+                routing["supercell_guard"] = SupercellGuard.guard_to_dict(guard)
+                if guard.folding_trap_any && !isnothing(guard.warning)
+                    @warn guard.warning
+                end
+            end
+        end
         return "wannier", routing, nothing, nothing
     elseif req_mode == "primitive-unfold"
         routing["selected_mode"] = "primitive-unfold"
@@ -2023,7 +2053,19 @@ function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; 
     sym_rep = PrimitiveUnfold.analyze_translational_symmetry(meta, H_R_pu, S_R_pu; tol_H=tol_H)
     routing["symmetry_audit"] = _sym_report_to_dict(sym_rep)
 
+    guard = SupercellGuard.assess_supercell_folding_trap(sym_rep, req_nw_list)
+    routing["supercell_guard"] = SupercellGuard.guard_to_dict(guard)
+
     if has_explicit_target
+        if guard.is_pristine && guard.folding_trap_all && !allow_sc_fold
+            !isnothing(guard.warning) && @warn guard.warning
+            routing["selected_mode"] = "primitive-unfold"
+            routing["reason"] = "pristine_supercell_folding_trap_nw_lt_ncells_routed_to_primitive_unfold"
+            return "primitive-unfold", routing, loaded, sym_rep
+        end
+        if guard.folding_trap_any && !isnothing(guard.warning)
+            @warn guard.warning
+        end
         routing["selected_mode"] = "wannier"
         routing["reason"] = "explicit_user_target_preserved_in_wannier_mode"
         return "wannier", routing, loaded, sym_rep
@@ -2345,7 +2387,8 @@ end
 function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Float64, nb::Int,
                                           mesh::Vector{Int}, directory, trs::Bool,
                                           eff_prec::Symbol, out::AbstractString,
-                                          sp_info::Dict{String,Any})
+                                          sp_info::Dict{String,Any};
+                                          direct_solver::Symbol=:pardiso)
     t0 = time()
     cache_dir = if !isnothing(directory)
         directory
@@ -2384,16 +2427,19 @@ function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Floa
     for ik in unique_ks
         kv = ks[:, ik]
         job.cached_eigenpairs(cache_dir, kv, eff_ef, nb, false; trs=trs) do
-            H_k = job.bloch_sparse(d.H, kv)
-            S_k = job.bloch_sparse(d.S, kv)
+            use_real_trim = trs && job._nf_is_trim_k(kv)
+            H_k = use_real_trim ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
+            S_k = use_real_trim ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
+            ds_sym = direct_solver
             e, c, mp_info = if nb <= d.n - 2
                 job.near_fermi_mixed_precision(
                     H_k, S_k, eff_ef, nb;
                     mode=eff_prec, eig_tol=1e-8, allow_fallback=true,
+                    direct_solver=ds_sym,
                 )
             else
                 e_d, c_d = job.near_fermi(H_k, S_k, eff_ef, nb; dense=true)
-                (e_d, c_d, Dict{String,Any}("fallback_triggered" => true, "fallback_reason" => "nb_ge_n_minus_1_dense_fallback", "final_eig_res" => 0.0, "max_linear_res" => 0.0, "lu_peak_bytes" => 0))
+                (e_d, c_d, Dict{String,Any}("fallback_triggered" => true, "fallback_reason" => "nb_ge_n_minus_1_dense_fallback", "eig_residual" => 0.0, "max_linear_res" => 0.0, "lu_peak_bytes" => 0))
             end
             n_solved += 1
             if Bool(get(mp_info, "fallback_triggered", false))
@@ -2401,9 +2447,11 @@ function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Floa
                 r = String(get(mp_info, "fallback_reason", ""))
                 !isempty(r) && push!(fb_reasons, r)
             end
-            max_eig_res = max(max_eig_res, Float64(get(mp_info, "final_eig_res", 0.0)))
+            eig_r = Float64(get(mp_info, "eig_residual", get(mp_info, "final_eig_res", 0.0)))
+            max_eig_res = (!isfinite(eig_r) || !isfinite(max_eig_res)) ? Inf : max(max_eig_res, eig_r)
             max_lin_res = max(max_lin_res, Float64(get(mp_info, "max_linear_res", 0.0)))
-            peak_lu = max(peak_lu, Int(get(mp_info, "lu_peak_bytes", 0)))
+            lu_b = max(Int(get(mp_info, "lu_peak_bytes", 0)), Int(get(mp_info, "fp64_fallback_lu_peak_bytes", 0)))
+            peak_lu = max(peak_lu, lu_b)
             (e, c)
         end
     end
@@ -2412,8 +2460,8 @@ function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Floa
     sp_info["kpoints_solved"] = n_solved
     sp_info["fallbacks_triggered"] = n_fb
     sp_info["fallback_reasons"] = unique(fb_reasons)
-    sp_info["max_eig_residual"] = max_eig_res
-    sp_info["max_linear_res"] = max_lin_res
+    sp_info["max_eig_residual"] = isfinite(max_eig_res) ? max_eig_res : nothing
+    sp_info["max_linear_res"] = isfinite(max_lin_res) ? max_lin_res : nothing
     sp_info["peak_lu_bytes"] = peak_lu
     sp_info["solve_seconds"] = time() - t0
     return cache_dir
@@ -2940,6 +2988,13 @@ function build(pre_in, out, cli, report, state)
         eff_mode, routing_info, routed_loaded, routed_sym = _resolve_mode_routing(pre, cli, opts, d; tol_H=unfold_tol_H)
         report["mode_routing"] = routing_info
         report["execution_mode"] = eff_mode
+        if haskey(routing_info, "supercell_guard")
+            sg = routing_info["supercell_guard"]
+            report["supercell_guard"] = sg
+            if get(sg, "folding_trap_any", false) && !isnothing(get(sg, "warning", nothing))
+                push!(get!(report, "warnings", String[]), String(sg["warning"]))
+            end
+        end
         if eff_mode == "primitive-unfold"
             return _run_primitive_unfold_mode(pre, out, cli, opts, d, report, state;
                                               tol_H=unfold_tol_H, loaded=routed_loaded,
@@ -3001,8 +3056,8 @@ function build(pre_in, out, cli, report, state)
         if !isnothing(win)
             report["target_window_eV"] = [win[1], win[2]]
             mid = 0.5 * (win[1] + win[2])
-            eff_ef = abs(mid - ef) <= 0.5 ? ef : mid
             hw = 0.5 * (win[2] - win[1])
+            eff_ef = abs(mid - ef) <= min(0.5, max(0.05, 0.5 * hw)) ? ef : mid
         else
             eff_ef = ef
             hw = spec.halfwidth
@@ -3111,7 +3166,7 @@ function build(pre_in, out, cli, report, state)
             cfg["scdm_fixed_columns"] = cols
             cfg["scdm_fixed_anchor_index"] = 1
         end
-        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split")
+        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split", "subspace_opt_ghost_weight", "subspace_opt_ghost_guard_eV", "subspace_opt_energy_weight", "subspace_opt_energy_tau_eV")
             haskey(opts, key) && (cfg[key] = opts[key])
         end
         cal_fixed_opt = get(opts, "calibration_fixed_iters", nothing)
@@ -3173,6 +3228,20 @@ function build(pre_in, out, cli, report, state)
         eff_prec, sp_info = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb)
         report["solver_precision"] = sp_info
 
+        if Bool(get(opts, "outer_buffer_enabled", false)) ||
+           Float64(get(opts, "subspace_opt_ghost_weight", 0.0)) > 0.0 ||
+           Float64(get(opts, "subspace_opt_energy_weight", 0.0)) > 0.0
+            req_nws = SupercellGuard.extract_requested_nw(opts)
+            if !isempty(req_nws) && (!haskey(opts, "num_band") || Bool(get(opts, "outer_buffer_override_nb", false)))
+                ob_ratio = Float64(get(opts, "outer_buffer_ratio", 1.4))
+                nb_lifted = OuterBufferPolicy.recommend_outer_buffer_nb(Int(params["num_band"]), maximum(req_nws), d.n; ratio=ob_ratio)
+                if nb_lifted > Int(params["num_band"])
+                    @info "OuterBufferPolicy lifted num_band $(params["num_band"]) -> $(nb_lifted) (ratio=$(ob_ratio), nw_max=$(maximum(req_nws)))"
+                    params["num_band"] = nb_lifted
+                    cfg["num_band"] = nb_lifted
+                end
+            end
+        end
         # N4 Distributed MPI PETSc/SLEPc Solve Entry (--distributed-nodes <N>)
         has_dist = (!isnothing(hasproperty(cli, :distributed_nodes) ? cli.distributed_nodes : nothing)) ||
                    haskey(opts, "distributed_nodes")
@@ -3193,8 +3262,10 @@ function build(pre_in, out, cli, report, state)
         end
 
         if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+            ds_sym = resolve_direct_solver(opts)
             directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, params["num_band"],
-                                                         Int.(mesh), directory, trs, eff_prec, out, sp_info)
+                                                         Int.(mesh), directory, trs, eff_prec, out, sp_info;
+                                                         direct_solver=ds_sym)
             report["cache"] = directory
         end
         data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
