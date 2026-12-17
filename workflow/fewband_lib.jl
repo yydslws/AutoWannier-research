@@ -540,47 +540,48 @@ end
 """Choose a physics-based default k-mesh from detected periodic axes, reciprocal lengths |b_i| (1/A), and AO size n.
 For hexagonal planes (e.g. graphene, hBN, MoS2, twisted bilayer graphene), in-plane meshes are snapped
 to multiples of 6 (or 3 for ultra-large 3D cells) so both M=(1/2,0) and Dirac K=(2/3,1/3) lie on-grid."""
-function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int)
+function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int=0;
+                         xi_angstrom::Union{Nothing,Real}=nothing,
+                         tol_eV::Float64=0.005,
+                         bandwidth_eV::Float64=4.0,
+                         lattice::Union{Nothing,AbstractMatrix{<:Real}}=nothing)
     active = [Bool(periodic_axes[i]) for i in 1:3]
     ndim = count(active)
     ndim == 0 && return [1, 1, 1]
-    b_norms = [sqrt(sum(abs2, @view(B[:, i]))) for i in 1:3]
-    even_clamp(v, lo, hi) = clamp(2 * cld(Int(v), 2), lo, hi)
-    hex_clamp(v, lo, hi) = clamp(6 * cld(Int(v), 6), lo, hi)
-    hex = is_hexagonal_plane(B, active)
-    if ndim == 1
-        dk = n <= 256 ? 0.16 : 0.30
-        lo, hi = n <= 256 ? (8, 16) : (4, 8)
-        return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), lo, hi) : 1 for i in 1:3]
-    elseif ndim == 2
-        if hex
-            if n <= 256
-                dk = 0.20
-                return [active[i] ? hex_clamp(ceil(Int, b_norms[i] / dk), 6, 12) : 1 for i in 1:3]
-            else
-                # Always keep 6x6 on hexagonal 2D/Moire lattices so both M and Dirac K lie on-grid.
-                return [active[i] ? 6 : 1 for i in 1:3]
-            end
-        elseif n <= 256
-            dk = 0.20
-            return [active[i] ? even_clamp(ceil(Int, b_norms[i] / dk), 6, 12) : 1 for i in 1:3]
-        elseif n <= 2048
-            return [active[i] ? 6 : 1 for i in 1:3]
-        else
-            return [active[i] ? 4 : 1 for i in 1:3]
-        end
+    # Direct lattice vector lengths L_a (Angstrom) from A = 2*pi * inv(B)'
+    A_lat = if !isnothing(lattice)
+        Matrix{Float64}(lattice)
     else
-        per_h = hex ? findall(active)[1:2] : Int[]
-        if n <= 256
-            dk = 0.28
-            return [active[i] ? (i in per_h ? hex_clamp(ceil(Int, b_norms[i] / dk), 6, 12) :
-                                 even_clamp(ceil(Int, b_norms[i] / dk), 6, 10)) : 1 for i in 1:3]
-        elseif n <= 2048
-            return [active[i] ? (i in per_h ? 6 : 4) : 1 for i in 1:3]
+        2π * inv(Matrix{Float64}(B))'
+    end
+    L_norms = [max(1e-6, sqrt(sum(abs2, @view(A_lat[:, i])))) for i in 1:3]
+    # Continuous Nyquist decay law: N_{k,a} = ceil(c(tol, W) * xi / L_a)
+    xi = isnothing(xi_angstrom) ? 3.5 : clamp(Float64(xi_angstrom), 1.0, 20.0)
+    c_nyq = clamp(2.0 * log(max(Float64(bandwidth_eV) / max(Float64(tol_eV), 1e-5), exp(1.0))), 4.0, 12.0)
+    hex = is_hexagonal_plane(B, active)
+    per_h = (hex && ndim >= 2) ? findall(active)[1:2] : Int[]
+    max_k = ndim == 1 ? 16 : 12
+
+    mesh = Int[1, 1, 1]
+    for i in 1:3
+        active[i] || continue
+        raw = ceil(Int, (c_nyq * xi) / L_norms[i])
+        if raw <= 1
+            mesh[i] = 1
+        elseif i in per_h
+            # Hexagonal plane: keep Gamma-only at raw==1; align to 3 or 6 when raw >= 3 to preserve Dirac K
+            if raw == 2
+                mesh[i] = 2
+            elseif raw == 3
+                mesh[i] = 3
+            else
+                mesh[i] = clamp(6 * cld(raw, 6), 6, max_k)
+            end
         else
-            return [active[i] ? (i in per_h ? 3 : 2) : 1 for i in 1:3]
+            mesh[i] = clamp(raw <= 2 ? raw : 2 * cld(raw, 2), 2, max_k)
         end
     end
+    return mesh
 end
 
 """Compare two band spectra (e.g. UMM predicted H vs DFT H) at identical validation k-points

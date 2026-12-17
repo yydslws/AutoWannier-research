@@ -889,8 +889,11 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     ref_target = Vector{Vector{Float64}}(undef, length(points))
     ref_ef2 = Vector{Vector{Float64}}(undef, length(points))
     ref_full = Vector{Vector{Float64}}(undef, length(points))
-    nb_max = (dense && d.n <= 256) ? d.n : Int(cfg["num_band"])
-    nb_hint = Ref((dense && d.n <= 256) ? d.n : min(32, nb_max))
+    nnz_ref = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
+    dense_full_ref = dense && PhysicalPredicates.use_dense_eigensolver(d.n, nnz_ref; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
+    lu_ref_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_ref)
+    nb_max = dense_full_ref ? d.n : Int(cfg["num_band"])
+    nb_hint = Ref(dense_full_ref ? d.n : min(32, nb_max))
     sym_pool = job.PardisoSymbolicPool()
     try
         function solve_at(k, nb; lu_peak_ref=nothing)
@@ -933,7 +936,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
         # Memory-aware multi-k packing for large sparse models (mirrors prepare_interior).
         disable_packing = lowercase(strip(get(ENV, "AW_DISABLE_K_PACKING", "0"))) in ("1", "true", "yes")
         deeph_str = isnothing(deeph) ? nothing : String(deeph)
-        if !dense && !disable_packing && !isnothing(deeph_str) && !isnothing(directory) && d.n >= 8000 && length(points) >= 2
+        if !dense && !disable_packing && !isnothing(deeph_str) && !isnothing(directory) && lu_ref_gb >= 0.25 && length(points) >= 2
             seen_keys = Set{NTuple{3,Int64}}()
             miss_pts = Vector{Float64}[]
             for k_raw in points
@@ -1026,7 +1029,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 if !isnothing(hit)
                     e = hit[1]
                 else
-                    nb = (dense && d.n <= 256) ? d.n : min(nb_hint[], nb_max)
+                    nb = dense_full_ref ? d.n : min(nb_hint[], nb_max)
                     if nb < nb_max && !isnothing(directory) &&
                        job.probe_eigenpair(directory, k, solve_ef, nb, dense; trs=trs) == :missing &&
                        job.probe_eigenpair(directory, k, solve_ef, nb_max, dense; trs=trs) in (:exact, :trs, :superset, :superset_trs)
@@ -1052,7 +1055,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 end
                 ref_target[idx] = filter(x -> wlo <= x <= whi, e)
             else
-                nb_ref = (dense && d.n <= 256) ? d.n : nb_max
+                nb_ref = dense_full_ref ? d.n : nb_max
                 (e, _), _ = solve_at(k, nb_ref)
             end
             ref_ef2[idx] = filter(x -> (true_ef - 2.0) <= x <= (true_ef + 2.0), e)
@@ -1505,7 +1508,8 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
             if pre_reason != "isolated_constant_nf"
                 cache_sp = get(c, "eigen_cache_dir", nothing)
                 trs_sp = !isspinful && job.is_real_hs(d.H, d.S)
-                allow_fresh_inertia = (String(get(c, "solver_precision", "fp64")) == "fp64") && (d.n <= 50_000)
+                ram_lim_auto = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
+                allow_fresh_inertia = (String(get(c, "solver_precision", "fp64")) == "fp64") && (PhysicalPredicates.estimate_lu_memory_gb(d.n, PhysicalPredicates.bloch_union_nnz(d.H, d.n)) <= 0.35 * ram_lim_auto)
                 offs = Vector{Int}(undef, length(use_data.E))
                 ok_off = true
                 for ik in eachindex(use_data.E)
@@ -1678,47 +1682,43 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
         for b1 in (b_min + 1):(b_max - 1)
             lo_gap = band_lo[b1] - band_hi[b1 - 1]
             dir_lo = minimum(e[b1 - off] - e[b1 - off - 1] for (e, off) in zip(data.E, offsets))
-            # Standard isolated threshold (>= 15 meV), or narrow direct-gap moire supercell flat manifold (d.n > 2048)
-            lo_ok = (lo_gap >= 0.015) || (d.n > 2048 && dir_lo >= 1e-4 && lo_gap >= -0.015)
-            lo_ok || continue
+            (lo_gap > 0.0 || dir_lo > 1e-4) || continue
             for b2 in b1:min(b_max - 1, b1 + max_k - 1)
                 hi_gap = band_lo[b2 + 1] - band_hi[b2]
                 dir_hi = minimum(e[b2 - off + 1] - e[b2 - off] for (e, off) in zip(data.E, offsets))
-                hi_ok = (hi_gap >= 0.015) || (d.n > 2048 && dir_hi >= 1e-4 && hi_gap >= -0.015)
-                hi_ok || continue
+                (hi_gap > 0.0 || dir_hi > 1e-4) || continue
                 k_cnt = b2 - b1 + 1
                 (spin == "noncollinear") && !iseven(k_cnt) && continue
                 c_lo = band_lo[b1]
                 c_hi = band_hi[b2]
-                width = c_hi - c_lo
+                width = max(0.0, c_hi - c_lo)
+                w_eff = max(width, 1e-3)
                 straddles = (c_lo <= ef <= c_hi)
                 near_ef = (c_hi >= ef - 0.8 && c_lo <= ef + 1.0)
                 near_ef || continue
                 min_g = min(lo_gap, hi_gap)
+                min_dir = min(dir_lo, dir_hi)
+                gap_ratio = min_g / w_eff
                 if straddles
-                    is_ultra_flat_moire = (d.n > 2048 && k_cnt in (2, 4, 6, 8) && width <= 0.12 &&
-                                           dir_lo >= 1e-4 && dir_hi >= 1e-4 && max(dir_lo, dir_hi) >= 0.002)
-                    if is_ultra_flat_moire && min_g < 0.015
-                        # Magic-angle moire flat manifold (e.g. TBG11164: 4 flat bands, W ~ 36 meV, direct gaps 0.2..5 meV)
-                        kind = "flat_manifold"
-                        score = min(dir_lo, dir_hi) + 0.45 - 0.02 * k_cnt - 0.5 * width
-                    else
-                        # Flat-band / semimetal / straddling defect cluster (e.g. TBG76/1084, Si63 t2)
-                        (width <= 1.0 && min_g >= 0.015) || continue
-                        # Require cluster to be genuinely separated relative to its bandwidth or clearly gapped
-                        (min_g >= 0.03 || (width <= 0.35 && min_g >= 0.015)) || continue
-                        kind = (k_cnt in (2, 4, 6, 8) && width <= 0.65 && (minimum(below) != maximum(below) || fund_gap < 0.15)) ? "flat_manifold" : "defect_ingap"
-                        score = min_g + 0.5 - 0.02 * k_cnt
-                    end
+                    is_global_iso = (min_g > 0.0 && gap_ratio >= 0.25)
+                    is_direct_iso = (!is_global_iso && min_dir > 1e-4 &&
+                                     max(dir_lo, dir_hi) / w_eff >= 0.05 &&
+                                     min_g >= -0.25 * w_eff)
+                    (is_global_iso || is_direct_iso) || continue
+                    kind = (minimum(below) != maximum(below) || fund_gap < 0.15) ? "flat_manifold" : "defect_ingap"
+                    score = is_global_iso ? (min(gap_ratio, 5.0) * 0.25 + min_g + 0.5 - 0.02 * k_cnt) :
+                                            (min_dir + 0.45 - 0.02 * k_cnt - 0.5 * width)
                 else
-                    # Strictly in-gap defect manifold (e.g. MoS74 2 in-gap bands separated from host VBM & CBM)
-                    (d.n > 256 && width <= 0.6 && min_g >= 0.15) || continue
+                    # Strictly in-gap defect manifold separated from host continua by dimensionless gap/width >= 0.50.
+                    # Exclude bulk valence blocks of full-dense primitive insulators (those take the cross-gap semiconductor path).
+                    (!full_dense || c_lo > ef) || continue
+                    (min_g > 0.0 && gap_ratio >= 0.50) || continue
                     kind = "defect_ingap"
-                    score = min_g + 0.25 - 0.02 * k_cnt
+                    score = min(gap_ratio, 5.0) * 0.25 + min_g + 0.25 - 0.02 * k_cnt
                 end
                 if score > best_score
                     best_score = score
-                    best = (bands=b1:b2, kind=kind, lo_gap=lo_gap, hi_gap=hi_gap, width=width)
+                    best = (bands=b1:b2, kind=kind, lo_gap=lo_gap, hi_gap=hi_gap, width=width, gap_ratio=gap_ratio)
                 end
             end
         end
@@ -1761,8 +1761,8 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
         return (wlo, whi)
     end
 
-    # 1. Supercell isolated flat-band or in-gap defect manifold (smart mode)
-    if auto_mode == "smart" && d.n > 256
+    # 1. Isolated near-Ef flat-band or in-gap defect manifold (dimensionless gap/bandwidth ratio, smart mode)
+    if auto_mode == "smart"
         iso = _find_isolated_near_ef_cluster()
         if !isnothing(iso)
             occ, occ_src = _resolve_occ()
@@ -1781,34 +1781,32 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
     if auto_mode in ("smart", "fermi")
         occ_varies = (minimum(below) != maximum(below))
         if fund_gap < 0.05 || occ_varies
-            # Metal (or gapless system without an isolated flat manifold): Ef +/- 2.0 eV window.
-            # Guard ultra-large supercells (d.n > 2048) against grabbing dozens of bands and OOMing:
-            # only accept metal_fermi_window if max target count <= 12, else fall through to symmetric band selector.
-            w = nothing
-            if d.n <= 2048
-                w = _fit_bracketed_window(ef - 2.0, ef + 2.0)
-            else
-                nb_cap_m = max(12, floor(Int, 0.65 * length(data.E[1])))
-                for hw_try in (2.0, 1.0, 0.5, 0.25, 0.20, 0.15)
-                    wc = _fit_bracketed_window(ef - hw_try, ef + hw_try)
-                    isnothing(wc) && continue
-                    nf_est = maximum(e -> count(x -> wc[1] <= x <= wc[2], e), data.E)
-                    if nf_est <= nb_cap_m || hw_try == 0.15
-                        w = wc
-                        break
-                    end
-                end
-            end
+            # Metal (or gapless system without an isolated flat manifold): honor Ef +/- 2.0 eV contract.
+            # Never silently shrink the target window width to dodge memory; warn explicitly if the solved
+            # spectrum bracket is narrower than Ef +/- 2.0 eV so the user can raise num_band or use tiled/active mode.
+            req_lo, req_hi = ef - 2.0, ef + 2.0
+            full_bracketed = full_dense || (e_lo_avail < req_lo && req_hi < e_hi_avail)
+            w = full_bracketed ? (req_lo, req_hi) : _fit_bracketed_window(req_lo, req_hi)
             if !isnothing(w)
+                sel_meta = Dict{String,Any}(
+                    "material_class" => "metal",
+                    "fundamental_gap_eV" => fund_gap,
+                    "requested_window_relative_eV" => [-2.0, 2.0],
+                    "auto_window_relative_eV" => [w[1] - ef, w[2] - ef],
+                    "window_bracket_limited" => !full_bracketed,
+                    "occupied_below_Ef" => below,
+                )
+                if !full_bracketed
+                    bwarn = "Solved spectrum [$(round(e_lo_avail - ef; digits=3)), $(round(e_hi_avail - ef; digits=3))] eV relative to Ef does not bracket the full metal Ef +/- 2.0 eV window (using solved bracket [$(round(w[1] - ef; digits=3)), $(round(w[2] - ef; digits=3))] eV). Increase num_band, specify --target-window explicitly, or use tiled/active-region mode."
+                    @warn bwarn
+                    sel_meta["window_bracket_warning"] = bwarn
+                end
+                t_src = full_bracketed ? "auto (metal_fermi_window, Ef-2.0..Ef+2.0 eV)" :
+                                         "auto (metal_fermi_window, bracket-limited; increase num_band or use tiled/active-region mode)"
                 return (kind=:window, win=w,
-                        target_source="auto (metal_fermi_window, Ef-2.0..Ef+2.0 eV)",
+                        target_source=t_src,
                         inertia_seconds=inertia_seconds,
-                        selection_info=Dict{String,Any}(
-                            "material_class" => "metal",
-                            "fundamental_gap_eV" => fund_gap,
-                            "auto_window_relative_eV" => [w[1] - ef, w[2] - ef],
-                            "occupied_below_Ef" => below,
-                        ))
+                        selection_info=sel_meta)
             end
         elseif full_dense || auto_mode == "fermi"
             # Semiconductor / insulator with complete spectrum (or explicit auto:fermi):
@@ -1887,8 +1885,10 @@ function _auto_select_target(data, ef::Float64, d, opts, spin::String, isspinful
             end
         end
     end
-    if d.n > 2048 && fund_gap >= 0.05 && isfinite(vbm) && (isnothing(best_bands) || best_gap < 0.015)
-        w_ve = _fit_bracketed_window(vbm - 0.20, vbm + 0.03)
+    if !full_dense && fund_gap >= 0.05 && isfinite(vbm) && (isnothing(best_bands) || best_gap < 0.015)
+        v_span = max(0.05, vbm - e_lo_avail)
+        gap_pad = min(0.25 * fund_gap, 0.10 * v_span)
+        w_ve = _fit_bracketed_window(e_lo_avail + 0.15 * v_span, vbm + gap_pad)
         if !isnothing(w_ve)
             return (kind=:window, win=w_ve,
                     target_source="auto (semiconductor_valence_edge, VBM-anchored window)",
@@ -2176,9 +2176,10 @@ function _run_primitive_unfold_mode(pre::AbstractString, out::AbstractString, cl
         S_p = PrimitiveUnfold.assemble_bloch(pm.S_pc, kp; dense=true)
         e_p = Float64.(eigvals(Hermitian(H_p), Hermitian(S_p)))
 
-        H_sc = PrimitiveUnfold.assemble_bloch(H_R, k_sc; dense=(d.n <= 512))
-        S_sc = PrimitiveUnfold.assemble_bloch(S_R, k_sc; dense=(d.n <= 512))
-        if d.n <= 512
+        dense_sc = PhysicalPredicates.use_dense_eigensolver(d.n, PhysicalPredicates.bloch_union_nnz(H_R, d.n))
+        H_sc = PrimitiveUnfold.assemble_bloch(H_R, k_sc; dense=dense_sc)
+        S_sc = PrimitiveUnfold.assemble_bloch(S_R, k_sc; dense=dense_sc)
+        if dense_sc
             F_sc = eigen(Hermitian(Matrix(H_sc)), Hermitian(Matrix(S_sc)))
             e_sc = Float64.(F_sc.values)
             C_sc = Matrix{ComplexF64}(F_sc.vectors)
@@ -2774,7 +2775,7 @@ function _run_incremental_build!(pre::AbstractString, out::AbstractString, cli, 
 
     ks = kmesh.constructmeshkpts(mesh_use)
     nk = size(ks, 2)
-    is_dense = (cfg["eigensolver"] == "dense_interior") || (d.n <= 512)
+    is_dense = (cfg["eigensolver"] == "dense_interior") || PhysicalPredicates.use_dense_eigensolver(d.n, PhysicalPredicates.bloch_union_nnz(d.H, d.n))
 
     # Step 1: Eigensolve (Phase A2 warm-started incremental_solve_kmesh when warm_solve=true)
     t_eig0 = time()
@@ -2893,7 +2894,7 @@ function _run_incremental_build!(pre::AbstractString, out::AbstractString, cli, 
     val_pts = kpath_meta.kpoints
     inc_cache_root = get(cfg, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
     ref_seconds = @elapsed (ref_target, ref_ef2, ref_full) = reference_spectra(
-        d, val_pts, eff_ef, hw, cfg, (d.n <= 256 ? nothing : directory);
+        d, val_pts, eff_ef, hw, cfg, (is_dense ? nothing : directory);
         trs=trs, dense=is_dense, win=win, true_ef=ef,
         deeph=pre, cache_root=inc_cache_root, channel=(spin == "collinear" ? get(opts, "spin_channel", nothing) : nothing),
     )
@@ -3051,7 +3052,9 @@ function build(pre_in, out, cli, report, state)
             ef_val_map = get(opts, "valence_electrons_per_species", meta_ef["valence_electrons_per_species"])
             ef_species = get(opts, "species", meta_ef["species"])
             ef_smear_K = Float64(get(opts, "smearing_K", 300.0))
-            ef_mesh = haskey(opts, "kmesh") ? Int.(opts["kmesh"]) : recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n)
+            lat_ef_k = Matrix{Float64}(2π * inv(d.B)')
+            xi_ef_k = PhysicalPredicates.estimate_localization_radius(d.H, lat_ef_k)
+            ef_mesh = haskey(opts, "kmesh") ? Int.(opts["kmesh"]) : recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n; xi_angstrom=xi_ef_k, lattice=lat_ef_k)
             ks_ef = kmesh.constructmeshkpts(ef_mesh)
             kw_ef = fill(1.0 / size(ks_ef, 2), size(ks_ef, 2))
             ef_res = FermiLevel.determine_fermi_level(
@@ -3093,15 +3096,18 @@ function build(pre_in, out, cli, report, state)
             win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
         end
         params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing), spinful=is_soc_trs)
-        if !haskey(opts, "kmesh")
-            params["kmesh"] = recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n)
-            sources["kmesh"] = "controller"
-        end
         backend = resolve_eigensolver_backend(opts, d.n; H_R=d.H)
         lat_phys = Matrix{Float64}(2π * inv(d.B)')
         nnz_H_bloch = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
         nnz_S_bloch = PhysicalPredicates.bloch_union_nnz(d.S, d.n)
         p_axes_phys = PhysicalPredicates.detect_periodic_axes(lat_phys, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
+        tol_eV_phys = Float64(params["tolerance_meV"]) / 1000.0
+        xi_phys = PhysicalPredicates.estimate_localization_radius(d.H, lat_phys; tol_eV=tol_eV_phys)
+        if !haskey(opts, "kmesh")
+            params["kmesh"] = recommend_kmesh(report["input_validation"]["periodic_axes"], d.B, d.n;
+                                              xi_angstrom=xi_phys, tol_eV=tol_eV_phys, lattice=lat_phys)
+            sources["kmesh"] = "controller"
+        end
         is_dense_cell = PhysicalPredicates.use_dense_eigensolver(d.n, nnz_H_bloch; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
         lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_bloch; is_real=false, dim=count(p_axes_phys))
         ram_budget_gb = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
@@ -3116,20 +3122,17 @@ function build(pre_in, out, cli, report, state)
             "max_concurrent_k_workers" => k_worker_cap,
             "periodic_axes" => collect(p_axes_phys),
             "position_operator_mode" => String(pos_op_dec.mode),
+            "xi_angstrom" => round(xi_phys; digits=3),
         )
+        nk_plan = max(1, prod(Int.(params["kmesh"])))
         if !haskey(opts, "num_band") && backend == "dense_interior" && is_dense_cell
             # Dense LAPACK already computes all d.n eigenpairs; keeping all bands preserves exact
-            # global band-index alignment across k-points (prevents near_fermi offset shifts from
-            # hiding semi-core gaps or isolated manifolds).
+            # global band-index alignment across k-points.
             params["num_band"] = d.n
             sources["num_band"] = "controller"
-        elseif !haskey(opts, "num_band") && 256 < d.n <= 2048
-            # Medium supercells (e.g. TBG76 n=988) need enough outer bands (64) to allow nw up to 40.
-            params["num_band"] = min(d.n - 2, max(params["num_band"], 64))
-            sources["num_band"] = "controller"
-        elseif !haskey(opts, "num_band") && d.n > 2048
-            # Large supercells (e.g. TBG1084/3676/11164): keep 48 outer bands for auto nw up to 32-40.
-            params["num_band"] = min(d.n - 2, max(params["num_band"], 48))
+        elseif !haskey(opts, "num_band")
+            nb_base_ctrl = lu_mem_gb <= 1.0 ? 64 : 48
+            params["num_band"] = min(d.n - 2, max(Int(params["num_band"]), nb_base_ctrl))
             sources["num_band"] = "controller"
         end
         recommend_large_supercell_defaults!(params, sources, opts, d.n)
@@ -3137,10 +3140,14 @@ function build(pre_in, out, cli, report, state)
         val_mode_pre == "none" && (val_mode_pre = "unsupervised")
         pdwf_auto_loop_active = Bool(get(opts, "pdwf_auto_loop", false)) || (spec.auto && val_mode_pre == "unsupervised")
         if pdwf_auto_loop_active && !haskey(opts, "num_band") && backend != "dense_interior"
-            nb_base_loop = max(Int(params["num_band"]), d.n <= 25_000 ? 64 : 48)
-            nb_buf = UnsupervisedGate.recommend_buffered_nb(nb_base_loop, d.n, length(d.counts); is_metal=false, buffer_ratio=1.65)
+            nb_base_loop = max(Int(params["num_band"]), lu_mem_gb <= 2.0 ? 64 : 48)
+            nb_buf = UnsupervisedGate.recommend_buffered_nb(
+                nb_base_loop, d.n, length(d.counts);
+                is_metal=false, buffer_ratio=1.65, is_dense=is_dense_cell,
+                ram_budget_gb=ram_budget_gb, lu_gb=lu_mem_gb, nk=nk_plan
+            )
             if nb_buf > Int(params["num_band"])
-                @info "PDWFAutoLoop lifted initial num_band $(params["num_band"]) -> $(nb_buf) (50%-80% outer buffer)"
+                @info "PDWFAutoLoop lifted initial num_band $(params["num_band"]) -> $(nb_buf) (RAM-budgeted outer buffer)"
                 params["num_band"] = nb_buf
                 sources["num_band"] = "pdwf_auto_loop"
             end
@@ -3231,10 +3238,10 @@ function build(pre_in, out, cli, report, state)
         pao_max_n_ao = Int(get(opts, "exact_pao_max_n_ao", 8192))
         if !isnothing(ox) && d.n <= pao_max_n_ao && ov_req in ("auto", "exact_pao")
             ex_cache = isnothing(directory) ? joinpath(out, "exact_pao") : directory
-            use_sparse_csr = (d.n > 256) || Bool(get(opts, "exact_pao_sparse_csr", false))
-            # For large supercells (d.n > 512) under "auto", compute pure-geometry sparse X_pao (nb=0) to avoid
+            use_sparse_csr = !is_dense_cell || Bool(get(opts, "exact_pao_sparse_csr", false))
+            # For sparse supercells under "auto", compute pure-geometry sparse X_pao (nb=0) to avoid
             # expensive multi-b quadrature while still delivering exact sparse PAO position operator R_pos!
-            pos_only_large = (d.n > 512) && (ov_req == "auto")
+            pos_only_large = !is_dense_cell && (ov_req == "auto")
             try
                 spin_counts = isspinful ? d.counts .÷ 2 : nothing     # SOC: spinor basis, atom-local [up; dn]
                 b_list = pos_only_large ? Vector{Vector{Float64}}() : kmesh.stencil(Int.(mesh), d.B)[1]
@@ -3461,7 +3468,7 @@ function build(pre_in, out, cli, report, state)
             # Apply the same deep semi-core & ill-conditioned virtual band filters to count:N small cells
             t_e_lo = minimum(minimum(e[v]) for (e, v) in zip(data.E, ids))
             t_e_hi = maximum(maximum(e[v]) for (e, v) in zip(data.E, ids))
-            if d.n <= 2048
+            if is_dense_cell || lu_mem_gb <= 1.0
                 n_drop = min(_count_deep_semicore(data.E, t_e_lo; spinful=isspinful), minimum(first, ids) - 1)
                 if spec.auto && best_kind == "isolated_valence" && minimum(first, ids) > 1 && lo_gap >= 0.25
                     n_drop = max(n_drop, minimum(first, ids) - 1)
@@ -3504,7 +3511,7 @@ function build(pre_in, out, cli, report, state)
             end
             # Automatically drop globally disconnected deep semi-core bands (e.g. As 3d at -41 eV, W 5p at -43 eV)
             # that otherwise hijack spread minimization at empty-frozen k-points.
-            if d.n <= 2048
+            if is_dense_cell || lu_mem_gb <= 1.0
                 n_drop = _count_deep_semicore(data.E, win[1]; spinful=isspinful)
                 min_keep = max(2 * nf, isspinful ? 8 : 6)
                 if n_drop > 0 && length(data.E[1]) - n_drop >= min_keep
@@ -3556,7 +3563,7 @@ function build(pre_in, out, cli, report, state)
                     cfg["scdm_entanglement"] = "erfc"
                 end
             end
-            if cfg["scdm_entanglement"] == "erfc" || d.n <= 512
+            if cfg["scdm_entanglement"] == "erfc" || is_dense_cell
                 n_below_hi = maximum(e -> count(<=(win[2]), e), data.E)
                 if cfg["scdm_entanglement"] == "erfc"
                     min_nw_auto = max(nf, n_below_hi)
@@ -3591,7 +3598,7 @@ function build(pre_in, out, cli, report, state)
         _vbm_m3d = maximum((e -> any(<(ef), e) ? maximum(filter(<(ef), e)) : -Inf).(data.E))
         _cbm_m3d = minimum((e -> any(>=(ef), e) ? minimum(filter(>=(ef), e)) : Inf).(data.E))
         _gap_m3d = (isfinite(_vbm_m3d) && isfinite(_cbm_m3d)) ? max(0.0, _cbm_m3d - _vbm_m3d) : 0.0
-        is_3d_entangled_metal = (d.n > 512 && length(p_axes_m3d) == 3 && _gap_m3d < 0.05)
+        is_3d_entangled_metal = (!is_dense_cell && length(p_axes_m3d) == 3 && _gap_m3d < 0.05)
         if is_3d_entangled_metal && prod(mesh) <= 27
             m3d_warn = "3D gapless entangled metallic supercell (n_ao=$(d.n)) using coarse kmesh=$(mesh): steep folded s/p/d bands typically require kmesh >= [4,4,4] and expanded Wannier capacity (>= 48 W) for meV-level interpolation."
             @warn m3d_warn
@@ -3666,7 +3673,7 @@ function build(pre_in, out, cli, report, state)
                 k[mesh .== 1] .= 0
             end
             init_val_source = "initial_halfgrid"
-            dense_selection = d.n <= 256 && get(opts, "dense_selection", true) != false
+            dense_selection = is_dense_cell && get(opts, "dense_selection", true) != false
             if dense_selection
                 sel_mesh = holdout_mesh_for(mesh, d.n)
                 points = [(collect(I.I) .- 0.5) ./ sel_mesh for I in CartesianIndices(Tuple(sel_mesh))]
@@ -3676,7 +3683,7 @@ function build(pre_in, out, cli, report, state)
                     end
                 end
                 init_val_source = "dense_irrational_offset"
-            elseif !haskey(opts, "kmesh") && d.n <= 256
+            elseif !haskey(opts, "kmesh") && is_dense_cell
                 shift = [mesh[ax] > 1 ? sqrt(2.0) / 100.0 : 0.0 for ax in 1:3]
                 points = [mod.(k .+ shift, 1.0) for k in points]
                 init_val_source = "fixed_irrational_offset"
@@ -3724,7 +3731,7 @@ function build(pre_in, out, cli, report, state)
                 if cfg["eigensolver"] == "dense_interior"
                     return fill(Int(data_o.offset), length(data_o.E))
                 end
-                allow_fresh = (String(get(cfg, "solver_precision", "fp64")) == "fp64") && (d.n <= 50_000)
+                allow_fresh = (String(get(cfg, "solver_precision", "fp64")) == "fp64") && (lu_mem_gb <= 0.35 * ram_budget_gb)
                 offs = Vector{Int}(undef, length(data_o.E))
                 for ik in eachindex(data_o.E)
                     ek = data_o.E[ik]
@@ -3745,11 +3752,16 @@ function build(pre_in, out, cli, report, state)
                 nw_init=nw_start_loop, global_offsets_fn=_lcao_global_offsets,
                 parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
             )
-            # Optional single controlled metal eigenpool expansion if gate failed & metal shell >= 0.75*N_atom exceeds initial nb
-            if !loop_res.gate_passed && is_metal_loop && Bool(loop_res.shell_summary["needs_nb_expand"]) && d.n <= 25_000
-                nb_exp = UnsupervisedGate.recommend_buffered_nb(Int(loop_res.shell_summary["metal_target_nw"]), d.n, length(d.counts); is_metal=true)
+            # Optional single controlled eigenpool expansion when SVD/complete-shell target_nw exceeds initial nb
+            tgt_nw_exp = Int(get(loop_res.shell_summary, "target_nw", get(loop_res.shell_summary, "metal_target_nw", nw_start_loop)))
+            if !loop_res.gate_passed && Bool(loop_res.shell_summary["needs_nb_expand"]) && (lu_mem_gb <= 0.65 * ram_budget_gb)
+                nb_exp = UnsupervisedGate.recommend_buffered_nb(
+                    tgt_nw_exp, d.n, length(d.counts);
+                    is_metal=is_metal_loop, is_dense=is_dense_cell,
+                    ram_budget_gb=ram_budget_gb, lu_gb=lu_mem_gb, nk=length(data.E)
+                )
                 if nb_exp > length(data.E[1])
-                    @info "PDWFAutoLoop expanding metal eigenpool $(length(data.E[1])) -> $(nb_exp) for complete-shell >= 0.75*N_atom"
+                    @info "PDWFAutoLoop expanding eigenpool $(length(data.E[1])) -> $(nb_exp) for SVD/complete-shell target_nw=$(tgt_nw_exp)"
                     cfg["num_band"] = nb_exp
                     params["num_band"] = nb_exp
                     if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
@@ -3759,8 +3771,8 @@ function build(pre_in, out, cli, report, state)
                     data_exp = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
                     loop_exp = PDWFAutoLoop.run_inmemory_search!(
                         pre, d, cfg, data_exp, Int.(mesh), ef, win, nothing, opts;
-                        isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=true,
-                        nw_init=Int(loop_res.shell_summary["metal_target_nw"]),
+                        isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=is_metal_loop,
+                        nw_init=tgt_nw_exp,
                         global_offsets_fn=_lcao_global_offsets,
                         parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
                     )
@@ -3780,12 +3792,10 @@ function build(pre_in, out, cli, report, state)
             isfile(joinpath(out, "wannier_hr.dat")) && mv(joinpath(out, "wannier_hr.dat"), joinpath(out, "wannier90_hr.dat"); force=true)
             U_win = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
             lat_win = Matrix{Float64}(2π * inv(Matrix{Float64}(d.B))')
-            L_per_f = [norm(lat_win[:, ax]) for ax in 1:3 if Bool(p_axes_loop[ax]) && Int(mesh[ax]) > 1]
-            is_moire_fin = (count(Bool, p_axes_loop) == 2) && !isempty(L_per_f) && (sum(L_per_f) / length(L_per_f) > 10.0) &&
-                           !Bool(get(loop_res.shell_summary, "is_localized", false))
+            ipr_fin = Float64(get(loop_res.shell_summary, "ipr_fraction", 1.0))
             final_gate = UnsupervisedGate.evaluate_gate(U_win, data, Int.(mesh), lat_win, win, ef;
                                                         periodic_axes=p_axes_loop, target_local_ids=tgt_local_loop,
-                                                        is_moire=is_moire_fin)
+                                                        ipr_fraction=ipr_fin, tol_eV=Float64(params["tolerance_meV"]) / 1000.0)
             R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
             ov_mode = String(get(win_cfg, "overlap_mode", "midpoint"))
             write_tb(out, lat_win, data, U_win, Int.(mesh); R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
@@ -4205,7 +4215,7 @@ function build(pre_in, out, cli, report, state)
 
                 # Pre-compute Phase 2d multi-cut candidates via natural virtual-band norm-cliff detection
                 alt_cuts = Tuple{String,Int,Bool}[]
-                can_multicut = (!isnothing(data_pre_virt) && d.n <= 512 && !is_soc_trs &&
+                can_multicut = (!isnothing(data_pre_virt) && is_dense_cell && !is_soc_trs &&
                                 !haskey(opts, "num_band") && !haskey(opts, "virtual_norm2_threshold"))
                 if can_multicut
                     win_hi_pv = !isnothing(win) ? win[2] : maximum(maximum(e[v]) for (e, v) in zip(data_pre_virt.E, cfg["target_local_ids"]))
@@ -4226,13 +4236,11 @@ function build(pre_in, out, cli, report, state)
                     (pd_ghosts == 0 && pd_rms <= 2.5 * params["tolerance_meV"]) ||
                     (startswith(get(pd_best, "phase", ""), "recovery_pdwf") &&
                      pd_ghosts <= 2 && pd_rms <= 2.5 * params["tolerance_meV"]))
-                skip_bad_primary = (d.n <= 512 && !isempty(alt_cuts) && (pd_ghosts > 2 || pd_rms > 15.0))
+                skip_bad_primary = (is_dense_cell && !isempty(alt_cuts) && (pd_ghosts > 2 || pd_rms > 15.0))
                 if !passed && !pd_strong && !skip_bad_primary
                     n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
-                    hi_cap_nw = if d.n > 2048 && nf <= 6 && nb_cur >= 40
+                    hi_cap_nw = if !is_dense_cell && nf <= 6 && nb_cur >= 40
                         min(8 * nf, nb_cur - 8)
-                    elseif d.n > 256 && nf <= 6 && nb_cur >= 48
-                        min(10 * nf, nb_cur - 8)
                     elseif nf <= 6 && nb_cur >= 24
                         min(6 * nf, nb_cur - 2)
                     else
@@ -4246,7 +4254,7 @@ function build(pre_in, out, cli, report, state)
                     isempty(rec_nws) && (rec_nws = [best_nw_1])
                     rec_nws = rec_nws[1:min(2, length(rec_nws))]
 
-                    if d.n <= 512
+                    if is_dense_cell
                         cfg_smv = deepcopy(cfg)
                         cfg_smv["scdm_entanglement"] = "erfc"
                         cfg_smv["scdm_allow_rank_deficient_init"] = true
@@ -4274,7 +4282,7 @@ function build(pre_in, out, cli, report, state)
                         isempty(jm_nws) && (jm_nws = [best_nw_2])
                         jm_nws = jm_nws[1:min(2, length(jm_nws))]
                         cfg_jm = deepcopy(cfg)
-                        if d.n <= 512
+                        if is_dense_cell
                             cfg_jm["scdm_entanglement"] = "erfc"
                             cfg_jm["pre_joint_smv"] = true
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
@@ -4285,7 +4293,7 @@ function build(pre_in, out, cli, report, state)
                         else
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
                             cfg_jm["subspace_opt_iters"] = 1500
-                            cfg_jm["subspace_opt_seconds"] = d.n > 2048 ? 360.0 : 180.0
+                            cfg_jm["subspace_opt_seconds"] = lu_mem_gb >= 0.5 ? 360.0 : 180.0
                             cfg_jm["subspace_opt_post_mlwf_iters"] = 500
                             cfg_jm["subspace_opt_post_mlwf_seconds"] = 60.0
                         end
@@ -4293,7 +4301,7 @@ function build(pre_in, out, cli, report, state)
                         cfg_jm["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
                         push!(phases_run, "recovery_joint")
                         passed = _run_phase!("recovery_joint", cfg_jm, data, jm_nws, mesh, points, ref;
-                                             auto_erfc=(d.n <= 512), val_source=init_val_source)
+                                             auto_erfc=is_dense_cell, val_source=init_val_source)
                     end
                 end
 
@@ -4444,7 +4452,7 @@ function build(pre_in, out, cli, report, state)
                         cfg_sf["subspace_opt_post_mlwf_seconds"] = 120.0
                         push!(phases_run, "recovery_k_selective_smooth_freeze")
                         passed = _run_phase!("recovery_k_selective_smooth_freeze", cfg_sf, data, Int[nw_disc], mesh, points, ref;
-                                             auto_erfc=(d.n <= 512), val_source=init_val_source)
+                                             auto_erfc=is_dense_cell, val_source=init_val_source)
                     end
                     if !passed && is_discont
                         raw_uf = Int[nf + 8, nf + 12, nf + 16]
@@ -4472,7 +4480,7 @@ function build(pre_in, out, cli, report, state)
                             cfg_sp["subspace_opt_post_mlwf_seconds"] = 120.0
                             push!(phases_run, "recovery_split_smooth_freeze")
                             passed = _run_phase!("recovery_split_smooth_freeze", cfg_sp, data, unfreeze_nws, mesh, points, ref;
-                                                 auto_erfc=(d.n <= 512), val_source=init_val_source)
+                                                 auto_erfc=is_dense_cell, val_source=init_val_source)
                         end
                         if !passed
                             cfg_uf = deepcopy(cfg)
@@ -4489,7 +4497,7 @@ function build(pre_in, out, cli, report, state)
                             cfg_uf["subspace_opt_post_mlwf_seconds"] = 120.0
                             push!(phases_run, "recovery_subspace_unfreeze")
                             passed = _run_phase!("recovery_subspace_unfreeze", cfg_uf, data, unfreeze_nws, mesh, points, ref;
-                                                 auto_erfc=(d.n <= 512), val_source=init_val_source)
+                                                 auto_erfc=is_dense_cell, val_source=init_val_source)
                         end
                     end
                 end
@@ -4498,7 +4506,7 @@ function build(pre_in, out, cli, report, state)
                 # Activated only when continuous 0-ghost candidate still exceeds tolerance with extra DoFs (nw > nf),
                 # targeting slow real-space H(R) decay in 3D metals / dispersive semiconductors (W, InP, Cu4Sc2).
                 best_2f = choose_candidate(results)
-                if !passed && d.n <= 512 && !isnothing(best_2f) &&
+                if !passed && is_dense_cell && !isnothing(best_2f) &&
                    ghost_count(best_2f) == 0 &&
                    something(get(best_2f, "m_min_sv", 1.0), 1.0) >= 0.3 &&
                    Int(best_2f["num_wann"]) > nf && Int(best_2f["num_wann"]) < nb_cur
@@ -4527,7 +4535,7 @@ function build(pre_in, out, cli, report, state)
                 rms_2e = isnothing(best_2e) ? Inf : something(get(best_2e, "target_rms_meV", Inf), Inf)
                 tol_2e = Float64(params["tolerance_meV"])
                 rms_2e_gate = tol_2e <= 1.5 ? tol_2e : 2.0 * tol_2e
-                if !passed && d.n <= 512 && !is_soc_trs && !isnothing(best_2e) &&
+                if !passed && is_dense_cell && !is_soc_trs && !isnothing(best_2e) &&
                    (g_2e > 0 || rms_2e > rms_2e_gate) && haskey(best_2e, "worst_target_states")
                     try
                         wao_2e = _worst_band_ao_character(pre, d, best_2e["worst_target_states"]; isspinful=isspinful)
@@ -4621,7 +4629,7 @@ function build(pre_in, out, cli, report, state)
                        get(get(_st_3a, "subspace_opt", Dict()), "performed", false) === false
         _mlwf_done_3a = get(get(_st_3a, "pre_mlwf", Dict()), "converged", false) === true ||
                         get(get(_st_3a, "post_mlwf", Dict()), "converged", false) === true
-        if !passed && auto_esc && d.n <= 512 && !is_soc_trs && best_ghosts == 0 && !(_sub_done_3a && _mlwf_done_3a) && prev_rms_pre <= 1.5 * params["tolerance_meV"]
+        if !passed && auto_esc && is_dense_cell && !is_soc_trs && best_ghosts == 0 && !(_sub_done_3a && _mlwf_done_3a) && prev_rms_pre <= 1.5 * params["tolerance_meV"]
             try
                 cfg_pol = _restore_full_budget!(deepcopy(cand_cfgs[best_pre_idx]), opts)
                 push!(phases_run, "polished_winner")
@@ -4641,15 +4649,15 @@ function build(pre_in, out, cli, report, state)
         # Also supports 1-step supercell refinement: 2D (4x4x1 -> 6x6x1 for 256 < n <= 200_000) and
         # medium 3D supercells (4x4x4 -> 6x6x6 for 256 < n <= 2048, e.g. Si63 defect supercell).
         p_axes_ref = report["input_validation"]["periodic_axes"]
-        is_2d_supercell_ref = (256 < d.n <= 200_000 && count(p_axes_ref) == 2 && mesh == [4, 4, 1])
-        is_3d_supercell_ref = (256 < d.n <= 2048 && count(p_axes_ref) == 3 && mesh == [4, 4, 4])
+        is_2d_supercell_ref = (!is_dense_cell && lu_mem_gb <= 0.65 * ram_budget_gb && count(p_axes_ref) == 2 && mesh == [4, 4, 1])
+        is_3d_supercell_ref = (!is_dense_cell && lu_mem_gb <= 0.25 * ram_budget_gb && count(p_axes_ref) == 3 && mesh == [4, 4, 4])
         is_supercell_ref = is_2d_supercell_ref || is_3d_supercell_ref
         # Refinement seeds: the controller's winner, plus (small cells) the clearly lowest-RMS candidate with
         # at most 2 ghost states. Coarse-mesh ghosts are often interpolation artefacts that disappear on the
         # refined mesh (InPd: nw=13 / 18 meV / 2 ghosts refines to ~3 meV, the 0-ghost nw=9 / 27 meV winner to 12).
         refine_seeds = Int[]
         best_ghosts <= 2 && push!(refine_seeds, best_pre_idx)
-        if d.n <= 256 && get(opts, "multi_seed_refine", true) != false
+        if is_dense_cell && get(opts, "multi_seed_refine", true) != false
             pool = [i for i in eachindex(results) if ghost_count(results[i]) <= 2 && !isnothing(get(results[i], "target_rms_meV", nothing)) &&
                     results[i]["kmesh"] == mesh &&
                     !(results[i]["num_wann"] == results[best_pre_idx]["num_wann"] && cand_nb_keep[i] == cand_nb_keep[best_pre_idx])]
@@ -4660,7 +4668,7 @@ function build(pre_in, out, cli, report, state)
         end
         report["refine_seeds"] = [Dict("phase" => results[i]["phase"], "num_wann" => results[i]["num_wann"],
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
-        if !passed && auto_esc && !haskey(opts, "kmesh") && (d.n <= 256 || is_supercell_ref) && !isempty(refine_seeds)
+        if !passed && auto_esc && !haskey(opts, "kmesh") && (is_dense_cell || is_supercell_ref) && !isempty(refine_seeds)
           for seed_idx in refine_seeds
             seed_ref = results[seed_idx]
             best_nb_keep = cand_nb_keep[seed_idx]
@@ -4817,7 +4825,7 @@ function build(pre_in, out, cli, report, state)
             points_disjoint_from_mesh(hpts, chosen_mesh) ||
                 push!(get!(report, "warnings", String[]), "Hold-out points coincide with the chosen k-mesh $(chosen_mesh)")
             ho_seconds = @elapsed (ho_ref, ho_ef2, ho_full) = reference_spectra(d, hpts, eff_ef, hw, cfg,
-                                                                                (d.n <= 256 ? nothing : directory);
+                                                                                (is_dense_cell ? nothing : directory);
                                                                                 trs, dense=dense_backend, win, true_ef=ef,
                                                                                 deeph=pre, cache_root=cache_root, channel=channel)
             for (f, g) in (("reference.json", "reference_selection.json"), ("metrics.json", "metrics_selection.json"))
@@ -5024,7 +5032,7 @@ function _run_collinear_dual_spin(cli)
             lat_c = Matrix{Float64}(2π * inv(d_full.B)')
             p_ax = PhysicalPredicates.detect_periodic_axes(lat_c, collect(keys(d_full.H)); H_R=d_full.H, S_R=d_full.S, n=d_full.n)
             ef_mesh = haskey(shared_overrides, "kmesh") ? Int.(shared_overrides["kmesh"]) :
-                      (haskey(opts_chk, "kmesh") ? Int.(opts_chk["kmesh"]) : recommend_kmesh(p_ax, d_full.B, d_full.n))
+                      (haskey(opts_chk, "kmesh") ? Int.(opts_chk["kmesh"]) : recommend_kmesh(p_ax, d_full.B, d_full.n; xi_angstrom=PhysicalPredicates.estimate_localization_radius(d_full.H, lat_c), lattice=lat_c))
             ks_ef = kmesh.constructmeshkpts(ef_mesh)
             kw_ef = fill(1.0 / size(ks_ef, 2), size(ks_ef, 2))
             ef_res = FermiLevel.determine_fermi_level(
