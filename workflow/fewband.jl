@@ -2075,7 +2075,8 @@ function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; 
     end
 
     loaded = try
-        PrimitiveUnfold.load_deeph_pack_system(pre)
+        meta_pu = PrimitiveUnfold.load_structure_meta(pre)
+        (meta_pu, d.H, d.S)
     catch err
         routing["selected_mode"] = "wannier"
         routing["reason"] = "symmetry_inspection_unavailable_fallback_wannier"

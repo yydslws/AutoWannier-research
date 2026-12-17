@@ -208,9 +208,7 @@ end
 Load a DeepH-pack directory (`POSCAR`, `info.json`, `hamiltonian_pred.h5` or `hamiltonian.h5`,
 and `overlap.h5`) into `(StructureMeta, H_R, S_R)`.
 """
-function load_deeph_pack_system(pre::AbstractString)
-    hfile = deeph_hamiltonian_file(pre)
-    isnothing(hfile) && error("No hamiltonian(.h5/_pred.h5) found in $pre")
+function load_structure_meta(pre::AbstractString)
     info = JSON.parsefile(joinpath(pre, "info.json"))
     lines = readlines(joinpath(pre, "POSCAR"))
     scale = only(parse.(Float64, split(lines[2])))
@@ -253,16 +251,23 @@ function load_deeph_pack_system(pre::AbstractString)
     occ = get(info, "occupation", nothing)
     occ_val = isnothing(occ) ? nothing : Float64(occ)
 
-    meta = StructureMeta(
+    return StructureMeta(
         lattice, elements, positions, counts;
         orbital_l=orbital_l, spinful=spinful, orthogonal_basis=orthogonal_basis,
         fermi_energy_eV=ef_val, occupation=occ_val,
     )
-    H_R = _assemble_v1_h5(joinpath(pre, hfile), orbitals, spinful; overlap=false)
-    S_R = if orthogonal_basis
-        Dict([0, 0, 0] => SparseMatrixCSC{ComplexF64,Int}(spdiagm(0 => ones(ComplexF64, sum(counts)))))
+end
+
+function load_deeph_pack_system(pre::AbstractString)
+    hfile = deeph_hamiltonian_file(pre)
+    isnothing(hfile) && error("No hamiltonian(.h5/_pred.h5) found in $pre")
+    meta = load_structure_meta(pre)
+    orbitals = meta.spinful ? (meta.counts .÷ 2) : meta.counts
+    H_R = _assemble_v1_h5(joinpath(pre, hfile), orbitals, meta.spinful; overlap=false)
+    S_R = if meta.orthogonal_basis
+        Dict([0, 0, 0] => SparseMatrixCSC{ComplexF64,Int}(spdiagm(0 => ones(ComplexF64, sum(meta.counts)))))
     else
-        _assemble_v1_h5(joinpath(pre, "overlap.h5"), orbitals, spinful; overlap=true)
+        _assemble_v1_h5(joinpath(pre, "overlap.h5"), orbitals, meta.spinful; overlap=true)
     end
     return meta, H_R, S_R
 end
@@ -343,85 +348,263 @@ Find all fractional subcell translations `t in [0, 1)^3` that map EVERY atom `I`
 to a unique atom `J` of identical element and orbital count within Cartesian
 distance `tol_pos` (Angstrom). Returns `(translations, max_pos_err_A, is_closed_group)`.
 """
+struct _PeriodicGrid
+    nb1::Int
+    nb2::Int
+    nb3::Int
+    inv_b_norm::NTuple{3,Float64}
+    bins::Vector{Vector{Int}}
+end
+
+function _build_periodic_grid(A::Matrix{Float64}, frac::Matrix{Float64}, idxs::AbstractVector{Int}; h_bin::Float64=1.5)
+    B = Matrix{Float64}(2π * inv(A)')
+    ibn = (norm(@view(B[:, 1])) / (2π), norm(@view(B[:, 2])) / (2π), norm(@view(B[:, 3])) / (2π))
+    L1 = norm(@view(A[:, 1])); L2 = norm(@view(A[:, 2])); L3 = norm(@view(A[:, 3]))
+    nb1 = clamp(floor(Int, L1 / max(h_bin, 0.5)), 1, 48)
+    nb2 = clamp(floor(Int, L2 / max(h_bin, 0.5)), 1, 48)
+    nb3 = clamp(floor(Int, L3 / max(h_bin, 0.5)), 1, 48)
+    bins = [Int[] for _ in 1:(nb1 * nb2 * nb3)]
+    @inbounds for (pos, ia) in enumerate(idxs)
+        f1 = mod(frac[1, ia], 1.0); f2 = mod(frac[2, ia], 1.0); f3 = mod(frac[3, ia], 1.0)
+        b1 = clamp(floor(Int, f1 * nb1) + 1, 1, nb1)
+        b2 = clamp(floor(Int, f2 * nb2) + 1, 1, nb2)
+        b3 = clamp(floor(Int, f3 * nb3) + 1, 1, nb3)
+        push!(bins[((b3 - 1) * nb2 + (b2 - 1)) * nb1 + b1], pos)
+    end
+    return _PeriodicGrid(nb1, nb2, nb3, ibn, bins)
+end
+
+@inline function _min_image_dist_scalar(A::Matrix{Float64}, f1x::Float64, f1y::Float64, f1z::Float64,
+                                        f2x::Float64, f2y::Float64, f2z::Float64)::Float64
+    df1 = f1x - f2x; df1 -= round(df1)
+    df2 = f1y - f2y; df2 -= round(df2)
+    df3 = f1z - f2z; df3 -= round(df3)
+    @inbounds begin
+        dx = A[1, 1] * df1 + A[1, 2] * df2 + A[1, 3] * df3
+        dy = A[2, 1] * df1 + A[2, 2] * df2 + A[2, 3] * df3
+        dz = A[3, 1] * df1 + A[3, 2] * df2 + A[3, 3] * df3
+    end
+    return sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+function _find_nearest_in_grid(A::Matrix{Float64}, frac::Matrix{Float64}, idxs::AbstractVector{Int},
+                               grid::_PeriodicGrid, fx::Float64, fy::Float64, fz::Float64, tol::Float64)
+    f1 = mod(fx, 1.0); f2 = mod(fy, 1.0); f3 = mod(fz, 1.0)
+    nb1, nb2, nb3 = grid.nb1, grid.nb2, grid.nb3
+    c1 = clamp(floor(Int, f1 * nb1) + 1, 1, nb1)
+    c2 = clamp(floor(Int, f2 * nb2) + 1, 1, nb2)
+    c3 = clamp(floor(Int, f3 * nb3) + 1, 1, nb3)
+    r1 = min(nb1 ÷ 2, ceil(Int, tol * grid.inv_b_norm[1] * nb1) + 1)
+    r2 = min(nb2 ÷ 2, ceil(Int, tol * grid.inv_b_norm[2] * nb2) + 1)
+    r3 = min(nb3 ÷ 2, ceil(Int, tol * grid.inv_b_norm[3] * nb3) + 1)
+    best_d = Inf
+    best_pos = 0
+    @inbounds for d3 in -r3:r3
+        b3 = mod1(c3 + d3, nb3)
+        o3 = (b3 - 1) * nb2
+        for d2 in -r2:r2
+            b2 = mod1(c2 + d2, nb2)
+            o2 = (o3 + (b2 - 1)) * nb1
+            for d1 in -r1:r1
+                b1 = mod1(c1 + d1, nb1)
+                bucket = grid.bins[o2 + b1]
+                for pos in bucket
+                    ib = idxs[pos]
+                    d = _min_image_dist_scalar(A, f1, f2, f3, frac[1, ib], frac[2, ib], frac[3, ib])
+                    if d < best_d
+                        best_d = d
+                        best_pos = pos
+                    end
+                end
+            end
+        end
+    end
+    return best_pos, best_d
+end
+
+function _has_point_in_grid(A::Matrix{Float64}, pts::Matrix{Float64}, grid::_PeriodicGrid,
+                            fx::Float64, fy::Float64, fz::Float64, tol::Float64)::Bool
+    f1 = mod(fx, 1.0); f2 = mod(fy, 1.0); f3 = mod(fz, 1.0)
+    nb1, nb2, nb3 = grid.nb1, grid.nb2, grid.nb3
+    c1 = clamp(floor(Int, f1 * nb1) + 1, 1, nb1)
+    c2 = clamp(floor(Int, f2 * nb2) + 1, 1, nb2)
+    c3 = clamp(floor(Int, f3 * nb3) + 1, 1, nb3)
+    r1 = min(nb1 ÷ 2, ceil(Int, tol * grid.inv_b_norm[1] * nb1) + 1)
+    r2 = min(nb2 ÷ 2, ceil(Int, tol * grid.inv_b_norm[2] * nb2) + 1)
+    r3 = min(nb3 ÷ 2, ceil(Int, tol * grid.inv_b_norm[3] * nb3) + 1)
+    @inbounds for d3 in -r3:r3
+        b3 = mod1(c3 + d3, nb3); o3 = (b3 - 1) * nb2
+        for d2 in -r2:r2
+            b2 = mod1(c2 + d2, nb2); o2 = (o3 + (b2 - 1)) * nb1
+            for d1 in -r1:r1
+                b1 = mod1(c1 + d1, nb1)
+                for idx in grid.bins[o2 + b1]
+                    if _min_image_dist_scalar(A, f1, f2, f3, pts[1, idx], pts[2, idx], pts[3, idx]) <= tol
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+function _generate_closed_subgroup(A::Matrix{Float64}, gens::Vector{Vector{Float64}}, tol::Float64, max_order::Int)
+    L1 = norm(@view(A[:, 1])); L2 = norm(@view(A[:, 2])); L3 = norm(@view(A[:, 3]))
+    cb1 = clamp(floor(Int, L1 / max(1.0, 2.0 * tol)), 1, 64)
+    cb2 = clamp(floor(Int, L2 / max(1.0, 2.0 * tol)), 1, 64)
+    cb3 = clamp(floor(Int, L3 / max(1.0, 2.0 * tol)), 1, 64)
+    bins = Dict{NTuple{3,Int},Vector{Int}}()
+    group = Vector{Float64}[]
+    function _try_add!(tx::Float64, ty::Float64, tz::Float64)::Bool
+        tx = mod(tx, 1.0); ty = mod(ty, 1.0); tz = mod(tz, 1.0)
+        (abs(tx) < 1e-12 || abs(tx - 1.0) < 1e-12) && (tx = 0.0)
+        (abs(ty) < 1e-12 || abs(ty - 1.0) < 1e-12) && (ty = 0.0)
+        (abs(tz) < 1e-12 || abs(tz - 1.0) < 1e-12) && (tz = 0.0)
+        q1 = clamp(floor(Int, tx * cb1) + 1, 1, cb1)
+        q2 = clamp(floor(Int, ty * cb2) + 1, 1, cb2)
+        q3 = clamp(floor(Int, tz * cb3) + 1, 1, cb3)
+        for d3 in -1:1, d2 in -1:1, d1 in -1:1
+            bk = (mod1(q1 + d1, cb1), mod1(q2 + d2, cb2), mod1(q3 + d3, cb3))
+            haskey(bins, bk) || continue
+            for ci in bins[bk]
+                tc = group[ci]
+                _min_image_dist_scalar(A, tx, ty, tz, tc[1], tc[2], tc[3]) <= tol && return false
+            end
+        end
+        push!(group, [tx, ty, tz])
+        push!(get!(Vector{Int}, bins, (q1, q2, q3)), length(group))
+        return true
+    end
+    _try_add!(0.0, 0.0, 0.0)
+    nz_gens = Vector{Float64}[]
+    for g in gens
+        _min_image_dist_scalar(A, g[1], g[2], g[3], 0.0, 0.0, 0.0) <= tol && continue
+        push!(nz_gens, g)
+        _try_add!(g[1], g[2], g[3])
+    end
+    isempty(nz_gens) && return group
+    # BFS closure under the accepted generators (bounded by max_order)
+    head = 1
+    while head <= length(group) && length(group) <= max_order
+        cur = group[head]; head += 1
+        for g in nz_gens
+            _try_add!(cur[1] + g[1], cur[2] + g[2], cur[3] + g[3])
+            length(group) > max_order && return gens
+        end
+    end
+    return length(group) <= max_order ? group : gens
+end
+
+function _verify_translation_closure(A::Matrix{Float64}, cands::Vector{Vector{Float64}}, tol::Float64)::Bool
+    nc = length(cands)
+    nc <= 1 && return true
+    pts = hcat(cands...)
+    grid = _build_periodic_grid(A, pts, collect(1:nc); h_bin=max(1.5, 4.0 * tol))
+    if nc <= 128
+        @inbounds for i in 1:nc, j in i:nc
+            _has_point_in_grid(A, pts, grid, pts[1, i] + pts[1, j], pts[2, i] + pts[2, j], pts[3, i] + pts[3, j], tol) || return false
+        end
+        return true
+    end
+    # Large translation group (e.g. N_cells=5184): verify O(N_cells) via HNF determinant & generator closure
+    try
+        _, M = extract_primitive_lattice_hnf(A, cands)
+        abs(round(Int, det(Float64.(M)))) == nc || return false
+        F_pc = inv(Float64.(M))
+        gens = [mod.(F_pc[:, d], 1.0) for d in 1:3]
+        @inbounds for g in gens
+            _has_point_in_grid(A, pts, grid, g[1], g[2], g[3], tol) || return false
+            for i in 1:nc
+                _has_point_in_grid(A, pts, grid, pts[1, i] + g[1], pts[2, i] + g[2], pts[3, i] + g[3], tol) || return false
+            end
+        end
+        return true
+    catch
+        return false
+    end
+end
+
 function detect_geometric_translations(meta::StructureMeta; tol_pos::Float64=1e-4)
     nat = length(meta.elements)
     nat == 0 && return [zeros(3)], 0.0, true
     A = meta.lattice
     frac = mod.(meta.frac_coords, 1.0)
 
-    # Group atom indices by (element, orbital_count)
     species_groups = Dict{Tuple{String,Int},Vector{Int}}()
     for i in 1:nat
         push!(get!(Vector{Int}, species_groups, (meta.elements[i], meta.counts[i])), i)
     end
+    grids = Dict{Tuple{String,Int},_PeriodicGrid}()
+    for (k, idxs) in species_groups
+        grids[k] = _build_periodic_grid(A, frac, idxs; h_bin=max(1.5, 4.0 * tol_pos))
+    end
 
-    # Anchor on the least-abundant species for minimal candidate count
     anchor_key = argmin(k -> length(species_groups[k]), collect(keys(species_groups)))
     anchor_atoms = species_groups[anchor_key]
     i0 = anchor_atoms[1]
 
     translations = Vector{Float64}[]
     max_err_overall = 0.0
+    t_grid_bins = Dict{NTuple{3,Int},Vector{Int}}()
+    B_inv = (norm(@view((2π * inv(A)')[:, 1])) / (2π),
+             norm(@view((2π * inv(A)')[:, 2])) / (2π),
+             norm(@view((2π * inv(A)')[:, 3])) / (2π))
 
-    for j0 in anchor_atoms
-        t = mod.(frac[:, j0] .- frac[:, i0], 1.0)
-        for d in 1:3
-            if abs(t[d] - 1.0) < 1e-12 || abs(t[d]) < 1e-12
-                t[d] = 0.0
-            end
-        end
+    cand_j0s = if length(anchor_atoms) > 64
+        dists = [_min_image_dist_scalar(A, frac[1, j], frac[2, j], frac[3, j], frac[1, i0], frac[2, i0], frac[3, i0]) for j in anchor_atoms]
+        anchor_atoms[partialsortperm(dists, 1:64)]
+    else
+        anchor_atoms
+    end
+    for j0 in cand_j0s
+        tx = mod(frac[1, j0] - frac[1, i0], 1.0)
+        ty = mod(frac[2, j0] - frac[2, i0], 1.0)
+        tz = mod(frac[3, j0] - frac[3, i0], 1.0)
+        (abs(tx) < 1e-12 || abs(tx - 1.0) < 1e-12) && (tx = 0.0)
+        (abs(ty) < 1e-12 || abs(ty - 1.0) < 1e-12) && (ty = 0.0)
+        (abs(tz) < 1e-12 || abs(tz - 1.0) < 1e-12) && (tz = 0.0)
 
         valid = true
         t_max_err = 0.0
-        for (_, idxs) in species_groups
+        for (k, idxs) in species_groups
             m = length(idxs)
+            g = grids[k]
             used = falses(m)
-            for a in 1:m
+            @inbounds for a in 1:m
                 ia = idxs[a]
-                shifted = frac[:, ia] .+ t
-                best_d = Inf
-                best_b = 0
-                for b in 1:m
-                    ib = idxs[b]
-                    d = _min_image_dist(A, shifted, @view(frac[:, ib]))
-                    if d < best_d
-                        best_d = d
-                        best_b = b
-                    end
-                end
+                best_b, best_d = _find_nearest_in_grid(A, frac, idxs, g,
+                    frac[1, ia] + tx, frac[2, ia] + ty, frac[3, ia] + tz, tol_pos)
                 if best_d > tol_pos || best_b == 0 || used[best_b]
                     valid = false
                     break
                 end
                 used[best_b] = true
-                if best_d > t_max_err
-                    t_max_err = best_d
-                end
+                best_d > t_max_err && (t_max_err = best_d)
             end
             valid || break
         end
 
         if valid
-            is_dup = any(t_old -> norm(_min_image_cart(A, t .- t_old)) <= tol_pos, translations)
+            is_dup = false
+            for t_old in translations
+                if _min_image_dist_scalar(A, tx, ty, tz, t_old[1], t_old[2], t_old[3]) <= tol_pos
+                    is_dup = true
+                    break
+                end
+            end
             if !is_dup
-                push!(translations, t)
+                push!(translations, [tx, ty, tz])
                 max_err_overall = max(max_err_overall, t_max_err)
             end
         end
     end
 
     isempty(translations) && push!(translations, zeros(3))
-
-    # Verify group closure under addition mod 1
-    is_closed = true
-    for ta in translations, tb in translations
-        tab = mod.(ta .+ tb, 1.0)
-        if !any(tc -> norm(_min_image_cart(A, tab .- tc)) <= 2 * tol_pos + 1e-12, translations)
-            is_closed = false
-            break
-        end
+    if length(anchor_atoms) > 64 && length(translations) > 1
+        translations = _generate_closed_subgroup(A, translations, max(2 * tol_pos, 1e-3), length(anchor_atoms))
     end
-
+    is_closed = _verify_translation_closure(A, translations, 2 * tol_pos + 1e-12)
     return translations, max_err_overall, is_closed
 end
 

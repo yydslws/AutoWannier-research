@@ -331,66 +331,163 @@ function _detect_consensus_host_translations(
     for i in 1:nat
         push!(get!(Vector{Int}, species_groups, (meta.elements[i], meta.counts[i])), i)
     end
+    group_list = [(k, v) for (k, v) in species_groups]
+    max_misses = floor(Int, (1.0 - min_match_frac) * nat)
 
-    # Try tight tolerance first (unrelaxed / mildly relaxed), then loose tolerance (strongly relaxed)
+    # Stratified sample of up to 128 atoms across species for O(1) Hoeffding rejection of non-translations
+    # (P[sample_match < min_match_frac - 0.30 | true_match >= min_match_frac] < 1e-10)
+    sample_atoms = Tuple{Int,Int}[]
+    n_samp_target = min(nat, 128)
+    step_s = max(1, fld(nat, n_samp_target))
+    seen_g = 0
+    for (gi, (_, gidxs)) in enumerate(group_list)
+        for ia in gidxs
+            seen_g += 1
+            if (seen_g - 1) % step_s == 0
+                push!(sample_atoms, (gi, ia))
+            end
+        end
+    end
+    n_samp = length(sample_atoms)
+    samp_max_misses = floor(Int, min(0.65, (1.0 - min_match_frac) + 0.30) * n_samp)
+
     for tol in (tol_tight, tol_loose)
         best_group = Vector{Float64}[zeros(3)]
         best_match = 0.0
+        grids = [PrimitiveUnfold._build_periodic_grid(A, frac, gidxs; h_bin=max(1.5, 4.0 * tol)) for (_, gidxs) in group_list]
 
-        # Order species from smallest count >= 4 upward (fewest candidates first)
         keys_sorted = sort(collect(keys(species_groups)); by=k -> length(species_groups[k]))
         for key in keys_sorted
             idxs = species_groups[key]
             m = length(idxs)
             m < 2 && continue
-            # Try up to 3 spaced anchors so a single defect atom cannot spoil the search
             anchor_positions = unique([1, cld(m, 2), m])
             for ap in anchor_positions
                 i0 = idxs[ap]
                 cands = Vector{Float64}[]
                 min_frac_seen = 1.0
-                for j0 in idxs
-                    t = mod.(frac[:, j0] .- frac[:, i0], 1.0)
-                    for d in 1:3
-                        (abs(t[d]) < 1e-12 || abs(t[d] - 1.0) < 1e-12) && (t[d] = 0.0)
-                    end
-                    any(tc -> norm(A * ((t .- tc) .- round.(t .- tc))) <= tol, cands) && continue
+                # Dedup hash on cands via integer quantized supercell coords
+                cand_bins = Dict{NTuple{3,Int},Vector{Int}}()
+                L1 = norm(@view(A[:, 1])); L2 = norm(@view(A[:, 2])); L3 = norm(@view(A[:, 3]))
+                cb1 = clamp(floor(Int, L1 / max(1.0, 2.0 * tol)), 1, 64)
+                cb2 = clamp(floor(Int, L2 / max(1.0, 2.0 * tol)), 1, 64)
+                cb3 = clamp(floor(Int, L3 / max(1.0, 2.0 * tol)), 1, 64)
 
-                    matched = 0
-                    for (_, gidxs) in species_groups
-                        gm = length(gidxs)
-                        for a in 1:gm
-                            ia = gidxs[a]
-                            shifted = frac[:, ia] .+ t
-                            found = false
-                            for b in 1:gm
-                                ib = gidxs[b]
-                                df = shifted .- @view(frac[:, ib])
-                                df .-= round.(df)
-                                if norm(A * df) <= tol
-                                    found = true
+                cand_j0s = if m > 64
+                    dists = [PrimitiveUnfold._min_image_dist_scalar(A, frac[1, j], frac[2, j], frac[3, j], frac[1, i0], frac[2, i0], frac[3, i0]) for j in idxs]
+                    idxs[partialsortperm(dists, 1:64)]
+                else
+                    idxs
+                end
+                for j0 in cand_j0s
+                    tx = mod(frac[1, j0] - frac[1, i0], 1.0)
+                    ty = mod(frac[2, j0] - frac[2, i0], 1.0)
+                    tz = mod(frac[3, j0] - frac[3, i0], 1.0)
+                    (abs(tx) < 1e-12 || abs(tx - 1.0) < 1e-12) && (tx = 0.0)
+                    (abs(ty) < 1e-12 || abs(ty - 1.0) < 1e-12) && (ty = 0.0)
+                    (abs(tz) < 1e-12 || abs(tz - 1.0) < 1e-12) && (tz = 0.0)
+
+                    # O(1) dedup check against accepted cands
+                    q1 = clamp(floor(Int, tx * cb1) + 1, 1, cb1)
+                    q2 = clamp(floor(Int, ty * cb2) + 1, 1, cb2)
+                    q3 = clamp(floor(Int, tz * cb3) + 1, 1, cb3)
+                    is_dup = false
+                    for d3 in -1:1, d2 in -1:1, d1 in -1:1
+                        bkey = (mod1(q1 + d1, cb1), mod1(q2 + d2, cb2), mod1(q3 + d3, cb3))
+                        haskey(cand_bins, bkey) || continue
+                        for ci in cand_bins[bkey]
+                            tc = cands[ci]
+                            if PrimitiveUnfold._min_image_dist_scalar(A, tx, ty, tz, tc[1], tc[2], tc[3]) <= tol
+                                is_dup = true; break
+                            end
+                        end
+                        is_dup && break
+                    end
+                    is_dup && continue
+
+                    # Fast O(128) Hoeffding pre-filter for large supercells
+                    if nat > 256
+                        s_misses = 0
+                        @inbounds for (gi, ia) in sample_atoms
+                            _, bd = PrimitiveUnfold._find_nearest_in_grid(
+                                A, frac, group_list[gi][2], grids[gi],
+                                frac[1, ia] + tx, frac[2, ia] + ty, frac[3, ia] + tz, tol
+                            )
+                            if bd > tol
+                                s_misses += 1
+                                s_misses > samp_max_misses && break
+                            end
+                        end
+                        s_misses > samp_max_misses && continue
+                    end
+
+                    # Exact full-atom verification with immediate early-abort on misses > max_misses
+                    misses = 0
+                    aborted = false
+                    @inbounds for (gi, (_, gidxs)) in enumerate(group_list)
+                        g = grids[gi]
+                        for ia in gidxs
+                            _, bd = PrimitiveUnfold._find_nearest_in_grid(
+                                A, frac, gidxs, g,
+                                frac[1, ia] + tx, frac[2, ia] + ty, frac[3, ia] + tz, tol
+                            )
+                            if bd > tol
+                                misses += 1
+                                if misses > max_misses
+                                    aborted = true
                                     break
                                 end
                             end
-                            found && (matched += 1)
                         end
+                        aborted && break
                     end
-                    mfrac = matched / nat
+                    aborted && continue
+
+                    mfrac = (nat - misses) / nat
                     if mfrac >= min_match_frac
-                        push!(cands, t)
+                        push!(cands, [tx, ty, tz])
+                        push!(get!(Vector{Int}, cand_bins, (q1, q2, q3)), length(cands))
                         min_frac_seen = min(min_frac_seen, mfrac)
                     end
                 end
                 length(cands) <= 1 && continue
-                # Verify closure of candidate consensus translations
-                closed = true
-                for ta in cands, tb in cands
-                    tab = mod.(ta .+ tb, 1.0)
-                    if !any(tc -> norm(A * ((tab .- tc) .- round.(tab .- tc))) <= max(2 * tol, 0.05), cands)
-                        closed = false
-                        break
+                if m > 64
+                    cands = PrimitiveUnfold._generate_closed_subgroup(A, cands, max(2 * tol, 0.05), nat)
+                    # Verify long-range subgroup elements (e.g. half-supercell shifts) against the real crystal:
+                    # distinguishes true host Bravais supercells (99.9% match at L/2) from small-angle moire lattices
+                    # whose local NN shifts accumulate twist mismatch >> tol at L/2!
+                    if length(cands) > 1
+                        c_dists = [PrimitiveUnfold._min_image_dist_scalar(A, tc[1], tc[2], tc[3], 0.0, 0.0, 0.0) for tc in cands]
+                        ord_far = sortperm(c_dists; rev=true)
+                        n_chk = min(6, length(ord_far))
+                        long_ok = true
+                        for ci in ord_far[1:n_chk]
+                            tf = cands[ci]
+                            misses_f = 0
+                            @inbounds for (gi, (_, gidxs)) in enumerate(group_list)
+                                g = grids[gi]
+                                for ia in gidxs
+                                    _, bd = PrimitiveUnfold._find_nearest_in_grid(
+                                        A, frac, gidxs, g,
+                                        frac[1, ia] + tf[1], frac[2, ia] + tf[2], frac[3, ia] + tf[3], tol
+                                    )
+                                    if bd > tol
+                                        misses_f += 1
+                                        misses_f > max_misses && break
+                                    end
+                                end
+                                misses_f > max_misses && break
+                            end
+                            if misses_f > max_misses
+                                long_ok = false
+                                break
+                            end
+                            min_frac_seen = min(min_frac_seen, (nat - misses_f) / nat)
+                        end
+                        long_ok || continue
                     end
                 end
+                closed = PrimitiveUnfold._verify_translation_closure(A, cands, max(2 * tol, 0.05))
                 if closed && length(cands) > length(best_group)
                     best_group = cands
                     best_match = min_frac_seen
@@ -659,13 +756,10 @@ function detect_defect_and_host_sublattice(
     end
 
     # Enumerate all N_cells canonical supercell cosets using M * t for t in host_trans
-    # A cell L is canonically represented by supercell fractional shift F_pc * L mod 1
     F_pc = inv(Float64.(M))
     canonical_cells = [round.(Int, Float64.(M) * t) for t in host_trans]
-    # Helper: check whether two primitive cell indices L1, L2 belong to same supercell coset (M^-1(L1 - L2) in Z^3)
-    same_coset(L1, L2) = begin
-        d = F_pc * Float64.(L1 .- L2)
-        maximum(abs.(d .- round.(d))) < 1e-4
+    coset_key(L) = let f = mod.(F_pc * Float64.(L), 1.0)
+        (mod(round(Int, f[1] * 10000), 10000), mod(round(Int, f[2] * 10000), 10000), mod(round(Int, f[3] * 10000), 10000))
     end
 
     h_pres, h_miss, h_tot, atom_dh = _measure_defect_matrix_anomaly(H_R, meta, p_of_atom, L_of_atom, M, n_cells)
@@ -690,9 +784,10 @@ function detect_defect_and_host_sublattice(
                 ))
             end
         end
-        # Vacancy check: any canonical cell coset missing from present_Ls
+        # Vacancy check: O(N_cells) hash-set lookup for missing canonical cosets
+        present_keys = Set{NTuple{3,Int}}(coset_key(Lp) for Lp in present_Ls)
         for Lc in canonical_cells
-            if !any(Lp -> same_coset(Lp, Lc), present_Ls)
+            if !(coset_key(Lc) in present_keys)
                 has_vac = true
                 f_sc_vac = mod.(F_pc * (rep_f_pc[:, p] .+ Float64.(Lc)), 1.0)
                 r_cart_vac = meta.lattice * f_sc_vac
