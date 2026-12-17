@@ -3170,9 +3170,11 @@ function build(pre_in, out, cli, report, state)
         )
         nk_plan = max(1, prod(Int.(params["kmesh"])))
         if !haskey(opts, "num_band") && backend == "dense_interior" && is_dense_cell
-            # Dense LAPACK already computes all d.n eigenpairs; keeping all bands preserves exact
-            # global band-index alignment across k-points.
-            params["num_band"] = d.n
+            # Dense LAPACK computes all d.n eigenpairs, but storing nk * n_bvec * nb^2 overlap matrices M(k,b)
+            # scales as O(nk * nb^2). Keep all d.n bands only when M(k,b) fits within 15% of RAM budget.
+            n_bvec_est = count(p_axes_phys) == 3 ? 14 : (count(p_axes_phys) == 2 ? 6 : 2)
+            nb_ov_cap = max(96, floor(Int, sqrt((0.15 * ram_budget_gb * 1e9) / max(1.0, Float64(nk_plan * n_bvec_est * 16)))))
+            params["num_band"] = min(d.n, nb_ov_cap)
             sources["num_band"] = "controller"
         elseif !haskey(opts, "num_band")
             nb_base_ctrl = lu_mem_gb <= 1.0 ? 64 : 48
