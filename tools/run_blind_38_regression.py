@@ -127,7 +127,8 @@ def make_pbs_script(
 #PBS -o {log_path}
 
 set -uo pipefail
-source ~/lws/software/autowannier-research/env.sh
+umask 002
+source /home/public/dftcourse3/liwensheng/software/autowannier-research/env.sh
 export JULIA_NUM_THREADS=12
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=12
