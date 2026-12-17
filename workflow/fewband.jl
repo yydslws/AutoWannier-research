@@ -3780,8 +3780,12 @@ function build(pre_in, out, cli, report, state)
             isfile(joinpath(out, "wannier_hr.dat")) && mv(joinpath(out, "wannier_hr.dat"), joinpath(out, "wannier90_hr.dat"); force=true)
             U_win = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
             lat_win = Matrix{Float64}(2π * inv(Matrix{Float64}(d.B))')
+            L_per_f = [norm(lat_win[:, ax]) for ax in 1:3 if Bool(p_axes_loop[ax]) && Int(mesh[ax]) > 1]
+            is_moire_fin = (count(Bool, p_axes_loop) == 2) && !isempty(L_per_f) && (sum(L_per_f) / length(L_per_f) > 10.0) &&
+                           !Bool(get(loop_res.shell_summary, "is_localized", false))
             final_gate = UnsupervisedGate.evaluate_gate(U_win, data, Int.(mesh), lat_win, win, ef;
-                                                        periodic_axes=p_axes_loop, target_local_ids=tgt_local_loop)
+                                                        periodic_axes=p_axes_loop, target_local_ids=tgt_local_loop,
+                                                        is_moire=is_moire_fin)
             R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
             ov_mode = String(get(win_cfg, "overlap_mode", "midpoint"))
             write_tb(out, lat_win, data, U_win, Int.(mesh); R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
