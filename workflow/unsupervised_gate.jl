@@ -427,6 +427,7 @@ function evaluate_gate(U_in, data, mesh::AbstractVector{<:Integer},
     passed = isempty(reasons)
     hr_rank_val = coarse_mesh ? round(Float64(hr["edge_to_origin_ratio"]); digits=5) : round(Float64(hr["max_H_edge_eV"]); digits=5)
     rank_key = (
+        sp["m_min_sv"] < 1e-3 ? 1 : 0,
         Int(og["ongrid_missing"]) + Int(og["ongrid_spurious"]),
         Int(og["cross_gap_occ_defect"]),
         sp["m_min_sv"] < m_min_sv_min ? 1 : 0,
