@@ -111,21 +111,30 @@ function run_inmemory_search!(
                     any(e -> any(x -> x >= whi_g + gap_thr, e), data.E)
         lo_gapped = all(e -> !any(x -> wlo_g - gap_thr < x < wlo_g, e), data.E) &&
                     any(e -> any(x -> x <= wlo_g - gap_thr, e), data.E)
+        nf_win_max = maximum(e -> count(x -> wlo_g <= x <= whi_g, e), data.E)
         if hi_gapped && !lo_gapped
             val_cnts = [count(x -> x <= whi_g + 0.05, e) for e in data.E]
             n_val = minimum(val_cnts)
-            if n_val >= max(nw_init + 4, ceil(Int, 1.15 * nw_init), 8) && n_val < length(data.E[1])
+            if n_val >= max(nf_win_max + 4, 16) && n_val < length(data.E[1])
                 keep_v = [collect((val_cnts[ik] - n_val + 1):val_cnts[ik]) for ik in eachindex(data.E)]
                 data = _slice_data_per_k(data, keep_v, val_cnts[1] - n_val)
-                @info "PDWFAutoLoop isolated VBM valence-only pool ($n_val bands <= $(round(whi_g+0.05; digits=3)) eV; excluded conduction bands across gap)"
+                nw_cap_v = max(nf_win_max + 4, floor(Int, 0.72 * n_val))
+                if nw_init > nw_cap_v
+                    nw_init = isspinful ? (iseven(nw_cap_v) ? nw_cap_v : nw_cap_v - 1) : nw_cap_v
+                end
+                @info "PDWFAutoLoop isolated VBM valence-only pool ($n_val bands <= $(round(whi_g+0.05; digits=3)) eV; nw_init=$nw_init; excluded conduction bands across gap)"
             end
         elseif lo_gapped && !hi_gapped
             cond_ids = [findall(x -> x >= wlo_g - 0.05, e) for e in data.E]
             n_cond = minimum(length, cond_ids)
-            if n_cond >= max(nw_init + 4, ceil(Int, 1.15 * nw_init), 8) && n_cond < length(data.E[1])
+            if n_cond >= max(nf_win_max + 4, 16) && n_cond < length(data.E[1])
                 keep_c = [cond_ids[ik][1:n_cond] for ik in eachindex(data.E)]
                 data = _slice_data_per_k(data, keep_c, first(cond_ids[1]) - 1)
-                @info "PDWFAutoLoop isolated CBM conduction-only pool ($n_cond bands >= $(round(wlo_g-0.05; digits=3)) eV; excluded valence bands across gap)"
+                nw_cap_c = max(nf_win_max + 4, floor(Int, 0.72 * n_cond))
+                if nw_init > nw_cap_c
+                    nw_init = isspinful ? (iseven(nw_cap_c) ? nw_cap_c : nw_cap_c - 1) : nw_cap_c
+                end
+                @info "PDWFAutoLoop isolated CBM conduction-only pool ($n_cond bands >= $(round(wlo_g-0.05; digits=3)) eV; nw_init=$nw_init; excluded valence bands across gap)"
             end
         end
     end
