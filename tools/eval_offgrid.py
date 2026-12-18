@@ -9,6 +9,7 @@ helpers for backward compatibility.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import subprocess
@@ -69,6 +70,7 @@ def invoke_julia_ao_solver(
     cache_dir: Optional[Path] = None,
     julia_bin: Optional[str] = None,
     save_ao_ref: Optional[Path] = None,
+    defect_filter: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Run tools/eval_offgrid_ao.jl on the exact DeepH-pack AO Hamiltonian."""
     julia = julia_bin or os.environ.get("AW_JULIA") or "julia"
@@ -89,6 +91,7 @@ def invoke_julia_ao_solver(
         "cache_dir": str(cache_dir) if cache_dir is not None else None,
         "verify_residuals": True,
         "solver_precision": "auto-ram-relief",
+        "defect_filter": defect_filter,
     }
 
     with tempfile.TemporaryDirectory(prefix="aw_offgrid_") as tmpdir:
@@ -146,6 +149,8 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
     target_window_eV: Optional[Tuple[float, float]] = None
     target_bands: Optional[List[int]] = None
     scope_offset: Optional[Tuple[int, int]] = None
+    defect_filter: Optional[Dict[str, Any]] = None
+    solve_ef_override: Optional[float] = None
 
     if args.scope_offset:
         a, b = args.scope_offset.split(",", 1)
@@ -172,21 +177,34 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
         elif report.get("bands") is not None:
             target_bands = [int(b) for b in report["bands"]]
         elif report.get("execution_mode") == "defect-extract":
-            def_rep = {}
-            def_p = model_dir / "defect_extract_report.json"
-            if def_p.is_file():
-                def_rep = json.loads(def_p.read_text(encoding="utf-8"))
-            if not def_rep and isinstance(report.get("defect_extract"), dict):
-                def_rep = report["defect_extract"]
-            de_g = def_rep.get("defect_energies_gamma_eV") or []
-            if de_g:
-                e_lo = min(float(x) for x in de_g)
-                e_hi = max(float(x) for x in de_g)
-                hvbm = def_rep.get("host_vbm_eV")
-                hcbm = def_rep.get("host_cbm_eV")
-                wlo = 0.5 * (float(hvbm) + e_lo) if (hvbm is not None and float(hvbm) < e_lo - 0.02) else (e_lo - 0.20)
-                whi = 0.5 * (float(hcbm) + e_hi) if (hcbm is not None and float(hcbm) > e_hi + 0.02) else (e_hi + 0.20)
-                target_window_eV = (wlo, whi)
+            def_p = (model_dir / "defect_extract_report.json") if model_dir else None
+            def_rep = json.loads(def_p.read_text(encoding="utf-8")) if (def_p and def_p.is_file()) else (report.get("defect_extract") or {})
+            env = list(def_rep.get("defect_energy_envelope_eV") or [])
+            ov_p = (model_dir / "defect_overlay.csv") if model_dir else None
+            if len(env) != 2 and ov_p and ov_p.is_file():
+                with ov_p.open("r", encoding="utf-8") as fh:
+                    vals = [float(r["E_ao_eV"]) for r in csv.DictReader(fh) if r.get("E_ao_eV")]
+                if vals:
+                    env = [min(vals), max(vals)]
+            if len(env) != 2 and def_rep.get("defect_energies_gamma_eV"):
+                de_g = [float(x) for x in def_rep["defect_energies_gamma_eV"]]
+                env = [min(de_g), max(de_g)]
+            if len(env) == 2:
+                e_lo, e_hi = float(env[0]), float(env[1])
+                if not args.ao_ref and def_rep.get("defect_center_cart_A") and def_rep.get("n_defect_states"):
+                    defect_filter = {
+                        "defect_center_cart_A": [float(x) for x in def_rep["defect_center_cart_A"]],
+                        "n_defect_states": int(def_rep["n_defect_states"]),
+                        "defect_energy_envelope_eV": [e_lo, e_hi],
+                        "core_radius_A": 6.0,
+                    }
+                    solve_ef_override = 0.5 * (e_lo + e_hi)
+                else:
+                    pad = min(0.05, max(0.015, 0.25 * max(e_hi - e_lo, 0.02)))
+                    hvbm, hcbm = def_rep.get("host_vbm_eV"), def_rep.get("host_cbm_eV")
+                    wlo = max(float(hvbm) + 0.02, e_lo - pad) if (hvbm is not None and float(hvbm) < e_lo - 0.02) else (e_lo - pad)
+                    whi = min(float(hcbm) - 0.02, e_hi + pad) if (hcbm is not None and float(hcbm) > e_hi + 0.02) else (e_hi + pad)
+                    target_window_eV = (wlo, whi)
 
     extra_excl = [Path(p) for p in (args.exclude_kpts or [])]
     exclude_kpts = load_selection_kpts(model_dir, extra_files=extra_excl)
@@ -266,10 +284,10 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             or scdm_cfg.get("num_band")
             or 48
         )
-        solve_ef_eV: Optional[float] = None
-        if target_window_eV is not None:
+        solve_ef_eV: Optional[float] = solve_ef_override
+        if solve_ef_eV is None and target_window_eV is not None:
             solve_ef_eV = 0.5 * (target_window_eV[0] + target_window_eV[1])
-        elif ref_sel.get("ref"):
+        elif solve_ef_eV is None and ref_sel.get("ref"):
             flat_ref = [float(x) for row in ref_sel["ref"] for x in row]
             if flat_ref:
                 mid = 0.5 * (min(flat_ref) + max(flat_ref))
@@ -288,6 +306,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             cache_dir=Path(args.cache_dir) if args.cache_dir else None,
             julia_bin=args.julia_bin,
             save_ao_ref=Path(args.save_ao_ref) if args.save_ao_ref else None,
+            defect_filter=defect_filter,
         )
         ao_target = ao_meta["ao_target_eV"]
         ao_full = ao_meta.get("ao_full_eV")

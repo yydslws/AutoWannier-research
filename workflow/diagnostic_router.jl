@@ -132,6 +132,8 @@ function propose_anisotropic_kmesh(
                 next_mesh[ax] = 3
             elseif cur < 6
                 next_mesh[ax] = 6
+            elseif cur < 9
+                next_mesh[ax] = 9
             elseif cur < 12
                 next_mesh[ax] = 12
             end
@@ -282,14 +284,13 @@ function diagnose_failure(
 
     diag, act, fam = if gh > 2 || m_min < 0.10
         if avail("disentangle")
-            act_d = (can_expand_nb && nw_saturated && avail("expand_num_band")) ? "expand_outer_buffer_and_reinit" : "switch_disentanglement_or_smooth_freeze"
-            ("disentanglement_failure", act_d, "disentangle")
-        elseif can_expand_nb && avail("expand_num_band")
-            ("ao_coverage_insufficient", "expand_num_band", "expand_num_band")
+            ("disentanglement_failure", "switch_disentanglement_or_smooth_freeze", "disentangle")
+        elseif !isnothing(next_mesh) && max_edge > edge_thr && avail("refine_kmesh")
+            ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
         elseif !nw_saturated && avail("escalate_nw")
             ("capacity_insufficient", "escalate_nw", "escalate_nw")
-        elseif gh <= 2 && m_min >= sv_kmesh_thr && !isnothing(next_mesh) && avail("refine_kmesh")
-            ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
+        elseif can_expand_nb && !ao_bracket_ok && avail("expand_num_band")
+            ("ao_coverage_insufficient", "expand_num_band", "expand_num_band")
         elseif !converged_opt && avail("polish_opt")
             ("optimizer_unconverged", "polish_optimizer_budget", "polish_opt")
         elseif stalled_any || (isfinite(prev_rms) && !progressed)
@@ -297,15 +298,20 @@ function diagnose_failure(
         else
             ("boundary_reached", "stop_report_boundary", "stop")
         end
-    elseif (nw < max(nf, n_span) || (ms > 0 && !nw_saturated) || (m_min >= sv_kmesh_thr && rms > tol && !nw_saturated && max_edge <= max(1.0, 2.0 * tol))) && avail("escalate_nw")
+    elseif nw < max(nf, n_span) && avail("escalate_nw")
         act_c = (nw_saturated && can_expand_nb) ? "expand_nw_and_outer_nb" : "escalate_nw"
         ("capacity_insufficient", act_c, "escalate_nw")
-    elseif nw_saturated && can_expand_nb && (ms > 0 || rms > tol) && avail("expand_num_band")
-        ("ao_coverage_insufficient", "expand_num_band", "expand_num_band")
+    elseif gh == 0 && ms == 0 && m_min >= sv_kmesh_thr && !isnothing(next_mesh) && max_edge > max(2.0 * tol, 2.0) && avail("refine_kmesh")
+        ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
+    elseif ((ms > 0 && !nw_saturated) || (m_min >= sv_kmesh_thr && rms > tol && !nw_saturated && max_edge <= max(1.0, 2.0 * tol))) && avail("escalate_nw")
+        act_c = (nw_saturated && can_expand_nb) ? "expand_nw_and_outer_nb" : "escalate_nw"
+        ("capacity_insufficient", act_c, "escalate_nw")
     elseif gh == 0 && rms <= 2.0 * tol && !converged_opt && avail("polish_opt")
         ("optimizer_unconverged", "polish_optimizer_budget", "polish_opt")
     elseif gh <= 2 && m_min >= sv_kmesh_thr && !isnothing(next_mesh) && (max_edge > edge_thr || nw_saturated || !avail("escalate_nw")) && avail("refine_kmesh")
         ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
+    elseif nw_saturated && can_expand_nb && (ms > 0 || max_edge <= max(2.0 * tol, 2.0)) && avail("expand_num_band")
+        ("ao_coverage_insufficient", "expand_num_band", "expand_num_band")
     elseif !nw_saturated && rms > tol && avail("escalate_nw")
         ("capacity_insufficient", "escalate_nw", "escalate_nw")
     elseif (gh > 0 || ms > 0 || rms > tol) && avail("disentangle")

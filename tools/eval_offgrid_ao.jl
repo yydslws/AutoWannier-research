@@ -63,11 +63,19 @@ function main()
     win = has_win ? (Float64(spec["target_window"][1]), Float64(spec["target_window"][2])) : nothing
     has_bands = haskey(spec, "target_bands") && !isnothing(spec["target_bands"])
     target_bands = has_bands ? Int.(collect(spec["target_bands"])) : nothing
+    def_raw = get(spec, "defect_filter", nothing)
+    has_def = !has_win && !has_bands && !isnothing(def_raw)
+    def_center = has_def ? Float64.(collect(def_raw["defect_center_cart_A"])) : zeros(3)
+    n_def_states = has_def ? max(1, Int(def_raw["n_defect_states"])) : 0
+    def_env = has_def ? (Float64(def_raw["defect_energy_envelope_eV"][1]), Float64(def_raw["defect_energy_envelope_eV"][2])) : (0.0, 0.0)
+    def_r_core = has_def ? Float64(get(def_raw, "core_radius_A", 6.0)) : 6.0
 
     solve_ef = if haskey(spec, "solve_ef") && !isnothing(spec["solve_ef"])
         Float64(spec["solve_ef"])
     elseif has_win
         0.5 * (win[1] + win[2])
+    elseif has_def
+        0.5 * (def_env[1] + def_env[2])
     else
         ef
     end
@@ -90,6 +98,19 @@ function main()
     dense = (n_ao <= 256)
     trs = !(hasproperty(d, :spinful) && Bool(d.spinful)) && job.is_real_hs(d.H, d.S)
     lat_ao = Matrix{Float64}(2π * inv(d.B)')
+    core_orbs = Int[]
+    if has_def
+        A_inv = inv(lat_ao)
+        r_c2 = def_r_core^2
+        d2s = Vector{Float64}(undef, n_ao)
+        for a in 1:n_ao
+            df = A_inv * (@view(d.pos[:, a]) .- def_center)
+            df .-= round.(df)
+            d2s[a] = sum(abs2, lat_ao * df)
+            d2s[a] <= r_c2 && push!(core_orbs, a)
+        end
+        isempty(core_orbs) && (core_orbs = partialsortperm(d2s, 1:min(64, n_ao)))
+    end
     p_axes_ao = PhysicalPredicates.detect_periodic_axes(lat_ao, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=n_ao)
     lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(n_ao, PhysicalPredicates.bloch_union_nnz(d.H, n_ao); is_real=false, dim=count(p_axes_ao))
     ram_budget_gb = parse(Float64, get(ENV, "AW_RAM_BUDGET_GB", string(round(Sys.total_memory() / (1024.0^3) * 0.80; digits=1))))
@@ -110,6 +131,7 @@ function main()
     ao_full = Vector{Vector{Float64}}(undef, nk)
     ao_target = Vector{Vector{Float64}}(undef, nk)
     ao_target_indices = Vector{Any}(fill(nothing, nk))
+    defect_core_weights = Vector{Any}(fill(nothing, nk))
     per_k_seconds = zeros(Float64, nk)
     per_k_from_cache = falses(nk)
     res_list = zeros(Float64, nk)
@@ -155,7 +177,7 @@ function main()
                 job.cached_inertia(() -> inertia_ref[], eff_cache, k, solve_ef; trs=trs)
             end
             rmax, omax = verify_res ? _eig_diagnostics(Hk, Sk, collect(Float64, e_vec), C_mat) : (0.0, 0.0)
-            return collect(Float64, e_vec), inertia_ref[], dt, from_cache, rmax, omax, Hk, Sk
+            return collect(Float64, e_vec), Matrix{ComplexF64}(C_mat), inertia_ref[], dt, from_cache, rmax, omax, Hk, Sk
         end
 
         function _window_bracketed(e::Vector{Float64}, Hk, Sk, wlo::Float64, whi::Float64, inert_at_solve::Int)
@@ -167,20 +189,44 @@ function main()
         for idx in 1:nk
             k = kpoints[idx]
             nb = nb_init
-            e_vec, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
+            e_vec, C_mat, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
 
             if has_win
                 wlo, whi = win
                 is_bracketed = _window_bracketed(e_vec, Hk, Sk, wlo, whi, inert)
                 while !is_bracketed && nb < nb_cap
                     nb = min(nb_cap, max(nb + 16, 2 * nb))
-                    e_vec, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
+                    e_vec, C_mat, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
                     is_bracketed = _window_bracketed(e_vec, Hk, Sk, wlo, whi, inert)
                 end
                 if !is_bracketed
                     error("Off-grid AO spectrum did not bracket target_window=$(win) at k=$(k) (nb=$(length(e_vec))/$(nb_cap), range=($(first(e_vec)), $(last(e_vec))))")
                 end
                 ao_target[idx] = filter(x -> wlo <= x <= whi, e_vec)
+            elseif has_def
+                wlo_d, whi_d = def_env[1] - 0.05, def_env[2] + 0.05
+                is_br_d = _window_bracketed(e_vec, Hk, Sk, wlo_d, whi_d, inert)
+                while !is_br_d && nb < nb_cap
+                    nb = min(nb_cap, max(nb + 16, 2 * nb))
+                    e_vec, C_mat, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
+                    is_br_d = _window_bracketed(e_vec, Hk, Sk, wlo_d, whi_d, inert)
+                end
+                SC_d = Sk * C_mat
+                cand_js = [j for j in eachindex(e_vec) if (def_env[1] - 0.35 <= e_vec[j] <= def_env[2] + 0.35)]
+                length(cand_js) < n_def_states && (cand_js = collect(eachindex(e_vec)))
+                mid_d = 0.5 * (def_env[1] + def_env[2])
+                w_core = Dict{Int,Float64}()
+                for j in cand_js
+                    wc = 0.0
+                    @inbounds for a in core_orbs
+                        wc += real(conj(C_mat[a, j]) * SC_d[a, j])
+                    end
+                    w_core[j] = wc
+                end
+                sort!(cand_js; by = j -> (-w_core[j], abs(e_vec[j] - mid_d)))
+                top_js = sort!(cand_js[1:min(n_def_states, length(cand_js))]; by = j -> e_vec[j])
+                ao_target[idx] = Float64[e_vec[j] for j in top_js]
+                defect_core_weights[idx] = Float64[round(w_core[j]; digits=4) for j in top_js]
             elseif has_bands
                 bmin = minimum(target_bands)
                 bmax = maximum(target_bands)
@@ -212,7 +258,7 @@ function main()
                         error("Off-grid AO spectrum [$(offset+1)..$(offset+length(e_vec))] does not cover target_bands=[$(bmin)..$(bmax)] at k=$(k) (nb=$(nb)/$(nb_cap))")
                     end
                     nb = min(nb_cap, max(nb + 24, 2 * nb))
-                    e_vec, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
+                    e_vec, C_mat, inert, dt, from_cache, rmax, omax, Hk, Sk = _solve_one(k, nb)
                 end
             else
                 ao_target[idx] = e_vec
@@ -256,6 +302,7 @@ function main()
         "ao_target_eV" => ao_target,
         "ao_full_eV" => ao_full,
         "ao_target_band_indices" => ao_target_indices,
+        "defect_core_weights" => has_def ? defect_core_weights : nothing,
         "per_k_solve_seconds" => per_k_seconds,
         "per_k_from_cache" => collect(per_k_from_cache),
         "n_solved_fresh" => length(fresh_times),

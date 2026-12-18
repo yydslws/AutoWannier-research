@@ -879,7 +879,8 @@ validation shifts are centered on `0.5 * (wlo + whi)` so sparse shift-invert bra
 states cleanly, remembers `nb_hint` across k-points, and uses memory-aware multi-k packing for `n >= 8000`."""
 function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, dense::Bool=false, win=nothing,
                            true_ef::Float64=ef, deeph::Union{Nothing,AbstractString}=nothing,
-                           cache_root::Union{Nothing,AbstractString}=nothing, channel=nothing)
+                           cache_root::Union{Nothing,AbstractString}=nothing, channel=nothing,
+                           use_fp32::Bool=false)
     wlo = isnothing(win) ? (isnothing(hw) ? nothing : ef - hw) : win[1]
     whi = isnothing(win) ? (isnothing(hw) ? nothing : ef + hw) : win[2]
     win_mid = isnothing(wlo) ? Float64(ef) : 0.5 * (Float64(wlo) + Float64(whi))
@@ -887,7 +888,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     # Center sparse shift-invert on the target window when ef lies off-center (e.g., wide-gap mid-gap ef vs valence flat bands).
     solve_ef = (!isnothing(wlo) && !dense && abs(Float64(ef) - win_mid) > max(0.05, 0.5 * win_half)) ? win_mid : Float64(ef)
     inertia_at(k, shift, get_hs) = job.cached_inertia(directory, k, shift; trs) do
-        H, S = get_hs(); occupied_below(H, S, shift)
+        H, S = get_hs(); occupied_below(H, S, shift; fp32=use_fp32)
     end
     lo_ok(e, k, get_hs) = WindowBracket.lo_edge_bracketed(e, wlo, solve_ef, s -> inertia_at(k, s, get_hs))
     hi_ok(e, k, get_hs) = WindowBracket.hi_edge_bracketed(e, whi, solve_ef, s -> inertia_at(k, s, get_hs))
@@ -899,7 +900,8 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     dense_full_ref = dense && PhysicalPredicates.use_dense_eigensolver(d.n, nnz_ref; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
     lu_ref_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_ref)
     nb_max = dense_full_ref ? d.n : Int(cfg["num_band"])
-    nb_hint = Ref(dense_full_ref ? d.n : min(32, nb_max))
+    nb_seed_h = max(32, Int(get(cfg, "max_target_count_hint", 0)) + 16)
+    nb_hint = Ref(dense_full_ref ? d.n : min(nb_seed_h, nb_max))
     sym_pool = job.PardisoSymbolicPool()
     try
         function solve_at(k, nb; lu_peak_ref=nothing)
@@ -2368,6 +2370,7 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
     passed = ov.rms_meV <= tol_meV
     reasons = passed ? String[] : ["Defect TB overlay RMS $(round(ov.rms_meV; digits=4)) meV > $(tol_meV) meV"]
 
+    def_env = isempty(ov.E_ao_eV) ? Float64[minimum(manifold.defect_energies_gamma_eV), maximum(manifold.defect_energies_gamma_eV)] : Float64[minimum(ov.E_ao_eV), maximum(ov.E_ao_eV)]
     def_rep = Dict{String,Any}(
         "mode" => "defect-extract",
         "defect_type" => String(audit.defect_type),
@@ -2378,6 +2381,7 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
         "defect_center_cart_A" => collect(audit.defect_center_cart),
         "n_defect_states" => nw_def,
         "defect_energies_gamma_eV" => collect(manifold.defect_energies_gamma_eV),
+        "defect_energy_envelope_eV" => def_env,
         "host_vbm_eV" => isfinite(manifold.host_vbm_eV) ? manifold.host_vbm_eV : nothing,
         "host_cbm_eV" => isfinite(manifold.host_cbm_eV) ? manifold.host_cbm_eV : nothing,
         "host_gap_eV" => isfinite(manifold.host_gap_eV) ? manifold.host_gap_eV : nothing,
@@ -3000,6 +3004,8 @@ function build(pre_in, out, cli, report, state)
     start = time()
     pre = pre_in
     dock_tmp = nothing
+    ephemeral_cache_dir = nothing
+    keep_ephemeral_cache = false
     if !isnothing(cli.from_dft)
         dock_tmp = mktempdir()
         pre = dock_convert_to_deeph(pre_in, joinpath(dock_tmp, "deeph"), cli.from_dft)
@@ -3020,6 +3026,7 @@ function build(pre_in, out, cli, report, state)
             cli_keep_temp=hasproperty(cli, :keep_temp) ? cli.keep_temp : nothing,
             cli_save_w_ao=hasproperty(cli, :save_w_ao) ? cli.save_w_ao : nothing)
         state[:policy_cfg] = policy_cfg
+        keep_ephemeral_cache = Bool(policy_cfg.keep_temp)
         state[:explicit_export_w90] = (haskey(opts, "export_wannier90") && opts["export_wannier90"] == true)
         report["output_policy"] = output_policy_to_dict(policy_cfg)
         report["software_version"] = detect_software_version(ROOT)
@@ -3388,7 +3395,14 @@ function build(pre_in, out, cli, report, state)
         report["trs_cache_folding"] = trs
         cache_root = get(cfg, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
         directory = job.eigen_cache_directory(cache_root, pre; channel)
-        report["cache"] = isnothing(directory) ? nothing : directory
+        if isnothing(directory)
+            ephemeral_cache_dir = joinpath(out, "temp", "run_eigen_cache")
+            mkpath(ephemeral_cache_dir)
+            directory = ephemeral_cache_dir
+            cfg["eigen_cache_dir"] = directory
+        end
+        report["cache"] = isnothing(ephemeral_cache_dir) ? directory : nothing
+        report["intra_run_cache"] = !isnothing(ephemeral_cache_dir)
         state[:external_cache_dir] = directory
         # Exact finite-b overlaps from the OpenMX PAOs when the run that produced the input is at hand.
         # The midpoint approximation leaves M(k,b) far from unitary for high AO states (Fe: max singular
@@ -3457,7 +3471,7 @@ function build(pre_in, out, cli, report, state)
         if has_dist
             directory = _run_distributed_solve_into_cache!(d, cfg, cli, opts, eff_ef, params["num_band"],
                                                            Int.(mesh), directory, trs, out, report)
-            report["cache"] = directory
+            isnothing(ephemeral_cache_dir) && (report["cache"] = directory)
         end
 
         # A1 Production Incremental Wannierization (--incremental-from <ref_dir>)
@@ -3475,7 +3489,7 @@ function build(pre_in, out, cli, report, state)
             directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, params["num_band"],
                                                          Int.(mesh), directory, trs, eff_prec, out, sp_info;
                                                          direct_solver=ds_sym)
-            report["cache"] = directory
+            isnothing(ephemeral_cache_dir) && (report["cache"] = directory)
         end
         data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
         use_fp32_prec = (eff_prec in (:fp32_ir, :fp32_ir_gmres))
@@ -3937,10 +3951,12 @@ function build(pre_in, out, cli, report, state)
             reference_seconds = 0.0
             ref = Vector{Float64}[]; ref_ef2 = Vector{Float64}[]; ref_full = Vector{Float64}[]
         else
+            cfg["max_target_count_hint"] = nf
             reference_seconds = @elapsed (ref, ref_ef2, ref_full) = reference_spectra(d, vec(points), eff_ef, hw, cfg,
                                                                                        (dense_selection ? nothing : directory);
                                                                                        trs, dense=dense_backend, win, true_ef=ef,
-                                                                                       deeph=pre, cache_root=cache_root, channel=channel)
+                                                                                       deeph=pre, cache_root=cache_root, channel=channel,
+                                                                                       use_fp32=use_fp32_prec)
             if !isnothing(win)
                 empty_val_k = count(isempty, ref)
                 report["empty_target_validation_points"] = empty_val_k
@@ -4606,7 +4622,7 @@ function build(pre_in, out, cli, report, state)
                 ds_sym = resolve_direct_solver(opts)
                 directory = _run_mixed_precision_into_cache!(d, cur_cfg, eff_ef, nb_new, Int.(mesh_exp), directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
                 cur_cfg["eigen_cache_dir"] = directory
-                report["cache"] = directory
+                isnothing(ephemeral_cache_dir) && (report["cache"] = directory)
             end
             data_exp = job.prepare(cur_cfg, d.H, d.S, d.B, d.pos, pre)
             semicore_dropped = 0
@@ -4641,9 +4657,9 @@ function build(pre_in, out, cli, report, state)
             nb_cur = length(d_step.E[1])
             n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), d_step.E)
             hi_cap_nw = if !is_dense_cell && nf <= 6 && nb_cur >= 40
-                min(8 * nf, nb_cur - 8)
+                min(max(best_nw_1 + 8, 3 * nf), nb_cur - 2)
             elseif nf <= 6 && nb_cur >= 24
-                min(6 * nf, nb_cur - 2)
+                min(max(best_nw_1 + 8, 3 * nf), nb_cur - 2)
             else
                 clamp(max(n_below_rec, nf) + 4, nf, nb_cur)
             end
@@ -5085,7 +5101,7 @@ function build(pre_in, out, cli, report, state)
                 ds_sym = resolve_direct_solver(opts)
                 directory = _run_mixed_precision_into_cache!(d, cfg_ref, eff_ef, cfg_ref["num_band"], next_mesh, directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
                 cfg_ref["eigen_cache_dir"] = directory
-                report["cache"] = directory
+                isnothing(ephemeral_cache_dir) && (report["cache"] = directory)
             end
             data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
             if semicore_dropped > 0 && length(data_ref.E[1]) > best_nb_keep
@@ -5440,7 +5456,8 @@ function build(pre_in, out, cli, report, state)
             ho_seconds = @elapsed (ho_ref, ho_ef2, ho_full) = reference_spectra(d, hpts, eff_ef, hw, cfg,
                                                                                 (is_dense_cell ? nothing : directory);
                                                                                 trs, dense=dense_backend, win, true_ef=ef,
-                                                                                deeph=pre, cache_root=cache_root, channel=channel)
+                                                                                deeph=pre, cache_root=cache_root, channel=channel,
+                                                                                use_fp32=use_fp32_prec)
             for (f, g) in (("reference.json", "reference_selection.json"), ("metrics.json", "metrics_selection.json"))
                 isfile(joinpath(out, f)) && mv(joinpath(out, f), joinpath(out, g); force=true)
             end
@@ -5615,6 +5632,9 @@ function build(pre_in, out, cli, report, state)
     finally
         scdm_entanglement.clear_cache!()
         isnothing(dock_tmp) || rm(dock_tmp; recursive=true, force=true)
+        if !isnothing(ephemeral_cache_dir) && !keep_ephemeral_cache
+            rm(ephemeral_cache_dir; recursive=true, force=true)
+        end
     end
 end
 

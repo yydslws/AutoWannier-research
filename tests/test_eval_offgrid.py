@@ -382,6 +382,30 @@ class TestEndToEndAndCSV(unittest.TestCase):
             urc.upsert_rows(csv_path, [small], preserve_manual=False)
             self.assertEqual(urc.validate_csv(csv_path), [])
 
+    def test_defect_extract_live_eval_defect_filter(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ao_dir, mdir = root / "ao", root / "m"
+            ao_dir.mkdir(); mdir.mkdir()
+            _write_synthetic_2band_hr(mdir / "wannier90_hr.dat", eps=(5.10, 5.20), t=0.0)
+            (mdir / "report.json").write_text(json.dumps({"execution_mode": "defect-extract", "fermi_energy_eV": 5.0, "kmesh": [2, 2, 2], "parameters": {"kmesh": [2, 2, 2], "num_band": 16}}))
+            (mdir / "defect_extract_report.json").write_text(json.dumps({"defect_center_cart_A": [10.0, 10.0, 10.0], "n_defect_states": 2, "defect_energies_gamma_eV": [5.15, 5.15]}))
+            (mdir / "defect_overlay.csv").write_text("k_index,band_index,E_ao_eV,E_wann_eV\n0,1,5.10,5.10\n0,2,5.20,5.20\n")
+            cap = {}
+            def _fake(**kw):
+                cap.update(kw); nk = len(kw["kpts"])
+                return {"n_ao": 200, "ao_target_eV": [[5.10, 5.20]] * nk, "ao_full_eV": [[4.5, 5.1, 5.2, 5.8]] * nk, "ao_time_per_k_s": 0.5}
+            out_json = root / "eval.json"
+            with mock.patch.object(eo, "invoke_julia_ao_solver", side_effect=_fake):
+                rc = eo.main(["--model-dir", str(mdir), "--ao-dir", str(ao_dir), "--n-k", "3", "--no-trs-exclude", "--out-json", str(out_json)])
+            self.assertEqual(rc, 0)
+            self.assertIsNone(cap["target_window_eV"])
+            self.assertAlmostEqual(cap["solve_ef_eV"], 5.15, places=6)
+            self.assertEqual(cap["defect_filter"], {"defect_center_cart_A": [10.0, 10.0, 10.0], "n_defect_states": 2, "defect_energy_envelope_eV": [5.10, 5.20], "core_radius_A": 6.0})
+            res = json.loads(out_json.read_text())
+            self.assertEqual((res["metrics"]["missing_bands"], res["metrics"]["spurious_bands"]), (0, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

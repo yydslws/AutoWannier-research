@@ -775,9 +775,9 @@ function high_symmetry_kpath(B::AbstractMatrix{<:Real}, periodic_axes; n_ao::Int
     n_segs = length(nodes) - 1
     seg_counts = if !isnothing(points_per_segment)
         fill(max(Int(points_per_segment), 2), n_segs)
-    elseif n_ao > 5000
-        # Ultra-large supercells (e.g. TBG1084/3676/11164): sparse exact AO points on G-M-K-G
-        n_segs == 3 ? [4, 2, 4] : fill(3, n_segs)
+    elseif n_ao > 2000
+        # Large sparse supercells: compact high-symmetry k-path preserving all vertices + midpoints
+        n_segs == 3 ? [3, 2, 3] : fill(2, n_segs)
     elseif n_ao > 256
         fill(8, n_segs)
     else
