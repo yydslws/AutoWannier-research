@@ -10,6 +10,7 @@ using LinearAlgebra
 export axis_hr_edge_meV,
        propose_anisotropic_kmesh,
        propose_nw_escalation,
+       action_made_progress,
        diagnose_failure
 
 function _is_hex_plane(B::AbstractMatrix{<:Real}, periodic_axes)::Bool
@@ -147,7 +148,7 @@ function propose_anisotropic_kmesh(
         end
     end
     next_mesh == Int.(mesh) && return nothing
-    max_nk = is_dense ? 144 : (lu_mem_gb <= 2.0 ? 64 : 36)
+    max_nk = is_dense ? 144 : (lu_mem_gb <= max(2.0, 0.25 * ram_budget_gb) ? 64 : 36)
     prod(next_mesh) <= max_nk || return nothing
     return next_mesh
 end
@@ -190,11 +191,39 @@ function propose_nw_escalation(
 end
 
 """
+    action_made_progress(prev_rms, prev_missing, prev_ghosts, cur_rms, cur_missing, cur_ghosts, tol_meV) -> Bool
+
+Return `true` only if the action meaningfully reduced RMS or reduced missing/spurious bands.
+"""
+function action_made_progress(
+    prev_rms::Float64,
+    prev_missing::Int,
+    prev_ghosts::Int,
+    cur_rms::Float64,
+    cur_missing::Int,
+    cur_ghosts::Int,
+    tol_meV::Real,
+)::Bool
+    isfinite(cur_rms) || return false
+    isfinite(prev_rms) || return true
+    rms_gain = (prev_rms - cur_rms) > max(0.05 * prev_rms, 0.25 * Float64(tol_meV))
+    missing_reduced = prev_missing < typemax(Int) && cur_missing < prev_missing
+    ghosts_reduced = prev_ghosts < typemax(Int) && cur_ghosts < prev_ghosts
+    return rms_gain || missing_reduced || ghosts_reduced
+end
+
+"""
     diagnose_failure(best_res; tol_meV, nf, n_span, nb, nw_saturated, axis_edge_meV,
-                     next_mesh, can_expand_nb, converged_opt, prev_rms=Inf) -> Dict{String,Any}
+                     next_mesh, can_expand_nb, converged_opt=true, ao_bracket_ok=true,
+                     prev_rms=Inf, prev_missing=typemax(Int), prev_ghosts=typemax(Int),
+                     action_stall_counts=Dict{String,Int}(), exhausted_actions=Set{String}(),
+                     coarse_mesh=false) -> Dict{String,Any}
 
 Map measured Wannier metrics onto one orthogonal root cause and targeted single action.
-Never recommends k-mesh refinement when `ghosts > 2` or `m_min_sv < 0.25`.
+Never recommends k-mesh refinement when `ghosts > 2` or `m_min_sv < sv_kmesh_thr`.
+Automatically switches to the next viable action family once an action stalls twice
+(`action_stall_counts[fam] >= 2`), and emits `diminishing_returns` only when no
+meaningful RMS / missing / ghost improvement remains across viable actions.
 """
 function diagnose_failure(
     best_res::Union{Nothing,AbstractDict};
@@ -207,41 +236,92 @@ function diagnose_failure(
     next_mesh::Union{Nothing,AbstractVector{<:Integer}},
     can_expand_nb::Bool,
     converged_opt::Bool=true,
+    ao_bracket_ok::Bool=true,
     prev_rms::Float64=Inf,
+    prev_missing::Int=typemax(Int),
+    prev_ghosts::Int=typemax(Int),
+    action_stall_counts::AbstractDict{String,Int}=Dict{String,Int}(),
+    exhausted_actions::AbstractSet{String}=Set{String}(),
+    coarse_mesh::Bool=false,
 )::Dict{String,Any}
-    if isnothing(best_res)
+    avail(fam::String) = !(fam in exhausted_actions) && get(action_stall_counts, fam, 0) < 2
+    stalled_any = any(v -> v >= 2, values(action_stall_counts))
+    tol = Float64(tol_meV)
+    max_edge = isempty(axis_edge_meV) ? 0.0 : Float64(maximum(axis_edge_meV))
+    stalls_dict = Dict{String,Int}(k => v for (k, v) in action_stall_counts if v > 0)
+
+    if !ao_bracket_ok || isnothing(best_res)
+        diag, act, fam = if can_expand_nb && avail("expand_num_band")
+            ("ao_coverage_insufficient", "expand_num_band", "expand_num_band")
+        elseif stalled_any
+            ("diminishing_returns", "stop_report_boundary", "stop")
+        else
+            ("boundary_reached", "stop_report_boundary", "stop")
+        end
         return Dict{String,Any}(
-            "diagnosis" => "no_valid_candidate",
-            "recommended_action" => can_expand_nb ? "expand_num_band" : "stop_report_boundary",
-            "rms_meV" => nothing, "ghosts" => nothing, "missing" => nothing,
-            "m_min_sv" => nothing, "max_axis_edge_meV" => nothing, "next_mesh" => nothing,
+            "diagnosis" => diag,
+            "recommended_action" => act,
+            "action_family" => fam,
+            "rms_meV" => nothing, "ghosts" => nothing, "missing" => nothing, "num_wann" => nothing,
+            "m_min_sv" => nothing,
+            "max_axis_edge_meV" => round(max_edge; digits=4),
+            "next_mesh" => isnothing(next_mesh) ? nothing : collect(Int, next_mesh),
+            "stalled_actions" => stalls_dict,
         )
     end
+
     rms = Float64(something(get(best_res, "target_rms_meV", Inf), Inf))
-    gh = Int(get(best_res, "spurious_count", get(best_res, "ghost_states", 0)))
-    ms = Int(get(best_res, "missing_count", 0))
+    gh = Int(something(get(best_res, "spurious_count", get(best_res, "ghost_states", 0)), 0))
+    ms = Int(something(get(best_res, "unmatched_targets", get(best_res, "missing_count", 0)), 0))
     nw = Int(get(best_res, "num_wann", nf))
     m_min = Float64(something(get(best_res, "m_min_sv", 1.0), 1.0))
-    max_edge = isempty(axis_edge_meV) ? 0.0 : Float64(maximum(axis_edge_meV))
-    tol = Float64(tol_meV)
 
-    dim_ret = isfinite(prev_rms) && ((prev_rms - rms) <= max(0.05 * prev_rms, 0.25 * tol)) && gh > 0
-    diag, act = if gh > 2 || m_min < 0.10
-        ("disentanglement_failure", can_expand_nb && nw_saturated ? "expand_outer_buffer_and_reinit" : "switch_disentanglement_or_smooth_freeze")
-    elseif nw < max(nf, n_span) || (ms > 0 && !nw_saturated) || (m_min >= 0.25 && rms > tol && !nw_saturated && max_edge <= max(1.0, 2.0 * tol))
-        ("capacity_insufficient", can_expand_nb ? "expand_nw_and_outer_nb" : "escalate_nw")
-    elseif gh == 0 && rms <= 2.0 * tol && !converged_opt
-        ("optimizer_unconverged", "polish_optimizer_budget")
-    elseif gh <= 2 && m_min >= 0.25 && !isnothing(next_mesh) && (max_edge > max(0.5 * tol, 0.5) || nw_saturated)
-        ("kmesh_aliasing", "refine_anisotropic_kmesh")
-    elseif dim_ret || (isfinite(prev_rms) && (prev_rms - rms) <= max(0.05 * prev_rms, 0.25 * tol))
-        ("diminishing_returns", "stop_report_boundary")
+    sv_kmesh_thr = coarse_mesh ? 0.12 : 0.25
+    edge_thr = max(0.5 * tol, 0.5)
+    progressed = !isfinite(prev_rms) || action_made_progress(prev_rms, prev_missing, prev_ghosts, rms, ms, gh, tol)
+
+    diag, act, fam = if gh > 2 || m_min < 0.10
+        if avail("disentangle")
+            act_d = (can_expand_nb && nw_saturated && avail("expand_num_band")) ? "expand_outer_buffer_and_reinit" : "switch_disentanglement_or_smooth_freeze"
+            ("disentanglement_failure", act_d, "disentangle")
+        elseif can_expand_nb && avail("expand_num_band")
+            ("ao_coverage_insufficient", "expand_num_band", "expand_num_band")
+        elseif !nw_saturated && avail("escalate_nw")
+            ("capacity_insufficient", "escalate_nw", "escalate_nw")
+        elseif gh <= 2 && m_min >= sv_kmesh_thr && !isnothing(next_mesh) && avail("refine_kmesh")
+            ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
+        elseif !converged_opt && avail("polish_opt")
+            ("optimizer_unconverged", "polish_optimizer_budget", "polish_opt")
+        elseif stalled_any || (isfinite(prev_rms) && !progressed)
+            ("diminishing_returns", "stop_report_boundary", "stop")
+        else
+            ("boundary_reached", "stop_report_boundary", "stop")
+        end
+    elseif (nw < max(nf, n_span) || (ms > 0 && !nw_saturated) || (m_min >= sv_kmesh_thr && rms > tol && !nw_saturated && max_edge <= max(1.0, 2.0 * tol))) && avail("escalate_nw")
+        act_c = (nw_saturated && can_expand_nb) ? "expand_nw_and_outer_nb" : "escalate_nw"
+        ("capacity_insufficient", act_c, "escalate_nw")
+    elseif nw_saturated && can_expand_nb && (ms > 0 || rms > tol) && avail("expand_num_band")
+        ("ao_coverage_insufficient", "expand_num_band", "expand_num_band")
+    elseif gh == 0 && rms <= 2.0 * tol && !converged_opt && avail("polish_opt")
+        ("optimizer_unconverged", "polish_optimizer_budget", "polish_opt")
+    elseif gh <= 2 && m_min >= sv_kmesh_thr && !isnothing(next_mesh) && (max_edge > edge_thr || nw_saturated || !avail("escalate_nw")) && avail("refine_kmesh")
+        ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
+    elseif !nw_saturated && rms > tol && avail("escalate_nw")
+        ("capacity_insufficient", "escalate_nw", "escalate_nw")
+    elseif (gh > 0 || ms > 0 || rms > tol) && avail("disentangle")
+        ("disentanglement_failure", "switch_disentanglement_or_smooth_freeze", "disentangle")
+    elseif !converged_opt && avail("polish_opt")
+        ("optimizer_unconverged", "polish_optimizer_budget", "polish_opt")
+    elseif stalled_any || (isfinite(prev_rms) && !progressed)
+        ("diminishing_returns", "stop_report_boundary", "stop")
     else
-        ("boundary_reached", "stop_report_boundary")
+        ("boundary_reached", "stop_report_boundary", "stop")
     end
+
     return Dict{String,Any}(
         "diagnosis" => diag,
         "recommended_action" => act,
+        "action_family" => fam,
         "rms_meV" => isfinite(rms) ? rms : nothing,
         "ghosts" => gh,
         "missing" => ms,
@@ -249,6 +329,7 @@ function diagnose_failure(
         "m_min_sv" => m_min,
         "max_axis_edge_meV" => round(max_edge; digits=4),
         "next_mesh" => isnothing(next_mesh) ? nothing : collect(Int, next_mesh),
+        "stalled_actions" => stalls_dict,
     )
 end
 

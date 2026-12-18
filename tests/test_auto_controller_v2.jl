@@ -89,7 +89,10 @@ using .DiagnosticRouter
         @test propose_anisotropic_kmesh([3, 3, 1], [true, true, false], B_hex, [3.0, 3.0, 0.0], 2.0;
                                         is_dense=false, lu_mem_gb=0.2, ram_budget_gb=88.0) == [6, 6, 1]
 
-        # Memory budget guard refuses 3D refinement when LU approaches budget
+        # Memory budget guard refuses 3D refinement when LU approaches budget,
+        # while 3D sparse supercell well inside 88 GB budget allows [2,2,2] -> [4,4,4] (max_nk=64)
+        @test propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
+                                        is_dense=false, lu_mem_gb=4.0, ram_budget_gb=88.0) == [4, 4, 4]
         @test isnothing(propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
                                                   is_dense=false, lu_mem_gb=40.0, ram_budget_gb=88.0))
     end
@@ -131,10 +134,59 @@ using .DiagnosticRouter
 
         # Clean smooth subspace + small real-space boundary + unsaturated N_W -> capacity insufficient
         d_cap = diagnose_failure(
-            Dict("target_rms_meV" => 14.0, "spurious_count" => 0, "missing_count" => 0, "num_wann" => 8, "m_min_sv" => 0.60);
+            Dict("target_rms_meV" => 14.0, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 8, "m_min_sv" => 0.60);
             tol_meV=2.0, nf=4, n_span=4, nb=64, nw_saturated=false,
             axis_edge_meV=[0.2, 0.2, 0.0], next_mesh=[6, 6, 1], can_expand_nb=true, converged_opt=true,
         )
         @test d_cap["diagnosis"] == "capacity_insufficient"
+        @test d_cap["recommended_action"] == "escalate_nw"
+
+        # Action progress check: RMS drop OR missing reduction OR ghost reduction
+        @test !action_made_progress(10.0, 2, 1, 9.8, 2, 1, 1.0)
+        @test action_made_progress(10.0, 2, 1, 9.8, 1, 1, 1.0)
+        @test action_made_progress(10.0, 2, 1, 9.8, 2, 0, 1.0)
+        @test action_made_progress(10.0, 0, 0, 8.0, 0, 0, 1.0)
+
+        # AO coverage insufficient -> expand_num_band
+        d_ao = diagnose_failure(
+            Dict("target_rms_meV" => 20.0, "spurious_count" => 0, "unmatched_targets" => 4, "num_wann" => 16, "m_min_sv" => 0.5);
+            tol_meV=1.0, nf=4, n_span=4, nb=48, nw_saturated=true,
+            axis_edge_meV=[0.1, 0.1, 0.0], next_mesh=nothing, can_expand_nb=true, ao_bracket_ok=false,
+        )
+        @test d_ao["diagnosis"] == "ao_coverage_insufficient"
+        @test d_ao["recommended_action"] == "expand_num_band"
+
+        # Escalating N_W stalled twice while edge |H(R)| still large -> switch to k-mesh refinement
+        d_sw = diagnose_failure(
+            Dict("target_rms_meV" => 12.0, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 24, "m_min_sv" => 0.5);
+            tol_meV=1.0, nf=4, n_span=4, nb=64, nw_saturated=false,
+            axis_edge_meV=[8.0, 8.0, 0.0], next_mesh=[6, 6, 1], can_expand_nb=false,
+            prev_rms=12.1, prev_missing=0, prev_ghosts=0,
+            action_stall_counts=Dict("escalate_nw" => 2),
+        )
+        @test d_sw["diagnosis"] == "kmesh_aliasing"
+        @test d_sw["recommended_action"] == "refine_anisotropic_kmesh"
+
+        # Coarse 2x2x1 mesh with m_min_sv=0.15 >= 0.12 allows kmesh refinement
+        d_coarse = diagnose_failure(
+            Dict("target_rms_meV" => 159.0, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 8, "m_min_sv" => 0.15);
+            tol_meV=2.0, nf=2, n_span=2, nb=64, nw_saturated=false,
+            axis_edge_meV=[120.0, 120.0, 0.0], next_mesh=[4, 4, 1], can_expand_nb=false,
+            coarse_mesh=true,
+        )
+        @test d_coarse["diagnosis"] == "kmesh_aliasing"
+        @test d_coarse["recommended_action"] == "refine_anisotropic_kmesh"
+
+        # When all viable actions stalled or exhausted without progress -> diminishing_returns
+        d_stop = diagnose_failure(
+            Dict("target_rms_meV" => 12.0, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 48, "m_min_sv" => 0.5);
+            tol_meV=1.0, nf=4, n_span=4, nb=64, nw_saturated=true,
+            axis_edge_meV=[0.1, 0.1, 0.0], next_mesh=nothing, can_expand_nb=false, converged_opt=true,
+            prev_rms=12.1, prev_missing=0, prev_ghosts=0,
+            action_stall_counts=Dict("escalate_nw" => 2),
+            exhausted_actions=Set(["disentangle", "refine_kmesh", "expand_num_band", "polish_opt"]),
+        )
+        @test d_stop["diagnosis"] == "diminishing_returns"
+        @test d_stop["recommended_action"] == "stop_report_boundary"
     end
 end

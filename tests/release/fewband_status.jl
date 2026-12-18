@@ -19,7 +19,11 @@ const FL = FewbandLib
     @test target_spec(Dict(); auto_target=true).auto
     @test target_spec(Dict("auto_target"=>true)).auto
     @test !target_spec(Dict("target_count"=>4); auto_target=true).auto
-    @test_throws ErrorException target_spec(Dict("target_count"=>3))
+    @test_throws ErrorException target_spec(Dict("target_count"=>3); spinful=true)
+    @test_throws ErrorException target_spec(Dict("target_count"=>0))
+    @test target_spec(Dict("target_count"=>5)).auto == false
+    @test target_spec(Dict("target_bands"=>[8190, 8192])).bands == (8190, 8192)
+    @test parse_cli(["a","-o","b","--target","bands:8190..8192"]).overrides["target_bands"] == [8190, 8192]
     @test_throws ErrorException target_spec(Dict("target_count"=>2,"target_halfwidth_eV"=>0.1))
     @test_throws ErrorException target_spec(Dict("target_halfwidth_eV"=>-1))
     @test target_spec(Dict("target_window_eV"=>[-12.0, 0.0])).window == (-12.0, 0.0)

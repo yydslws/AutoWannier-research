@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Experiment B automation runner & A/B/C comparison summarizer for the 38 frozen systems.
-
-Keeps exact DeepH-UMM input, physical target (`--target`), and tolerance (`--tolerance-meV`)
-as Experiment A while forbidding all manual solver overrides. Off-grid evaluation excludes
-selection k-points in `reference.json` via `tools/eval_offgrid.py`.
-"""
+"""Experiment B automation runner & A/B/C comparison summarizer for the 38 systems."""
 from __future__ import annotations
 
 import argparse
@@ -31,7 +26,7 @@ FORBIDDEN_SOLVER_FLAGS: tuple[str, ...] = (
 
 
 def load_manifest(path: Path = DEFAULT_MANIFEST) -> dict[str, Any]:
-    """Load the 38-system Experiment B manifest enriched from blind_38_manifest and results.csv."""
+    """Load the 38-system Experiment B manifest."""
     raw = json.loads(path.read_text(encoding="utf-8"))
     base_p = ROOT / raw.get("base_manifest", "tests/data/blind_38_manifest.json")
     csv_p = ROOT / raw.get("baseline_results_csv", "docs/data/results.csv")
@@ -76,7 +71,7 @@ def build_exp_b_command(
     entry: dict[str, Any], out_dir: str | Path, *,
     repo_root: Path = ROOT, solver_precision: str = "auto-ram-relief",
 ) -> list[str]:
-    """Build the physics-target-only `./autowannier` CLI command for Experiment B."""
+    """Build CLI command for Experiment B."""
     cmd = [
         str(repo_root / "autowannier"), str(entry["deeph_dir"]),
         "--target", str(entry["exp_b_target"]),
@@ -89,7 +84,7 @@ def build_exp_b_command(
 
 
 def validate_exp_b_command(cmd: list[str]) -> None:
-    """Strictly verify zero manual solver overrides and valid physical target + tolerance."""
+    """Verify zero manual solver overrides and valid target + tolerance."""
     for tok in cmd:
         if tok.split("=", 1)[0] in FORBIDDEN_SOLVER_FLAGS:
             raise ValueError(f"Forbidden Experiment B solver override detected: {tok}")
@@ -108,15 +103,17 @@ def make_pbs_script(
     repo_root: Path = ROOT, queue: str = "cmt", ncpus: int = 24,
     walltime: str = "04:00:00", solver_precision: str = "auto-ram-relief",
 ) -> str:
-    """Generate a self-contained PBS job script running build + disjoint off-grid evaluation."""
+    """Generate PBS job script running build + off-grid evaluation."""
     cmd = build_exp_b_command(entry, out_dir, repo_root=repo_root, solver_precision=solver_precision)
     validate_exp_b_command(cmd)
     cmd_str = " ".join(shlex.quote(c) for c in cmd)
-    ev_win = entry.get("eval_target_window_eV")
-    win_arg = f"--target-window {ev_win[0]},{ev_win[1]} " if isinstance(ev_win, (list, tuple)) and len(ev_win) == 2 else ""
+    ev_win, ev_bands = entry.get("eval_target_window_eV"), entry.get("eval_target_bands")
+    t_args = f"--target-window {ev_win[0]},{ev_win[1]} " if isinstance(ev_win, (list, tuple)) and len(ev_win) == 2 else ""
+    if ev_bands:
+        t_args += f"--target-bands {shlex.quote(str(ev_bands))} "
     eval_cmd = (
         f"python3 {shlex.quote(str(repo_root / 'tools' / 'eval_offgrid.py'))} "
-        f"--model-dir {shlex.quote(str(out_dir))} {win_arg}"
+        f"--model-dir {shlex.quote(str(out_dir))} {t_args}"
         f"--out-json {shlex.quote(str(out_dir / 'expB_eval_offgrid.json'))}"
     )
     job_name = f"expB_{entry['system']}"[:15]
@@ -140,7 +137,10 @@ cd {shlex.quote(str(repo_root))}
 RC=$?
 echo "FEWBAND_RC=$RC"
 if [ -f {shlex.quote(str(out_dir / 'wannier90_hr.dat'))} ]; then
-  {eval_cmd} || true
+  {eval_cmd}
+  EVAL_RC=$?
+  echo "EVAL_RC=$EVAL_RC"
+  [ "$RC" -eq 0 ] && [ "$EVAL_RC" -ne 0 ] && RC=$EVAL_RC
 fi
 exit $RC
 """
@@ -177,12 +177,16 @@ def _audit_exp_c_entry(entry: dict[str, Any], exp_c_root: Path) -> dict[str, Any
     c_mode, exp_b_tgt = rep.get("execution_mode", "wannier"), entry["exp_b_target"]
 
     matched, note = False, f"mode={c_mode}"
-    if c_mode == "wannier" and exp_b_tgt.startswith("count:") and c_bands is not None:
+    if c_mode == "wannier" and (exp_b_tgt.startswith("count:") or exp_b_tgt.startswith("bands:")) and c_bands is not None:
         m_a = re.search(r"\[(\d+)\.\.(\d+)\]", entry["exp_a"]["target_bands"])
         if m_a:
             a_b = list(range(int(m_a.group(1)), int(m_a.group(2)) + 1))
             matched = (list(c_bands) == a_b)
             note = f"bands={c_bands[0]}..{c_bands[-1]} vs A={a_b[0]}..{a_b[-1]}"
+        elif exp_b_tgt.startswith("bands:"):
+            la, ha = (int(x) for x in re.split(r"\.\.|:|-", exp_b_tgt.split(":", 1)[1]))
+            matched = (list(c_bands) == list(range(la, ha + 1)))
+            note = f"bands={c_bands[0]}..{c_bands[-1]} vs {la}..{ha}"
         else:
             matched = (len(c_bands) == int(exp_b_tgt.split(":", 1)[1]))
             note = f"n_bands={len(c_bands)}"
@@ -210,7 +214,7 @@ def summarize_exp_b(
     manifest: dict[str, Any], run_root: Path, *,
     exp_c_root: Path | None = None, entries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Collect Experiment B reports, off-grid scores, recovery counts, and failure logs."""
+    """Collect Experiment B reports and failure logs."""
     rows, c_audit = [], []
     for e in (entries if entries is not None else manifest["systems"]):
         s = e["system"]
@@ -233,7 +237,7 @@ def summarize_exp_b(
             m_cnt = len([k for k in (rep.get("manual_solver_parameters") or []) if k != "tolerance_meV"])
         else:
             m_cnt = rep.get("manual_solver_parameter_count")
-        manual_intervene = "无" if m_cnt in (None, 0) else f"异常({m_cnt}参数)"
+        manual_intervene = "-" if m_cnt is None else ("无" if m_cnt == 0 else f"异常({m_cnt}参数)")
         status = rep.get("status") or ("failed" if log_i["fewband_rc"] not in (None, 0) else "running_or_incomplete")
 
         fail_msg = ""
@@ -278,7 +282,7 @@ def _fn(v: Any, fmt: str = ".3f", fb: str = "-") -> str:
 
 
 def format_markdown_report(summary: dict[str, Any]) -> str:
-    """Render the Experiment A/B/C comparison Markdown report."""
+    """Render Experiment A/B/C comparison Markdown report."""
     lines = [
         "# 实验 B：纯物理目标自动化对照结果", "",
         f"- 运行目录：`{summary['run_root']}`",

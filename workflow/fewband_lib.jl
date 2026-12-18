@@ -43,6 +43,7 @@ const TARGET_MANUAL_KEYS = (
     "target_window_eV",
     "target_halfwidth_eV",
     "target_count",
+    "target_bands",
 )
 
 const EXTRA_SOLVER_MANUAL_KEYS = (
@@ -108,8 +109,16 @@ function _parse_target_flag(spec::AbstractString, overrides::Dict{String,Any})
         cnt = parse(Int, strip(s[7:end]))
         overrides["target_count"] = cnt
         return
+    elseif startswith(s, "bands:")
+        bspec = strip(s[7:end])
+        m = match(r"^(\d+)\s*(?:\.\.|:|-)\s*(\d+)$", bspec)
+        isnothing(m) && throw(ArgumentError("--target bands:a..b expects two 1-based band indices (a..b or a:b)"))
+        lo, hi = parse(Int, m.captures[1]), parse(Int, m.captures[2])
+        (1 <= lo <= hi) || throw(ArgumentError("--target bands:a..b requires 1 <= a <= b"))
+        overrides["target_bands"] = [lo, hi]
+        return
     end
-    throw(ArgumentError("Invalid --target '$spec'; expected window:a,b, abs-window:a,b, halfwidth:x, count:N, defect, auto, auto:fermi, or auto:valence"))
+    throw(ArgumentError("Invalid --target '$spec'; expected window:a,b, abs-window:a,b, halfwidth:x, count:N, bands:a..b, defect, auto, auto:fermi, or auto:valence"))
 end
 
 """Parse CLI arguments. Supports both:
@@ -399,14 +408,15 @@ function load_options(pre; env=ENV, config_path=nothing)
 end
 
 """Validate the target specification. Without one the run fails unless auto-target is on."""
-function target_spec(opts; auto_target=false)
+function target_spec(opts; auto_target=false, spinful::Bool=false)
     auto = auto_target || get(opts, "auto_target", false) == true
     hw = get(opts, "target_halfwidth_eV", nothing)
     raw_win = get(opts, "target_window_eV", nothing)
     raw_rwin = get(opts, "target_window_relative_eV", nothing)
+    raw_bands = get(opts, "target_bands", nothing)
     has_cnt = haskey(opts, "target_count")
-    n_modes = Int(!isnothing(hw)) + Int(!isnothing(raw_win)) + Int(!isnothing(raw_rwin)) + Int(has_cnt)
-    n_modes > 1 && error("Choose only one of target_count, target_halfwidth_eV, target_window_eV, or target_window_relative_eV")
+    n_modes = Int(!isnothing(hw)) + Int(!isnothing(raw_win)) + Int(!isnothing(raw_rwin)) + Int(!isnothing(raw_bands)) + Int(has_cnt)
+    n_modes > 1 && error("Choose only one of target_count, target_bands, target_halfwidth_eV, target_window_eV, or target_window_relative_eV")
     if !isnothing(hw)
         hw isa Real && hw > 0 || error("target_halfwidth_eV must be positive")
     end
@@ -426,17 +436,26 @@ function target_spec(opts; auto_target=false)
         lo < hi || error("target_window_relative_eV requires emin_rel < emax_rel")
         rel_win = (lo, hi)
     end
+    tbands = nothing
+    if !isnothing(raw_bands)
+        (raw_bands isa AbstractVector && length(raw_bands) == 2 && all(x -> x isa Integer, raw_bands)) ||
+            error("target_bands must be a 2-element integer array [b_min, b_max]")
+        lo, hi = Int(raw_bands[1]), Int(raw_bands[2])
+        (1 <= lo <= hi) || error("target_bands requires 1 <= b_min <= b_max")
+        tbands = (lo, hi)
+    end
     if n_modes == 0 && !auto
-        error("Specify target_count or target_halfwidth_eV (or target_window_eV / --target window:a,b) (or pass --auto-target)")
+        error("Specify target_count or target_halfwidth_eV (or target_bands / target_window_eV / --target window:a,b) (or pass --auto-target)")
     end
     if has_cnt
         nf = opts["target_count"]
-        nf isa Integer && iseven(nf) && nf > 0 || error("target_count must be a positive even integer")
+        nf isa Integer && nf > 0 || error("target_count must be a positive integer")
+        spinful && !iseven(nf) && error("target_count must be even for spinful inputs")
     end
     auto_mode = String(get(opts, "auto_target_mode", "smart"))
     auto_mode in ("smart", "fermi", "valence") ||
         error("auto_target_mode must be smart, fermi, or valence")
-    return (halfwidth=hw, window=win, rel_window=rel_win, auto=auto && n_modes == 0, auto_mode=auto_mode)
+    return (halfwidth=hw, window=win, rel_window=rel_win, bands=tbands, auto=auto && n_modes == 0, auto_mode=auto_mode)
 end
 
 """

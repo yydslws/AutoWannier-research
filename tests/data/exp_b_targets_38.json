@@ -29,9 +29,10 @@
       "system": "tMoS2_7p34",
       "category": "2D_moire",
       "pilot": true,
-      "exp_b_target": "count:4",
+      "exp_b_target": "count:12",
       "exp_b_tolerance_meV": 2.0,
-      "eval_target_window_eV": null
+      "eval_target_window_eV": null,
+      "eval_target_bands": "1585..1596"
     },
     {
       "index": 4,
@@ -137,9 +138,10 @@
       "system": "TBG11164",
       "category": "2D_moire",
       "pilot": false,
-      "exp_b_target": "count:8",
+      "exp_b_target": "count:16",
       "exp_b_tolerance_meV": 5.0,
-      "eval_target_window_eV": null
+      "eval_target_window_eV": null,
+      "eval_target_bands": "22323..22338"
     },
     {
       "index": 16,
@@ -155,9 +157,10 @@
       "system": "hBN_10x10_Vb",
       "category": "2D_defect",
       "pilot": true,
-      "exp_b_target": "count:4",
+      "exp_b_target": "count:5",
       "exp_b_tolerance_meV": 2.0,
-      "eval_target_window_eV": null
+      "eval_target_window_eV": null,
+      "eval_target_bands": "396..400"
     },
     {
       "index": 18,
@@ -209,9 +212,9 @@
       "system": "Diamond_4x4x4_NV",
       "category": "3D_defect",
       "pilot": false,
-      "exp_b_target": "count:6",
+      "exp_b_target": "abs-window:10.5,12.2",
       "exp_b_tolerance_meV": 2.0,
-      "eval_target_window_eV": null
+      "eval_target_window_eV": [10.5, 12.2]
     },
     {
       "index": 24,
@@ -236,9 +239,9 @@
       "system": "Si_6x6x6_VSi",
       "category": "3D_defect",
       "pilot": false,
-      "exp_b_target": "abs-window:7.1,7.2",
+      "exp_b_target": "abs-window:7.05,7.2",
       "exp_b_tolerance_meV": 1.0,
-      "eval_target_window_eV": null
+      "eval_target_window_eV": [7.05, 7.2]
     },
     {
       "index": 27,
@@ -281,9 +284,10 @@
       "system": "Si_8x8x8_VSi",
       "category": "3D_defect",
       "pilot": false,
-      "exp_b_target": "abs-window:6.95,7.08",
+      "exp_b_target": "bands:8190..8192",
       "exp_b_tolerance_meV": 1.0,
-      "eval_target_window_eV": null
+      "eval_target_window_eV": null,
+      "eval_target_bands": "8190..8192"
     },
     {
       "index": 32,

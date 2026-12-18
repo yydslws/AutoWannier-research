@@ -48,6 +48,15 @@ class ExperimentBAutomationTests(unittest.TestCase):
         self.assertEqual(len(pilot_entries), 15)
         self.assertEqual({e["category"] for e in pilot_entries}, all_cats)
 
+        by_sys = {e["system"]: e for e in self.manifest["systems"]}
+        self.assertEqual(by_sys["tMoS2_7p34"]["exp_b_target"], "count:12")
+        self.assertEqual(by_sys["TBG11164"]["exp_b_target"], "count:16")
+        self.assertEqual(by_sys["hBN_10x10_Vb"]["exp_b_target"], "count:5")
+        self.assertEqual(by_sys["Diamond_4x4x4_NV"]["exp_b_target"], "abs-window:10.5,12.2")
+        self.assertEqual(by_sys["Si_6x6x6_VSi"]["exp_b_target"], "abs-window:7.05,7.2")
+        self.assertEqual(by_sys["Si_8x8x8_VSi"]["exp_b_target"], "bands:8190..8192")
+        self.assertEqual(by_sys["Si_8x8x8_VSi"]["eval_target_bands"], "8190..8192")
+
     def test_commands_valid_and_reject_forbidden_solver_overrides(self):
         for entry in self.manifest["systems"]:
             cmd = self.runner.build_exp_b_command(entry, f"/tmp/expb/{entry['system']}")
@@ -78,6 +87,13 @@ class ExperimentBAutomationTests(unittest.TestCase):
             self.assertIn("--tolerance-meV 5.0", pbs_txt)
             self.assertIn("eval_offgrid.py", pbs_txt)
             self.assertIn("umask 002", pbs_txt)
+            self.assertNotIn("|| true", pbs_txt)
+            self.assertIn("EVAL_RC=$?", pbs_txt)
+
+            by_sys = {e["system"]: e for e in self.manifest["systems"]}
+            si8_pbs = self.runner.make_pbs_script(by_sys["Si_8x8x8_VSi"], root / "Si8", root / "pbs" / "Si8.log")
+            self.assertIn("--target bands:8190..8192", si8_pbs)
+            self.assertIn("--target-bands 8190..8192", si8_pbs)
 
             # Synthetic passed + recovered run for TBG76
             d0 = root / "TBG76"
@@ -128,8 +144,17 @@ class ExperimentBAutomationTests(unittest.TestCase):
             self.assertEqual(r0["n_excluded_selection"], 10)
 
             self.assertEqual(r1["status"], "failed")
+            self.assertEqual(r1["manual_intervention"], "-")
             self.assertIn("OutOfMemoryError", r1["failure_reason"])
             self.assertAlmostEqual(r1["peak_mem_gb"], 8.0, places=2)
+
+            # Report without manual_solver_parameters / count must show "-" (never "无")
+            e2 = self.manifest["systems"][2]
+            d2 = root / e2["system"]
+            d2.mkdir(parents=True)
+            (d2 / "report.json").write_text(json.dumps({"status": "quality_failed", "model_dimension": 16}), encoding="utf-8")
+            s2 = self.runner.summarize_exp_b(self.manifest, root, entries=[e2])
+            self.assertEqual(s2["results"][0]["manual_intervention"], "-")
 
             orig_read = Path.read_text
             try:

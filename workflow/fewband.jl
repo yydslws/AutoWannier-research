@@ -2048,7 +2048,7 @@ function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; 
     )
     target_defect = Bool(get(opts, "target_defect", false))
     has_explicit_target = any(k -> haskey(cli.overrides, k),
-        ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV"))
+        ("target_count", "target_bands", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV"))
     has_inc = !isnothing(hasproperty(cli, :incremental_from) ? cli.incremental_from : nothing) ||
               haskey(opts, "incremental_from")
 
@@ -2848,15 +2848,18 @@ function _run_incremental_build!(pre::AbstractString, out::AbstractString, cli, 
             subspace_mode = "ref_fixed_frozen"
             fidx = fidx_cand
         end
-    elseif !isnothing(get(opts, "target_count", nothing))
+    elseif !isnothing(get(opts, "target_bands", nothing)) || !isnothing(get(opts, "target_count", nothing))
         below_tr = if all(e -> length(e) == d.n, data.E)
             [count(<(eff_ef), e) for e in data.E]
         else
             occupied_below_all(d.H, d.S, data.ks, data.E, eff_ef; bloch_fn=job.bloch_sparse)
         end
         n_occ = Int(round(median(below_tr)))
-        tc = Int(opts["target_count"])
-        bands_rng = if haskey(ref.ref_rep, "selection") && haskey(ref.ref_rep["selection"], "bands")
+        tb = get(opts, "target_bands", nothing)
+        tc = Int(something(get(opts, "target_count", isnothing(tb) ? 0 : (Int(tb[2]) - Int(tb[1]) + 1))))
+        bands_rng = if !isnothing(tb)
+            Int(tb[1]):Int(tb[2])
+        elseif haskey(ref.ref_rep, "selection") && haskey(ref.ref_rep["selection"], "bands")
             bs = Int.(ref.ref_rep["selection"]["bands"])
             first(bs):last(bs)
         elseif tc > 0 && tc <= n_occ
@@ -3033,7 +3036,7 @@ function build(pre_in, out, cli, report, state)
         end
         if !isempty(cli.overrides)
             # Clear conflicting target keys from TOML if user supplied --target on CLI
-            target_keys = ("target_count", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV", "auto_target", "auto_target_mode")
+            target_keys = ("target_count", "target_bands", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV", "auto_target", "auto_target_mode")
             if any(k -> haskey(cli.overrides, k), target_keys)
                 for k in target_keys
                     delete!(opts, k)
@@ -3122,7 +3125,7 @@ function build(pre_in, out, cli, report, state)
                                             tol_H=unfold_tol_H, loaded=routed_loaded,
                                             cached_defect=routed_sym, start=start, solver_precision=eff_prec_pre)
         end
-        spec = target_spec(opts; auto_target=cli.auto_target)
+        spec = target_spec(opts; auto_target=cli.auto_target, spinful=is_soc_trs)
         ef = get(opts, "fermi_energy_eV", d.fermi_energy_eV)
         if isnothing(ef)
             # Physics-validated Auto-Ef via FermiLevel (never silently defaults to 0.0 eV!)
@@ -3158,7 +3161,7 @@ function build(pre_in, out, cli, report, state)
         end
         if spin == "collinear"
             haskey(opts, "spin_channel") || error("Collinear magnetic input: set spin_channel = \"up\", \"dn\", or \"both\" (or pass --spin up|dn|both)")
-            if !spec.auto && !(haskey(opts, "target_halfwidth_eV") || haskey(opts, "target_window_eV") || haskey(opts, "target_window_relative_eV") || haskey(opts, "n_valence"))
+            if !spec.auto && !(haskey(opts, "target_halfwidth_eV") || haskey(opts, "target_window_eV") || haskey(opts, "target_window_relative_eV") || haskey(opts, "target_bands") || haskey(opts, "n_valence"))
                 error("Collinear index targets need n_valence = electrons in the chosen channel")
             end
             d = channel_inputs(d, opts["spin_channel"])
@@ -3175,7 +3178,8 @@ function build(pre_in, out, cli, report, state)
             hw = spec.halfwidth
             win = isnothing(hw) ? nothing : (ef - hw, ef + hw)
         end
-        params, sources, manual = resolve_parameters(opts, d.n; target_hint=get(opts, "target_count", nothing), spinful=is_soc_trs)
+        tgt_cnt_hint = haskey(opts, "target_bands") ? (Int(opts["target_bands"][2]) - Int(opts["target_bands"][1]) + 1) : get(opts, "target_count", nothing)
+        params, sources, manual = resolve_parameters(opts, d.n; target_hint=tgt_cnt_hint, spinful=is_soc_trs)
         backend = resolve_eigensolver_backend(opts, d.n; H_R=d.H)
         lat_phys = Matrix{Float64}(2π * inv(d.B)')
         nnz_H_bloch = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
@@ -3276,7 +3280,7 @@ function build(pre_in, out, cli, report, state)
             end
         end
         if !haskey(opts, "num_band")
-            nf_hint_b = Int(something(get(opts, "target_count", nothing), max(nf_probe, 4)))
+            nf_hint_b = Int(something(tgt_cnt_hint, max(nf_probe, 4)))
             nb_rec = AOWindowBudget.recommend_initial_num_band(
                 d.n, nf_probe, n_span_probe;
                 is_dense=(backend == "dense_interior" && is_dense_cell),
@@ -3521,10 +3525,30 @@ function build(pre_in, out, cli, report, state)
                 best_kind = auto_sel.best_kind
                 target_src_str = auto_sel.target_source
                 nf = length(bands)
+            elseif !isnothing(spec.bands)
+                inertia_seconds = @elapsed begin
+                    below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
+                        use_real_b = trs && job._nf_is_trim_k(data.ks[:, ik])
+                        H_b = use_real_b ? job.bloch_sparse_real(d.H, data.ks[:, ik]) : job.bloch_sparse(d.H, data.ks[:, ik])
+                        S_b = use_real_b ? job.bloch_sparse_real(d.S, data.ks[:, ik]) : job.bloch_sparse(d.S, data.ks[:, ik])
+                        occupied_below(H_b, S_b, ef; fp32=use_fp32_prec)
+                    end for ik in 1:size(data.ks, 2)]
+                end
+                offsets = below .- [count(<(ef), e) for e in data.E]
+                bands = spec.bands[1]:spec.bands[2]
+                nf = length(bands)
+                occ = last(bands)
+                source = "config"
+                gaps = Union{Float64,Nothing}[]
+                best_kind = "config"
+                target_src_str = "config"
             else
                 inertia_seconds = @elapsed begin
                     below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
-                        occupied_below(job.bloch_sparse(d.H, data.ks[:, ik]), data.S[ik], ef; fp32=use_fp32_prec)
+                        use_real_b = trs && job._nf_is_trim_k(data.ks[:, ik])
+                        H_b = use_real_b ? job.bloch_sparse_real(d.H, data.ks[:, ik]) : job.bloch_sparse(d.H, data.ks[:, ik])
+                        S_b = use_real_b ? job.bloch_sparse_real(d.S, data.ks[:, ik]) : job.bloch_sparse(d.S, data.ks[:, ik])
+                        occupied_below(H_b, S_b, ef; fp32=use_fp32_prec)
                     end for ik in 1:size(data.ks, 2)]
                 end
                 offsets = below .- [count(<(ef), e) for e in data.E]
@@ -3564,13 +3588,13 @@ function build(pre_in, out, cli, report, state)
                     push!(gaps, minimum(min(e[occ - off - m + 1] - e[occ - off - m], e[occ - off + m + 1] - e[occ - off + m]) for (e, off) in zip(data.E, offsets)))
                 end
                 nf = opts["target_count"]
-                bands = occ - nf ÷ 2 + 1:occ + nf ÷ 2
+                bands = occ - cld(nf, 2) + 1:occ + fld(nf, 2)
                 best_kind = "config"
                 target_src_str = "config"
             end
             req_bands = bands
             snap_info = nothing
-            if get(opts, "snap_degenerate_target", true) != false && isnothing(auto_sel)
+            if isnothing(spec.bands) && get(opts, "snap_degenerate_target", true) != false && isnothing(auto_sel)
                 snap_thr = Float64(get(opts, "cluster_snap_gap_eV", 0.002))
                 snap_max = Int(get(opts, "cluster_snap_max_expand", 8))
                 sn = snap_target_bands_to_gap(data.E, offsets, bands; min_gap_eV=snap_thr, max_expand=snap_max)
@@ -3592,7 +3616,41 @@ function build(pre_in, out, cli, report, state)
                 end
             end
             ids = [collect(bands .- off) for off in offsets]
-            all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids)) || error("Increase num_band")
+            idx_ok = all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids))
+            if !idx_ok && !haskey(opts, "num_band")
+                for exp_i in 1:2
+                    nb_next_br = AOWindowBudget.next_bracket_num_band(
+                        length(data.E[1]), d.n;
+                        lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
+                        nk=length(data.E), is_dense=is_dense_cell,
+                        is_3d_periodic=(count(p_axes_phys) == 3),
+                    )
+                    isnothing(nb_next_br) && break
+                    @info "Band target $(first(bands))..$(last(bands)) outside num_band=$(length(data.E[1])); auto-expanding to $(nb_next_br) (round $(exp_i)/2)"
+                    cfg["num_band"] = nb_next_br
+                    params["num_band"] = nb_next_br
+                    sources["num_band"] = "ao_bracket_expand"
+                    if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+                        ds_sym = resolve_direct_solver(opts)
+                        directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, nb_next_br, Int.(mesh), directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
+                        cfg["eigen_cache_dir"] = directory
+                    end
+                    data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
+                    below = [job.cached_inertia(directory, data.ks[:, ik], ef; trs) do
+                        use_real_b = trs && job._nf_is_trim_k(data.ks[:, ik])
+                        H_b = use_real_b ? job.bloch_sparse_real(d.H, data.ks[:, ik]) : job.bloch_sparse(d.H, data.ks[:, ik])
+                        S_b = use_real_b ? job.bloch_sparse_real(d.S, data.ks[:, ik]) : job.bloch_sparse(d.S, data.ks[:, ik])
+                        occupied_below(H_b, S_b, ef; fp32=use_fp32_prec)
+                    end for ik in 1:size(data.ks, 2)]
+                    offsets = below .- [count(<(ef), e) for e in data.E]
+                    ids = [collect(bands .- off) for off in offsets]
+                    report["ao_window_budget"]["bracket_expansions"] = exp_i
+                    report["ao_window_budget"]["expanded_num_band"] = nb_next_br
+                    idx_ok = all(all(i -> 1 <= i <= length(e), v) for (e, v) in zip(data.E, ids))
+                    idx_ok && break
+                end
+            end
+            idx_ok || error("Increase num_band")
             cfg["target_local_ids"] = ids
             cfg["target_policy"] = cfg["scdm_frozen_policy"] = "global_band_indices"
             ef_min_dist = minimum(e -> minimum(abs.(e .- ef)), data.E)
@@ -4468,63 +4526,137 @@ function build(pre_in, out, cli, report, state)
                                  auto_erfc=sparse_frozen, val_source=init_val_source)
         end
 
-        # Phase 2: automatic complementary disentanglement recovery
-        # 2a: Symmetry-preserving complete-shell PDWF (S^{1/2}C + mandatory target freeze + SMV alpha=0.5 + MLWF)
-        # 2a-bis: PDWF-seeded joint manifold refinement (minimizes Omega_I + Omega_tilde jointly from PDWF shell seed)
-        # 2b: Vitale erfc SCDM + frozen-exact damped SMV + MLWF
-        # 2c: SMV-warmstarted erfc joint/split_joint manifold (with lbfgs + higher nw capacity for medium supercells)
-        # 2d: Multi-fidelity closed-loop outer-window cut search (tight / relaxed norm2_thr=200 / contracted)
-        if !passed && can_auto_recover
-            try
-                best_so_far = choose_candidate(results)
-                best_nw_1 = isnothing(best_so_far) ? first(candidates) : Int(best_so_far["num_wann"])
-                nb_cur = length(data.E[1])
-
-                pdwf_done || _phase2a_pdwf!()
-
-                # Pre-compute Phase 2d multi-cut candidates via natural virtual-band norm-cliff detection
-                alt_cuts = Tuple{String,Int,Bool}[]
-                can_multicut = (!isnothing(data_pre_virt) && is_dense_cell && d.n <= 256 && !is_soc_trs &&
-                                !haskey(opts, "num_band") && !haskey(opts, "virtual_norm2_threshold"))
-                if can_multicut
-                    win_hi_pv = !isnothing(win) ? win[2] : maximum(maximum(e[v]) for (e, v) in zip(data_pre_virt.E, cfg["target_local_ids"]))
-                    min_keep_pv = max(nf + 2, 6)
-                    append!(alt_cuts, _propose_norm_cliff_cuts(data_pre_virt.E, data_pre_virt.C, win_hi_pv, nb_cur, min_keep_pv; spinful=is_soc_trs))
-                    if ov_max_sv > 1.05 && !base_contract
-                        push!(alt_cuts, ("contracted", nb_cur, true))
-                    end
+        # Phase 2 & 3: DiagnosticRouter-driven closed-loop controller
+        # Diagnoses orthogonal failure cause via DiagnosticRouter.diagnose_failure and executes
+        # ONLY the targeted recovery action, tracking progress (RMS, missing, ghosts) and switching
+        # strategy cleanly after two consecutive no-gain rounds of the same action family.
+        p_axes_ref = report["input_validation"]["periodic_axes"]
+        refine_seeds = Int[]
+        diagnostic_trace = Dict{String,Any}[]
+        function _cand_hr_edges(idx::Int, m_cur::Vector{Int})
+            cdir = cand_dirs[idx]
+            hp = isfile(joinpath(cdir, "wannier90_hr.dat")) ? joinpath(cdir, "wannier90_hr.dat") : joinpath(cdir, "wannier_hr.dat")
+            return isfile(hp) ? DiagnosticRouter.axis_hr_edge_meV(hp, nothing, m_cur, p_axes_ref) : zeros(Float64, 3)
+        end
+        _metric_missing(res) = isnothing(res) ? typemax(Int) : Int(something(get(res, "unmatched_targets", get(res, "missing_count", 0)), 0))
+        _metric_ghosts(res) = isnothing(res) ? typemax(Int) : Int(something(get(res, "spurious_count", ghost_count(res)), 0))
+        function _is_opt_converged(res)
+            isnothing(res) && return false
+            st = get(res, "convergence_stages", Dict())
+            sub_ok = get(get(st, "subspace_opt", Dict()), "converged", false) === true ||
+                     get(get(st, "subspace_opt", Dict()), "performed", false) === false
+            ml_ok = get(get(st, "pre_mlwf", Dict()), "converged", false) === true ||
+                    get(get(st, "post_mlwf", Dict()), "converged", false) === true
+            return sub_ok && ml_ok
+        end
+        function _ao_brackets_data(data_chk, mesh_chk::Vector{Int})
+            isnothing(win) && return true
+            length(data_chk.E[1]) >= d.n && return true
+            trs_chk = !isspinful && job.is_real_hs(d.H, d.S)
+            return all(1:length(data_chk.E)) do ik
+                e = data_chk.E[ik]
+                k = data_chk.ks[:, ik]
+                first(e) <= win[1] && last(e) >= win[2] && return true
+                try
+                    WindowBracket.brackets_window(
+                        e, win[1], win[2], d.n, eff_ef,
+                        shift -> job.cached_inertia(directory, k, shift; trs=trs_chk) do
+                            use_r = trs_chk && job._nf_is_trim_k(k)
+                            H_i = use_r ? job.bloch_sparse_real(d.H, k) : job.bloch_sparse(d.H, k)
+                            S_i = use_r ? job.bloch_sparse_real(d.S, k) : job.bloch_sparse(d.S, k)
+                            occupied_below(H_i, S_i, shift; fp32=use_fp32_prec)
+                        end,
+                    )
+                catch
+                    true
                 end
+            end
+        end
+        function _recompute_target_ids!(cfg_tgt::Dict{String,Any}, data_tgt)
+            if isnothing(hw) && haskey(cfg_tgt, "selection")
+                b_sel = cfg_tgt["selection"]["bands"]
+                if length(data_tgt.E[1]) < d.n
+                    trs_t = !isspinful && job.is_real_hs(d.H, d.S)
+                    below_t = [job.cached_inertia(directory, data_tgt.ks[:, ik], ef; trs=trs_t) do
+                        use_real_ir = trs_t && job._nf_is_trim_k(data_tgt.ks[:, ik])
+                        H_ir = use_real_ir ? job.bloch_sparse_real(d.H, data_tgt.ks[:, ik]) : job.bloch_sparse(d.H, data_tgt.ks[:, ik])
+                        S_ir = use_real_ir ? job.bloch_sparse_real(d.S, data_tgt.ks[:, ik]) : job.bloch_sparse(d.S, data_tgt.ks[:, ik])
+                        occupied_below(H_ir, S_ir, ef; fp32=use_fp32_prec)
+                    end for ik in 1:size(data_tgt.ks, 2)]
+                    offs_t = below_t .- [count(<(ef), e) for e in data_tgt.E]
+                    cfg_tgt["target_local_ids"] = [collect(b_sel .- off) for off in offs_t]
+                else
+                    cfg_tgt["target_local_ids"] = [collect(b_sel .- semicore_dropped) for _ in 1:size(data_tgt.ks, 2)]
+                end
+            end
+        end
 
-                # Phase 2b/2c: Vitale erfc SCDM + SMV / joint manifold
-                # Skip if default/PDWF already near-passing (0 ghosts <= 2.5x tol, or PDWF <= 2 ghosts <= 2.5x tol),
-                # OR if primitive primary cut failed badly (>15 meV or >2 ghosts) and Phase 2d multicut is available.
-                pd_best = choose_candidate(results)
-                pd_ghosts = isnothing(pd_best) ? 999 : ghost_count(pd_best)
-                pd_rms = isnothing(pd_best) ? Inf : something(get(pd_best, "target_rms_meV", Inf), Inf)
-                pd_strong = !isnothing(pd_best) && (
-                    (pd_ghosts == 0 && pd_rms <= 2.5 * params["tolerance_meV"]) ||
-                    (startswith(get(pd_best, "phase", ""), "recovery_pdwf") &&
-                     pd_ghosts <= 2 && pd_rms <= 2.5 * params["tolerance_meV"]))
-                skip_bad_primary = (is_dense_cell && d.n <= 256 && !isempty(alt_cuts) && (pd_ghosts > 2 || pd_rms > 15.0))
-                if !passed && !pd_strong && !skip_bad_primary
-                    n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data.E)
-                    hi_cap_nw = if !is_dense_cell && nf <= 6 && nb_cur >= 40
-                        min(8 * nf, nb_cur - 8)
-                    elseif nf <= 6 && nb_cur >= 24
-                        min(6 * nf, nb_cur - 2)
-                    else
-                        clamp(max(n_below_rec, nf) + 4, nf, nb_cur)
-                    end
-                    rec_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[
-                        best_nw_1,
-                        hi_cap_nw,
-                        clamp(max(n_below_rec, nf) + 2, nf, nb_cur),
-                    ]))
-                    isempty(rec_nws) && (rec_nws = [best_nw_1])
-                    rec_nws = rec_nws[1:min(2, length(rec_nws))]
+        cur_data = data
+        cur_cfg = deepcopy(cfg)
+        cur_mesh = copy(mesh)
+        cur_contract = base_contract
+        cur_nb_keep = length(data.E[1])
+
+        function _expand_ao_outer_nb!(nb_new::Int, mesh_exp::Vector{Int})
+            cur_cfg["kmesh"] = copy(mesh_exp)
+            cur_cfg["num_band"] = nb_new
+            params["num_band"] = nb_new
+            sources["num_band"] = "diagnostic_router_nb_expand"
+            if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+                ds_sym = resolve_direct_solver(opts)
+                directory = _run_mixed_precision_into_cache!(d, cur_cfg, eff_ef, nb_new, Int.(mesh_exp), directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
+                cur_cfg["eigen_cache_dir"] = directory
+                report["cache"] = directory
+            end
+            data_exp = job.prepare(cur_cfg, d.H, d.S, d.B, d.pos, pre)
+            semicore_dropped = 0
+            if cur_contract
+                data_exp, _, _, _ = _contract_overlaps(data_exp; apply=true)
+            end
+            cur_cfg["num_band"] = length(data_exp.E[1])
+            _recompute_target_ids!(cur_cfg, data_exp)
+            cur_data = data_exp
+            cur_nb_keep = length(data_exp.E[1])
+            return data_exp
+        end
+
+        # Pre-compute Phase 2d multi-cut candidates via natural virtual-band norm-cliff detection
+        alt_cuts = Tuple{String,Int,Bool}[]
+        can_multicut = (!isnothing(data_pre_virt) && is_dense_cell && d.n <= 256 && !is_soc_trs &&
+                        !haskey(opts, "num_band") && !haskey(opts, "virtual_norm2_threshold"))
+        if can_multicut
+            nb_pv = length(data.E[1])
+            win_hi_pv = !isnothing(win) ? win[2] : maximum(maximum(e[v]) for (e, v) in zip(data_pre_virt.E, cfg["target_local_ids"]))
+            min_keep_pv = max(nf + 2, 6)
+            append!(alt_cuts, _propose_norm_cliff_cuts(data_pre_virt.E, data_pre_virt.C, win_hi_pv, nb_pv, min_keep_pv; spinful=is_soc_trs))
+            if ov_max_sv > 1.05 && !base_contract
+                push!(alt_cuts, ("contracted", nb_pv, true))
+            end
+        end
+
+        function _step_smv_joint!(d_step, cfg_step::Dict{String,Any}, m_step::Vector{Int}, c_step::Bool)
+            n_res0 = length(results)
+            best_smv = choose_candidate(results)
+            best_nw_1 = isnothing(best_smv) ? first(candidates) : Int(best_smv["num_wann"])
+            nb_cur = length(d_step.E[1])
+            n_below_rec = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), d_step.E)
+            hi_cap_nw = if !is_dense_cell && nf <= 6 && nb_cur >= 40
+                min(8 * nf, nb_cur - 8)
+            elseif nf <= 6 && nb_cur >= 24
+                min(6 * nf, nb_cur - 2)
+            else
+                clamp(max(n_below_rec, nf) + 4, nf, nb_cur)
+            end
+            rec_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[
+                best_nw_1,
+                hi_cap_nw,
+                clamp(max(n_below_rec, nf) + 2, nf, nb_cur),
+            ]))
+            isempty(rec_nws) && (rec_nws = [clamp(best_nw_1, nf, nb_cur)])
+            rec_nws = rec_nws[1:min(2, length(rec_nws))]
 
                     if is_dense_cell
-                        cfg_smv = deepcopy(cfg)
+                        cfg_smv = deepcopy(cfg_step)
                         cfg_smv["scdm_entanglement"] = "erfc"
                         cfg_smv["scdm_allow_rank_deficient_init"] = true
                         cfg_smv["subspace_opt_mode"] = "damped_smv"
@@ -4537,8 +4669,8 @@ function build(pre_in, out, cli, report, state)
                         cfg_smv["mlwf_iterations"] = 400
                         cfg_smv["mlwf_seconds"] = 300.0
                         push!(phases_run, "recovery_smv")
-                        passed = _run_phase!("recovery_smv", cfg_smv, data, rec_nws, mesh, points, ref;
-                                             auto_erfc=true, val_source=init_val_source)
+                        passed = _run_phase!("recovery_smv", cfg_smv, d_step, rec_nws, m_step, points, ref;
+                                             auto_erfc=true, val_source=init_val_source, contracted=c_step)
                     end
 
                     # Phase 2c: SMV-warmstarted joint/split_joint manifold (uses lbfgs & high capacity for medium/large supercells)
@@ -4548,9 +4680,9 @@ function build(pre_in, out, cli, report, state)
                         best_2 = best_pre_2c
                         best_nw_2 = isnothing(best_2) ? best_nw_1 : Int(best_2["num_wann"])
                         jm_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[hi_cap_nw, best_nw_2]))
-                        isempty(jm_nws) && (jm_nws = [best_nw_2])
+                        isempty(jm_nws) && (jm_nws = [clamp(best_nw_2, nf, nb_cur)])
                         jm_nws = jm_nws[1:min(2, length(jm_nws))]
-                        cfg_jm = deepcopy(cfg)
+                        cfg_jm = deepcopy(cfg_step)
                         if is_dense_cell
                             cfg_jm["scdm_entanglement"] = "erfc"
                             cfg_jm["pre_joint_smv"] = true
@@ -4569,94 +4701,69 @@ function build(pre_in, out, cli, report, state)
                         cfg_jm["scdm_allow_rank_deficient_init"] = true
                         cfg_jm["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
                         push!(phases_run, "recovery_joint")
-                        passed = _run_phase!("recovery_joint", cfg_jm, data, jm_nws, mesh, points, ref;
-                                             auto_erfc=is_dense_cell, val_source=init_val_source)
+                        passed = _run_phase!("recovery_joint", cfg_jm, d_step, jm_nws, m_step, points, ref;
+                                             auto_erfc=is_dense_cell, val_source=init_val_source, contracted=c_step)
                     end
-                end
+            return length(results) > n_res0
+        end
 
-                # Phase 2g: Principled monotonic min-N_W escalation (Problem #1: TBG76/148/1084/Gr_GB/Cu/SiGe)
-                n_span_2g = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), data.E) - minimum(e -> count(<(win[1]), e), data.E))
-                did_nb_exp_2g = false
-                for esc_r in 1:3
-                    passed && break
-                    cur_b_2g = choose_candidate(results)
-                    prev_rms_2g = isnothing(cur_b_2g) ? Inf : something(get(cur_b_2g, "target_rms_meV", Inf), Inf)
-                    prev_gh_2g = isnothing(cur_b_2g) ? 999 : ghost_count(cur_b_2g)
-                    cur_m_2g = isnothing(cur_b_2g) ? 1.0 : something(get(cur_b_2g, "m_min_sv", 1.0), 1.0)
-                    # Stop N_W escalation if previous run is already near tolerance with smooth 0-ghosts (leave for Phase 3 kmesh)
-                    (prev_gh_2g == 0 && cur_m_2g >= 0.25 && prev_rms_2g <= 2.5 * Float64(params["tolerance_meV"])) && break
-                    tested_2g = Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann")]
+        nw_esc_round = 0
+        did_nb_exp_esc = false
+        function _step_nw_escalate!(esc_in, can_exp_nb_cur::Bool)
+            n_res0 = length(results)
+            esc = esc_in
+            if esc.needs_nb_expand && !did_nb_exp_esc && can_exp_nb_cur
+                nb_cap_2g = is_dense_cell ? min(d.n, 384) : min(d.n - 2, 320)
+                nb_new_2g = clamp(max(length(cur_data.E[1]) + 48, ceil(Int, 1.45 * esc.desired_nw)), length(cur_data.E[1]), nb_cap_2g)
+                if nb_new_2g > length(cur_data.E[1])
+                    did_nb_exp_esc = true
+                    @info "DiagnosticRouter expanding outer num_band $(length(cur_data.E[1])) -> $(nb_new_2g) for desired N_W=$(esc.desired_nw)"
+                    _expand_ao_outer_nb!(nb_new_2g, cur_mesh)
+                    n_span_2g = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), cur_data.E) - minimum(e -> count(<(win[1]), e), cur_data.E))
+                    tested_2g = Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == cur_mesh]
                     esc = DiagnosticRouter.propose_nw_escalation(
-                        tested_2g, nf, n_span_2g, length(data.E[1]);
+                        tested_2g, nf, n_span_2g, length(cur_data.E[1]);
                         is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
                     )
-                    if esc.needs_nb_expand && !did_nb_exp_2g && !haskey(opts, "num_band") && length(data.E[1]) < d.n - 2 && (is_dense_cell || lu_mem_gb <= 0.40 * ram_budget_gb)
-                        nb_cap_2g = is_dense_cell ? min(d.n, 384) : min(d.n - 2, 320)
-                        nb_new_2g = clamp(max(length(data.E[1]) + 48, ceil(Int, 1.45 * esc.desired_nw)), length(data.E[1]), nb_cap_2g)
-                        if nb_new_2g > length(data.E[1])
-                            did_nb_exp_2g = true
-                            @info "Phase 2g expanding outer num_band $(length(data.E[1])) -> $(nb_new_2g) for desired N_W=$(esc.desired_nw)"
-                            cfg["num_band"] = nb_new_2g
-                            params["num_band"] = nb_new_2g
-                            if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
-                                ds_sym = resolve_direct_solver(opts)
-                                directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, nb_new_2g, Int.(mesh), directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
-                                cfg["eigen_cache_dir"] = directory
-                            end
-                            data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
-                            semicore_dropped = 0
-                            nb_cur = length(data.E[1])
-                            esc = DiagnosticRouter.propose_nw_escalation(
-                                tested_2g, nf, n_span_2g, nb_cur;
-                                is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
-                            )
-                        end
-                    end
-                    isempty(esc.candidates) && break
-                    cfg_esc = deepcopy(cfg)
-                    cfg_esc["scdm_allow_rank_deficient_init"] = true
-                    cfg_esc["scdm_entanglement"] = "erfc"
-                    cfg_esc["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
-                    cfg_esc["subspace_opt_optimizer"] = "lbfgs"
-                    cfg_esc["pre_joint_smv"] = true
-                    if !isnothing(win) && OuterBufferPolicy.is_entangled_window(data.E, win)
-                        Float64(get(cfg_esc, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_ghost_weight"] = 1.0)
-                        Float64(get(cfg_esc, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_energy_weight"] = 1.0)
-                    end
-                    if is_dense_cell
-                        cfg_esc["subspace_opt_iters"] = 400
-                        cfg_esc["subspace_opt_seconds"] = 300.0
-                        cfg_esc["subspace_opt_post_mlwf_iters"] = 250
-                        cfg_esc["subspace_opt_post_mlwf_seconds"] = 300.0
-                    else
-                        cfg_esc["subspace_opt_iters"] = 1500
-                        cfg_esc["subspace_opt_seconds"] = lu_mem_gb >= 0.5 ? 360.0 : 240.0
-                        cfg_esc["subspace_opt_post_mlwf_iters"] = 500
-                        cfg_esc["subspace_opt_post_mlwf_seconds"] = 60.0
-                    end
-                    etag_2g = "recovery_nw_esc_$(esc_r)"
-                    push!(phases_run, etag_2g)
-                    passed = _run_phase!(etag_2g, cfg_esc, data, esc.candidates, mesh, points, ref;
-                                         auto_erfc=true, val_source=init_val_source)
-                    new_b_2g = choose_candidate(results)
-                    new_rms_2g = isnothing(new_b_2g) ? Inf : something(get(new_b_2g, "target_rms_meV", Inf), Inf)
-                    new_gh_2g = isnothing(new_b_2g) ? 999 : ghost_count(new_b_2g)
-                    if (prev_rms_2g - new_rms_2g) <= max(0.05 * prev_rms_2g, 0.25 * Float64(params["tolerance_meV"])) && new_gh_2g >= prev_gh_2g
-                        break
-                    end
                 end
+            end
+            isempty(esc.candidates) && return false
+            cfg_esc = deepcopy(cur_cfg)
+            cfg_esc["scdm_allow_rank_deficient_init"] = true
+            cfg_esc["scdm_entanglement"] = "erfc"
+            cfg_esc["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+            cfg_esc["subspace_opt_optimizer"] = "lbfgs"
+            cfg_esc["pre_joint_smv"] = true
+            if !isnothing(win) && OuterBufferPolicy.is_entangled_window(cur_data.E, win)
+                Float64(get(cfg_esc, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_ghost_weight"] = 1.0)
+                Float64(get(cfg_esc, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_energy_weight"] = 1.0)
+            end
+            if is_dense_cell
+                cfg_esc["subspace_opt_iters"] = 400
+                cfg_esc["subspace_opt_seconds"] = 300.0
+                cfg_esc["subspace_opt_post_mlwf_iters"] = 250
+                cfg_esc["subspace_opt_post_mlwf_seconds"] = 300.0
+            else
+                cfg_esc["subspace_opt_iters"] = 1500
+                cfg_esc["subspace_opt_seconds"] = lu_mem_gb >= 0.5 ? 360.0 : 240.0
+                cfg_esc["subspace_opt_post_mlwf_iters"] = 500
+                cfg_esc["subspace_opt_post_mlwf_seconds"] = 60.0
+            end
+            nw_esc_round += 1
+            etag_2g = "recovery_nw_esc_$(nw_esc_round)"
+            push!(phases_run, etag_2g)
+            passed = _run_phase!(etag_2g, cfg_esc, cur_data, esc.candidates, cur_mesh, points, ref;
+                                 auto_erfc=true, val_source=init_val_source, contracted=cur_contract)
+            return length(results) > n_res0
+        end
 
-                # Phase 2d: Multi-fidelity closed-loop outer-window cut search with Cauchy-Schwarz overlap contraction
-                # Eliminates brittle single-threshold norm2_thr conflicts (e.g. W needing tight nb=12 vs InPd needing relaxed nb=20,
-                # or AgSc/Cu4Sc2 needing tight cuts to strip steep max||C||^2 cliffs) on the exact same fixed validation set.
-                cur_best_2 = choose_candidate(results)
-                cur_strong_2 = !isnothing(cur_best_2) &&
-                    ghost_count(cur_best_2) == 0 &&
-                    something(get(cur_best_2, "target_rms_meV", Inf), Inf) <= 2.5 * params["tolerance_meV"]
-                cur_discont_2 = !isnothing(cur_best_2) &&
-                    something(get(cur_best_2, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
-                if !passed && !cur_strong_2 && !cur_discont_2 && !isempty(alt_cuts)
-                    for (cut_label, nb_alt, do_contract) in alt_cuts
+        function _step_multicut!()
+            isempty(alt_cuts) && return false
+            n_res0 = length(results)
+            best_nw_mc = (b = choose_candidate(results); isnothing(b) ? first(candidates) : Int(b["num_wann"]))
+            if true
+                best_nw_1 = best_nw_mc
+                for (cut_label, nb_alt, do_contract) in alt_cuts
                         passed && break
                         d_alt = _slice_prepared_take_first(data_pre_virt, nb_alt)
                         d_alt, _, _, _ = _contract_overlaps(d_alt; apply=do_contract)
@@ -4755,79 +4862,79 @@ function build(pre_in, out, cli, report, state)
                                                  auto_erfc=true, val_source=init_val_source, contracted=do_contract)
                         end
                     end
-                end
+            end
+            return length(results) > n_res0
+        end
 
-                # Phase 2d-bis: Band-connectivity & k-selective smooth freezing recovery.
-                # Triggers on: (a) rigid frozen-window discontinuity (sigma_min(M) < 0.1, e.g. TBG148 [-2,+2]), OR
-                # (b) local boundary band pinching detected by full-BZ overlap connectivity (e.g. TBG11164 KG_1_24).
-                # Preserves the FULL user target space (never shrinks target bands!), unfreezes ONLY pinching/crossing
-                # boundary states locally with Omega-scaled soft target-fidelity penalty, and removes the 500-iter cap.
-                best_disc = choose_candidate(results)
-                is_discont = !isnothing(best_disc) && something(get(best_disc, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
-                froz_chk = !isnothing(win) ?
-                    [findall(x -> win[1] <= x <= win[2], e) for e in data.E] :
-                    (haskey(cfg, "target_local_ids") ? cfg["target_local_ids"] : [Int[] for _ in data.E])
-                pinch_aud = any(!isempty, froz_chk) ?
-                    subspace_opt.band_connectivity_pinch_audit(data.K, data.E, froz_chk) :
-                    Dict("has_pinch" => false)
-                has_local_pinch = (!is_discont) && Bool(get(pinch_aud, "has_pinch", false)) &&
-                                  !isnothing(best_disc) && Int(best_disc["num_wann"]) > nf &&
-                                  something(get(best_disc, "target_max_meV", 0.0), 0.0) > 2.0 * Float64(params["tolerance_meV"])
-                if !passed && (is_discont || has_local_pinch)
-                    nw_disc = Int(best_disc["num_wann"])
-                    cont_rank = continuous_outer_rank(data.K)
-                    nw_cap = isnothing(cont_rank) ? max(nf, nb_cur - 4) : max(nf, min(nb_cur - 4, cont_rank - 2))
-                    uf_iters = max(1500, Int(get(opts, "subspace_opt_iters", 1500)))
-                    uf_secs = max(360.0, Float64(get(opts, "subspace_opt_seconds", 360.0)))
-                    if has_local_pinch
-                        cfg_sf = deepcopy(cfg)
-                        cfg_sf["k_selective_smooth_freeze"] = true
-                        cfg_sf["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 25.0)), 25.0)
-                        cfg_sf["subspace_opt_lambda_scale"] = "omega"
-                        cfg_sf["scdm_allow_rank_deficient_init"] = true
-                        cfg_sf["subspace_opt_mode"] = "joint_manifold"
-                        cfg_sf["subspace_opt_optimizer"] = "lbfgs"
-                        cfg_sf["subspace_opt_iters"] = uf_iters
-                        cfg_sf["subspace_opt_seconds"] = uf_secs
-                        cfg_sf["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
-                        cfg_sf["subspace_opt_post_mlwf_seconds"] = 120.0
-                        push!(phases_run, "recovery_k_selective_smooth_freeze")
-                        passed = _run_phase!("recovery_k_selective_smooth_freeze", cfg_sf, data, Int[nw_disc], mesh, points, ref;
-                                             auto_erfc=is_dense_cell, val_source=init_val_source)
+        function _step_smooth_freeze!(d_step, cfg_step::Dict{String,Any}, m_step::Vector{Int}, c_step::Bool)
+            n_res0 = length(results)
+            nb_cur = length(d_step.E[1])
+            mesh_cands = [r for r in results if get(r, "kmesh", mesh) == m_step]
+            best_disc = isempty(mesh_cands) ? choose_candidate(results) : choose_candidate(mesh_cands)
+            is_discont = !isnothing(best_disc) && something(get(best_disc, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
+            gh_sf = isnothing(best_disc) ? 0 : _metric_ghosts(best_disc)
+            froz_chk = !isnothing(win) ?
+                [findall(x -> win[1] <= x <= win[2], e) for e in d_step.E] :
+                (haskey(cfg_step, "target_local_ids") ? cfg_step["target_local_ids"] : [Int[] for _ in d_step.E])
+            pinch_aud = any(!isempty, froz_chk) ?
+                subspace_opt.band_connectivity_pinch_audit(d_step.K, d_step.E, froz_chk) :
+                Dict("has_pinch" => false)
+            has_local_pinch = (!is_discont) && Bool(get(pinch_aud, "has_pinch", false)) &&
+                              !isnothing(best_disc) && Int(best_disc["num_wann"]) > nf &&
+                              something(get(best_disc, "target_max_meV", 0.0), 0.0) > 2.0 * Float64(params["tolerance_meV"])
+            has_sf_need = is_discont || gh_sf > 2
+            if !passed && !isnothing(best_disc) && (has_sf_need || has_local_pinch)
+                nw_disc = Int(best_disc["num_wann"])
+                cont_rank = continuous_outer_rank(d_step.K)
+                nw_cap = isnothing(cont_rank) ? max(nf, nb_cur - 4) : max(nf, min(nb_cur - 4, cont_rank - 2))
+                uf_iters = max(1500, Int(get(opts, "subspace_opt_iters", 1500)))
+                uf_secs = max(360.0, Float64(get(opts, "subspace_opt_seconds", 360.0)))
+                if has_local_pinch
+                    cfg_sf = deepcopy(cfg_step)
+                    cfg_sf["k_selective_smooth_freeze"] = true
+                    cfg_sf["subspace_opt_lambda"] = max(Float64(get(cfg_step, "subspace_opt_lambda", 25.0)), 25.0)
+                    cfg_sf["subspace_opt_lambda_scale"] = "omega"
+                    cfg_sf["scdm_allow_rank_deficient_init"] = true
+                    cfg_sf["subspace_opt_mode"] = "joint_manifold"
+                    cfg_sf["subspace_opt_optimizer"] = "lbfgs"
+                    cfg_sf["subspace_opt_iters"] = uf_iters
+                    cfg_sf["subspace_opt_seconds"] = uf_secs
+                    cfg_sf["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
+                    cfg_sf["subspace_opt_post_mlwf_seconds"] = 120.0
+                    push!(phases_run, "recovery_k_selective_smooth_freeze")
+                    passed = _run_phase!("recovery_k_selective_smooth_freeze", cfg_sf, d_step, Int[nw_disc], m_step, points, ref;
+                                         auto_erfc=is_dense_cell, val_source=init_val_source, contracted=c_step)
+                end
+                if !passed && has_sf_need
+                    raw_uf = Int[nf + 8, nf + 12, nf + 16]
+                    nw_disc <= nw_cap && push!(raw_uf, nw_disc)
+                    unfreeze_nws = unique(filter(w -> nf <= w <= nw_cap && (!isspinful || iseven(w)),
+                                                 [isspinful ? w + (w % 2) : w for w in raw_uf]))
+                    isempty(unfreeze_nws) && (unfreeze_nws = Int[min(nb_cur, nf)])
+                    if !isnothing(win) && nf >= 8
+                        cfg_sp = deepcopy(cfg_step)
+                        cfg_sp["scdm_frozen"] = true
+                        cfg_sp["k_selective_smooth_freeze"] = true
+                        cfg_sp["smooth_freeze_gap_eV"] = max(0.25, 0.15 * (win[2] - win[1]))
+                        cfg_sp["smooth_freeze_leak_thr"] = 0.05
+                        cfg_sp["subspace_opt_lambda"] = max(Float64(get(cfg_step, "subspace_opt_lambda", 30.0)), 30.0)
+                        cfg_sp["subspace_opt_lambda_scale"] = "omega"
+                        cfg_sp["scdm_allow_rank_deficient_init"] = true
+                        cfg_sp["subspace_opt_mode"] = "joint_manifold"
+                        cfg_sp["subspace_opt_optimizer"] = "lbfgs"
+                        cfg_sp["subspace_opt_iters"] = max(2000, uf_iters)
+                        cfg_sp["subspace_opt_seconds"] = max(480.0, uf_secs)
+                        cfg_sp["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
+                        cfg_sp["subspace_opt_post_mlwf_seconds"] = 120.0
+                        push!(phases_run, "recovery_split_smooth_freeze")
+                        passed = _run_phase!("recovery_split_smooth_freeze", cfg_sp, d_step, unfreeze_nws, m_step, points, ref;
+                                             auto_erfc=is_dense_cell, val_source=init_val_source, contracted=c_step)
                     end
-                    if !passed && is_discont
-                        raw_uf = Int[nf + 8, nf + 12, nf + 16]
-                        nw_disc <= nw_cap && push!(raw_uf, nw_disc)
-                        unfreeze_nws = unique(filter(w -> nf <= w <= nw_cap && (!isspinful || iseven(w)),
-                                                     [isspinful ? w + (w % 2) : w for w in raw_uf]))
-                        isempty(unfreeze_nws) && (unfreeze_nws = Int[min(nb_cur, nf)])
-                        # First try split-side k-selective smooth freezing when a wide energy window exists:
-                        # interior target states stay strictly frozen, lower/upper edge states unfreeze ONLY
-                        # into their respective valence/conduction pools (eliminating cross-window ghost mixing).
-                        if !isnothing(win) && nf >= 8
-                            cfg_sp = deepcopy(cfg)
-                            cfg_sp["scdm_frozen"] = true
-                            cfg_sp["k_selective_smooth_freeze"] = true
-                            cfg_sp["smooth_freeze_gap_eV"] = max(0.25, 0.15 * (win[2] - win[1]))
-                            cfg_sp["smooth_freeze_leak_thr"] = 0.05
-                            cfg_sp["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 30.0)), 30.0)
-                            cfg_sp["subspace_opt_lambda_scale"] = "omega"
-                            cfg_sp["scdm_allow_rank_deficient_init"] = true
-                            cfg_sp["subspace_opt_mode"] = "joint_manifold"
-                            cfg_sp["subspace_opt_optimizer"] = "lbfgs"
-                            cfg_sp["subspace_opt_iters"] = max(2000, uf_iters)
-                            cfg_sp["subspace_opt_seconds"] = max(480.0, uf_secs)
-                            cfg_sp["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
-                            cfg_sp["subspace_opt_post_mlwf_seconds"] = 120.0
-                            push!(phases_run, "recovery_split_smooth_freeze")
-                            passed = _run_phase!("recovery_split_smooth_freeze", cfg_sp, data, unfreeze_nws, mesh, points, ref;
-                                                 auto_erfc=is_dense_cell, val_source=init_val_source)
-                        end
                         if !passed
-                            cfg_uf = deepcopy(cfg)
+                            cfg_uf = deepcopy(cfg_step)
                             cfg_uf["scdm_frozen"] = false
                             cfg_uf["subspace_opt_freeze_targets_when_extra"] = false
-                            cfg_uf["subspace_opt_lambda"] = max(Float64(get(cfg, "subspace_opt_lambda", 25.0)), 25.0)
+                            cfg_uf["subspace_opt_lambda"] = max(Float64(get(cfg_step, "subspace_opt_lambda", 25.0)), 25.0)
                             cfg_uf["subspace_opt_lambda_scale"] = "omega"
                             cfg_uf["scdm_allow_rank_deficient_init"] = true
                             cfg_uf["subspace_opt_mode"] = "joint_manifold"
@@ -4837,22 +4944,24 @@ function build(pre_in, out, cli, report, state)
                             cfg_uf["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
                             cfg_uf["subspace_opt_post_mlwf_seconds"] = 120.0
                             push!(phases_run, "recovery_subspace_unfreeze")
-                            passed = _run_phase!("recovery_subspace_unfreeze", cfg_uf, data, unfreeze_nws, mesh, points, ref;
-                                                 auto_erfc=is_dense_cell, val_source=init_val_source)
+                            passed = _run_phase!("recovery_subspace_unfreeze", cfg_uf, d_step, unfreeze_nws, m_step, points, ref;
+                                                 auto_erfc=is_dense_cell, val_source=init_val_source, contracted=c_step)
                         end
                     end
-                end
+            end
+            return length(results) > n_res0
+        end
 
-                # Phase 2f: Selection-gated real-space tail decay objective (tail_objective.jl, L_tail).
-                # Activated only when continuous 0-ghost candidate still exceeds tolerance with extra DoFs (nw > nf),
-                # targeting slow real-space H(R) decay in 3D metals / dispersive semiconductors (W, InP, Cu4Sc2).
-                best_2f = choose_candidate(results)
-                if !passed && is_dense_cell && !isnothing(best_2f) &&
-                   ghost_count(best_2f) == 0 &&
+        function _step_tail_ao!()
+            n_res0 = length(results)
+            best_2f = choose_candidate(results)
+            if !passed && is_dense_cell && !isnothing(best_2f)
+                b2f_idx = something(findfirst(r -> r === best_2f, results), 1)
+                nb_2f = length(cand_datas[b2f_idx].E[1])
+                if ghost_count(best_2f) == 0 &&
                    something(get(best_2f, "m_min_sv", 1.0), 1.0) >= 0.3 &&
-                   Int(best_2f["num_wann"]) > nf && Int(best_2f["num_wann"]) < nb_cur
+                   Int(best_2f["num_wann"]) > nf && Int(best_2f["num_wann"]) < nb_2f
                     nw_2f = Int(best_2f["num_wann"])
-                    b2f_idx = something(findfirst(r -> r === best_2f, results), 1)
                     cfg_tf = deepcopy(cand_cfgs[b2f_idx])
                     cfg_tf["subspace_opt_mode"] = "tail_joint_manifold"
                     cfg_tf["subspace_opt_tail_weight"] = Float64(get(opts, "subspace_opt_tail_weight", 1.0))
@@ -4863,10 +4972,11 @@ function build(pre_in, out, cli, report, state)
                     cfg_tf["subspace_opt_post_mlwf_iters"] = 400
                     cfg_tf["subspace_opt_post_mlwf_seconds"] = 120.0
                     push!(phases_run, "recovery_tail_joint")
-                    passed = _run_phase!("recovery_tail_joint", cfg_tf, cand_datas[b2f_idx], Int[nw_2f], mesh, points, ref;
+                    passed = _run_phase!("recovery_tail_joint", cfg_tf, cand_datas[b2f_idx], Int[nw_2f], cand_meshes[b2f_idx], points, ref;
                                          auto_erfc=cand_auto_erfc[b2f_idx], val_source=init_val_source,
                                          contracted=cand_contract[b2f_idx])
                 end
+            end
 
                 # Phase 2e: Closed-loop AO-character shell feedback repair
                 # Inspects the worst target state's Lowdin AO shell weights and augments the winning
@@ -4933,7 +5043,7 @@ function build(pre_in, out, cli, report, state)
                                 cfg_fb["mlwf_iterations"] = 500
                                 cfg_fb["mlwf_seconds"] = 300.0
                                 push!(phases_run, "recovery_ao_feedback")
-                                passed = _run_phase!("recovery_ao_feedback", cfg_fb, data_2e, Int[nw_fb], mesh, points, ref;
+                                passed = _run_phase!("recovery_ao_feedback", cfg_fb, data_2e, Int[nw_fb], cand_meshes[b2e_idx], points, ref;
                                                      auto_erfc=false, val_source=init_val_source, contracted=cand_contract[b2e_idx])
                                 if !passed
                                     cfg_fbj = deepcopy(cfg_fb)
@@ -4946,7 +5056,7 @@ function build(pre_in, out, cli, report, state)
                                     cfg_fbj["subspace_opt_post_mlwf_iters"] = 300
                                     cfg_fbj["subspace_opt_post_mlwf_seconds"] = 300.0
                                     push!(phases_run, "recovery_ao_feedback_joint")
-                                    passed = _run_phase!("recovery_ao_feedback_joint", cfg_fbj, data_2e, Int[nw_fb], mesh, points, ref;
+                                    passed = _run_phase!("recovery_ao_feedback_joint", cfg_fbj, data_2e, Int[nw_fb], cand_meshes[b2e_idx], points, ref;
                                                          auto_erfc=false, val_source=init_val_source, contracted=cand_contract[b2e_idx])
                                 end
                             end
@@ -4955,205 +5065,298 @@ function build(pre_in, out, cli, report, state)
                         push!(get!(report, "warnings", String[]), "Phase 2e AO-feedback skipped: $(sprint(showerror, err))")
                     end
                 end
-            catch err
-                push!(get!(report, "warnings", String[]), "Auto-recovery Phase 2 skipped due to error: $(sprint(showerror, err))")
-            end
+            return length(results) > n_res0
         end
 
-        # Full-budget polish on coarse winner when fast screening landed within 1.5x tolerance with 0 ghosts
-        best_pre_ref = choose_candidate(results)
-        best_pre_idx = isnothing(best_pre_ref) ? 1 : something(findfirst(r -> r === best_pre_ref, results), 1)
-        best_ghosts = isnothing(best_pre_ref) ? 999 : ghost_count(best_pre_ref)
-        prev_rms_pre = isnothing(best_pre_ref) ? Inf : something(get(best_pre_ref, "target_rms_meV", Inf), Inf)
-        _st_3a = isnothing(best_pre_ref) ? Dict() : get(best_pre_ref, "convergence_stages", Dict())
-        _sub_done_3a = get(get(_st_3a, "subspace_opt", Dict()), "converged", false) === true ||
-                       get(get(_st_3a, "subspace_opt", Dict()), "performed", false) === false
-        _mlwf_done_3a = get(get(_st_3a, "pre_mlwf", Dict()), "converged", false) === true ||
-                        get(get(_st_3a, "post_mlwf", Dict()), "converged", false) === true
-        if !passed && auto_esc && is_dense_cell && !is_soc_trs && best_ghosts == 0 && !(_sub_done_3a && _mlwf_done_3a) && prev_rms_pre <= 1.5 * params["tolerance_meV"]
-            try
-                cfg_pol = _restore_full_budget!(deepcopy(cand_cfgs[best_pre_idx]), opts)
-                push!(phases_run, "polished_winner")
-                passed = _run_phase!("polished_winner", cfg_pol, cand_datas[best_pre_idx], Int[Int(best_pre_ref["num_wann"])],
-                                     cand_meshes[best_pre_idx], points, ref;
-                                     auto_erfc=cand_auto_erfc[best_pre_idx], val_source=init_val_source,
-                                     contracted=cand_contract[best_pre_idx])
-                best_pre_ref = choose_candidate(results)
-                best_pre_idx = isnothing(best_pre_ref) ? 1 : something(findfirst(r -> r === best_pre_ref, results), 1)
-                best_ghosts = isnothing(best_pre_ref) ? 999 : ghost_count(best_pre_ref)
-            catch err
-                push!(get!(report, "warnings", String[]), "Winner full-budget polish skipped due to error: $(sprint(showerror, err))")
+        kmesh_refine_count = 0
+        tested_meshes = Set{Tuple{Int,Int,Int}}([Tuple(Int.(mesh))])
+        function _step_kmesh_refine!(seed_idx::Int, next_mesh::Vector{Int})
+            n_res0 = length(results)
+            seed_ref = results[seed_idx]
+            best_nb_keep = cand_nb_keep[seed_idx]
+            best_contract_ref = cand_contract[seed_idx]
+            if val_mode != "kpath"
+                points_disjoint_from_mesh(vec(points), next_mesh) || return false
             end
+            cfg_ref = _restore_full_budget!(deepcopy(cand_cfgs[seed_idx]), opts)
+            cfg_ref["kmesh"] = copy(next_mesh)
+            cfg_ref["num_band"] = min(is_dense_cell ? d.n : d.n - 2, best_nb_keep + semicore_dropped)
+            if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+                ds_sym = resolve_direct_solver(opts)
+                directory = _run_mixed_precision_into_cache!(d, cfg_ref, eff_ef, cfg_ref["num_band"], next_mesh, directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
+                cfg_ref["eigen_cache_dir"] = directory
+                report["cache"] = directory
+            end
+            data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
+            if semicore_dropped > 0 && length(data_ref.E[1]) > best_nb_keep
+                data_ref = _slice_prepared_drop_low(data_ref, semicore_dropped)
+            end
+            if best_nb_keep < length(data_ref.E[1])
+                data_ref = _slice_prepared_take_first(data_ref, best_nb_keep)
+            end
+            if best_contract_ref
+                data_ref, _, _, _ = _contract_overlaps(data_ref; apply=true)
+            end
+            cfg_ref["num_band"] = length(data_ref.E[1])
+            _recompute_target_ids!(cfg_ref, data_ref)
+            nw_ref = clamp(Int(seed_ref["num_wann"]), nf, cfg_ref["num_band"])
+            if get(cfg_ref, "init_method", "scdm") in ("pdwf", "pdwf_seed")
+                n_below_ref = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_ref.E)
+                has_below_ref = !isnothing(win) && (minimum(first.(data_ref.E)) < win[1] - 0.5)
+                cfg_ref["pdwf_mandatory_frozen_ids"] = !isnothing(win) ?
+                    ((nw_ref > n_below_ref && (sparse_frozen || has_below_ref)) ?
+                        [findall(x -> x <= win[2], e) for e in data_ref.E] :
+                        [findall(x -> win[1] <= x <= win[2], e) for e in data_ref.E]) :
+                    cfg_ref["target_local_ids"]
+                cfg_ref["pdwf_froz_max_eV"] = minimum(first.(data_ref.E)) - 1.0
+            end
+            kmesh_refine_count += 1
+            ptag = kmesh_refine_count == 1 ? "refined_kmesh" : "refined_kmesh_$(kmesh_refine_count)"
+            push!(phases_run, ptag)
+            seed_idx in refine_seeds || push!(refine_seeds, seed_idx)
+            passed = _run_phase!(ptag, cfg_ref, data_ref, Int[nw_ref], next_mesh, points, ref;
+                                 auto_erfc=cand_auto_erfc[seed_idx], val_source=init_val_source,
+                                 contracted=best_contract_ref)
+            length(results) > n_res0 || return false
+            for r_i in (n_res0 + 1):length(results)
+                results[r_i]["same_validation_set_comparison"] = true
+            end
+            cur_data = data_ref
+            cur_cfg = deepcopy(cfg_ref)
+            cur_mesh = copy(next_mesh)
+            cur_contract = best_contract_ref
+            cur_nb_keep = length(data_ref.E[1])
+            push!(tested_meshes, Tuple(Int.(next_mesh)))
+            return true
         end
 
-        # Phase 3: Orthogonal error attribution + anisotropic k-mesh refinement.
-        # Only refines k-mesh when subspace is smooth (`m_min_sv >= 0.25`) and free of
-        # disentanglement ghosts (`ghosts <= 2`), targeting ONLY axes with large |H_W(R_edge)|.
-        p_axes_ref = report["input_validation"]["periodic_axes"]
-        refine_seeds = Int[]
-        best_m_min_sv = isnothing(best_pre_ref) ? 0.0 : something(get(best_pre_ref, "m_min_sv", 1.0), 1.0)
-        (best_ghosts <= 2 && best_m_min_sv >= 0.25) && push!(refine_seeds, best_pre_idx)
-        if is_dense_cell && get(opts, "multi_seed_refine", true) != false
-            pool = [i for i in eachindex(results) if ghost_count(results[i]) <= 2 && !isnothing(get(results[i], "target_rms_meV", nothing)) &&
-                    something(get(results[i], "m_min_sv", 1.0), 1.0) >= 0.25 &&
-                    results[i]["kmesh"] == mesh &&
-                    !(results[i]["num_wann"] == results[best_pre_idx]["num_wann"] && cand_nb_keep[i] == cand_nb_keep[best_pre_idx])]
-            if !isempty(pool)
-                alt = pool[argmin([results[i]["target_rms_meV"] for i in pool])]
-                results[alt]["target_rms_meV"] <= 0.8 * prev_rms_pre && !(alt in refine_seeds) && push!(refine_seeds, alt)
+        did_smv_joint = false
+        did_smooth_freeze = false
+        did_multicut = false
+        did_tail_ao = false
+        did_polish = false
+        nb_expand_count = 0
+        action_stall_counts = Dict{String,Int}()
+        exhausted_actions = Set{String}()
+        !can_auto_recover && push!(exhausted_actions, "disentangle")
+        if !auto_esc || haskey(opts, "kmesh") ||
+           !(is_dense_cell || (count(p_axes_ref) == 3 ? lu_mem_gb <= 0.35 * ram_budget_gb : lu_mem_gb <= 0.65 * ram_budget_gb))
+            push!(exhausted_actions, "refine_kmesh")
+        end
+        haskey(opts, "num_band") && push!(exhausted_actions, "expand_num_band")
+        !auto_esc && push!(exhausted_actions, "escalate_nw")
+
+        prev_best_rms = Inf
+        prev_best_ms = typemax(Int)
+        prev_best_gh = typemax(Int)
+        tol_loop = Float64(params["tolerance_meV"])
+        max_ref_steps = is_dense_cell ? (tol_loop <= 1.5 ? 3 : 2) : 2
+
+        if !passed && (can_auto_recover || auto_esc)
+            for router_iter in 1:12
+                passed && break
+                cur_best_all = choose_candidate(results)
+                mesh_cands = [r for r in results if get(r, "kmesh", mesh) == cur_mesh]
+                diag_res = !isempty(mesh_cands) ? choose_candidate(mesh_cands) : cur_best_all
+                diag_idx = isnothing(diag_res) ? 1 : something(findfirst(r -> r === diag_res, results), 1)
+                diag_mesh = isnothing(diag_res) ? cur_mesh : Int.(get(diag_res, "kmesh", cur_mesh))
+                ed_cur = isnothing(diag_res) ? zeros(Float64, 3) : _cand_hr_edges(diag_idx, diag_mesh)
+                nb_cur_loop = length(cur_data.E[1])
+                n_span_cur = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), cur_data.E) - minimum(e -> count(<(win[1]), e), cur_data.E))
+                ao_ok_cur = _ao_brackets_data(cur_data, cur_mesh)
+                tested_mesh_nws = Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == cur_mesh]
+                esc_probe = DiagnosticRouter.propose_nw_escalation(
+                    tested_mesh_nws, nf, n_span_cur, nb_cur_loop;
+                    is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
+                )
+                nw_sat_cur = isempty(esc_probe.candidates)
+                can_exp_nb_cur = !haskey(opts, "num_band") && nb_expand_count < 2 && nb_cur_loop < d.n - 2 &&
+                                 (is_dense_cell || lu_mem_gb <= 0.45 * ram_budget_gb)
+                nm_cur = if kmesh_refine_count < max_ref_steps && !("refine_kmesh" in exhausted_actions)
+                    cand_nm = DiagnosticRouter.propose_anisotropic_kmesh(
+                        diag_mesh, p_axes_ref, d.B, ed_cur, tol_loop;
+                        is_dense=is_dense_cell, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
+                        force_all_active=(maximum(ed_cur) <= 0.0),
+                    )
+                    if !isnothing(cand_nm) && (Tuple(Int.(cand_nm)) in tested_meshes ||
+                       (val_mode != "kpath" && !points_disjoint_from_mesh(vec(points), cand_nm)))
+                        nothing
+                    else
+                        cand_nm
+                    end
+                else
+                    nothing
+                end
+                if isnothing(nm_cur) && kmesh_refine_count >= max_ref_steps
+                    push!(exhausted_actions, "refine_kmesh")
+                end
+
+                diag = DiagnosticRouter.diagnose_failure(
+                    diag_res;
+                    tol_meV=tol_loop, nf=nf, n_span=n_span_cur, nb=nb_cur_loop,
+                    nw_saturated=nw_sat_cur, axis_edge_meV=ed_cur, next_mesh=nm_cur,
+                    can_expand_nb=can_exp_nb_cur, converged_opt=_is_opt_converged(diag_res),
+                    ao_bracket_ok=ao_ok_cur,
+                    prev_rms=prev_best_rms, prev_missing=prev_best_ms, prev_ghosts=prev_best_gh,
+                    action_stall_counts=action_stall_counts, exhausted_actions=exhausted_actions,
+                    coarse_mesh=(prod(diag_mesh) <= 4),
+                )
+                act = String(diag["recommended_action"])
+                fam = String(get(diag, "action_family", "stop"))
+
+                rms_g0 = isnothing(cur_best_all) ? Inf : Float64(something(get(cur_best_all, "target_rms_meV", Inf), Inf))
+                ms_g0 = _metric_missing(cur_best_all)
+                gh_g0 = _metric_ghosts(cur_best_all)
+                rms_d0 = isnothing(diag_res) ? Inf : Float64(something(get(diag_res, "target_rms_meV", Inf), Inf))
+                ms_d0 = _metric_missing(diag_res)
+                gh_d0 = _metric_ghosts(diag_res)
+
+                if act == "stop_report_boundary"
+                    diag["router_iter"] = router_iter
+                    push!(diagnostic_trace, diag)
+                    break
+                end
+
+                n_res_before = length(results)
+                ran_action = false
+                try
+                    if act in ("expand_num_band", "expand_outer_buffer_and_reinit")
+                        nb_new = AOWindowBudget.next_bracket_num_band(
+                            nb_cur_loop, d.n;
+                            lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
+                            nk=length(cur_data.E), is_dense=is_dense_cell,
+                            is_3d_periodic=(count(p_axes_ref) == 3),
+                        )
+                        if isnothing(nb_new) || nb_expand_count >= 2
+                            push!(exhausted_actions, "expand_num_band")
+                            continue
+                        end
+                        nb_expand_count += 1
+                        @info "DiagnosticRouter expanding num_band $(nb_cur_loop) -> $(nb_new) (iter=$(router_iter))"
+                        _expand_ao_outer_nb!(nb_new, cur_mesh)
+                        n_span_nb = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), cur_data.E) - minimum(e -> count(<(win[1]), e), cur_data.E))
+                        esc_nb = DiagnosticRouter.propose_nw_escalation(
+                            tested_mesh_nws, nf, n_span_nb, cur_nb_keep;
+                            is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
+                        )
+                        nws_nb = !isempty(esc_nb.candidates) ? esc_nb.candidates : Int[clamp(isnothing(diag_res) ? first(candidates) : Int(diag_res["num_wann"]), nf, cur_nb_keep)]
+                        cfg_nb = deepcopy(cur_cfg)
+                        cfg_nb["scdm_allow_rank_deficient_init"] = true
+                        cfg_nb["scdm_entanglement"] = "erfc"
+                        cfg_nb["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+                        cfg_nb["subspace_opt_optimizer"] = "lbfgs"
+                        cfg_nb["pre_joint_smv"] = true
+                        ptag_nb = "router_nb_expand_$(nb_expand_count)"
+                        push!(phases_run, ptag_nb)
+                        passed = _run_phase!(ptag_nb, cfg_nb, cur_data, nws_nb, cur_mesh, points, ref;
+                                             auto_erfc=true, val_source=init_val_source, contracted=cur_contract)
+                        delete!(exhausted_actions, "escalate_nw")
+                        action_stall_counts["escalate_nw"] = 0
+                        ran_action = length(results) > n_res_before
+                    elseif act in ("escalate_nw", "expand_nw_and_outer_nb")
+                        ran_action = _step_nw_escalate!(esc_probe, can_exp_nb_cur)
+                        if !ran_action
+                            push!(exhausted_actions, "escalate_nw")
+                            continue
+                        end
+                    elseif act == "switch_disentanglement_or_smooth_freeze"
+                        if is_dense_cell && !is_soc_trs && !pdwf_done && cur_mesh == mesh
+                            _phase2a_pdwf!()
+                            pdwf_done = true
+                            ran_action = length(results) > n_res_before
+                        end
+                        if !passed && !ran_action && !did_smv_joint
+                            did_smv_joint = true
+                            ran_action = _step_smv_joint!(cur_data, cur_cfg, cur_mesh, cur_contract)
+                        end
+                        if !passed && !ran_action && !did_smooth_freeze
+                            did_smooth_freeze = true
+                            ran_action = _step_smooth_freeze!(cur_data, cur_cfg, cur_mesh, cur_contract)
+                        end
+                        if !passed && !ran_action && can_multicut && !did_multicut && !isempty(alt_cuts)
+                            did_multicut = true
+                            ran_action = _step_multicut!()
+                        end
+                        if !passed && !ran_action && is_dense_cell && !did_tail_ao
+                            did_tail_ao = true
+                            ran_action = _step_tail_ao!()
+                        end
+                        if !ran_action
+                            push!(exhausted_actions, "disentangle")
+                            continue
+                        end
+                    elseif act == "polish_optimizer_budget"
+                        if did_polish || isnothing(diag_res)
+                            push!(exhausted_actions, "polish_opt")
+                            continue
+                        end
+                        did_polish = true
+                        push!(exhausted_actions, "polish_opt")
+                        cfg_pol = _restore_full_budget!(deepcopy(cand_cfgs[diag_idx]), opts)
+                        push!(phases_run, "polished_winner")
+                        passed = _run_phase!("polished_winner", cfg_pol, cand_datas[diag_idx], Int[Int(diag_res["num_wann"])],
+                                             cand_meshes[diag_idx], points, ref;
+                                             auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source,
+                                             contracted=cand_contract[diag_idx])
+                        ran_action = length(results) > n_res_before
+                    elseif act == "refine_anisotropic_kmesh"
+                        if isnothing(nm_cur)
+                            push!(exhausted_actions, "refine_kmesh")
+                            continue
+                        end
+                        ran_action = _step_kmesh_refine!(diag_idx, nm_cur)
+                        if !ran_action
+                            push!(exhausted_actions, "refine_kmesh")
+                            continue
+                        end
+                        # New k-mesh opens fresh N_W / smooth-freeze headroom
+                        action_stall_counts["escalate_nw"] = 0
+                        delete!(exhausted_actions, "escalate_nw")
+                        action_stall_counts["disentangle"] = 0
+                        delete!(exhausted_actions, "disentangle")
+                        did_smooth_freeze = false
+                    else
+                        push!(diagnostic_trace, diag)
+                        break
+                    end
+                catch err
+                    push!(get!(report, "warnings", String[]), "DiagnosticRouter action $(act) skipped due to error: $(sprint(showerror, err))")
+                    push!(exhausted_actions, fam)
+                    continue
+                end
+
+                cur_best_after = choose_candidate(results)
+                rms_g1 = isnothing(cur_best_after) ? Inf : Float64(something(get(cur_best_after, "target_rms_meV", Inf), Inf))
+                ms_g1 = _metric_missing(cur_best_after)
+                gh_g1 = _metric_ghosts(cur_best_after)
+                step_best = length(results) > n_res_before ? choose_candidate(results[(n_res_before + 1):end]) : nothing
+                rms_s1 = isnothing(step_best) ? Inf : Float64(something(get(step_best, "target_rms_meV", Inf), Inf))
+                ms_s1 = _metric_missing(step_best)
+                gh_s1 = _metric_ghosts(step_best)
+                improved = DiagnosticRouter.action_made_progress(rms_g0, ms_g0, gh_g0, rms_g1, ms_g1, gh_g1, tol_loop) ||
+                           (ran_action && DiagnosticRouter.action_made_progress(rms_d0, ms_d0, gh_d0, rms_s1, ms_s1, gh_s1, tol_loop))
+                if improved
+                    action_stall_counts[fam] = 0
+                else
+                    action_stall_counts[fam] = get(action_stall_counts, fam, 0) + 1
+                    action_stall_counts[fam] >= 2 && push!(exhausted_actions, fam)
+                end
+                prev_best_rms = rms_d0
+                prev_best_ms = ms_d0
+                prev_best_gh = gh_d0
+
+                diag["router_iter"] = router_iter
+                diag["rms_after_meV"] = isfinite(rms_g1) ? rms_g1 : nothing
+                diag["missing_after"] = ms_g1 == typemax(Int) ? nothing : ms_g1
+                diag["ghosts_after"] = gh_g1 == typemax(Int) ? nothing : gh_g1
+                diag["improved"] = improved
+                diag["action_stall_count"] = get(action_stall_counts, fam, 0)
+                push!(diagnostic_trace, diag)
+                passed && break
             end
         end
         report["refine_seeds"] = [Dict("phase" => results[i]["phase"], "num_wann" => results[i]["num_wann"],
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
-        diagnostic_trace = Dict{String,Any}[]
-        function _cand_hr_edges(idx::Int, m_cur::Vector{Int})
-            cdir = cand_dirs[idx]
-            hp = isfile(joinpath(cdir, "wannier90_hr.dat")) ? joinpath(cdir, "wannier90_hr.dat") : joinpath(cdir, "wannier_hr.dat")
-            return isfile(hp) ? DiagnosticRouter.axis_hr_edge_meV(hp, nothing, m_cur, p_axes_ref) : zeros(Float64, 3)
-        end
-        if !passed
-            n_span_diag = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), data.E) - minimum(e -> count(<(win[1]), e), data.E))
-            ed_init = isempty(results) ? zeros(Float64, 3) : _cand_hr_edges(best_pre_idx, mesh)
-            nm_init = DiagnosticRouter.propose_anisotropic_kmesh(
-                mesh, p_axes_ref, d.B, ed_init, params["tolerance_meV"];
-                is_dense=is_dense_cell, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
-                force_all_active=(maximum(ed_init) <= 0.0),
-            )
-            push!(diagnostic_trace, DiagnosticRouter.diagnose_failure(
-                best_pre_ref;
-                tol_meV=params["tolerance_meV"], nf=nf, n_span=n_span_diag, nb=length(data.E[1]),
-                nw_saturated=(!isnothing(best_pre_ref) && Int(best_pre_ref["num_wann"]) >= floor(Int, 0.80 * length(data.E[1]))),
-                axis_edge_meV=ed_init, next_mesh=nm_init,
-                can_expand_nb=(!haskey(opts, "num_band") && length(data.E[1]) < d.n - 2),
-                converged_opt=(_sub_done_3a && _mlwf_done_3a),
-            ))
-        end
-        can_kmesh_refine = !passed && auto_esc && !haskey(opts, "kmesh") && !isempty(refine_seeds) &&
-                           (is_dense_cell || (count(p_axes_ref) == 3 ? lu_mem_gb <= 0.35 * ram_budget_gb : lu_mem_gb <= 0.65 * ram_budget_gb))
-        if can_kmesh_refine
-          for seed_idx in refine_seeds
-            seed_ref = results[seed_idx]
-            best_nb_keep = cand_nb_keep[seed_idx]
-            best_contract_ref = cand_contract[seed_idx]
-            try
-                p_axes = p_axes_ref
-                cur_mesh = copy(mesh)
-                cur_seed_idx = seed_idx
-                prev_rms = something(get(seed_ref, "target_rms_meV", Inf), Inf)
-                tol_ref = Float64(params["tolerance_meV"])
-                max_ref_steps = is_dense_cell ? (tol_ref <= 1.5 ? 3 : 2) : 2
-                last_data_ref = nothing
-                last_cfg_ref = nothing
-                last_mesh_ref = copy(mesh)
-                last_nw_ref = Int(seed_ref["num_wann"])
-                for step_i in 1:max_ref_steps
-                    cur_edges = _cand_hr_edges(cur_seed_idx, cur_mesh)
-                    next_mesh = DiagnosticRouter.propose_anisotropic_kmesh(
-                        cur_mesh, p_axes, d.B, cur_edges, tol_ref;
-                        is_dense=is_dense_cell, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
-                        force_all_active=(maximum(cur_edges) <= 0.0),
-                    )
-                    isnothing(next_mesh) && break
-                    # In legacy_split mode keep validation points disjoint from next_mesh;
-                    # in standard kpath mode the high-symmetry path naturally includes Gamma/TRIM.
-                    if val_mode != "kpath"
-                        points_disjoint_from_mesh(vec(points), next_mesh) || break
-                    end
-                    cfg_ref = _restore_full_budget!(deepcopy(cand_cfgs[seed_idx]), opts)
-                    cfg_ref["kmesh"] = copy(next_mesh)
-                    cfg_ref["num_band"] = min(is_dense_cell ? d.n : d.n - 2, best_nb_keep + semicore_dropped)
-                    if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
-                        ds_sym = resolve_direct_solver(opts)
-                        directory = _run_mixed_precision_into_cache!(d, cfg_ref, eff_ef, cfg_ref["num_band"], next_mesh, directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
-                        cfg_ref["eigen_cache_dir"] = directory
-                    end
-                    data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
-                    if semicore_dropped > 0 && length(data_ref.E[1]) > best_nb_keep
-                        data_ref = _slice_prepared_drop_low(data_ref, semicore_dropped)
-                    end
-                    if best_nb_keep < length(data_ref.E[1])
-                        data_ref = _slice_prepared_take_first(data_ref, best_nb_keep)
-                    end
-                    if best_contract_ref
-                        data_ref, _, _, _ = _contract_overlaps(data_ref; apply=true)
-                    end
-                    cfg_ref["num_band"] = length(data_ref.E[1])
-                    if isnothing(hw) && haskey(cfg_ref, "selection")
-                        b_sel = cfg_ref["selection"]["bands"]
-                        if length(data_ref.E[1]) < d.n
-                            below_ref = [job.cached_inertia(directory, data_ref.ks[:, ik], ef; trs) do
-                                use_real_ir = trs && job._nf_is_trim_k(data_ref.ks[:, ik])
-                                H_ir = use_real_ir ? job.bloch_sparse_real(d.H, data_ref.ks[:, ik]) : job.bloch_sparse(d.H, data_ref.ks[:, ik])
-                                S_ir = use_real_ir ? job.bloch_sparse_real(d.S, data_ref.ks[:, ik]) : job.bloch_sparse(d.S, data_ref.ks[:, ik])
-                                occupied_below(H_ir, S_ir, ef; fp32=use_fp32_prec)
-                            end for ik in 1:size(data_ref.ks, 2)]
-                            offs_ref = below_ref .- [count(<(ef), e) for e in data_ref.E]
-                            cfg_ref["target_local_ids"] = [collect(b_sel .- off) for off in offs_ref]
-                        else
-                            cfg_ref["target_local_ids"] = [collect(b_sel .- semicore_dropped) for _ in 1:size(data_ref.ks, 2)]
-                        end
-                    end
-                    nw_ref = clamp(Int(seed_ref["num_wann"]), nf, cfg_ref["num_band"])
-                    if get(cfg_ref, "init_method", "scdm") in ("pdwf", "pdwf_seed")
-                        n_below_ref = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_ref.E)
-                        has_below_ref = !isnothing(win) && (minimum(first.(data_ref.E)) < win[1] - 0.5)
-                        cfg_ref["pdwf_mandatory_frozen_ids"] = !isnothing(win) ?
-                            ((nw_ref > n_below_ref && (sparse_frozen || has_below_ref)) ?
-                                [findall(x -> x <= win[2], e) for e in data_ref.E] :
-                                [findall(x -> win[1] <= x <= win[2], e) for e in data_ref.E]) :
-                            cfg_ref["target_local_ids"]
-                        cfg_ref["pdwf_froz_max_eV"] = minimum(first.(data_ref.E)) - 1.0
-                    end
-                    ptag = (step_i == 1 ? "refined_kmesh" : "refined_kmesh_$(step_i)") * (seed_idx == first(refine_seeds) ? "" : "_alt")
-                    push!(phases_run, ptag)
-                    n_before = length(results)
-                    passed = _run_phase!(ptag, cfg_ref, data_ref, Int[nw_ref], next_mesh, points, ref;
-                                         auto_erfc=cand_auto_erfc[seed_idx], val_source=init_val_source,
-                                         contracted=best_contract_ref)
-                    length(results) > n_before || break
-                    last_data_ref = data_ref
-                    last_cfg_ref = cfg_ref
-                    last_mesh_ref = copy(next_mesh)
-                    last_nw_ref = nw_ref
-                    cur_seed_idx = length(results)
-                    ref_res = results[cur_seed_idx]
-                    ref_res["same_validation_set_comparison"] = true
-                    cur_rms = something(get(ref_res, "target_rms_meV", Inf), Inf)
-                    passed && break
-                    # Stop if subspace became discontinuous or marginal improvement stalls
-                    ref_m = something(get(ref_res, "m_min_sv", 1.0), 1.0)
-                    abs_stall = min(0.5, 0.25 * tol_ref)
-                    if ref_m < 0.25 || ((prev_rms - cur_rms) <= 0.05 * prev_rms && (prev_rms - cur_rms) <= abs_stall) || cur_rms > prev_rms * 1.05
-                        break
-                    end
-                    prev_rms = cur_rms
-                    cur_mesh = copy(next_mesh)
-                end
-                if !passed && auto_esc && !isnothing(last_data_ref) && !isnothing(last_cfg_ref)
-                    n_span_ref = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), last_data_ref.E) - minimum(e -> count(<(win[1]), e), last_data_ref.E))
-                    esc_ref = DiagnosticRouter.propose_nw_escalation(
-                        Int[last_nw_ref], nf, n_span_ref, length(last_data_ref.E[1]);
-                        is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=3,
-                    )
-                    if !isempty(esc_ref.candidates)
-                        cfg_rnw = deepcopy(last_cfg_ref)
-                        cfg_rnw["scdm_allow_rank_deficient_init"] = true
-                        cfg_rnw["scdm_entanglement"] = "erfc"
-                        cfg_rnw["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
-                        cfg_rnw["subspace_opt_optimizer"] = "lbfgs"
-                        cfg_rnw["pre_joint_smv"] = true
-                        push!(phases_run, "refined_kmesh_nw_esc")
-                        passed = _run_phase!("refined_kmesh_nw_esc", cfg_rnw, last_data_ref, esc_ref.candidates,
-                                             last_mesh_ref, points, ref; auto_erfc=true,
-                                             val_source=init_val_source, contracted=best_contract_ref)
-                    end
-                end
-            catch err
-                push!(get!(report, "warnings", String[]), "Auto-recovery Phase 3 (kmesh refine) skipped due to error: $(sprint(showerror, err))")
-            end
-            passed && break
-          end
-        end
         report["diagnostic_trace"] = diagnostic_trace
 
         # Optional --reference-dft <dir>: separate input H vs DFT error (constant-shift aligned + band gap diff)
