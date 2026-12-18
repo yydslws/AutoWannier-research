@@ -69,6 +69,7 @@ function main()
     n_def_states = has_def ? max(1, Int(def_raw["n_defect_states"])) : 0
     def_env = has_def ? (Float64(def_raw["defect_energy_envelope_eV"][1]), Float64(def_raw["defect_energy_envelope_eV"][2])) : (0.0, 0.0)
     def_r_core = has_def ? Float64(get(def_raw, "core_radius_A", 6.0)) : 6.0
+    def_gamma = has_def ? Float64.(collect(get(def_raw, "defect_energies_gamma_eV", Float64[]))) : Float64[]
 
     solve_ef = if haskey(spec, "solve_ef") && !isnothing(spec["solve_ef"])
         Float64(spec["solve_ef"])
@@ -99,17 +100,40 @@ function main()
     trs = !(hasproperty(d, :spinful) && Bool(d.spinful)) && job.is_real_hs(d.H, d.S)
     lat_ao = Matrix{Float64}(2π * inv(d.B)')
     core_orbs = Int[]
+    orb_shifts = Vector{NTuple{3,Int}}()
     if has_def
         A_inv = inv(lat_ao)
-        r_c2 = def_r_core^2
-        d2s = Vector{Float64}(undef, n_ao)
-        for a in 1:n_ao
-            df = A_inv * (@view(d.pos[:, a]) .- def_center)
-            df .-= round.(df)
-            d2s[a] = sum(abs2, lat_ao * df)
-            d2s[a] <= r_c2 && push!(core_orbs, a)
+        if !isempty(def_gamma)
+            resize!(orb_shifts, n_ao)
+            @inbounds for a in 1:n_ao
+                df_raw = A_inv * (@view(d.pos[:, a]) .- def_center)
+                n0 = round.(Int, df_raw)
+                df0 = df_raw .- n0
+                best_n2 = Inf
+                best_n = (-n0[1], -n0[2], -n0[3])
+                for n1 in -1:1, n2 in -1:1, n3 in -1:1
+                    v1 = lat_ao[1, 1] * (df0[1] + n1) + lat_ao[1, 2] * (df0[2] + n2) + lat_ao[1, 3] * (df0[3] + n3)
+                    v2 = lat_ao[2, 1] * (df0[1] + n1) + lat_ao[2, 2] * (df0[2] + n2) + lat_ao[2, 3] * (df0[3] + n3)
+                    v3 = lat_ao[3, 1] * (df0[1] + n1) + lat_ao[3, 2] * (df0[2] + n2) + lat_ao[3, 3] * (df0[3] + n3)
+                    n2_val = v1 * v1 + v2 * v2 + v3 * v3
+                    if n2_val < best_n2
+                        best_n2 = n2_val
+                        best_n = (-n0[1] + n1, -n0[2] + n2, -n0[3] + n3)
+                    end
+                end
+                orb_shifts[a] = best_n
+            end
+        else
+            r_c2 = def_r_core^2
+            d2s = Vector{Float64}(undef, n_ao)
+            for a in 1:n_ao
+                df = A_inv * (@view(d.pos[:, a]) .- def_center)
+                df .-= round.(df)
+                d2s[a] = sum(abs2, lat_ao * df)
+                d2s[a] <= r_c2 && push!(core_orbs, a)
+            end
+            isempty(core_orbs) && (core_orbs = partialsortperm(d2s, 1:min(64, n_ao)))
         end
-        isempty(core_orbs) && (core_orbs = partialsortperm(d2s, 1:min(64, n_ao)))
     end
     p_axes_ao = PhysicalPredicates.detect_periodic_axes(lat_ao, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=n_ao)
     lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(n_ao, PhysicalPredicates.bloch_union_nnz(d.H, n_ao); is_real=false, dim=count(p_axes_ao))
@@ -186,6 +210,35 @@ function main()
             return WindowBracket.brackets_window(e, wlo, whi, n_ao, solve_ef, inertia_fn)
         end
 
+        C_ref_gamma = nothing
+        if has_def && !isempty(def_gamma)
+            nb_g = nb_init
+            g_wlo, g_whi = minimum(def_gamma) - 0.05, maximum(def_gamma) + 0.05
+            e_g, C_g, inert_g, _, _, _, _, H_g, S_g = _solve_one([0.0, 0.0, 0.0], nb_g)
+            br_g = _window_bracketed(e_g, H_g, S_g, g_wlo, g_whi, inert_g)
+            while !br_g && nb_g < nb_cap
+                nb_g = min(nb_cap, max(nb_g + 16, 2 * nb_g))
+                e_g, C_g, inert_g, _, _, _, _, H_g, S_g = _solve_one([0.0, 0.0, 0.0], nb_g)
+                br_g = _window_bracketed(e_g, H_g, S_g, g_wlo, g_whi, inert_g)
+            end
+            used = falses(length(e_g))
+            sel_g = Int[]
+            for etgt in sort(def_gamma)
+                best_j, best_d = 0, Inf
+                for j in eachindex(e_g)
+                    used[j] && continue
+                    d_e = abs(e_g[j] - etgt)
+                    if d_e < best_d
+                        best_d = d_e
+                        best_j = j
+                    end
+                end
+                best_j > 0 && (used[best_j] = true; push!(sel_g, best_j))
+            end
+            sort!(sel_g)
+            !isempty(sel_g) && (C_ref_gamma = Matrix{ComplexF64}(C_g[:, sel_g]))
+        end
+
         for idx in 1:nk
             k = kpoints[idx]
             nb = nb_init
@@ -212,16 +265,36 @@ function main()
                     is_br_d = _window_bracketed(e_vec, Hk, Sk, wlo_d, whi_d, inert)
                 end
                 SC_d = Sk * C_mat
-                cand_js = [j for j in eachindex(e_vec) if (def_env[1] - 0.35 <= e_vec[j] <= def_env[2] + 0.35)]
-                length(cand_js) < n_def_states && (cand_js = collect(eachindex(e_vec)))
                 mid_d = 0.5 * (def_env[1] + def_env[2])
                 w_core = Dict{Int,Float64}()
-                for j in cand_js
-                    wc = 0.0
-                    @inbounds for a in core_orbs
-                        wc += real(conj(C_mat[a, j]) * SC_d[a, j])
+                if !isnothing(C_ref_gamma)
+                    C_ref_k = Matrix{ComplexF64}(undef, size(C_ref_gamma))
+                    n_ref = size(C_ref_gamma, 2)
+                    @inbounds for a in 1:n_ao
+                        nI = orb_shifts[a]
+                        ph = cis(-2π * (k[1] * nI[1] + k[2] * nI[2] + k[3] * nI[3]))
+                        for m in 1:n_ref
+                            C_ref_k[a, m] = ph * C_ref_gamma[a, m]
+                        end
                     end
-                    w_core[j] = wc
+                    O_mat = C_ref_k' * SC_d
+                    ov = vec(sum(abs2, O_mat; dims=1))
+                    pad_d = max(0.5, 2.0 * (def_env[2] - def_env[1]))
+                    cand_js = [j for j in eachindex(e_vec) if (def_env[1] - pad_d <= e_vec[j] <= def_env[2] + pad_d)]
+                    length(cand_js) < n_def_states && (cand_js = collect(eachindex(e_vec)))
+                    for j in cand_js
+                        w_core[j] = ov[j]
+                    end
+                else
+                    cand_js = [j for j in eachindex(e_vec) if (def_env[1] - 0.35 <= e_vec[j] <= def_env[2] + 0.35)]
+                    length(cand_js) < n_def_states && (cand_js = collect(eachindex(e_vec)))
+                    for j in cand_js
+                        wc = 0.0
+                        @inbounds for a in core_orbs
+                            wc += real(conj(C_mat[a, j]) * SC_d[a, j])
+                        end
+                        w_core[j] = wc
+                    end
                 end
                 sort!(cand_js; by = j -> (-w_core[j], abs(e_vec[j] - mid_d)))
                 top_js = sort!(cand_js[1:min(n_def_states, length(cand_js))]; by = j -> e_vec[j])

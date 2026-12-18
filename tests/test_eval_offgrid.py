@@ -402,7 +402,7 @@ class TestEndToEndAndCSV(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIsNone(cap["target_window_eV"])
             self.assertAlmostEqual(cap["solve_ef_eV"], 5.15, places=6)
-            self.assertEqual(cap["defect_filter"], {"defect_center_cart_A": [10.0, 10.0, 10.0], "n_defect_states": 2, "defect_energy_envelope_eV": [5.10, 5.20], "core_radius_A": 6.0})
+            self.assertEqual(cap["defect_filter"], {"defect_center_cart_A": [10.0, 10.0, 10.0], "n_defect_states": 2, "defect_energy_envelope_eV": [5.10, 5.20], "defect_energies_gamma_eV": [5.15, 5.15]})
             res = json.loads(out_json.read_text())
             self.assertEqual((res["metrics"]["missing_bands"], res["metrics"]["spurious_bands"]), (0, 0))
 

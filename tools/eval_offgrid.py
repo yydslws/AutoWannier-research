@@ -196,7 +196,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
                         "defect_center_cart_A": [float(x) for x in def_rep["defect_center_cart_A"]],
                         "n_defect_states": int(def_rep["n_defect_states"]),
                         "defect_energy_envelope_eV": [e_lo, e_hi],
-                        "core_radius_A": 6.0,
+                        "defect_energies_gamma_eV": [float(x) for x in def_rep.get("defect_energies_gamma_eV", [])],
                     }
                     solve_ef_override = 0.5 * (e_lo + e_hi)
                 else:
