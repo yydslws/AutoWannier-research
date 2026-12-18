@@ -4776,7 +4776,7 @@ function build(pre_in, out, cli, report, state)
             n_res0 = length(results)
             esc = esc_in
             if esc.needs_nb_expand && !did_nb_exp_esc && can_exp_nb_cur
-                nb_cap_2g = is_dense_cell ? min(d.n, 384) : min(d.n - 2, 320)
+                nb_cap_2g = is_dense_cell ? min(d.n, 384) : min(d.n - 2, 384)
                 nb_new_2g = clamp(max(length(cur_data.E[1]) + 48, ceil(Int, 1.45 * esc.desired_nw)), length(cur_data.E[1]), nb_cap_2g)
                 if nb_new_2g > length(cur_data.E[1])
                     did_nb_exp_esc = true
@@ -4794,9 +4794,14 @@ function build(pre_in, out, cli, report, state)
             cfg_esc = deepcopy(cur_cfg)
             cfg_esc["scdm_allow_rank_deficient_init"] = true
             cfg_esc["scdm_entanglement"] = "erfc"
-            cfg_esc["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
-            cfg_esc["subspace_opt_optimizer"] = "lbfgs"
-            cfg_esc["pre_joint_smv"] = true
+            if Bool(get(cfg_esc, "scdm_frozen", true))
+                cfg_esc["subspace_opt_mode"] = get(cfg, "subspace_opt_mode", "split_joint_manifold")
+                cfg_esc["subspace_opt_optimizer"] = get(cfg, "subspace_opt_optimizer", "cg")
+            else
+                cfg_esc["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+                cfg_esc["subspace_opt_optimizer"] = "lbfgs"
+                cfg_esc["pre_joint_smv"] = true
+            end
             if !isnothing(win) && OuterBufferPolicy.is_entangled_window(cur_data.E, win)
                 Float64(get(cfg_esc, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_ghost_weight"] = 1.0)
                 Float64(get(cfg_esc, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_energy_weight"] = 1.0)
@@ -5282,7 +5287,8 @@ function build(pre_in, out, cli, report, state)
                     is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
                 )
                 nw_sat_cur = isempty(esc_probe.candidates)
-                can_exp_nb_cur = !haskey(opts, "num_band") && nb_expand_count < 2 && nb_cur_loop < d.n - 2 &&
+                max_nb_exp = is_3d_entangled_metal ? 3 : 2
+                can_exp_nb_cur = !haskey(opts, "num_band") && nb_expand_count < max_nb_exp && nb_cur_loop < d.n - 2 &&
                                  (is_dense_cell || lu_mem_gb <= 0.45 * ram_budget_gb)
                 nm_cur = if kmesh_refine_count < max_ref_steps && !("refine_kmesh" in exhausted_actions)
                     cand_nm = DiagnosticRouter.propose_anisotropic_kmesh(
@@ -5339,7 +5345,7 @@ function build(pre_in, out, cli, report, state)
                             nk=length(cur_data.E), is_dense=is_dense_cell,
                             is_3d_periodic=(count(p_axes_ref) == 3),
                         )
-                        if isnothing(nb_new) || nb_expand_count >= 2
+                        if isnothing(nb_new) || nb_expand_count >= max_nb_exp
                             push!(exhausted_actions, "expand_num_band")
                             continue
                         end
@@ -5352,12 +5358,17 @@ function build(pre_in, out, cli, report, state)
                             is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
                         )
                         nws_nb = !isempty(esc_nb.candidates) ? esc_nb.candidates : Int[clamp(isnothing(diag_res) ? first(candidates) : Int(diag_res["num_wann"]), nf, cur_nb_keep)]
-                        cfg_nb = deepcopy(cur_cfg)
+                        cfg_nb = _restore_full_budget!(deepcopy(cfg), opts)
+                        cfg_nb["kmesh"] = copy(cur_mesh)
+                        cfg_nb["num_band"] = cur_nb_keep
                         cfg_nb["scdm_allow_rank_deficient_init"] = true
                         cfg_nb["scdm_entanglement"] = "erfc"
-                        cfg_nb["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
-                        cfg_nb["subspace_opt_optimizer"] = "lbfgs"
-                        cfg_nb["pre_joint_smv"] = true
+                        cfg_nb["subspace_opt_mode"] = get(cfg, "subspace_opt_mode", "split_joint_manifold")
+                        cfg_nb["subspace_opt_optimizer"] = get(cfg, "subspace_opt_optimizer", "cg")
+                        if !isnothing(win) && OuterBufferPolicy.is_entangled_window(cur_data.E, win)
+                            Float64(get(cfg_nb, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_ghost_weight"] = 1.0)
+                            Float64(get(cfg_nb, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_energy_weight"] = 1.0)
+                        end
                         ptag_nb = "router_nb_expand_$(nb_expand_count)"
                         push!(phases_run, ptag_nb)
                         passed = _run_phase!(ptag_nb, cfg_nb, cur_data, nws_nb, cur_mesh, points, ref;
@@ -5473,7 +5484,7 @@ function build(pre_in, out, cli, report, state)
                                        kmesh_refine_count == 0 && maximum(ed_cur) > max(0.5 * tol_loop, 0.5)),
                     kmesh_refined_once=(kmesh_refine_count > 0 || isnothing(nm_cur)),
                 )
-                global_no_gain_streak = (act == "refine_anisotropic_kmesh" && g_res.global_prog) ? 0 : g_res.new_streak
+                global_no_gain_streak = (ran_action && (act in ("refine_anisotropic_kmesh", "expand_num_band", "expand_outer_buffer_and_reinit"))) ? 0 : g_res.new_streak
 
                 diag["step_seconds"] = round(dt_iter; digits=2)
                 diag["gain_meV_per_s"] = isfinite(g_res.gain_meV_per_s) ? round(g_res.gain_meV_per_s; digits=5) : nothing

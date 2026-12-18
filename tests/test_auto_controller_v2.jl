@@ -274,5 +274,28 @@ using .DiagnosticRouter
             axis_edge_meV=[50.0, 50.0, 50.0], next_mesh=[5, 5, 5], can_expand_nb=true, converged_opt=false,
         )
         @test d_no_pol_edge["recommended_action"] == "refine_anisotropic_kmesh"
+
+        # When N_W is saturated inside current nb and disentanglement is exhausted (or 0/0 RMS > tol), expand num_band
+        d_sat_dis = diagnose_failure(
+            Dict("target_rms_meV" => 30.8, "spurious_count" => 1, "unmatched_targets" => 8, "num_wann" => 58, "m_min_sv" => 1e-4);
+            tol_meV=1.0, nf=24, n_span=33, nb=73, nw_saturated=true, ao_bracket_ok=true,
+            axis_edge_meV=[62.8, 62.8, 62.8], next_mesh=nothing, can_expand_nb=true,
+            exhausted_actions=Set(["disentangle"]),
+        )
+        @test d_sat_dis["recommended_action"] == "expand_num_band"
+
+        d_sat_rms = diagnose_failure(
+            Dict("target_rms_meV" => 6.7, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 20, "m_min_sv" => 0.6);
+            tol_meV=1.0, nf=3, n_span=3, nb=48, nw_saturated=true, ao_bracket_ok=true,
+            axis_edge_meV=[42.0, 42.0, 42.0], next_mesh=nothing, can_expand_nb=true,
+        )
+        @test d_sat_rms["recommended_action"] == "expand_num_band"
+    end
+
+    @testset "AOWindowBudget 3D k-point probing" begin
+        res_3d = AOWindowBudget.probe_window_state_counts(
+            (6.9, 7.4), [true, true, true], (kv, sh) -> kv[1] > 0 ? (sh > 7.1 ? 30 : 10) : (sh > 7.1 ? 20 : 10)
+        )
+        @test length(res_3d.probe_kpts) == 3
     end
 end

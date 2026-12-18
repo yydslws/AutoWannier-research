@@ -29,7 +29,7 @@
       "system": "tMoS2_7p34",
       "category": "2D_moire",
       "pilot": true,
-      "exp_b_target": "count:12",
+      "exp_b_target": "bands:1585..1596",
       "exp_b_tolerance_meV": 2.0,
       "eval_target_window_eV": null,
       "eval_target_bands": "1585..1596"
@@ -138,7 +138,7 @@
       "system": "TBG11164",
       "category": "2D_moire",
       "pilot": false,
-      "exp_b_target": "count:16",
+      "exp_b_target": "bands:22323..22338",
       "exp_b_tolerance_meV": 5.0,
       "eval_target_window_eV": null,
       "eval_target_bands": "22323..22338"

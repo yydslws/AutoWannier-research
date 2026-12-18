@@ -57,6 +57,11 @@ function probe_window_state_counts(
             end
         end
         push!(kpts, k_c)
+        if length(per) == 3
+            k_x = Float64[0.0, 0.0, 0.0]
+            k_x[per[1]] = 0.5
+            push!(kpts, k_x)
+        end
     end
 
     n_los = Int[]
@@ -95,7 +100,8 @@ function recommend_initial_num_band(
     is_3d_periodic::Bool=false,
 )::Int
     (is_dense && n_ao <= 256) && return n_ao
-    cap = _ram_nb_cap(n_ao, ram_budget_gb, nk; is_dense=is_dense, is_3d=is_3d_periodic)
+    cap = _ram_nb_cap(n_ao, ram_budget_gb, nk; is_dense=is_dense, is_3d=is_3d_periodic,
+                      max_sparse_cap=(max(nf_est, n_span_est) >= 24 ? 384 : 320))
     base_span = max(nf_est, n_span_est)
     if is_dense
         min_need = max(128, 12 * max(nf_hint, base_span, 8), ceil(Int, 1.8 * max(base_span, 1)))
