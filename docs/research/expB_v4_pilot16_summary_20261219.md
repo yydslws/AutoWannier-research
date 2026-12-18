@@ -7,7 +7,7 @@ Zero manual solver parameters (`--target` + `--tolerance-meV` only). All metrics
 - **Off-grid RMS <= Experiment A**: **10/16**
 - **Total build time (V4 vs Exp-A)**: **24900.5 s vs 21588.3 s** (**1.15×**; down from V3's 2.86× across the same 16 systems)
 - **Task 3 Regressions Fixed**: `Gr_GB_21p79` (`3.093 -> 0.6304 meV`, `0.374×` Exp-A), `TBG148` (`2.541 -> 1.2223 meV`)
-- **Top Cost Reductions (W3 -> W4)**: `GaP_4x4x4` (`7291 s -> 3389.3 s`), `tMoS2_7p34` (`4867 s -> 2060.4 s`), `aSi_216` (`5697.8 s -> 4125.8 s`)
+- **Top Cost Reductions (W3 -> W4)**: `GaP_4x4x4` (`7291 s -> 3389.3 s`), `tMoS2_7p34` (`4867 s -> 2060.4 s`), `aSi_216` (`5697.8 s -> 4125.8 s`, `RMS=0.5156 meV`)
 
 ## System-by-System Comparison
 
@@ -27,7 +27,7 @@ Zero manual solver parameters (`--target` + `--tolerance-meV` only). All metrics
 | `Al_5x5x5_VAl` | V4W4 | 17.5987 | 23.9372 | 129.1526 | 214/27 | 112 | 99 | `2x2x2` | 2778.81 | 1492.04 | 0.537× | 3 | - |
 | `MoS2_MoSe2_3p91` | V4W3 | 0.7744 | 0.0294 | 0.0794 | 0/0 | 16 | 62 | `6x6x1` | 967.19 | 2214.79 | 2.290× | 0 | - |
 | `Gr_GB_21p79` | V4W4 | 2.2821 | 0.6304 | 2.2230 | 0/0 | 40 | 12 | `6x6x1` | 836.33 | 312.69 | 0.374× | 0 | - |
-| `aSi_216` | V4W4 | 13.0295 | 0.5422 | 1.8631 | 0/0 | 32 | 107 | `5x5x5` | 1041.94 | 4125.75 | 3.960× | 0 | build_from_V4W4 (4125.75s, nw=107); offgrid_from_V4W3 (5697.8s, nw=108) while V4W4 eval_offgrid running |
+| `aSi_216` | V4W4 | 13.0295 | 0.5156 | 1.6589 | 0/0 | 32 | 107 | `5x5x5` | 1041.94 | 4125.75 | 3.960× | 0 | - |
 | `SiGe_4x4x4` | V4W3 | 7.9520 | 7.2994 | 15.2379 | 1/3 | 48 | 20 | `4x4x4` | 941.92 | 1969.85 | 2.091× | 3 | - |
 
 ## Open Wave 5 Targets
