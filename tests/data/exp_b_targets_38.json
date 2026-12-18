@@ -1,0 +1,352 @@
+{
+  "schema_version": 1,
+  "policy": "exp_b_physics_target_only_38",
+  "base_manifest": "tests/data/blind_38_manifest.json",
+  "baseline_results_csv": "docs/data/results.csv",
+  "system_count": 38,
+  "pilot_count": 15,
+  "systems": [
+    {
+      "index": 1,
+      "system": "TBG76",
+      "category": "2D_moire",
+      "pilot": true,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 5.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 2,
+      "system": "TBG148",
+      "category": "2D_moire",
+      "pilot": true,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 3,
+      "system": "tMoS2_7p34",
+      "category": "2D_moire",
+      "pilot": true,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 4,
+      "system": "tMoS2_5p09",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.35,8.52",
+      "exp_b_tolerance_meV": 1.5,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 5,
+      "system": "Gr_hBN_3p50",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "count:8",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 6,
+      "system": "TBG1084",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 7,
+      "system": "TBG1084_relaxed",
+      "category": "2D_moire",
+      "pilot": true,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 8,
+      "system": "tMoS2_3p89",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.36,8.52",
+      "exp_b_tolerance_meV": 1.5,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 9,
+      "system": "tMoS2_3p89_relaxed",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.16,8.44",
+      "exp_b_tolerance_meV": 1.5,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 10,
+      "system": "tMoS2_2p88",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.33,8.48",
+      "exp_b_tolerance_meV": 1.5,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 11,
+      "system": "TBG3676",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 12,
+      "system": "TBG3676_relaxed",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 13,
+      "system": "tMoS2_2p28",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.31,8.48",
+      "exp_b_tolerance_meV": 1.5,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 14,
+      "system": "tMoS2_2p00",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.34,8.47",
+      "exp_b_tolerance_meV": 1.5,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 15,
+      "system": "TBG11164",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "count:8",
+      "exp_b_tolerance_meV": 5.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 16,
+      "system": "MoS2_8x8_Vs",
+      "category": "2D_defect",
+      "pilot": true,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 17,
+      "system": "hBN_10x10_Vb",
+      "category": "2D_defect",
+      "pilot": true,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 18,
+      "system": "MoS2_58x58_VS",
+      "category": "2D_defect",
+      "pilot": false,
+      "exp_b_target": "abs-window:7.7,9.0",
+      "exp_b_tolerance_meV": 1.5,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 19,
+      "system": "hBN_72x72_Vb_5x5",
+      "category": "2D_defect",
+      "pilot": false,
+      "exp_b_target": "count:4",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 20,
+      "system": "GaP_4x4x4",
+      "category": "3D_semiconductor",
+      "pilot": true,
+      "exp_b_target": "abs-window:6.0,6.45",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 21,
+      "system": "GaP_4x4x4_Vp",
+      "category": "3D_defect",
+      "pilot": true,
+      "exp_b_target": "abs-window:7.1,8.06",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 22,
+      "system": "3CSiC_4x4x4_VSi",
+      "category": "3D_defect",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.2,8.85",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 23,
+      "system": "Diamond_4x4x4_NV",
+      "category": "3D_defect",
+      "pilot": false,
+      "exp_b_target": "count:6",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 24,
+      "system": "GaAs_4x4x4_VAs",
+      "category": "3D_defect",
+      "pilot": false,
+      "exp_b_target": "abs-window:7.1,7.55",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 25,
+      "system": "Si_4x4x4_VSi",
+      "category": "3D_defect",
+      "pilot": true,
+      "exp_b_target": "abs-window:7.1,7.52",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 26,
+      "system": "Si_6x6x6_VSi",
+      "category": "3D_defect",
+      "pilot": false,
+      "exp_b_target": "abs-window:7.1,7.2",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 27,
+      "system": "Cu_4x4x4_Ni",
+      "category": "3D_metal",
+      "pilot": true,
+      "exp_b_target": "abs-window:6.975,7.475",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 28,
+      "system": "Al_5x5x5_VAl",
+      "category": "3D_metal",
+      "pilot": true,
+      "exp_b_target": "abs-window:7.913,8.313",
+      "exp_b_tolerance_meV": 5.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 29,
+      "system": "Cu_6x6x6_Ni",
+      "category": "3D_metal",
+      "pilot": false,
+      "exp_b_target": "abs-window:6.646,7.046",
+      "exp_b_tolerance_meV": 5.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 30,
+      "system": "Cu_7x7x7_Ni",
+      "category": "3D_metal",
+      "pilot": false,
+      "exp_b_target": "abs-window:6.53,6.93",
+      "exp_b_tolerance_meV": 5.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 31,
+      "system": "Si_8x8x8_VSi",
+      "category": "3D_defect",
+      "pilot": false,
+      "exp_b_target": "abs-window:6.95,7.08",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 32,
+      "system": "MoS2_MoSe2_3p91",
+      "category": "2D_heterobilayer",
+      "pilot": true,
+      "exp_b_target": "abs-window:9.54,9.6",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 33,
+      "system": "Gr_GB_21p79",
+      "category": "2D_grain_boundary",
+      "pilot": true,
+      "exp_b_target": "abs-window:7.98,8.78",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 34,
+      "system": "aSi_216",
+      "category": "3D_amorphous",
+      "pilot": true,
+      "exp_b_target": "abs-window:7.28,7.6",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 35,
+      "system": "SiGe_4x4x4",
+      "category": "3D_alloy",
+      "pilot": true,
+      "exp_b_target": "abs-window:6.75,7.1",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 36,
+      "system": "tMoSe2_3p89",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.2,8.34",
+      "exp_b_tolerance_meV": 2.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 37,
+      "system": "Si_11x11x11_VSi",
+      "category": "3D_defect",
+      "pilot": false,
+      "exp_b_target": "abs-window:7.02,7.18",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    },
+    {
+      "index": 38,
+      "system": "TBG11164_relaxed",
+      "category": "2D_moire",
+      "pilot": false,
+      "exp_b_target": "abs-window:8.245,8.302",
+      "exp_b_tolerance_meV": 1.0,
+      "eval_target_window_eV": null
+    }
+  ]
+}
