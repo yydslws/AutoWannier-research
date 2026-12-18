@@ -7,7 +7,7 @@ include(joinpath(REPO_ROOT, "workflow", "fewband_lib.jl"))
 
 using .AOWindowBudget
 using .DiagnosticRouter
-using .FewbandLib: choose_candidate
+using .FewbandLib: choose_candidate, select_gap_isolated_count_bands
 
 @testset "AutoController V2: AOWindowBudget & DiagnosticRouter" begin
     @testset "1. AOWindowBudget probe & initial num_band sizing" begin
