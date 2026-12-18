@@ -378,7 +378,7 @@ function diagnose_failure(
     elseif ((ms > 0 && !nw_saturated) || (m_min >= sv_kmesh_thr && rms > tol && !nw_saturated && max_edge <= max(1.0, 2.0 * tol))) && avail("escalate_nw")
         act_c = (nw_saturated && can_expand_nb) ? "expand_nw_and_outer_nb" : "escalate_nw"
         ("capacity_insufficient", act_c, "escalate_nw")
-    elseif gh == 0 && rms <= 2.0 * tol && !converged_opt && avail("polish_opt")
+    elseif gh == 0 && ms == 0 && rms <= 2.0 * tol && max_edge <= max(2.0 * tol, 2.0) && !converged_opt && avail("polish_opt")
         ("optimizer_unconverged", "polish_optimizer_budget", "polish_opt")
     elseif gh <= 2 && m_min >= sv_kmesh_thr && !isnothing(next_mesh) && (max_edge > edge_thr || nw_saturated || !avail("escalate_nw")) && avail("refine_kmesh")
         ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")

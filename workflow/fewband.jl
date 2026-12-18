@@ -1190,17 +1190,17 @@ function _restore_full_budget!(cfg_f::Dict{String,Any}, opts::AbstractDict)
     haskey(opts, "mlwf_optimizer") || (cfg_f["mlwf_optimizer"] = "lbfgs")
     if mode == "damped_smv"
         haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 600.0))
+        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 300.0))
         haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 2000))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 600.0))
+        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 240.0))
     elseif mode in ("joint_manifold", "split_joint_manifold")
         haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 600.0))
+        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 300.0))
         haskey(opts, "subspace_opt_post_mlwf_iters") || (cfg_f["subspace_opt_post_mlwf_iters"] = max(Int(get(cfg_f, "subspace_opt_post_mlwf_iters", 0)), 600))
-        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 600.0))
+        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 240.0))
     else
         haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 1500))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 600.0))
+        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 240.0))
     end
     return cfg_f
 end
@@ -3861,6 +3861,13 @@ function build(pre_in, out, cli, report, state)
             report["metallic_kmesh_warning"] = m3d_warn
         end
         auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates")
+        if auto_esc && !isnothing(win)
+            n_span_init = maximum(e -> count(<=(win[2]), e), data.E) - minimum(e -> count(<(win[1]), e), data.E)
+            if n_span_init > nf
+                span_cap = min(max(nf, floor(Int, 0.75 * cfg["num_band"])), n_span_init)
+                min_nw_auto = max(Int(min_nw_auto), is_soc_trs && isodd(span_cap) ? span_cap + 1 : span_cap)
+            end
+        end
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=is_soc_trs,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n,
                                          metal_3d=is_3d_entangled_metal)
@@ -4224,6 +4231,20 @@ function build(pre_in, out, cli, report, state)
         phases_run = String["default"]
         can_auto_recover = auto_esc && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
 
+        function _offgrid_eval_slice(pts_p, ref_p, ref_ef2_p, ref_full_p, mesh_p::Vector{Int}, val_source::String)
+            vpts = vec(pts_p)
+            if val_source == "high_symmetry_kpath" && !isempty(vpts)
+                off_idx = [ik for ik in eachindex(vpts)
+                           if any(ax -> abs(vpts[ik][ax] * mesh_p[ax] - round(vpts[ik][ax] * mesh_p[ax])) > 1e-6, 1:3)]
+                if !isempty(off_idx) && length(off_idx) < length(vpts)
+                    r_ef2 = (!isnothing(ref_ef2_p) && length(ref_ef2_p) == length(vpts)) ? ref_ef2_p[off_idx] : ref_ef2_p
+                    r_full = (!isnothing(ref_full_p) && length(ref_full_p) == length(vpts)) ? ref_full_p[off_idx] : ref_full_p
+                    return vpts[off_idx], ref_p[off_idx], r_ef2, r_full
+                end
+            end
+            return pts_p, ref_p, ref_ef2_p, ref_full_p
+        end
+
         function _run_phase!(phase_tag::String, cfg_p::Dict{String,Any}, data_p, nws::Vector{Int},
                              mesh_p::Vector{Int}, pts_p, ref_p; auto_erfc::Bool=false,
                              val_source::String=init_val_source, ref_ef2_p=ref_ef2, ref_full_p=ref_full,
@@ -4231,6 +4252,7 @@ function build(pre_in, out, cli, report, state)
             passed_any = false
             last_err = nothing
             single_direct = (phase_tag == "default" && length(candidates) == 1 && !can_auto_recover)
+            pts_ev, ref_ev, ref_ef2_ev, ref_full_ev = _offgrid_eval_slice(pts_p, ref_p, ref_ef2_p, ref_full_p, mesh_p, val_source)
             # Small cells: build all nw candidates of a phase concurrently (each writes its own directory;
             # k-loops inside keep their own threading). Every candidate is evaluated, so the winner is the
             # best of the phase rather than the first one under tolerance.
@@ -4243,8 +4265,8 @@ function build(pre_in, out, cli, report, state)
                 try
                     tasks = [(nw_try, Threads.@spawn(try
                                   (construct(joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)"), pre, d, cfg_p, data_p,
-                                             nw_try, mesh_p, pts_p, ref_p, eff_ef, hw; win, isspinful, opts,
-                                             auto_erfc_mu=auto_erfc, true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
+                                             nw_try, mesh_p, pts_ev, ref_ev, eff_ef, hw; win, isspinful, opts,
+                                             auto_erfc_mu=auto_erfc, true_ef=ef, ref_ef2=ref_ef2_ev, ref_full=ref_full_ev,
                                              screening=true), nothing)
                               catch err
                                   (nothing, err)
@@ -4264,9 +4286,9 @@ function build(pre_in, out, cli, report, state)
                         isnothing(err_p) || throw(err_p)
                         res
                     else
-                        construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_p, ref_p, eff_ef, hw;
+                        construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_ev, ref_ev, eff_ef, hw;
                                   win, isspinful, opts, auto_erfc_mu=auto_erfc,
-                                  true_ef=ef, ref_ef2=ref_ef2_p, ref_full=ref_full_p,
+                                  true_ef=ef, ref_ef2=ref_ef2_ev, ref_full=ref_full_ev,
                                   screening=!single_direct)
                     end
                     metrics["candidate_id"] = single_direct ? "$(phase_tag)-nw-$(nw_try)" : basename(dir_try)
@@ -4325,6 +4347,7 @@ function build(pre_in, out, cli, report, state)
             isempty(cfg_nws) && return false
             passed_any = false
             last_err = nothing
+            pts_ev, ref_ev, ref_ef2_ev, ref_full_ev = _offgrid_eval_slice(pts_p, ref_p, ref_ef2_p, ref_full_p, mesh_p, val_source)
             par = (length(cfg_nws) > 1 && is_dense_cell && k_worker_cap > 1 &&
                    get(opts, "parallel_candidates", true) != false)
             built = Vector{Any}(undef, length(cfg_nws))
@@ -4334,9 +4357,9 @@ function build(pre_in, out, cli, report, state)
                 BLAS.set_num_threads(1)
                 try
                     tasks = [Threads.@spawn(try
-                                 (construct(dirs[idx], pre, d, cfg_i, data_p, nw_i, mesh_p, pts_p, ref_p, eff_ef, hw;
+                                 (construct(dirs[idx], pre, d, cfg_i, data_p, nw_i, mesh_p, pts_ev, ref_ev, eff_ef, hw;
                                             win, isspinful, opts, auto_erfc_mu=auto_erfc, true_ef=ef,
-                                            ref_ef2=ref_ef2_p, ref_full=ref_full_p, screening=true), nothing)
+                                            ref_ef2=ref_ef2_ev, ref_full=ref_full_ev, screening=true), nothing)
                              catch err
                                  (nothing, err)
                              end) for (idx, (cfg_i, nw_i)) in enumerate(cfg_nws)]
@@ -4355,9 +4378,9 @@ function build(pre_in, out, cli, report, state)
                         isnothing(err_p) || throw(err_p)
                         res
                     else
-                        construct(dir_try, pre, d, cfg_i, data_p, nw_i, mesh_p, pts_p, ref_p, eff_ef, hw;
+                        construct(dir_try, pre, d, cfg_i, data_p, nw_i, mesh_p, pts_ev, ref_ev, eff_ef, hw;
                                   win, isspinful, opts, auto_erfc_mu=auto_erfc, true_ef=ef,
-                                  ref_ef2=ref_ef2_p, ref_full=ref_full_p, screening=true)
+                                  ref_ef2=ref_ef2_ev, ref_full=ref_full_ev, screening=true)
                     end
                     metrics["candidate_id"] = basename(dir_try)
                     metrics["phase"] = phase_tag
@@ -4692,6 +4715,7 @@ function build(pre_in, out, cli, report, state)
             isempty(rec_nws) && (rec_nws = [clamp(best_nw_1, nf, nb_cur)])
             rec_nws = rec_nws[1:min(2, length(rec_nws))]
 
+                    n_smv_res0 = length(results)
                     if is_dense_cell
                         cfg_smv = deepcopy(cfg_step)
                         cfg_smv["scdm_entanglement"] = "erfc"
@@ -4700,11 +4724,11 @@ function build(pre_in, out, cli, report, state)
                         cfg_smv["subspace_opt_alpha"] = 0.5
                         cfg_smv["subspace_opt_lambda"] = 0.0
                         cfg_smv["subspace_opt_prox"] = 0.0
-                        cfg_smv["subspace_opt_iters"] = 300
-                        cfg_smv["subspace_opt_seconds"] = 300.0
+                        cfg_smv["subspace_opt_iters"] = 200
+                        cfg_smv["subspace_opt_seconds"] = 120.0
                         cfg_smv["use_MLWF"] = true
-                        cfg_smv["mlwf_iterations"] = 400
-                        cfg_smv["mlwf_seconds"] = 300.0
+                        cfg_smv["mlwf_iterations"] = 250
+                        cfg_smv["mlwf_seconds"] = 120.0
                         push!(phases_run, "recovery_smv")
                         passed = _run_phase!("recovery_smv", cfg_smv, d_step, rec_nws, m_step, points, ref;
                                              auto_erfc=true, val_source=init_val_source, contracted=c_step)
@@ -4713,7 +4737,9 @@ function build(pre_in, out, cli, report, state)
                     # Phase 2c: SMV-warmstarted joint/split_joint manifold (uses lbfgs & high capacity for medium/large supercells)
                     best_pre_2c = choose_candidate(results)
                     discont_2c = !isnothing(best_pre_2c) && something(get(best_pre_2c, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN
-                    if !passed && !discont_2c
+                    smv_no_gain = is_dense_cell && kmesh_refine_count > 0 && length(results) > n_smv_res0 &&
+                                  !isnothing(best_smv) && (best_pre_2c === best_smv)
+                    if !passed && !discont_2c && !smv_no_gain
                         best_2 = best_pre_2c
                         best_nw_2 = isnothing(best_2) ? best_nw_1 : Int(best_2["num_wann"])
                         jm_nws = unique(filter(w -> nf <= w <= nb_cur && w < nb_cur, Int[hi_cap_nw, best_nw_2]))
@@ -4724,15 +4750,15 @@ function build(pre_in, out, cli, report, state)
                             cfg_jm["scdm_entanglement"] = "erfc"
                             cfg_jm["pre_joint_smv"] = true
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
-                            cfg_jm["subspace_opt_iters"] = 300
-                            cfg_jm["subspace_opt_seconds"] = 300.0
-                            cfg_jm["subspace_opt_post_mlwf_iters"] = 250
-                            cfg_jm["subspace_opt_post_mlwf_seconds"] = 300.0
+                            cfg_jm["subspace_opt_iters"] = 200
+                            cfg_jm["subspace_opt_seconds"] = 120.0
+                            cfg_jm["subspace_opt_post_mlwf_iters"] = 150
+                            cfg_jm["subspace_opt_post_mlwf_seconds"] = 60.0
                         else
                             cfg_jm["subspace_opt_optimizer"] = "lbfgs"
-                            cfg_jm["subspace_opt_iters"] = 1500
-                            cfg_jm["subspace_opt_seconds"] = lu_mem_gb >= 0.5 ? 360.0 : 180.0
-                            cfg_jm["subspace_opt_post_mlwf_iters"] = 500
+                            cfg_jm["subspace_opt_iters"] = 200
+                            cfg_jm["subspace_opt_seconds"] = 120.0
+                            cfg_jm["subspace_opt_post_mlwf_iters"] = 150
                             cfg_jm["subspace_opt_post_mlwf_seconds"] = 60.0
                         end
                         cfg_jm["scdm_allow_rank_deficient_init"] = true
@@ -4924,8 +4950,10 @@ function build(pre_in, out, cli, report, state)
                 nw_disc = Int(best_disc["num_wann"])
                 cont_rank = continuous_outer_rank(d_step.K)
                 nw_cap = isnothing(cont_rank) ? max(nf, nb_cur - 4) : max(nf, min(nb_cur - 4, cont_rank - 2))
-                uf_iters = max(1500, Int(get(opts, "subspace_opt_iters", 1500)))
-                uf_secs = max(360.0, Float64(get(opts, "subspace_opt_seconds", 360.0)))
+                uf_iters = min(500, Int(get(opts, "subspace_opt_iters", 500)))
+                uf_secs = min(120.0, Float64(get(opts, "subspace_opt_seconds", 120.0)))
+                uf_post_iters = min(300, Int(get(opts, "subspace_opt_post_mlwf_iters", 300)))
+                uf_post_secs = min(60.0, Float64(get(opts, "subspace_opt_post_mlwf_seconds", 60.0)))
                 if has_local_pinch
                     cfg_sf = deepcopy(cfg_step)
                     cfg_sf["k_selective_smooth_freeze"] = true
@@ -4936,18 +4964,18 @@ function build(pre_in, out, cli, report, state)
                     cfg_sf["subspace_opt_optimizer"] = "lbfgs"
                     cfg_sf["subspace_opt_iters"] = uf_iters
                     cfg_sf["subspace_opt_seconds"] = uf_secs
-                    cfg_sf["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
-                    cfg_sf["subspace_opt_post_mlwf_seconds"] = 120.0
+                    cfg_sf["subspace_opt_post_mlwf_iters"] = uf_post_iters
+                    cfg_sf["subspace_opt_post_mlwf_seconds"] = uf_post_secs
                     push!(phases_run, "recovery_k_selective_smooth_freeze")
                     passed = _run_phase!("recovery_k_selective_smooth_freeze", cfg_sf, d_step, Int[nw_disc], m_step, points, ref;
                                          auto_erfc=is_dense_cell, val_source=init_val_source, contracted=c_step)
                 end
                 if !passed && has_sf_need
-                    raw_uf = Int[nf + 8, nf + 12, nf + 16]
-                    nw_disc <= nw_cap && push!(raw_uf, nw_disc)
+                    raw_uf = Int[nw_disc, clamp(nf + 12, nf, nw_cap)]
                     unfreeze_nws = unique(filter(w -> nf <= w <= nw_cap && (!isspinful || iseven(w)),
                                                  [isspinful ? w + (w % 2) : w for w in raw_uf]))
                     isempty(unfreeze_nws) && (unfreeze_nws = Int[min(nb_cur, nf)])
+                    unfreeze_nws = unfreeze_nws[1:min(2, length(unfreeze_nws))]
                     if !isnothing(win) && nf >= 8
                         cfg_sp = deepcopy(cfg_step)
                         cfg_sp["scdm_frozen"] = true
@@ -4959,10 +4987,10 @@ function build(pre_in, out, cli, report, state)
                         cfg_sp["scdm_allow_rank_deficient_init"] = true
                         cfg_sp["subspace_opt_mode"] = "joint_manifold"
                         cfg_sp["subspace_opt_optimizer"] = "lbfgs"
-                        cfg_sp["subspace_opt_iters"] = max(2000, uf_iters)
-                        cfg_sp["subspace_opt_seconds"] = max(480.0, uf_secs)
-                        cfg_sp["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
-                        cfg_sp["subspace_opt_post_mlwf_seconds"] = 120.0
+                        cfg_sp["subspace_opt_iters"] = uf_iters
+                        cfg_sp["subspace_opt_seconds"] = uf_secs
+                        cfg_sp["subspace_opt_post_mlwf_iters"] = uf_post_iters
+                        cfg_sp["subspace_opt_post_mlwf_seconds"] = uf_post_secs
                         push!(phases_run, "recovery_split_smooth_freeze")
                         passed = _run_phase!("recovery_split_smooth_freeze", cfg_sp, d_step, unfreeze_nws, m_step, points, ref;
                                              auto_erfc=is_dense_cell, val_source=init_val_source, contracted=c_step)
@@ -4976,10 +5004,10 @@ function build(pre_in, out, cli, report, state)
                             cfg_uf["scdm_allow_rank_deficient_init"] = true
                             cfg_uf["subspace_opt_mode"] = "joint_manifold"
                             cfg_uf["subspace_opt_optimizer"] = "lbfgs"
-                            cfg_uf["subspace_opt_iters"] = max(2000, uf_iters)
-                            cfg_uf["subspace_opt_seconds"] = max(480.0, uf_secs)
-                            cfg_uf["subspace_opt_post_mlwf_iters"] = max(800, Int(get(opts, "subspace_opt_post_mlwf_iters", 800)))
-                            cfg_uf["subspace_opt_post_mlwf_seconds"] = 120.0
+                            cfg_uf["subspace_opt_iters"] = uf_iters
+                            cfg_uf["subspace_opt_seconds"] = uf_secs
+                            cfg_uf["subspace_opt_post_mlwf_iters"] = uf_post_iters
+                            cfg_uf["subspace_opt_post_mlwf_seconds"] = uf_post_secs
                             push!(phases_run, "recovery_subspace_unfreeze")
                             passed = _run_phase!("recovery_subspace_unfreeze", cfg_uf, d_step, unfreeze_nws, m_step, points, ref;
                                                  auto_erfc=is_dense_cell, val_source=init_val_source, contracted=c_step)
@@ -5115,7 +5143,11 @@ function build(pre_in, out, cli, report, state)
             if val_mode != "kpath"
                 points_disjoint_from_mesh(vec(points), next_mesh) || return false
             end
-            cfg_ref = _restore_full_budget!(deepcopy(cand_cfgs[seed_idx]), opts)
+            seed_phase = string(get(seed_ref, "phase", ""))
+            degraded_seed = !Bool(get(cand_cfgs[seed_idx], "scdm_frozen", true)) ||
+                            startswith(seed_phase, "recovery_subspace_unfreeze") ||
+                            startswith(seed_phase, "recovery_k_selective_smooth_freeze")
+            cfg_ref = _restore_full_budget!(deepcopy(degraded_seed ? cfg : cand_cfgs[seed_idx]), opts)
             cfg_ref["kmesh"] = copy(next_mesh)
             cfg_ref["num_band"] = min(is_dense_cell ? d.n : d.n - 2, best_nb_keep + semicore_dropped)
             if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
@@ -5151,9 +5183,50 @@ function build(pre_in, out, cli, report, state)
             ptag = kmesh_refine_count == 1 ? "refined_kmesh" : "refined_kmesh_$(kmesh_refine_count)"
             push!(phases_run, ptag)
             seed_idx in refine_seeds || push!(refine_seeds, seed_idx)
-            passed = _run_phase!(ptag, cfg_ref, data_ref, Int[nw_ref], next_mesh, points, ref;
-                                 auto_erfc=cand_auto_erfc[seed_idx], val_source=init_val_source,
+            nw_cands_ref = Int[nw_ref]
+            if auto_esc && nw_ref >= max(nf + 6, 16)
+                nw_d_raw = max(nf, round(Int, 0.8 * nw_ref))
+                nw_down = is_soc_trs && isodd(nw_d_raw) ? (nw_d_raw + 1 <= nw_ref ? nw_d_raw + 1 : nw_d_raw - 1) : nw_d_raw
+                raw_ref_cands = Int[nw_down, nw_ref]
+                if nw_ref < cfg_ref["num_band"] - 6
+                    nw_u_raw = min(cfg_ref["num_band"] - 2, round(Int, 1.15 * nw_ref))
+                    nw_up = is_soc_trs && isodd(nw_u_raw) ? (nw_u_raw - 1 >= nw_ref ? nw_u_raw - 1 : nw_u_raw + 1) : nw_u_raw
+                    push!(raw_ref_cands, nw_up)
+                end
+                filt_ref = unique(filter(w -> nf <= w <= cfg_ref["num_band"] && (!is_soc_trs || iseven(w)), raw_ref_cands))
+                !isempty(filt_ref) && (nw_cands_ref = filt_ref[1:min(3, length(filt_ref))])
+            end
+            cfg_ref_run = deepcopy(cfg_ref)
+            used_ref_screen = false
+            if length(nw_cands_ref) > 1 && !haskey(opts, "subspace_opt_iters") && !haskey(opts, "subspace_opt_seconds") &&
+               !haskey(opts, "mlwf_iterations") && !haskey(opts, "mlwf_seconds")
+                used_ref_screen = true
+                cfg_ref_run["subspace_opt_iters"] = min(Int(get(cfg_ref_run, "subspace_opt_iters", 250)), 250)
+                cfg_ref_run["subspace_opt_seconds"] = min(Float64(get(cfg_ref_run, "subspace_opt_seconds", 90.0)), 90.0)
+                cfg_ref_run["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_ref_run, "subspace_opt_post_mlwf_seconds", 60.0)), 60.0)
+                if get(cfg_ref_run, "use_MLWF", false)
+                    cfg_ref_run["mlwf_seconds"] = min(Float64(get(cfg_ref_run, "mlwf_seconds", 90.0)), 90.0)
+                end
+            end
+            ref_erfc = degraded_seed ? sparse_frozen : cand_auto_erfc[seed_idx]
+            passed = _run_phase!(ptag, cfg_ref_run, data_ref, nw_cands_ref, next_mesh, points, ref;
+                                 auto_erfc=ref_erfc, val_source=init_val_source,
                                  contracted=best_contract_ref)
+            if !passed && used_ref_screen && length(results) > n_res0
+                best_ref_p1 = choose_candidate(results[(n_res0 + 1):end])
+                if !isnothing(best_ref_p1) && !_is_opt_converged(best_ref_p1)
+                    bidx_r = something(findfirst(r -> r === best_ref_p1, results), 1)
+                    cfg_ref_s2 = _restore_full_budget!(deepcopy(cfg_ref), opts)
+                    u_ws_r = joinpath(cand_dirs[bidx_r], "U_optimized.h5")
+                    isfile(u_ws_r) && (cfg_ref_s2["warm_start_U_path"] = u_ws_r)
+                    s2_tag = ptag * "_polish"
+                    push!(phases_run, s2_tag)
+                    passed = _run_phase!(s2_tag, cfg_ref_s2, data_ref, Int[Int(best_ref_p1["num_wann"])],
+                                         next_mesh, points, ref;
+                                         auto_erfc=ref_erfc, val_source=init_val_source,
+                                         contracted=best_contract_ref)
+                end
+            end
             length(results) > n_res0 || return false
             for r_i in (n_res0 + 1):length(results)
                 results[r_i]["same_validation_set_comparison"] = true
@@ -5188,7 +5261,7 @@ function build(pre_in, out, cli, report, state)
         prev_best_gh = typemax(Int)
         global_no_gain_streak = 0
         tol_loop = Float64(params["tolerance_meV"])
-        max_ref_steps = is_dense_cell ? 3 : 2
+        max_ref_steps = (is_dense_cell || (count(p_axes_ref) <= 2 && lu_mem_gb <= min(1.0, 0.05 * ram_budget_gb))) ? 3 : 2
 
         if !passed && (can_auto_recover || auto_esc)
             for router_iter in 1:12
