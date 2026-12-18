@@ -94,7 +94,7 @@ end
 
 Selectively refine ONLY periodic axes whose Wigner-Seitz boundary hopping exceeds
 `max(0.5 * tol_meV, 0.5)` meV (or all active axes if `force_all_active=true` and `axis_edge_meV` is zero).
-Supports hexagonal `1->3->6->12` and non-hexagonal `1->2->4->6->8` ladders within RAM/node caps.
+Supports hexagonal `1->3->6->9->12` and non-hexagonal `1->2->4->6->8` ladders within RAM/node caps.
 """
 function propose_anisotropic_kmesh(
     mesh::AbstractVector{<:Integer},
@@ -150,7 +150,17 @@ function propose_anisotropic_kmesh(
         end
     end
     next_mesh == Int.(mesh) && return nothing
-    max_nk = is_dense ? 144 : (lu_mem_gb <= max(2.0, 0.25 * ram_budget_gb) ? 64 : 36)
+    max_nk = if is_dense
+        144
+    elseif ndim <= 2 && lu_mem_gb <= min(1.0, 0.05 * ram_budget_gb)
+        144
+    elseif ndim <= 2 && lu_mem_gb <= max(2.0, 0.25 * ram_budget_gb)
+        81
+    elseif lu_mem_gb <= max(2.0, 0.25 * ram_budget_gb)
+        64
+    else
+        36
+    end
     prod(next_mesh) <= max_nk || return nothing
     return next_mesh
 end

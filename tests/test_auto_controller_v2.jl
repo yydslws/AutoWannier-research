@@ -92,6 +92,10 @@ using .DiagnosticRouter
                                         is_dense=false, lu_mem_gb=0.2, ram_budget_gb=88.0) == [9, 9, 1]
         @test propose_anisotropic_kmesh([9, 9, 1], [true, true, false], B_hex, [3.0, 3.0, 0.0], 2.0;
                                         is_dense=false, lu_mem_gb=0.2, ram_budget_gb=88.0) == [12, 12, 1]
+        @test propose_anisotropic_kmesh([6, 6, 1], [true, true, false], B_hex, [3.0, 3.0, 0.0], 2.0;
+                                        is_dense=false, lu_mem_gb=4.0, ram_budget_gb=88.0) == [9, 9, 1]
+        @test isnothing(propose_anisotropic_kmesh([9, 9, 1], [true, true, false], B_hex, [3.0, 3.0, 0.0], 2.0;
+                                                  is_dense=false, lu_mem_gb=4.0, ram_budget_gb=88.0))
 
         # Memory budget guard refuses 3D refinement when LU approaches budget,
         # while 3D sparse supercell well inside 88 GB budget allows [2,2,2] -> [4,4,4] (max_nk=64)
@@ -196,7 +200,7 @@ using .DiagnosticRouter
         # 0/0 + ao_bracket_ok=true + large max_edge -> prioritize kmesh over escalate_nw/expand_num_band
         d_kmesh_first = diagnose_failure(
             Dict("target_rms_meV" => 5.0, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 24, "m_min_sv" => 0.45);
-            tol_meV=1.0, nf=4, n_span=4, nb=64, ao_bracket_ok=true,
+            tol_meV=1.0, nf=4, n_span=4, nb=64, nw_saturated=false, ao_bracket_ok=true,
             axis_edge_meV=[6.0, 6.0, 6.0], next_mesh=[4, 4, 4], can_expand_nb=true, converged_opt=true,
         )
         @test d_kmesh_first["diagnosis"] == "kmesh_aliasing"
@@ -205,7 +209,7 @@ using .DiagnosticRouter
         # Ghost-stuck with exhausted disentangle + large max_edge -> fall through to refine_anisotropic_kmesh
         d_ghost_kmesh = diagnose_failure(
             Dict("target_rms_meV" => 12.0, "spurious_count" => 18, "unmatched_targets" => 0, "num_wann" => 16, "m_min_sv" => 0.35);
-            tol_meV=1.0, nf=12, n_span=12, nb=64, ao_bracket_ok=true,
+            tol_meV=1.0, nf=12, n_span=12, nb=64, nw_saturated=false, ao_bracket_ok=true,
             axis_edge_meV=[5.5, 5.5, 0.0], next_mesh=[6, 6, 1], can_expand_nb=true, converged_opt=true,
             exhausted_actions=Set(["disentangle"]),
         )
