@@ -5,7 +5,13 @@ tMoS2_7p34,2D_moire,True,count:12,2.0,quality_failed,6.4775,16.799234,52.36475,1
 TBG1084_relaxed,2D_moire,True,count:4,2.0,passed,0.3227,1.058224,4.78124,32,16,0,0,0,0,1101.88,2475.156320810318,2.246,10.992,2,recovery_nw_esc_1,0,无,12,0,
 MoS2_8x8_Vs,2D_defect,True,count:4,2.0,passed,0.8693,1.732172,10.521713,16,8,0,0,0,0,568.6,727.6497249603271,1.28,13.396,1,refined_kmesh,0,无,12,0,
 hBN_10x10_Vb,2D_defect,True,count:5,2.0,passed,0.5465,0.305676,0.86925,16,36,0,0,0,0,434.2,964.6341419219971,2.222,12.213,3,refined_kmesh,0,无,12,0,
+GaP_4x4x4,3D_semiconductor,True,"abs-window:6.0,6.45",1.0,quality_failed,2.9581,15.187117,45.453931,32,122,0,0,0,2,3017.81,10196.643286943436,3.379,28.887,10,router_nb_expand_1,0,无,12,0,ERR_QUALITY_FAILED
 GaP_4x4x4_Vp,3D_defect,True,"abs-window:7.1,8.06",2.0,passed,9.472,0.703457,2.100021,8,10,0,0,0,0,561.17,1157.8664178848267,2.063,11.2,1,default,0,无,12,0,
+Diamond_4x4x4_NV,3D_defect,False,"abs-window:10.5,12.2",2.0,passed,1.3029,0.165352,0.504606,16,5,0,0,0,0,1231.56,3579.904009103775,2.907,9.191,0,default,0,无,12,0,
 Si_4x4x4_VSi,3D_defect,True,"abs-window:7.1,7.52",1.0,passed,0.1418,0.136244,0.302236,6,5,0,0,0,0,806.89,2263.1055991649628,2.805,9.247,4,refined_kmesh,0,无,12,0,
-MoS2_MoSe2_3p91,2D_heterobilayer,True,"abs-window:9.54,9.6",1.0,quality_failed,0.7744,,,16,38,1,3,,,967.19,2961.8836159706116,3.062,11.123,3,default,0,无,,,ERR_QUALITY_FAILED
+Cu_4x4x4_Ni,3D_metal,True,"abs-window:6.975,7.475",1.0,quality_failed,8.5859,30.115778,272.598193,192,137,0,4,5,9,5156.2,11132.10495519638,2.159,23.188,5,recovery_subspace_unfreeze,0,无,12,0,ERR_QUALITY_FAILED
+Al_5x5x5_VAl,3D_metal,True,"abs-window:7.913,8.313",5.0,quality_failed,17.5987,33.020432,105.603217,112,89,14,29,28,14,2778.81,4749.163922071457,1.709,16.194,5,recovery_split_smooth_freeze,0,无,12,0,ERR_QUALITY_FAILED
+MoS2_MoSe2_3p91,2D_heterobilayer,True,"abs-window:9.54,9.6",1.0,quality_failed,0.7744,1.178258,2.818958,16,38,1,3,0,2,967.19,2961.8836159706116,3.062,11.123,3,default,0,无,12,0,ERR_QUALITY_FAILED
 Gr_GB_21p79,2D_grain_boundary,True,"abs-window:7.98,8.78",2.0,passed,2.2821,1.094623,2.927263,40,24,0,0,0,0,836.33,1652.0415840148926,1.975,6.477,7,recovery_nw_esc_3,0,无,12,0,
+aSi_216,3D_amorphous,True,"abs-window:7.28,7.6",2.0,quality_failed,13.0295,2.240971,8.238695,32,108,4,2,0,1,1041.94,10592.553495168686,10.166,32.352,9,polished_winner,0,无,12,0,ERR_QUALITY_FAILED
+SiGe_4x4x4,3D_alloy,True,"abs-window:6.75,7.1",1.0,quality_failed,7.952,8.865922,26.450303,48,30,2,1,0,4,941.92,7030.428333997726,7.464,16.423,9,recovery_k_selective_smooth_freeze,0,无,12,0,ERR_QUALITY_FAILED
