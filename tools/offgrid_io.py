@@ -170,6 +170,7 @@ def load_ao_ref_file(
             "solver_backend": data.get("solver_backend", "precomputed_json"),
             "h_version": data.get("h_version"),
             "ao_dir": data.get("ao_dir"),
+            "defect_subspace_continuity": data.get("defect_subspace_continuity"),
         }
 
     with ref_path.open("r", encoding="utf-8") as fh:
