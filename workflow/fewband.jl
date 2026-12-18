@@ -5529,6 +5529,16 @@ function build(pre_in, out, cli, report, state)
             comp_erfc = cand_auto_erfc[win_idx]
             comp_contract = cand_contract[win_idx]
             cfg_c = deepcopy(cand_cfgs[win_idx])
+            if get(cfg_c, "init_method", "scdm") in ("pdwf", "pdwf_seed")
+                cfg_c["init_method"] = "scdm"
+                for k_pd in ("pdwf_projector_ids", "pdwf_mandatory_frozen_ids", "pdwf_froz_max_eV", "pdwf_pmax", "pdwf_pmin", "warm_start_U_path")
+                    delete!(cfg_c, k_pd)
+                end
+                cfg_c["scdm_frozen"] = true
+                cfg_c["subspace_opt_mode"] = get(cfg, "subspace_opt_mode", "split_joint_manifold")
+                cfg_c["subspace_opt_optimizer"] = get(cfg, "subspace_opt_optimizer", "cg")
+                comp_erfc = true
+            end
             cfg_c["subspace_opt_iters"] = min(Int(get(cfg_c, "subspace_opt_iters", 500)), 500)
             cfg_c["subspace_opt_seconds"] = min(Float64(get(cfg_c, "subspace_opt_seconds", 90.0)), 90.0)
             cfg_c["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_c, "subspace_opt_post_mlwf_seconds", 45.0)), 45.0)
@@ -5541,7 +5551,8 @@ function build(pre_in, out, cli, report, state)
                 (is_soc_trs && isodd(x)) ? (x + 1 < hi ? x + 1 : max(nw_floor, x - 1)) : x
             end
             _is_ok_cand(r) = judge_quality(r, params)[1] == "passed" &&
-                            !(something(get(r, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
+                            !(something(get(r, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN) &&
+                            Float64(something(get(r, "target_rms_meV", Inf), Inf)) <= 0.85 * tol_loop
 
             tried_nws = Set{Int}(Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == comp_mesh])
             trials_log = Dict{String,Any}[]
