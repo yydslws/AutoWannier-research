@@ -3076,6 +3076,7 @@ function build(pre_in, out, cli, report, state)
                         d.H, d.S, zeros(3, 1);
                         n_ao=d.n, spinful=isspinful,
                         electron_count=av.nelec_neutral,
+                        charge=Float64(get(opts, "charge", 0.0)),
                         spin_mode=spin, kweights=[1.0],
                         tol_eV=1e-2, fp32=use_fp32_pre,
                     )
@@ -3085,6 +3086,8 @@ function build(pre_in, out, cli, report, state)
                         report["fermi_energy_source"] = "auto_inertia_atomic_valence"
                         report["atomic_valence_map"] = av.valence_map
                         @info "Resolved true E_F = $(round(ef_auto.ef_eV; digits=4)) eV (phase=$(ef_auto.phase), neutral_nelec=$(av.nelec_neutral))"
+                    else
+                        @warn "Auto E_F bisection failed (status=$(ef_auto.status)): $(ef_auto.message)"
                     end
                 end
             end

@@ -2,7 +2,8 @@ using Test, LinearAlgebra, SparseArrays, JSON, Random
 
 include(joinpath(@__DIR__, "..", "workflow", "inertia.jl"))
 include(joinpath(@__DIR__, "..", "workflow", "atomic_valence.jl"))
-using .AtomicValence
+include(joinpath(@__DIR__, "..", "workflow", "fermi_level.jl"))
+using .AtomicValence, .FermiLevel
 
 function _diag_atom_block(l_list::Vector{Int}, evals_by_l::Dict{Int,Vector{Float64}})
     n = sum(2 * l + 1 for l in l_list)
@@ -149,4 +150,15 @@ end
         release!(sh_r)
         release!(sh_c)
     end
+
+    # 9. determine_fermi_level_inertia with explicit charge=0.0 & fp32=true recovers shifted Ef
+    H_ef = sparse(Diagonal(collect(range(6.0, 10.0; length=16))))
+    S_ef = sparse(1.0 * I, 16, 16)
+    ef_res = determine_fermi_level_inertia(
+        Dict([0,0,0] => H_ef), Dict([0,0,0] => S_ef), zeros(3, 1);
+        n_ao=16, spinful=false, electron_count=16.0, charge=0.0,
+        spin_mode="spinless", kweights=[1.0], tol_eV=1e-2, fp32=true,
+    )
+    @test ef_res.status === :ok
+    @test abs(ef_res.ef_eV - 8.0) < 0.05
 end
