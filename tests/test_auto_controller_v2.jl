@@ -3,9 +3,11 @@ using Test, LinearAlgebra
 const REPO_ROOT = dirname(@__DIR__)
 include(joinpath(REPO_ROOT, "workflow", "ao_window_budget.jl"))
 include(joinpath(REPO_ROOT, "workflow", "diagnostic_router.jl"))
+include(joinpath(REPO_ROOT, "workflow", "fewband_lib.jl"))
 
 using .AOWindowBudget
 using .DiagnosticRouter
+using .FewbandLib: choose_candidate
 
 @testset "AutoController V2: AOWindowBudget & DiagnosticRouter" begin
     @testset "1. AOWindowBudget probe & initial num_band sizing" begin
@@ -297,5 +299,19 @@ using .DiagnosticRouter
             (6.9, 7.4), [true, true, true], (kv, sh) -> kv[1] > 0 ? (sh > 7.1 ? 30 : 10) : (sh > 7.1 ? 20 : 10)
         )
         @test length(res_3d.probe_kpts) == 3
+    end
+
+    @testset "Constrained min-NW choose_candidate" begin
+        cands = [
+            Dict{String,Any}("num_wann" => 12, "target_rms_meV" => 2.5, "unmatched_targets" => 0, "excess_window_states" => 0, "m_min_sv" => 0.8),
+            Dict{String,Any}("num_wann" => 12, "target_rms_meV" => 0.8, "unmatched_targets" => 0, "excess_window_states" => 1, "m_min_sv" => 0.8),
+            Dict{String,Any}("num_wann" => 16, "target_rms_meV" => 1.2, "unmatched_targets" => 0, "excess_window_states" => 0, "m_min_sv" => 0.8),
+            Dict{String,Any}("num_wann" => 64, "target_rms_meV" => 0.3, "unmatched_targets" => 0, "excess_window_states" => 0, "m_min_sv" => 0.8),
+        ]
+        # Under tol_meV=2.0, pick smallest feasible N_W=16 rather than over-resolved N_W=64
+        @test choose_candidate(cands; tol_meV=2.0)["num_wann"] == 16
+        # Without tol_meV (or when no feasible candidate passes), fall back to lowest RMS among clean candidates
+        @test choose_candidate(cands)["num_wann"] == 64
+        @test choose_candidate(cands; tol_meV=0.2)["num_wann"] == 64
     end
 end

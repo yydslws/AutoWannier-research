@@ -1109,9 +1109,11 @@ function continuous_outer_rank(K; sv_min::Float64=0.5)
     return isempty(ranks) ? nothing : minimum(ranks)
 end
 
-"""Pick the best candidate: zero ghost/unmatched states first, then continuous subspace
-(sigma_min(M) >= 0.1), then fewest ghost/unmatched states, then lowest RMS, then smaller nw."""
-function choose_candidate(results)
+"""Pick the best candidate. When `tol_meV` is given and feasible candidates exist
+(zero ghost/unmatched states, continuous subspace, RMS <= tol_meV), minimize `num_wann`
+(breaking ties by lowest RMS). Otherwise rank by fewest defects, subspace continuity,
+lowest RMS, then smaller `num_wann`."""
+function choose_candidate(results; tol_meV=nothing)
     ok = filter(r -> !isnothing(get(r, "target_rms_meV", nothing)), results)
     isempty(ok) && return nothing
     function discont(r)
@@ -1119,6 +1121,11 @@ function choose_candidate(results)
         return (!isnothing(sv) && Float64(sv) < SUBSPACE_DISCONTINUITY_SV_MIN) ? 1 : 0
     end
     bad_count(r) = something(get(r, "unmatched_targets", 0), 0) + ghost_count(r)
+    if !isnothing(tol_meV)
+        tol = Float64(tol_meV)
+        feasible = filter(r -> bad_count(r) == 0 && discont(r) == 0 && Float64(r["target_rms_meV"]) <= tol, ok)
+        isempty(feasible) || return argmin(r -> (Int(r["num_wann"]), Float64(r["target_rms_meV"])), feasible)
+    end
     key(r) = (bad_count(r) > 0 ? 1 : 0,
               discont(r),
               bad_count(r),

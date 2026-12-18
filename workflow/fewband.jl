@@ -5484,7 +5484,8 @@ function build(pre_in, out, cli, report, state)
                                        kmesh_refine_count == 0 && maximum(ed_cur) > max(0.5 * tol_loop, 0.5)),
                     kmesh_refined_once=(kmesh_refine_count > 0 || isnothing(nm_cur)),
                 )
-                global_no_gain_streak = (ran_action && (act in ("refine_anisotropic_kmesh", "expand_num_band", "expand_outer_buffer_and_reinit"))) ? 0 : g_res.new_streak
+                reset_space = ran_action && (act in ("refine_anisotropic_kmesh", "expand_num_band", "expand_outer_buffer_and_reinit"))
+                global_no_gain_streak = reset_space ? 0 : g_res.new_streak
 
                 diag["step_seconds"] = round(dt_iter; digits=2)
                 diag["gain_meV_per_s"] = isfinite(g_res.gain_meV_per_s) ? round(g_res.gain_meV_per_s; digits=5) : nothing
@@ -5494,13 +5495,13 @@ function build(pre_in, out, cli, report, state)
                 diag["ghosts_after"] = gh_g1 == typemax(Int) ? nothing : gh_g1
                 diag["improved"] = improved
                 diag["action_stall_count"] = get(action_stall_counts, fam, 0)
-                if g_res.force_kmesh_first && !passed
+                if !reset_space && g_res.force_kmesh_first && !passed
                     diag["forced_kmesh_escape"] = true
                     push!(exhausted_actions, "disentangle")
                     push!(exhausted_actions, "escalate_nw")
                     push!(exhausted_actions, "expand_num_band")
                     push!(exhausted_actions, "polish_opt")
-                elseif g_res.should_stop && !passed
+                elseif !reset_space && g_res.should_stop && !passed
                     diag["global_early_stop"] = true
                     push!(diagnostic_trace, diag)
                     break
@@ -5512,6 +5513,87 @@ function build(pre_in, out, cli, report, state)
         report["refine_seeds"] = [Dict("phase" => results[i]["phase"], "num_wann" => results[i]["num_wann"],
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
         report["diagnostic_trace"] = diagnostic_trace
+
+        # V5 precision-constrained downward N_W compression (reuses winner's AO & overlap data; zero AO re-solve)
+        function _step_nw_compress!()
+            win_c = choose_candidate(results; tol_meV=tol_loop)
+            isnothing(win_c) && return
+            nw_floor = (is_soc_trs && isodd(nf)) ? nf + 1 : nf
+            nw_hi = Int(win_c["num_wann"])
+            rms_hi = Float64(something(get(win_c, "target_rms_meV", Inf), Inf))
+            (nw_hi >= max(nw_floor + 6, 16) && isfinite(rms_hi) && rms_hi <= 0.80 * tol_loop) || return
+
+            win_idx = something(findfirst(r -> r === win_c, results), 1)
+            comp_mesh = cand_meshes[win_idx]
+            comp_data = cand_datas[win_idx]
+            comp_erfc = cand_auto_erfc[win_idx]
+            comp_contract = cand_contract[win_idx]
+            cfg_c = deepcopy(cand_cfgs[win_idx])
+            cfg_c["subspace_opt_iters"] = min(Int(get(cfg_c, "subspace_opt_iters", 500)), 500)
+            cfg_c["subspace_opt_seconds"] = min(Float64(get(cfg_c, "subspace_opt_seconds", 90.0)), 90.0)
+            cfg_c["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_c, "subspace_opt_post_mlwf_seconds", 45.0)), 45.0)
+            if get(cfg_c, "use_MLWF", false)
+                cfg_c["mlwf_seconds"] = min(Float64(get(cfg_c, "mlwf_seconds", 60.0)), 60.0)
+            end
+
+            _adj_nw(w, hi) = begin
+                x = clamp(round(Int, w), nw_floor, hi - 1)
+                (is_soc_trs && isodd(x)) ? (x + 1 < hi ? x + 1 : max(nw_floor, x - 1)) : x
+            end
+            _is_ok_cand(r) = judge_quality(r, params)[1] == "passed" &&
+                            !(something(get(r, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
+
+            tried_nws = Set{Int}(Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == comp_mesh])
+            trials_log = Dict{String,Any}[]
+            t_comp0 = time()
+            init_nw = nw_hi
+            while length(trials_log) < 5 && (time() - t_comp0 < 240.0) && nw_hi > nw_floor
+                nw_try = _adj_nw(floor(Int, 0.75 * nw_hi), nw_hi)
+                (nw_try >= nw_hi || (nw_try in tried_nws)) && break
+                push!(tried_nws, nw_try)
+                n_prev = length(results)
+                _run_phase!("compress_nw_$(nw_try)", cfg_c, comp_data, Int[nw_try], comp_mesh, points, ref;
+                            auto_erfc=comp_erfc, val_source=init_val_source, contracted=comp_contract)
+                length(results) > n_prev || break
+                tr = results[end]
+                ok_t = _is_ok_cand(tr)
+                push!(trials_log, Dict{String,Any}(
+                    "num_wann" => nw_try, "feasible" => ok_t,
+                    "rms_meV" => get(tr, "target_rms_meV", nothing),
+                ))
+                if ok_t
+                    nw_hi = nw_try
+                else
+                    nw_lo = nw_try
+                    nw_mid_raw = div(nw_lo + nw_hi, 2)
+                    nw_mid = (is_soc_trs && isodd(nw_mid_raw)) ? (nw_mid_raw + 1 < nw_hi ? nw_mid_raw + 1 : nw_mid_raw - 1) : nw_mid_raw
+                    if nw_lo < nw_mid < nw_hi && !(nw_mid in tried_nws) && length(trials_log) < 5 && (time() - t_comp0 < 240.0)
+                        push!(tried_nws, nw_mid)
+                        n_prev_m = length(results)
+                        _run_phase!("compress_nw_$(nw_mid)", cfg_c, comp_data, Int[nw_mid], comp_mesh, points, ref;
+                                    auto_erfc=comp_erfc, val_source=init_val_source, contracted=comp_contract)
+                        if length(results) > n_prev_m
+                            tr_m = results[end]
+                            ok_m = _is_ok_cand(tr_m)
+                            push!(trials_log, Dict{String,Any}(
+                                "num_wann" => nw_mid, "feasible" => ok_m, "midpoint" => true,
+                                "rms_meV" => get(tr_m, "target_rms_meV", nothing),
+                            ))
+                            ok_m && (nw_hi = nw_mid)
+                        end
+                    end
+                    break
+                end
+            end
+            !isempty(trials_log) && (report["nw_compression"] = Dict{String,Any}(
+                "initial_nw" => init_nw, "final_nw" => nw_hi,
+                "elapsed_s" => round(time() - t_comp0; digits=2), "trials" => trials_log,
+            ))
+        end
+
+        if passed && auto_esc && !haskey(opts, "num_wann") && !haskey(opts, "num_wann_candidates")
+            _step_nw_compress!()
+        end
 
         # Optional --reference-dft <dir>: separate input H vs DFT error (constant-shift aligned + band gap diff)
         if hasproperty(cli, :reference_dft) && !isnothing(cli.reference_dft)
@@ -5535,7 +5617,7 @@ function build(pre_in, out, cli, report, state)
             end
         end
 
-        chosen = choose_candidate(results)
+        chosen = choose_candidate(results; tol_meV=tol_loop)
         isnothing(chosen) && (chosen = first(results))
         chosen_idx = something(findfirst(r -> r === chosen, results), 1)
         src = cand_dirs[chosen_idx]
