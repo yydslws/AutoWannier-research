@@ -148,9 +148,13 @@ exit $RC
 
 def _parse_pbs_log(log_p: Path) -> dict[str, Any]:
     info: dict[str, Any] = {"max_rss_gb": None, "fewband_rc": None, "error_tail": None}
-    if not log_p.is_file():
+    try:
+        if not log_p.is_file():
+            return info
+        txt = log_p.read_text(encoding="utf-8", errors="replace")
+    except PermissionError:
+        info["error_tail"] = "log_unreadable_other_account"
         return info
-    txt = log_p.read_text(encoding="utf-8", errors="replace")
     if m := re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", txt):
         info["max_rss_gb"] = round(int(m.group(1)) / (1024.0 * 1024.0), 3)
     if m := re.search(r"FEWBAND_RC=(-?\d+)", txt):
@@ -225,7 +229,11 @@ def summarize_exp_b(
         t_ratio = (float(el_s) / float(exp_a["build_time_s"])) if (el_s is not None and exp_a["build_time_s"] > 0) else None
         rss_b = rep.get("peak_julia_rss_bytes")
         peak_gb = log_i["max_rss_gb"] if log_i["max_rss_gb"] is not None else (round(float(rss_b) / (1024.0 ** 3), 3) if rss_b else None)
-        m_cnt = rep.get("manual_solver_parameter_count")
+        if "manual_solver_parameters" in rep:
+            m_cnt = len([k for k in (rep.get("manual_solver_parameters") or []) if k != "tolerance_meV"])
+        else:
+            m_cnt = rep.get("manual_solver_parameter_count")
+        manual_intervene = "无" if m_cnt in (None, 0) else f"异常({m_cnt}参数)"
         status = rep.get("status") or ("failed" if log_i["fewband_rc"] not in (None, 0) else "running_or_incomplete")
 
         fail_msg = ""
@@ -250,7 +258,7 @@ def summarize_exp_b(
             "peak_mem_gb": peak_gb, "auto_kmesh": rep.get("kmesh") or (rep.get("parameters") or {}).get("kmesh"),
             "chosen_phase": ctrl.get("chosen_phase"), "phases_run": phases, "auto_recovery_count": rec_cnt,
             "manual_solver_parameter_count": m_cnt,
-            "manual_intervention": "无" if m_cnt in (None, 0) else f"异常({m_cnt}参数)",
+            "manual_intervention": manual_intervene,
             "n_offgrid_k": k_aud.get("n_offgrid_k"), "n_excluded_selection": k_aud.get("n_excluded_selection"),
             "failure_reason": fail_msg,
         })
@@ -317,20 +325,16 @@ def format_markdown_report(summary: dict[str, Any]) -> str:
 
 
 def write_csv_report(summary: dict[str, Any], out_csv: Path) -> None:
-    cols = [
-        "system", "category", "pilot", "exp_b_target", "exp_b_tolerance_meV", "status",
-        "exp_a_rms_meV", "auto_rms_meV", "auto_max_meV", "exp_a_nw", "auto_nw",
-        "exp_a_sp", "exp_a_ms", "auto_sp", "auto_ms", "exp_a_time_s", "auto_time_s",
-        "time_ratio", "peak_mem_gb", "auto_recovery_count", "chosen_phase",
-        "manual_solver_parameter_count", "manual_intervention", "n_offgrid_k",
-        "n_excluded_selection", "failure_reason",
-    ]
+    cols = ("system", "category", "pilot", "exp_b_target", "exp_b_tolerance_meV", "status",
+            "exp_a_rms_meV", "auto_rms_meV", "auto_max_meV", "exp_a_nw", "auto_nw", "exp_a_sp",
+            "exp_a_ms", "auto_sp", "auto_ms", "exp_a_time_s", "auto_time_s", "time_ratio",
+            "peak_mem_gb", "auto_recovery_count", "chosen_phase", "manual_solver_parameter_count",
+            "manual_intervention", "n_offgrid_k", "n_excluded_selection", "failure_reason")
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     with out_csv.open("w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
         w.writeheader()
-        for r in summary["results"]:
-            w.writerow({k: r.get(k) for k in cols})
+        w.writerows({k: r.get(k) for k in cols} for r in summary["results"])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -338,14 +342,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     ap.add_argument("--run-root", type=Path, required=True)
     ap.add_argument("--pilot", action="store_true")
-    ap.add_argument("--systems", type=str, default="")
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--generate-pbs", action="store_true")
-    ap.add_argument("--submit-pbs", action="store_true")
-    ap.add_argument("--summarize", action="store_true")
-    ap.add_argument("--exp-c-root", type=Path, default=None)
-    ap.add_argument("--out-md", type=Path, default=None)
-    ap.add_argument("--out-csv", type=Path, default=None)
+    ap.add_argument("--systems", default="")
+    for f in ("--dry-run", "--generate-pbs", "--submit-pbs", "--summarize"):
+        ap.add_argument(f, action="store_true")
+    for f in ("--exp-c-root", "--out-md", "--out-csv"):
+        ap.add_argument(f, type=Path, default=None)
     ap.add_argument("--queue", default="cmt")
     ap.add_argument("--ncpus", type=int, default=24)
     ap.add_argument("--walltime", default="04:00:00")

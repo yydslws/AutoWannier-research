@@ -88,7 +88,8 @@ class ExperimentBAutomationTests(unittest.TestCase):
                     "model_dimension": 40,
                     "elapsed_seconds": e0["exp_a"]["build_time_s"] * 0.5,
                     "kmesh": [6, 6, 1],
-                    "manual_solver_parameter_count": 0,
+                    "manual_solver_parameters": ["tolerance_meV"],
+                    "manual_solver_parameter_count": 1,
                     "controller": {
                         "chosen_phase": "recovery_pdwf",
                         "phases_run": ["default", "recovery_pdwf"],
@@ -129,6 +130,18 @@ class ExperimentBAutomationTests(unittest.TestCase):
             self.assertEqual(r1["status"], "failed")
             self.assertIn("OutOfMemoryError", r1["failure_reason"])
             self.assertAlmostEqual(r1["peak_mem_gb"], 8.0, places=2)
+
+            orig_read = Path.read_text
+            try:
+                def _deny(p, *a, **kw):
+                    if p.name == "TBG148.log":
+                        raise PermissionError("0600 log owned by other user")
+                    return orig_read(p, *a, **kw)
+                Path.read_text = _deny
+                lp = self.runner._parse_pbs_log(root / "pbs" / "TBG148.log")
+                self.assertEqual(lp["error_tail"], "log_unreadable_other_account")
+            finally:
+                Path.read_text = orig_read
 
             md = self.runner.format_markdown_report(summary)
             self.assertIn("| TBG76 | 2.095 | 1.250 | 40 | 40 | 0.50 | 1 | 无 |", md)

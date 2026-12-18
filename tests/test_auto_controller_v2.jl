@@ -1,0 +1,134 @@
+using Test, LinearAlgebra
+
+const REPO_ROOT = dirname(@__DIR__)
+include(joinpath(REPO_ROOT, "workflow", "ao_window_budget.jl"))
+include(joinpath(REPO_ROOT, "workflow", "diagnostic_router.jl"))
+
+using .AOWindowBudget
+using .DiagnosticRouter
+
+@testset "AutoController V2: AOWindowBudget & DiagnosticRouter" begin
+    @testset "1. AOWindowBudget probe & initial num_band sizing" begin
+        # Mock inertia: Gamma has 40 states in [wlo, whi], BZ corner has shifted 12 -> n_span=48, nf=40
+        p = probe_window_state_counts(
+            (7.9, 8.3), [true, true, true],
+            (kv, sh) -> begin
+                is_g = all(abs.(kv) .< 1e-8)
+                if sh < 8.0
+                    return is_g ? 100 : 108
+                else
+                    return is_g ? 140 : 148
+                end
+            end;
+            hex_plane=false,
+        )
+        @test p.nf_est == 40
+        @test p.n_span_est == 48
+        @test length(p.probe_kpts) == 2
+
+        # Primitive dense cell keeps full n_ao
+        @test recommend_initial_num_band(24, 4, 4; is_dense=true, lu_mem_gb=0.01, ram_budget_gb=64.0, nk=216) == 24
+
+        # Dense supercell (TBG76/TBG148 scale) trims bloat <= 256 instead of keeping 528/1014
+        nb_tbg76 = recommend_initial_num_band(988, 0, 0; is_dense=true, lu_mem_gb=0.1, ram_budget_gb=64.0, nk=36, nf_hint=4)
+        @test 96 <= nb_tbg76 <= 256
+        nb_tbg148 = recommend_initial_num_band(1924, 0, 0; is_dense=true, lu_mem_gb=0.2, ram_budget_gb=64.0, nk=9, nf_hint=4)
+        @test 96 <= nb_tbg148 <= 256
+
+        # Metallic Al5-like sparse cell lifts num_band well above nf_est=58 / n_span_est=68
+        nb_al5 = recommend_initial_num_band(6487, 58, 68; is_dense=false, lu_mem_gb=0.5, ram_budget_gb=88.0, nk=8, is_3d_periodic=true)
+        @test nb_al5 >= 140
+
+        # Narrow isolated defect Si_4x4x4_VSi stays compact
+        nb_si = recommend_initial_num_band(6643, 3, 3; is_dense=false, lu_mem_gb=0.4, ram_budget_gb=88.0, nk=8, is_3d_periodic=true)
+        @test 48 <= nb_si <= 96
+
+        # Closed-loop bracketing expansion
+        @test next_bracket_num_band(48, 6487; ram_budget_gb=88.0, nk=8) >= 80
+        @test isnothing(next_bracket_num_band(384, 6487; ram_budget_gb=88.0, nk=8))
+    end
+
+    @testset "2. DiagnosticRouter anisotropic H(R) edge & k-mesh refinement" begin
+        cells = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (2, 0, 0), (0, 2, 0)]
+        # Axis 1 already decayed at |R_1| >= 1 (0.1 meV); axis 2 still strong (8.5 meV)
+        blks = [
+            fill(ComplexF64(1.0), 2, 2),
+            fill(ComplexF64(0.0001), 2, 2),
+            fill(ComplexF64(0.0085), 2, 2),
+            fill(ComplexF64(0.00005), 2, 2),
+            fill(ComplexF64(0.0020), 2, 2),
+        ]
+        ed = axis_hr_edge_meV(cells, blks, [2, 2, 1], [true, true, false])
+        @test ed[1] < 0.5
+        @test ed[2] > 5.0
+        @test ed[3] == 0.0
+
+        B_rect = diagm([0.2, 0.2, 0.1])
+        m_aniso = propose_anisotropic_kmesh([2, 2, 1], [true, true, false], B_rect, ed, 1.0; is_dense=false, lu_mem_gb=0.2, ram_budget_gb=88.0)
+        @test m_aniso == [2, 4, 1]  # refines ONLY axis 2!
+
+        # File reader round-trip via wannier90_hr.dat
+        mktempdir() do tmp
+            hp = joinpath(tmp, "wannier90_hr.dat")
+            open(hp, "w") do io
+                println(io, "test header")
+                println(io, "1")
+                println(io, "2")
+                println(io, "1 1")
+                println(io, "0 0 0 1 1 0.5 0.0")
+                println(io, "0 1 0 1 1 0.004 0.0")
+            end
+            ed_f = axis_hr_edge_meV(hp, nothing, [2, 2, 1], [true, true, false])
+            @test ed_f ≈ [0.0, 4.0, 0.0]
+        end
+
+        # 3D [2,2,2] -> [4,4,4] when force_all_active=true and edge signal absent; hex [3,3,1] -> [6,6,1]
+        @test propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [0.0, 0.0, 0.0], 1.0;
+                                        is_dense=false, lu_mem_gb=0.4, ram_budget_gb=88.0, force_all_active=true) == [4, 4, 4]
+        B_hex = [1.0 -0.5 0.0; 0.0 sqrt(3)/2 0.0; 0.0 0.0 1.0]
+        @test propose_anisotropic_kmesh([3, 3, 1], [true, true, false], B_hex, [3.0, 3.0, 0.0], 2.0;
+                                        is_dense=false, lu_mem_gb=0.2, ram_budget_gb=88.0) == [6, 6, 1]
+
+        # Memory budget guard refuses 3D refinement when LU approaches budget
+        @test isnothing(propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
+                                                  is_dense=false, lu_mem_gb=40.0, ram_budget_gb=88.0))
+    end
+
+    @testset "3. Monotonic N_W escalation & orthogonal error attribution" begin
+        esc = propose_nw_escalation([8, 12, 16], 4, 4, 128; is_metal=false, spinful=false, max_steps=3)
+        @test !isempty(esc.candidates)
+        @test all(>(16), esc.candidates)
+        @test maximum(esc.candidates) <= floor(Int, 0.85 * 128)
+        @test !esc.needs_nb_expand
+
+        # Saturated inside nb=48 triggers outer nb expansion signal
+        esc_sat = propose_nw_escalation([38], 19, 24, 48; is_metal=true, spinful=false)
+        @test esc_sat.needs_nb_expand
+
+        # Disentanglement failure: ghosts > 2 or m_min_sv < 0.10 NEVER recommends kmesh refinement
+        d_dis = diagnose_failure(
+            Dict("target_rms_meV" => 51.0, "spurious_count" => 35, "missing_count" => 5, "num_wann" => 38, "m_min_sv" => 0.0);
+            tol_meV=1.0, nf=19, n_span=24, nb=48, nw_saturated=true,
+            axis_edge_meV=[8.0, 8.0, 8.0], next_mesh=[6, 6, 6], can_expand_nb=true, converged_opt=true,
+        )
+        @test d_dis["diagnosis"] == "disentanglement_failure"
+        @test d_dis["recommended_action"] != "refine_anisotropic_kmesh"
+
+        # Clean smooth subspace + large real-space boundary -> kmesh aliasing
+        d_km = diagnose_failure(
+            Dict("target_rms_meV" => 12.3, "spurious_count" => 0, "missing_count" => 0, "num_wann" => 5, "m_min_sv" => 0.50);
+            tol_meV=1.0, nf=3, n_span=3, nb=48, nw_saturated=false,
+            axis_edge_meV=[6.2, 6.2, 6.2], next_mesh=[4, 4, 4], can_expand_nb=true, converged_opt=true,
+        )
+        @test d_km["diagnosis"] == "kmesh_aliasing"
+        @test d_km["recommended_action"] == "refine_anisotropic_kmesh"
+
+        # Clean smooth subspace + small real-space boundary + unsaturated N_W -> capacity insufficient
+        d_cap = diagnose_failure(
+            Dict("target_rms_meV" => 14.0, "spurious_count" => 0, "missing_count" => 0, "num_wann" => 8, "m_min_sv" => 0.60);
+            tol_meV=2.0, nf=4, n_span=4, nb=64, nw_saturated=false,
+            axis_edge_meV=[0.2, 0.2, 0.0], next_mesh=[6, 6, 1], can_expand_nb=true, converged_opt=true,
+        )
+        @test d_cap["diagnosis"] == "capacity_insufficient"
+    end
+end
