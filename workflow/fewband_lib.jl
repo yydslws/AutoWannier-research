@@ -773,36 +773,55 @@ function high_symmetry_kpath(B::AbstractMatrix{<:Real}, periodic_axes; n_ao::Int
     end
 
     n_segs = length(nodes) - 1
-    seg_counts = if !isnothing(points_per_segment)
-        fill(max(Int(points_per_segment), 2), n_segs)
-    elseif n_ao > 2000
-        # Large sparse supercells: compact high-symmetry k-path preserving all vertices + midpoints
-        n_segs == 3 ? [3, 2, 3] : fill(2, n_segs)
-    elseif n_ao > 256
-        fill(8, n_segs)
-    else
-        ndim == 1 ? [40] : (ndim == 2 ? fill(24, n_segs) : fill(16, n_segs))
-    end
-
     kpoints = Vector{Vector{Float64}}()
     s_dist = Float64[]
     tick_positions = Float64[0.0]
     tick_labels = String[nodes[1][1]]
     s_acc = 0.0
-    for si in 1:n_segs
-        k0 = nodes[si][2]
-        k1 = nodes[si + 1][2]
-        ns = seg_counts[si]
-        dk_cart = _norm(Bmat * (k1 - k0))
-        last_j = (si == n_segs) ? ns : (ns - 1)
-        for j in 0:last_j
-            t = j / ns
-            push!(kpoints, (1.0 - t) .* k0 .+ t .* k1)
-            push!(s_dist, s_acc + t * dk_cart)
+    if isnothing(points_per_segment) && n_ao > 1000
+        # Large supercells: compact high-symmetry path with irrational/coprime interior fractions
+        # so selection points stay disjoint from refined [4,4,*], [6,6,*], [9,9,*], [12,12,*] meshes.
+        t_grid = n_segs == 3 ? (0.0, 0.37, 0.71) : (n_segs > 3 ? (0.0, 0.41) : (0.0, 0.23, 0.47, 0.73))
+        for si in 1:n_segs
+            k0 = nodes[si][2]
+            k1 = nodes[si + 1][2]
+            dk_cart = _norm(Bmat * (k1 - k0))
+            for t in t_grid
+                push!(kpoints, (1.0 - t) .* k0 .+ t .* k1)
+                push!(s_dist, s_acc + t * dk_cart)
+            end
+            if si == n_segs
+                push!(kpoints, copy(k1))
+                push!(s_dist, s_acc + dk_cart)
+            end
+            s_acc += dk_cart
+            push!(tick_positions, s_acc)
+            push!(tick_labels, nodes[si + 1][1])
         end
-        s_acc += dk_cart
-        push!(tick_positions, s_acc)
-        push!(tick_labels, nodes[si + 1][1])
+    else
+        seg_counts = if !isnothing(points_per_segment)
+            fill(max(Int(points_per_segment), 2), n_segs)
+        elseif n_ao > 256
+            fill(8, n_segs)
+        else
+            ndim == 1 ? [40] : (ndim == 2 ? fill(24, n_segs) : fill(16, n_segs))
+        end
+
+        for si in 1:n_segs
+            k0 = nodes[si][2]
+            k1 = nodes[si + 1][2]
+            ns = seg_counts[si]
+            dk_cart = _norm(Bmat * (k1 - k0))
+            last_j = (si == n_segs) ? ns : (ns - 1)
+            for j in 0:last_j
+                t = j / ns
+                push!(kpoints, (1.0 - t) .* k0 .+ t .* k1)
+                push!(s_dist, s_acc + t * dk_cart)
+            end
+            s_acc += dk_cart
+            push!(tick_positions, s_acc)
+            push!(tick_labels, nodes[si + 1][1])
+        end
     end
     return (; kpoints, s_dist, tick_positions, tick_labels, path_name)
 end

@@ -293,7 +293,9 @@ function diagnose_failure(
     progressed = !isfinite(prev_rms) || action_made_progress(prev_rms, prev_missing, prev_ghosts, rms, ms, gh, tol)
 
     diag, act, fam = if gh > 2 || m_min < 0.10
-        if avail("disentangle")
+        if gh == 0 && ms == 0 && coarse_mesh && !isnothing(next_mesh) && max_edge > max(20.0 * tol, 20.0) && avail("refine_kmesh")
+            ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
+        elseif avail("disentangle")
             ("disentanglement_failure", "switch_disentanglement_or_smooth_freeze", "disentangle")
         elseif !isnothing(next_mesh) && max_edge > edge_thr && avail("refine_kmesh")
             ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")

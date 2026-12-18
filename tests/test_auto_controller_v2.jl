@@ -215,5 +215,25 @@ using .DiagnosticRouter
         )
         @test d_ghost_kmesh["diagnosis"] == "kmesh_aliasing"
         @test d_ghost_kmesh["recommended_action"] == "refine_anisotropic_kmesh"
+
+        # Coarse mesh + 0/0 + huge boundary edge -> prioritize kmesh over disentangle even if m_min_sv is low;
+        # whereas fine mesh (!coarse_mesh) still tries disentanglement first.
+        d_coarse_edge = diagnose_failure(
+            Dict("target_rms_meV" => 5.2, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 24, "m_min_sv" => 0.06);
+            tol_meV=2.0, nf=5, n_span=5, nb=128, nw_saturated=false, ao_bracket_ok=true,
+            axis_edge_meV=[500.0, 500.0, 0.0], next_mesh=[6, 6, 1], can_expand_nb=true, converged_opt=true,
+            coarse_mesh=true,
+        )
+        @test d_coarse_edge["diagnosis"] == "kmesh_aliasing"
+        @test d_coarse_edge["recommended_action"] == "refine_anisotropic_kmesh"
+
+        d_fine_low_sv = diagnose_failure(
+            Dict("target_rms_meV" => 5.2, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 24, "m_min_sv" => 0.06);
+            tol_meV=2.0, nf=5, n_span=5, nb=128, nw_saturated=false, ao_bracket_ok=true,
+            axis_edge_meV=[500.0, 500.0, 0.0], next_mesh=[9, 9, 1], can_expand_nb=true, converged_opt=true,
+            coarse_mesh=false,
+        )
+        @test d_fine_low_sv["diagnosis"] == "disentanglement_failure"
+        @test d_fine_low_sv["recommended_action"] == "switch_disentanglement_or_smooth_freeze"
     end
 end

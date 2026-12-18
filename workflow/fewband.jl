@@ -5215,7 +5215,7 @@ function build(pre_in, out, cli, report, state)
                     ao_bracket_ok=ao_ok_cur,
                     prev_rms=prev_best_rms, prev_missing=prev_best_ms, prev_ghosts=prev_best_gh,
                     action_stall_counts=action_stall_counts, exhausted_actions=exhausted_actions,
-                    coarse_mesh=(prod(diag_mesh) <= 4),
+                    coarse_mesh=any(i -> p_axes_ref[i] && diag_mesh[i] <= 3, 1:3),
                 )
                 act = String(diag["recommended_action"])
                 fam = String(get(diag, "action_family", "stop"))
