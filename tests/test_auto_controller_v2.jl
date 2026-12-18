@@ -314,4 +314,9 @@ using .FewbandLib: choose_candidate
         @test choose_candidate(cands)["num_wann"] == 64
         @test choose_candidate(cands; tol_meV=0.2)["num_wann"] == 64
     end
+
+    @testset "2D vs 3D periodic_axes flag" begin
+        @test count(Bool, [true, true, false]) == 2
+        @test count(Bool, [true, true, true]) == 3
+    end
 end

@@ -919,12 +919,28 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 if !dense && trs && job._nf_is_trim_k(k)
                     H_r = job.bloch_sparse_real(d.H, k)
                     S_r = job.bloch_sparse_real(d.S, k)
-                    job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool,
-                                   inertia_out=inertia_ref, peak_lu_out=lu_peak_ref)
+                    if use_fp32 && nb <= d.n - 2
+                        e_mp, c_mp, _ = job.near_fermi_mixed_precision(
+                            H_r, S_r, solve_ef, nb;
+                            mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=true,
+                        )
+                        (e_mp, c_mp)
+                    else
+                        job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool,
+                                       inertia_out=inertia_ref, peak_lu_out=lu_peak_ref)
+                    end
                 else
                     H, S = get_hs()
-                    job.near_fermi(H, S, solve_ef, nb; dense=dense, sym_pool=sym_pool,
-                                   inertia_out=inertia_ref, peak_lu_out=lu_peak_ref)
+                    if !dense && use_fp32 && nb <= d.n - 2
+                        e_mp, c_mp, _ = job.near_fermi_mixed_precision(
+                            H, S, solve_ef, nb;
+                            mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=true,
+                        )
+                        (e_mp, c_mp)
+                    else
+                        job.near_fermi(H, S, solve_ef, nb; dense=dense, sym_pool=sym_pool,
+                                       inertia_out=inertia_ref, peak_lu_out=lu_peak_ref)
+                    end
                 end
             end
             if inertia_ref[] >= 0 && !isnothing(directory)
@@ -1079,6 +1095,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                     bloch_fn=job.bloch_sparse,
                     cached_inertia_fn=(solve_k, k, e_val) -> job.cached_inertia(solve_k, directory, k, e_val; trs=trs),
                     store_inertia_fn=(k, e_val, val) -> isnothing(directory) ? nothing : job.cached_inertia(() -> val, directory, k, e_val; trs=trs),
+                    fp32=use_fp32,
                 )
             end
             for idx in eachindex(points)
@@ -2421,7 +2438,7 @@ function _resolve_solver_precision(cli, opts::AbstractDict, backend::AbstractStr
     )
     avail_gb = max(1.0, Float64(Sys.free_memory()) / (1024.0^3))
     thr_env = strip(get(ENV, "AW_AUTO_RAM_RELIEF_THRESHOLD_GB", ""))
-    thr_gb = !isempty(thr_env) ? something(tryparse(Float64, thr_env), 0.40 * avail_gb) : 0.40 * min(ram_budget_gb, avail_gb)
+    thr_gb = !isempty(thr_env) ? something(tryparse(Float64, thr_env), 0.15 * avail_gb) : 0.15 * min(ram_budget_gb, avail_gb)
 
     eff = if backend != "sparse_interior"
         :fp64
@@ -3000,6 +3017,19 @@ function _run_incremental_build!(pre::AbstractString, out::AbstractString, cli, 
     return true
 end
 
+function _safe_rm(path::AbstractString)
+    isempty(path) && return nothing
+    for attempt in 1:2
+        try
+            rm(path; recursive=true, force=true)
+            return nothing
+        catch err
+            attempt == 1 ? sleep(0.2) : @warn "Failed to clean up temporary path $(path): $(sprint(showerror, err))"
+        end
+    end
+    return nothing
+end
+
 function build(pre_in, out, cli, report, state)
     start = time()
     pre = pre_in
@@ -3205,7 +3235,7 @@ function build(pre_in, out, cli, report, state)
         k_worker_cap = PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads())
         pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
         gamma_disp_meV = nothing
-        if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= 0.35 * ram_budget_gb
+        if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= 0.15 * ram_budget_gb
             try
                 hex_p = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
                 per_idx = [ax for ax in 1:3 if Bool(p_axes_phys[ax])]
@@ -3854,7 +3884,7 @@ function build(pre_in, out, cli, report, state)
         _vbm_m3d = maximum((e -> any(<(ef), e) ? maximum(filter(<(ef), e)) : -Inf).(data.E))
         _cbm_m3d = minimum((e -> any(>=(ef), e) ? minimum(filter(>=(ef), e)) : Inf).(data.E))
         _gap_m3d = (isfinite(_vbm_m3d) && isfinite(_cbm_m3d)) ? max(0.0, _cbm_m3d - _vbm_m3d) : 0.0
-        is_3d_entangled_metal = (!is_dense_cell && length(p_axes_m3d) == 3 && _gap_m3d < 0.05)
+        is_3d_entangled_metal = (!is_dense_cell && count(Bool, p_axes_m3d) == 3 && _gap_m3d < 0.05)
         if is_3d_entangled_metal && prod(mesh) <= 27
             m3d_warn = "3D gapless entangled metallic supercell (n_ao=$(d.n)) using coarse kmesh=$(mesh): steep folded s/p/d bands typically require kmesh >= [4,4,4] and expanded Wannier capacity (>= 48 W) for meV-level interpolation."
             @warn m3d_warn
@@ -4142,7 +4172,7 @@ function build(pre_in, out, cli, report, state)
                         end
                         report["kmesh_bvk_refinement"] = bvk_info
                     finally
-                        rm(stage_ref; recursive=true, force=true)
+                        _safe_rm(stage_ref)
                     end
                 end
             end
@@ -5856,9 +5886,9 @@ function build(pre_in, out, cli, report, state)
         return report
     finally
         scdm_entanglement.clear_cache!()
-        isnothing(dock_tmp) || rm(dock_tmp; recursive=true, force=true)
+        isnothing(dock_tmp) || _safe_rm(dock_tmp)
         if !isnothing(ephemeral_cache_dir) && !keep_ephemeral_cache
-            rm(ephemeral_cache_dir; recursive=true, force=true)
+            _safe_rm(ephemeral_cache_dir)
         end
     end
 end
@@ -6000,7 +6030,7 @@ function _run_collinear_dual_spin(cli)
         return rc_total
     finally
         scdm_entanglement.clear_cache!()
-        rm(stage; recursive=true, force=true)
+        _safe_rm(stage)
     end
 end
 
@@ -6059,7 +6089,7 @@ function main(args)
         end
         return rc
     finally
-        rm(stage; recursive=true, force=true)
+        _safe_rm(stage)
     end
 end
 
