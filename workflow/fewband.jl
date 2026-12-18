@@ -3905,7 +3905,7 @@ function build(pre_in, out, cli, report, state)
                     end
                 end
             end
-            function _finalize_lcao_loop!(dest_dir::String, cfg_base::Dict{String,Any}, lres, mesh_cur::Vector{Int})
+            function _finalize_lcao_loop!(dest_dir::String, cfg_base::Dict{String,Any}, lres, mesh_cur::Vector{Int}, tgt_ids_cur)
                 wb = lres.best
                 du = lres.data_used
                 wc = _restore_full_budget!(deepcopy(wb.cfg), opts)
@@ -3918,12 +3918,12 @@ function build(pre_in, out, cli, report, state)
                 lw = Matrix{Float64}(2π * inv(Matrix{Float64}(d.B))')
                 ipf = Float64(get(lres.shell_summary, "ipr_fraction", 1.0))
                 fg = UnsupervisedGate.evaluate_gate(Uw, du, mesh_cur, lw, win, ef;
-                                                    periodic_axes=p_axes_loop, target_local_ids=tgt_local_loop,
+                                                    periodic_axes=p_axes_loop, target_local_ids=tgt_ids_cur,
                                                     ipr_fraction=ipf, tol_eV=Float64(params["tolerance_meV"]) / 1000.0)
                 return wb, du, wc, ws, Uw, lw, fg
             end
             mesh_final = Int.(mesh)
-            win_best, data, win_cfg, win_stats, U_win, lat_win, final_gate = _finalize_lcao_loop!(out, cfg, loop_res, mesh_final)
+            win_best, data, win_cfg, win_stats, U_win, lat_win, final_gate = _finalize_lcao_loop!(out, cfg, loop_res, mesh_final, tgt_local_loop)
             eta_bvk_cur = Float64(get(get(final_gate, "spread", Dict()), "eta_bvk", 0.0))
             if !haskey(opts, "kmesh") && !final_gate["passed"] && eta_bvk_cur > 0.25
                 r_rms_bvk = sqrt(max(Float64(get(final_gate["spread"], "omega_per_w", 0.0)), 0.0))
@@ -3953,15 +3953,31 @@ function build(pre_in, out, cli, report, state)
                         cfg_ref["eigen_cache_dir"] = directory
                     end
                     data_ref = job.prepare(cfg_ref, d.H, d.S, d.B, d.pos, pre)
+                    tgt_local_ref = if !isnothing(win)
+                        nothing
+                    elseif haskey(report, "bands")
+                        offs_ref = try
+                            _lcao_global_offsets(data_ref)
+                        catch
+                            nothing
+                        end
+                        if !isnothing(offs_ref) && length(offs_ref) == length(data_ref.E)
+                            [[b - offs_ref[ik] for b in Int.(report["bands"]) if 1 <= b - offs_ref[ik] <= length(data_ref.E[ik])] for ik in eachindex(data_ref.E)]
+                        else
+                            nothing
+                        end
+                    else
+                        nothing
+                    end
                     loop_ref = PDWFAutoLoop.run_inmemory_search!(
-                        pre, d, cfg_ref, data_ref, mesh_next, ef, win, tgt_local_loop, opts;
+                        pre, d, cfg_ref, data_ref, mesh_next, ef, win, tgt_local_ref, opts;
                         isspinful=isspinful, periodic_axes=p_axes_loop, is_metal=is_metal_loop,
                         nw_init=nw_start_loop, global_offsets_fn=_lcao_global_offsets,
                         parse_shells_fn=parse_orbital_shells, job_run_fn=_lcao_job_runner
                     )
                     stage_ref = mktempdir(out)
                     try
-                        wb_r, du_r, wc_r, ws_r, Uw_r, lw_r, fg_r = _finalize_lcao_loop!(stage_ref, cfg_ref, loop_ref, mesh_next)
+                        wb_r, du_r, wc_r, ws_r, Uw_r, lw_r, fg_r = _finalize_lcao_loop!(stage_ref, cfg_ref, loop_ref, mesh_next, tgt_local_ref)
                         bvk_info = Dict{String,Any}(
                             "initial_kmesh" => mesh_final, "refined_kmesh" => mesh_next,
                             "initial_eta_bvk" => eta_bvk_cur, "refined_eta_bvk" => fg_r["spread"]["eta_bvk"],

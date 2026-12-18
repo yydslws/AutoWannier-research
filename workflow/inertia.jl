@@ -162,6 +162,10 @@ function occupied_below(
         im_a = SparseMatrixCSC{T,Int}(T(0.5) .* (im_a - transpose(im_a)))
         mat = SparseMatrixCSC{T,Int}([r -im_a; im_a r])
         neg, pos = _pardiso_inertia_real_sym(mat; sym_handle=sym_complex, iparm2=iparm2, fp32=fp32)
+        if fp32 && !(neg + pos == size(mat, 1) && iseven(neg))
+            @warn "FP32 2N inertia odd/mismatch (neg=$neg pos=$pos); retrying FP64."
+            return occupied_below(h, s, shift; iparm2=iparm2, fp32=false)
+        end
         (neg + pos == size(mat, 1) && iseven(neg)) ||
             error("Inconsistent inertia (2N real block): neg=$neg pos=$pos 2n=$(size(mat, 1))")
         return neg ÷ 2
