@@ -4,7 +4,7 @@
 module FewbandLib
 using TOML, JSON
 using LinearAlgebra: svdvals
-export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, EXECUTION_MODES, DEFAULT_EXECUTION_MODE, SOLVER_PRECISIONS, DEFAULT_SOLVER_PRECISION, DISTRIBUTED_SOLVERS, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, auto_adapt_num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
+export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, select_gap_isolated_count_bands, EXECUTION_MODES, DEFAULT_EXECUTION_MODE, SOLVER_PRECISIONS, DEFAULT_SOLVER_PRECISION, DISTRIBUTED_SOLVERS, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, auto_adapt_num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -1092,6 +1092,59 @@ function snap_target_bands_to_gap(E_list, offsets, bands::UnitRange{Int};
     return (; bands=lo:hi, snapped,
               lo_gap_before=lo_before, hi_gap_before=hi_before,
               lo_gap_after=lo_cur, hi_gap_after=hi_cur)
+end
+
+"""Select the most gap-isolated `nf`-band contiguous range containing `occ` when centered
+`occ - cld(nf, 2) + 1 : occ + fld(nf, 2)` overflows the eigenpool or splits a `< 1 meV` cluster."""
+function select_gap_isolated_count_bands(E_list, offsets, occ::Int, nf::Int, ef::Real)
+    c_lo = occ - cld(nf, 2) + 1
+    c_hi = occ + fld(nf, 2)
+    centered = c_lo:c_hi
+    (isempty(E_list) || nf <= 0) && return centered
+    ef_f = Float64(ef)
+
+    function eval_window(lo::Int, hi::Int)
+        lgs = Float64[]
+        hgs = Float64[]
+        for (e, off) in zip(E_list, offsets)
+            li = lo - off
+            hi_i = hi - off
+            (1 <= li && hi_i <= length(e)) || return (valid=false, min_gap=-Inf, sum_gap=-Inf)
+            lg = li > 1 ? (e[li] - e[li - 1]) : max(0.0, e[li] - (ef_f - abs(last(e) - ef_f)))
+            hg = hi_i < length(e) ? (e[hi_i + 1] - e[hi_i]) : max(0.0, (ef_f + abs(ef_f - first(e))) - e[hi_i])
+            push!(lgs, lg)
+            push!(hgs, hg)
+        end
+        ml = minimum(lgs)
+        mh = minimum(hgs)
+        return (valid=true, min_gap=min(ml, mh), sum_gap=ml + mh)
+    end
+
+    c_res = eval_window(c_lo, c_hi)
+    if c_res.valid && c_res.min_gap >= 0.001
+        return centered
+    end
+
+    best_lo, best_hi = c_lo, c_hi
+    best_res = c_res
+    for lo in max(1, occ - nf + 1):occ
+        hi = lo + nf - 1
+        res = eval_window(lo, hi)
+        res.valid || continue
+        better = !best_res.valid ||
+                 (res.min_gap > best_res.min_gap + 1e-9) ||
+                 (abs(res.min_gap - best_res.min_gap) <= 1e-9 &&
+                  (res.sum_gap > best_res.sum_gap + 1e-9 ||
+                   (abs(res.sum_gap - best_res.sum_gap) <= 1e-9 && abs(lo - c_lo) < abs(best_lo - c_lo))))
+        if better
+            best_lo, best_hi, best_res = lo, hi, res
+        end
+    end
+    best_res.valid || return centered
+    if !c_res.valid || best_res.min_gap >= max(0.002, 5.0 * max(0.0, c_res.min_gap))
+        return best_lo:best_hi
+    end
+    return centered
 end
 
 """Return the minimum number of raw outer-manifold overlap singular values >= `sv_min`

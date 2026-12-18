@@ -318,5 +318,7 @@ using .FewbandLib: choose_candidate
     @testset "2D vs 3D periodic_axes flag" begin
         @test count(Bool, [true, true, false]) == 2
         @test count(Bool, [true, true, true]) == 3
+        E_def = [[-1.0, -0.9999, -0.01, -0.009994, 0.0, 0.05]]
+        @test select_gap_isolated_count_bands(E_def, [20730], 20735, 4, 0.0) == 20733:20736
     end
 end

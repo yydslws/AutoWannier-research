@@ -900,8 +900,9 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     dense_full_ref = dense && PhysicalPredicates.use_dense_eigensolver(d.n, nnz_ref; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
     lu_ref_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_ref)
     nb_max = dense_full_ref ? d.n : Int(cfg["num_band"])
+    nb_ref_cap = dense_full_ref ? d.n : (!isnothing(wlo) ? min(d.n - 2, max(nb_max, min(256, 2 * nb_max))) : nb_max)
     nb_seed_h = max(32, Int(get(cfg, "max_target_count_hint", 0)) + 16)
-    nb_hint = Ref(dense_full_ref ? d.n : min(nb_seed_h, nb_max))
+    nb_hint = Ref(dense_full_ref ? d.n : min(nb_seed_h, nb_ref_cap))
     sym_pool = job.PardisoSymbolicPool()
     try
         function solve_at(k, nb; lu_peak_ref=nothing)
@@ -1006,15 +1007,15 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 rss_before = Sys.maxrss()
                 lu_peak_ref = Ref(0)
                 if !isnothing(wlo)
-                    nb = min(nb_hint[], nb_max)
+                    nb = min(nb_hint[], nb_ref_cap)
                     if nb < nb_max && !isnothing(directory) &&
                        job.probe_eigenpair(directory, k_probe, solve_ef, nb, dense; trs=trs) == :missing &&
                        job.probe_eigenpair(directory, k_probe, solve_ef, nb_max, dense; trs=trs) in (:exact, :trs, :superset, :superset_trs)
                         nb = nb_max
                     end
                     (e_p, _), get_hs_p = solve_at(k_probe, nb; lu_peak_ref=lu_peak_ref)
-                    while !brackets(e_p, k_probe, get_hs_p) && nb < nb_max
-                        nb = min(2nb, nb_max)
+                    while !brackets(e_p, k_probe, get_hs_p) && nb < nb_ref_cap
+                        nb = min(max(2nb, nb + 16), nb_ref_cap)
                         (e_p, _), get_hs_p = solve_at(k_probe, nb; lu_peak_ref=lu_peak_ref)
                     end
                     nb_hint[] = max(nb_hint[], nb)
@@ -1053,15 +1054,15 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 if !isnothing(hit)
                     e = hit[1]
                 else
-                    nb = dense_full_ref ? d.n : min(nb_hint[], nb_max)
+                    nb = dense_full_ref ? d.n : min(nb_hint[], nb_ref_cap)
                     if nb < nb_max && !isnothing(directory) &&
                        job.probe_eigenpair(directory, k, solve_ef, nb, dense; trs=trs) == :missing &&
                        job.probe_eigenpair(directory, k, solve_ef, nb_max, dense; trs=trs) in (:exact, :trs, :superset, :superset_trs)
                         nb = nb_max
                     end
                     (e, _), get_hs = solve_at(k, nb)
-                    while !brackets(e, k, get_hs) && nb < nb_max
-                        nb = min(2nb, nb_max)
+                    while !brackets(e, k, get_hs) && nb < nb_ref_cap
+                        nb = min(max(2nb, nb + 16), nb_ref_cap)
                         (e, _), get_hs = solve_at(k, nb)
                     end
                     nb_hint[] = max(nb_hint[], nb)
@@ -1072,7 +1073,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         error("Validation spectrum does not bracket target " *
                               "(k=$(round.(k; digits=4)), solve_ef=$(round(solve_ef; digits=4)), " *
                               "win=($(round(wlo; digits=4)), $(round(whi; digits=4))), " *
-                              "nb=$(length(e))/$(nb_max), E_range=($(round(first(e); digits=4)), $(round(last(e); digits=4))), " *
+                              "nb=$(length(e))/$(nb_ref_cap), E_range=($(round(first(e); digits=4)), $(round(last(e); digits=4))), " *
                               "n_in_win=$(n_win_k), lo_ok=$(lo_flag), hi_ok=$(hi_flag)). " *
                               "Hint: increase num_band (> $(nb_max)) or narrow target_window_eV.")
                     end
@@ -3632,7 +3633,7 @@ function build(pre_in, out, cli, report, state)
                     push!(gaps, minimum(min(e[occ - off - m + 1] - e[occ - off - m], e[occ - off + m + 1] - e[occ - off + m]) for (e, off) in zip(data.E, offsets)))
                 end
                 nf = opts["target_count"]
-                bands = occ - cld(nf, 2) + 1:occ + fld(nf, 2)
+                bands = select_gap_isolated_count_bands(data.E, offsets, occ, nf, ef)
                 best_kind = "config"
                 target_src_str = "config"
             end

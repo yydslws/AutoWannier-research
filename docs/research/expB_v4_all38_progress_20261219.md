@@ -1,8 +1,8 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
-- **Evaluated**: **26/38** (`0/0` spurious/missing: **23/26**; off-grid RMS <= Exp-A: **17/26**)
-- **Total build time across 26 evaluated systems (Auto Exp-B vs Exp-A)**: **53407.2 s vs 40649.7 s** (**1.31x**)
-- **Off-grid pending**: 2 (`TBG3676, TBG3676_relaxed`)
+- **Evaluated**: **28/38** (`0/0` spurious/missing: **25/28**; off-grid RMS <= Exp-A: **17/28**)
+- **Total build time across 28 evaluated systems (Auto Exp-B vs Exp-A)**: **61636.5 s vs 53583.7 s** (**1.15x**)
+- **Off-grid pending**: 0 (``)
 - **Queued / Running / Pending**: 10 systems remaining (`tMoS2_2p28, tMoS2_2p00, TBG11164, MoS2_58x58_VS, hBN_72x72_Vb_5x5, Cu_6x6x6_Ni, Cu_7x7x7_Ni, Si_8x8x8_VSi, Si_11x11x11_VSi, TBG11164_relaxed`)
 
 | # | System | Category | Wave | Status | Exp-A RMS | Exp-B RMS | Exp-B Max | sp/ms | Exp-A NW | Exp-B NW | Exp-B k-mesh | Exp-A t (s) | Exp-B t (s) | Ratio | rc |
@@ -17,8 +17,8 @@
 | 8 | `tMoS2_3p89` | 2D_moire | V4W5 | evaluated | 0.3827 | 0.0473 | 0.2441 | 0/0 | 24 | 16 | `6x6x1` | 1672.78 | 1830.85 | 1.094x | 0 |
 | 9 | `tMoS2_3p89_relaxed` | 2D_moire | V4W5 | evaluated | 3.3310 | 0.2333 | 0.6245 | 0/0 | 16 | 16 | `3x3x1` | 1808.94 | 1261.02 | 0.697x | 0 |
 | 10 | `tMoS2_2p88` | 2D_moire | V4W5 | evaluated | 1.3445 | 0.4684 | 1.6942 | 0/0 | 16 | 38 | `3x3x1` | 3743.78 | 2265.07 | 0.605x | 0 |
-| 11 | `TBG3676` | 2D_moire | V5-B2 | offgrid_pending | 0.0697 | - | - | - | 40 | 13 | `6x6x1` | 6170.56 | 4179.63 | 0.677x | 0 |
-| 12 | `TBG3676_relaxed` | 2D_moire | V5-B2 | offgrid_pending | 0.0776 | - | - | - | 40 | 13 | `6x6x1` | 6763.40 | 4049.68 | 0.599x | 0 |
+| 11 | `TBG3676` | 2D_moire | V5-B2 | evaluated | 0.0697 | 0.8793 | 2.9406 | 0/0 | 40 | 13 | `6x6x1` | 6170.56 | 4179.63 | 0.677x | 0 |
+| 12 | `TBG3676_relaxed` | 2D_moire | V5-B2 | evaluated | 0.0776 | 0.5925 | 2.1587 | 0/0 | 40 | 13 | `6x6x1` | 6763.40 | 4049.68 | 0.599x | 0 |
 | 13 | `tMoS2_2p28` | 2D_moire | PENDING | pending | 0.7817 | - | - | - | 24 | - | - | 4980.26 | - | - | - |
 | 14 | `tMoS2_2p00` | 2D_moire | PENDING | pending | 1.1377 | - | - | - | 16 | - | - | 3703.20 | - | - | - |
 | 15 | `TBG11164` | 2D_moire | PENDING | pending | 0.5305 | - | - | - | 32 | - | - | 11472.42 | - | - | - |

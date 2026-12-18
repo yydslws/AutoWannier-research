@@ -9,8 +9,8 @@ index,system,category,wave,status,expA_rms_mev,v4_rms_mev,v4_max_mev,expA_spurio
 8,tMoS2_3p89,2D_moire,V4W5,evaluated,0.3827,0.0473,0.2441,1,0,0,0,24,16,48,6x6x1,1672.78,1830.85,1.094,0
 9,tMoS2_3p89_relaxed,2D_moire,V4W5,evaluated,3.331,0.2333,0.6245,1,1,0,0,16,16,48,3x3x1,1808.94,1261.02,0.697,0
 10,tMoS2_2p88,2D_moire,V4W5,evaluated,1.3445,0.4684,1.6942,0,0,0,0,16,38,48,3x3x1,3743.78,2265.07,0.605,0
-11,TBG3676,2D_moire,V5-B2,offgrid_pending,0.0697,,,0,0,,,40,13,48,6x6x1,6170.56,4179.63,0.677,0
-12,TBG3676_relaxed,2D_moire,V5-B2,offgrid_pending,0.0776,,,0,0,,,40,13,48,6x6x1,6763.4,4049.68,0.599,0
+11,TBG3676,2D_moire,V5-B2,evaluated,0.0697,0.8793,2.9406,0,0,0,0,40,13,48,6x6x1,6170.56,4179.63,0.677,0
+12,TBG3676_relaxed,2D_moire,V5-B2,evaluated,0.0776,0.5925,2.1587,0,0,0,0,40,13,48,6x6x1,6763.4,4049.68,0.599,0
 13,tMoS2_2p28,2D_moire,PENDING,pending,0.7817,,,0,2,,,24,,,,4980.26,,,
 14,tMoS2_2p00,2D_moire,PENDING,pending,1.1377,,,0,6,,,16,,,,3703.2,,,
 15,TBG11164,2D_moire,PENDING,pending,0.5305,,,0,0,,,32,,,,11472.42,,,
