@@ -5250,8 +5250,10 @@ function build(pre_in, out, cli, report, state)
                         push!(phases_run, ptag_nb)
                         passed = _run_phase!(ptag_nb, cfg_nb, cur_data, nws_nb, cur_mesh, points, ref;
                                              auto_erfc=true, val_source=init_val_source, contracted=cur_contract)
-                        delete!(exhausted_actions, "escalate_nw")
-                        action_stall_counts["escalate_nw"] = 0
+                        if auto_esc
+                            delete!(exhausted_actions, "escalate_nw")
+                            action_stall_counts["escalate_nw"] = 0
+                        end
                         ran_action = length(results) > n_res_before
                     elseif act in ("escalate_nw", "expand_nw_and_outer_nb")
                         ran_action = _step_nw_escalate!(esc_probe, can_exp_nb_cur)
@@ -5310,11 +5312,15 @@ function build(pre_in, out, cli, report, state)
                             continue
                         end
                         # New k-mesh opens fresh N_W / smooth-freeze headroom
-                        action_stall_counts["escalate_nw"] = 0
-                        delete!(exhausted_actions, "escalate_nw")
-                        action_stall_counts["disentangle"] = 0
-                        delete!(exhausted_actions, "disentangle")
-                        did_smooth_freeze = false
+                        if auto_esc
+                            action_stall_counts["escalate_nw"] = 0
+                            delete!(exhausted_actions, "escalate_nw")
+                        end
+                        if can_auto_recover
+                            action_stall_counts["disentangle"] = 0
+                            delete!(exhausted_actions, "disentangle")
+                            did_smooth_freeze = false
+                        end
                     else
                         push!(diagnostic_trace, diag)
                         break
