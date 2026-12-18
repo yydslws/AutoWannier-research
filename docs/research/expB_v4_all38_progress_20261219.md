@@ -1,0 +1,47 @@
+# Experiment B — V4 38-System Progress Snapshot (2026-12-19)
+
+- **Evaluated**: **20/38** (`0/0` spurious/missing: **17/20**; off-grid RMS <= Exp-A: **12/20**)
+- **Total build time across 20 evaluated systems (V4 vs Exp-A)**: **27662.1 s vs 27033.2 s** (**1.02×**)
+- **Off-grid pending**: 2 (`tMoS2_3p89, tMoS2_3p89_relaxed`)
+- **Queued / Running / Batch-2**: 16 systems remaining
+
+| # | System | Category | Wave | Status | Exp-A RMS | V4 RMS | V4 Max | sp/ms | Exp-A NW | V4 NW | V4 k-mesh | Exp-A t (s) | V4 t (s) | Ratio | rc |
+| ---: | :--- | :--- | :---: | :---: | ---: | ---: | ---: | :---: | ---: | ---: | :---: | ---: | ---: | ---: | :---: |
+| 1 | `TBG76` | 2D_moire | V4W4 | evaluated | 2.0953 | 0.4917 | 1.2802 | 0/0 | 40 | 81 | `6x6x1` | 558.75 | 640.84 | 1.147× | 0 |
+| 2 | `TBG148` | 2D_moire | V4W4 | evaluated | 1.3593 | 1.2223 | 3.8208 | 0/0 | 48 | 41 | `9x9x1` | 789.63 | 1214.17 | 1.538× | 0 |
+| 3 | `tMoS2_7p34` | 2D_moire | V4W5 | evaluated | 6.4775 | 0.9304 | 5.8186 | 0/0 | 16 | 38 | `6x6x1` | 795.47 | 789.04 | 0.992× | 0 |
+| 4 | `tMoS2_5p09` | 2D_moire | V4W5 | evaluated | 9.3798 | 0.9829 | 3.1294 | 0/0 | 24 | 14 | `3x3x1` | 887.33 | 561.06 | 0.632× | 0 |
+| 5 | `Gr_hBN_3p50` | 2D_moire | V4W5 | evaluated | 2.2601 | 3.2182 | 13.1925 | 0/0 | 32 | 19 | `6x6x1` | 743.67 | 978.52 | 1.316× | 0 |
+| 6 | `TBG1084` | 2D_moire | V4W5 | evaluated | 0.2864 | 1.9742 | 8.5681 | 0/0 | 32 | 12 | `6x6x1` | 3154.00 | 1081.81 | 0.343× | 0 |
+| 7 | `TBG1084_relaxed` | 2D_moire | V4W4 | evaluated | 0.3227 | 2.7943 | 10.7354 | 0/0 | 32 | 8 | `6x6x1` | 1101.88 | 986.18 | 0.895× | 0 |
+| 8 | `tMoS2_3p89` | 2D_moire | V4W5 | offgrid_pending | 0.3827 | - | - | - | 24 | 16 | `6x6x1` | 1672.78 | 1830.85 | 1.094× | 0 |
+| 9 | `tMoS2_3p89_relaxed` | 2D_moire | V4W5 | offgrid_pending | 3.3310 | - | - | - | 16 | 16 | `3x3x1` | 1808.94 | 1261.02 | 0.697× | 0 |
+| 10 | `tMoS2_2p88` | 2D_moire | PENDING | pending | 1.3445 | - | - | - | 16 | - | - | 3743.78 | - | - | - |
+| 11 | `TBG3676` | 2D_moire | PENDING | pending | 0.0697 | - | - | - | 40 | - | - | 6170.56 | - | - | - |
+| 12 | `TBG3676_relaxed` | 2D_moire | PENDING | pending | 0.0776 | - | - | - | 40 | - | - | 6763.40 | - | - | - |
+| 13 | `tMoS2_2p28` | 2D_moire | PENDING | pending | 0.7817 | - | - | - | 24 | - | - | 4980.26 | - | - | - |
+| 14 | `tMoS2_2p00` | 2D_moire | PENDING | pending | 1.1377 | - | - | - | 16 | - | - | 3703.20 | - | - | - |
+| 15 | `TBG11164` | 2D_moire | PENDING | pending | 0.5305 | - | - | - | 32 | - | - | 11472.42 | - | - | - |
+| 16 | `MoS2_8x8_Vs` | 2D_defect | V4W4 | evaluated | 0.8693 | 1.7322 | 10.5217 | 0/0 | 16 | 8 | `6x6x1` | 568.60 | 576.22 | 1.013× | 0 |
+| 17 | `hBN_10x10_Vb` | 2D_defect | V4W2 | evaluated | 0.5465 | 0.5834 | 2.0306 | 0/0 | 16 | 24 | `6x6x1` | 434.20 | 409.76 | 0.944× | 0 |
+| 18 | `MoS2_58x58_VS` | 2D_defect | PENDING | pending | 0.0000 | - | - | - | 3 | - | - | 9684.80 | - | - | - |
+| 19 | `hBN_72x72_Vb_5x5` | 2D_defect | PENDING | pending | 0.0008 | - | - | - | 12 | - | - | 11071.50 | - | - | - |
+| 20 | `GaP_4x4x4` | 3D_semiconductor | V4W4 | evaluated | 2.9581 | 2.4648 | 9.7557 | 0/0 | 32 | 84 | `5x5x5` | 3017.81 | 3389.32 | 1.123× | 3 |
+| 21 | `GaP_4x4x4_Vp` | 3D_defect | V4W4 | evaluated | 9.4720 | 0.9345 | 2.0754 | 0/0 | 8 | 64 | `4x4x4` | 561.17 | 1140.20 | 2.032× | 0 |
+| 22 | `3CSiC_4x4x4_VSi` | 3D_defect | PENDING | pending | 0.0889 | - | - | - | 6 | - | - | 700.37 | - | - | - |
+| 23 | `Diamond_4x4x4_NV` | 3D_defect | V4W4 | evaluated | 1.3029 | 0.2888 | 1.0831 | 0/0 | 16 | 5 | `4x4x4` | 1231.56 | 2237.21 | 1.817× | 0 |
+| 24 | `GaAs_4x4x4_VAs` | 3D_defect | V4W5 | evaluated | 5.1182 | 27.4490 | 77.0478 | 0/0 | 8 | 11 | `2x2x2` | 659.82 | 1400.49 | 2.123× | 3 |
+| 25 | `Si_4x4x4_VSi` | 3D_defect | V4W2 | evaluated | 0.1418 | 0.1362 | 0.3022 | 0/0 | 6 | 5 | `4x4x4` | 806.89 | 803.32 | 0.996× | 0 |
+| 26 | `Si_6x6x6_VSi` | 3D_defect | PENDING | pending | 0.0475 | - | - | - | 6 | - | - | 3002.10 | - | - | - |
+| 27 | `Cu_4x4x4_Ni` | 3D_metal | V4W4 | evaluated | 8.5859 | 32.2020 | 133.6663 | 1/16 | 192 | 58 | `4x4x4` | 5156.20 | 1327.70 | 0.257× | 3 |
+| 28 | `Al_5x5x5_VAl` | 3D_metal | V4W5 | evaluated | 17.5987 | 23.9372 | 129.1526 | 214/27 | 112 | 99 | `2x2x2` | 2778.81 | 1503.18 | 0.541× | 3 |
+| 29 | `Cu_6x6x6_Ni` | 3D_metal | PENDING | pending | 17.8986 | - | - | - | 128 | - | - | 2649.43 | - | - | - |
+| 30 | `Cu_7x7x7_Ni` | 3D_metal | PENDING | pending | 9.1457 | - | - | - | 192 | - | - | 5895.12 | - | - | - |
+| 31 | `Si_8x8x8_VSi` | 3D_defect | PENDING | pending | 0.1529 | - | - | - | 6 | - | - | 18346.80 | - | - | - |
+| 32 | `MoS2_MoSe2_3p91` | 2D_heterobilayer | V4W3 | evaluated | 0.7744 | 0.0294 | 0.0794 | 0/0 | 16 | 62 | `6x6x1` | 967.19 | 2214.79 | 2.290× | 0 |
+| 33 | `Gr_GB_21p79` | 2D_grain_boundary | V4W4 | evaluated | 2.2821 | 0.6304 | 2.2230 | 0/0 | 40 | 12 | `6x6x1` | 836.33 | 312.69 | 0.374× | 0 |
+| 34 | `aSi_216` | 3D_amorphous | V4W4 | evaluated | 13.0295 | 0.5156 | 1.6589 | 0/0 | 32 | 107 | `5x5x5` | 1041.94 | 4125.75 | 3.960× | 0 |
+| 35 | `SiGe_4x4x4` | 3D_alloy | V4W3 | evaluated | 7.9520 | 7.2994 | 15.2379 | 1/3 | 48 | 20 | `4x4x4` | 941.92 | 1969.85 | 2.091× | 3 |
+| 36 | `tMoSe2_3p89` | 2D_moire | PENDING | pending | 0.1890 | - | - | - | 12 | - | - | 2688.60 | - | - | - |
+| 37 | `Si_11x11x11_VSi` | 3D_defect | PENDING | pending | 0.0110 | - | - | - | 3 | - | - | 25954.98 | - | - | - |
+| 38 | `TBG11164_relaxed` | 2D_moire | PENDING | pending | 0.0509 | - | - | - | 16 | - | - | 17250.39 | - | - | - |
