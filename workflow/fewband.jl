@@ -3253,12 +3253,14 @@ function build(pre_in, out, cli, report, state)
         nf_probe, n_span_probe = 0, 0
         if !haskey(opts, "num_band") && !is_dense_cell && !isnothing(win) && lu_mem_gb <= 0.45 * ram_budget_gb
             try
+                trs_probe = !isspinful && job.is_real_hs(d.H, d.S)
                 hex_pr = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
                 pr_res = AOWindowBudget.probe_window_state_counts(
                     win, p_axes_phys,
                     (kv, sh) -> begin
-                        H_p = trs ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
-                        S_p = trs ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
+                        use_real_pr = trs_probe && job._nf_is_trim_k(kv)
+                        H_p = use_real_pr ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
+                        S_p = use_real_pr ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
                         occupied_below(H_p, S_p, sh; fp32=use_fp32_pre)
                     end;
                     hex_plane=hex_pr,
@@ -5040,6 +5042,10 @@ function build(pre_in, out, cli, report, state)
                 prev_rms = something(get(seed_ref, "target_rms_meV", Inf), Inf)
                 tol_ref = Float64(params["tolerance_meV"])
                 max_ref_steps = is_dense_cell ? (tol_ref <= 1.5 ? 3 : 2) : 2
+                last_data_ref = nothing
+                last_cfg_ref = nothing
+                last_mesh_ref = copy(mesh)
+                last_nw_ref = Int(seed_ref["num_wann"])
                 for step_i in 1:max_ref_steps
                     cur_edges = _cand_hr_edges(cur_seed_idx, cur_mesh)
                     next_mesh = DiagnosticRouter.propose_anisotropic_kmesh(
@@ -5074,9 +5080,12 @@ function build(pre_in, out, cli, report, state)
                     cfg_ref["num_band"] = length(data_ref.E[1])
                     if isnothing(hw) && haskey(cfg_ref, "selection")
                         b_sel = cfg_ref["selection"]["bands"]
-                        if !is_dense_cell
+                        if length(data_ref.E[1]) < d.n
                             below_ref = [job.cached_inertia(directory, data_ref.ks[:, ik], ef; trs) do
-                                occupied_below(job.bloch_sparse(d.H, data_ref.ks[:, ik]), data_ref.S[ik], ef; fp32=use_fp32_prec)
+                                use_real_ir = trs && job._nf_is_trim_k(data_ref.ks[:, ik])
+                                H_ir = use_real_ir ? job.bloch_sparse_real(d.H, data_ref.ks[:, ik]) : job.bloch_sparse(d.H, data_ref.ks[:, ik])
+                                S_ir = use_real_ir ? job.bloch_sparse_real(d.S, data_ref.ks[:, ik]) : job.bloch_sparse(d.S, data_ref.ks[:, ik])
+                                occupied_below(H_ir, S_ir, ef; fp32=use_fp32_prec)
                             end for ik in 1:size(data_ref.ks, 2)]
                             offs_ref = below_ref .- [count(<(ef), e) for e in data_ref.E]
                             cfg_ref["target_local_ids"] = [collect(b_sel .- off) for off in offs_ref]
@@ -5102,6 +5111,10 @@ function build(pre_in, out, cli, report, state)
                                          auto_erfc=cand_auto_erfc[seed_idx], val_source=init_val_source,
                                          contracted=best_contract_ref)
                     length(results) > n_before || break
+                    last_data_ref = data_ref
+                    last_cfg_ref = cfg_ref
+                    last_mesh_ref = copy(next_mesh)
+                    last_nw_ref = nw_ref
                     cur_seed_idx = length(results)
                     ref_res = results[cur_seed_idx]
                     ref_res["same_validation_set_comparison"] = true
@@ -5115,6 +5128,25 @@ function build(pre_in, out, cli, report, state)
                     end
                     prev_rms = cur_rms
                     cur_mesh = copy(next_mesh)
+                end
+                if !passed && auto_esc && !isnothing(last_data_ref) && !isnothing(last_cfg_ref)
+                    n_span_ref = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), last_data_ref.E) - minimum(e -> count(<(win[1]), e), last_data_ref.E))
+                    esc_ref = DiagnosticRouter.propose_nw_escalation(
+                        Int[last_nw_ref], nf, n_span_ref, length(last_data_ref.E[1]);
+                        is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=3,
+                    )
+                    if !isempty(esc_ref.candidates)
+                        cfg_rnw = deepcopy(last_cfg_ref)
+                        cfg_rnw["scdm_allow_rank_deficient_init"] = true
+                        cfg_rnw["scdm_entanglement"] = "erfc"
+                        cfg_rnw["subspace_opt_mode"] = sparse_frozen ? "joint_manifold" : "split_joint_manifold"
+                        cfg_rnw["subspace_opt_optimizer"] = "lbfgs"
+                        cfg_rnw["pre_joint_smv"] = true
+                        push!(phases_run, "refined_kmesh_nw_esc")
+                        passed = _run_phase!("refined_kmesh_nw_esc", cfg_rnw, last_data_ref, esc_ref.candidates,
+                                             last_mesh_ref, points, ref; auto_erfc=true,
+                                             val_source=init_val_source, contracted=best_contract_ref)
+                    end
                 end
             catch err
                 push!(get!(report, "warnings", String[]), "Auto-recovery Phase 3 (kmesh refine) skipped due to error: $(sprint(showerror, err))")

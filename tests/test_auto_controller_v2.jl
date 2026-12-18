@@ -101,6 +101,12 @@ using .DiagnosticRouter
         @test maximum(esc.candidates) <= floor(Int, 0.85 * 128)
         @test !esc.needs_nb_expand
 
+        # Post-refinement escalation from coarse nw=8 inside nb=128
+        esc_post = propose_nw_escalation([8], 4, 4, 128; max_steps=3)
+        @test length(esc_post.candidates) == 3
+        @test issorted(esc_post.candidates; lt=<)
+        @test esc_post.candidates[end] >= 36 && esc_post.candidates[end] <= floor(Int, 0.85 * 128)
+
         # Saturated inside nb=48 triggers outer nb expansion signal
         esc_sat = propose_nw_escalation([38], 19, 24, 48; is_metal=true, spinful=false)
         @test esc_sat.needs_nb_expand
