@@ -266,6 +266,13 @@ using .DiagnosticRouter
             axis_edge_meV=[50.0, 50.0, 50.0], next_mesh=[5, 5, 5], can_expand_nb=true, converged_opt=false,
         )
         @test d_no_pol_ms["recommended_action"] != "polish_optimizer_budget"
-        @test d_no_pol_ms["recommended_action"] == "refine_anisotropic_kmesh"
+        @test d_no_pol_ms["recommended_action"] == "escalate_nw"
+
+        d_no_pol_edge = diagnose_failure(
+            Dict("target_rms_meV" => 0.8, "spurious_count" => 0, "unmatched_targets" => 0, "num_wann" => 108, "m_min_sv" => 0.5);
+            tol_meV=2.0, nf=24, n_span=24, nb=128, nw_saturated=false,
+            axis_edge_meV=[50.0, 50.0, 50.0], next_mesh=[5, 5, 5], can_expand_nb=true, converged_opt=false,
+        )
+        @test d_no_pol_edge["recommended_action"] == "refine_anisotropic_kmesh"
     end
 end
