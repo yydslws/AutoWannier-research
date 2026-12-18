@@ -24,7 +24,7 @@ using .DiagnosticRouter
         )
         @test p.nf_est == 40
         @test p.n_span_est == 48
-        @test length(p.probe_kpts) == 2
+        @test length(p.probe_kpts) == 3
 
         # Primitive dense cell keeps full n_ao
         @test recommend_initial_num_band(24, 4, 4; is_dense=true, lu_mem_gb=0.01, ram_budget_gb=64.0, nk=216) == 24
