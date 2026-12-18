@@ -395,7 +395,7 @@ class TestEndToEndAndCSV(unittest.TestCase):
             cap = {}
             def _fake(**kw):
                 cap.update(kw); nk = len(kw["kpts"])
-                return {"n_ao": 200, "ao_target_eV": [[5.10, 5.20]] * nk, "ao_full_eV": [[4.5, 5.1, 5.2, 5.8]] * nk, "ao_time_per_k_s": 0.5}
+                return {"n_ao": 200, "ao_target_eV": [[5.10, 5.20]] * nk, "ao_full_eV": [[4.5, 5.1, 5.2, 5.8]] * nk, "ao_time_per_k_s": 0.5, "defect_subspace_continuity": {"isolated": True, "min_subspace_sv": 0.99}}
             out_json = root / "eval.json"
             with mock.patch.object(eo, "invoke_julia_ao_solver", side_effect=_fake):
                 rc = eo.main(["--model-dir", str(mdir), "--ao-dir", str(ao_dir), "--n-k", "3", "--no-trs-exclude", "--out-json", str(out_json)])
@@ -405,6 +405,7 @@ class TestEndToEndAndCSV(unittest.TestCase):
             self.assertEqual(cap["defect_filter"], {"defect_center_cart_A": [10.0, 10.0, 10.0], "n_defect_states": 2, "defect_energy_envelope_eV": [5.10, 5.20], "defect_energies_gamma_eV": [5.15, 5.15]})
             res = json.loads(out_json.read_text())
             self.assertEqual((res["metrics"]["missing_bands"], res["metrics"]["spurious_bands"]), (0, 0))
+            self.assertTrue(res["ao_reference"]["defect_subspace_continuity"]["isolated"])
 
 
 if __name__ == "__main__":

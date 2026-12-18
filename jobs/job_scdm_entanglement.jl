@@ -503,6 +503,22 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
       ones(length(E[k]));indices=ids,allow_rank_deficient_alignment=true)
   end
  end
+ warm_u_path = get(config, "warm_start_U_path", nothing)
+ if !isnothing(warm_u_path) && isfile(String(warm_u_path))
+  try
+   U_ws = h5open(String(warm_u_path), "r") do f
+    read(f, "U_optimized")
+   end
+   if ndims(U_ws) == 3 && size(U_ws) == (size(U[1], 1), nw, nk)
+    for k in 1:nk
+     U[k] = Matrix{ComplexF64}(@view(U_ws[:, :, k]))
+    end
+    audit["warm_started_U"] = true
+   end
+  catch err
+   @warn "warm_start_U_path skipped" path=warm_u_path exception=(err, catch_backtrace())
+  end
+ end
  # PDWF disentangles without any knowledge of our target bands.
  target_ids_vec=is_lcao_pdwf ? lcao_soft_tgt : (pdwf ? [Int[] for _ in 1:nk] : [get(config,"target_policy","fixed")=="nearest_fermi" ? nearest_fermi_ids(E[k],config) : collect(first_target_idx:first_target_idx+target_cnt-1) for k in 1:nk])
  if !is_lcao_pdwf && get(config,"target_policy","fixed") in ("frozen_window","global_band_indices")

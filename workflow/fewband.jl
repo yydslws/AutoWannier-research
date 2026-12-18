@@ -4518,21 +4518,23 @@ function build(pre_in, out, cli, report, state)
             pdwf_done = true
         end
 
-        # Phase 1: default automated strategy (use fast screening budgets on small-cell multi-candidate scans;
-        # easy systems still converge well within 300 iters, while hard metals avoid wasting 10-15 min before recovery)
+        # Phase 1: default automated strategy (fast screening budgets on multi-candidate scans,
+        # followed by Stage 2 warm-started full polish on ONLY the promising Stage 1 winner)
         cfg_p1 = cfg
-        use_fast_screen = (is_dense_cell && !is_soc_trs && can_auto_recover &&
+        use_fast_screen = (!is_soc_trs && can_auto_recover &&
                            !haskey(opts, "subspace_opt_iters") && !haskey(opts, "subspace_opt_seconds") &&
                            !haskey(opts, "mlwf_iterations") && !haskey(opts, "mlwf_seconds"))
+        used_fast_screen = false
         if use_fast_screen && length(candidates) > 1
+            used_fast_screen = true
             cfg_p1 = deepcopy(cfg)
-            cfg_p1["subspace_opt_iters"] = min(Int(get(cfg_p1, "subspace_opt_iters", 300)), 300)
-            cfg_p1["subspace_opt_seconds"] = max(Float64(get(cfg_p1, "subspace_opt_seconds", 300.0)), 300.0)
-            cfg_p1["subspace_opt_post_mlwf_iters"] = min(Int(get(cfg_p1, "subspace_opt_post_mlwf_iters", 250)), 250)
-            cfg_p1["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_p1, "subspace_opt_post_mlwf_seconds", 300.0)), 300.0)
+            cfg_p1["subspace_opt_iters"] = min(Int(get(cfg_p1, "subspace_opt_iters", 120)), 120)
+            cfg_p1["subspace_opt_seconds"] = min(Float64(get(cfg_p1, "subspace_opt_seconds", 60.0)), 60.0)
+            cfg_p1["subspace_opt_post_mlwf_iters"] = min(Int(get(cfg_p1, "subspace_opt_post_mlwf_iters", 120)), 120)
+            cfg_p1["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_p1, "subspace_opt_post_mlwf_seconds", 60.0)), 60.0)
             if get(cfg_p1, "use_MLWF", false)
-                cfg_p1["mlwf_iterations"] = min(Int(get(cfg_p1, "mlwf_iterations", 400)), 400)
-                cfg_p1["mlwf_seconds"] = max(Float64(get(cfg_p1, "mlwf_seconds", 300.0)), 300.0)
+                cfg_p1["mlwf_iterations"] = min(Int(get(cfg_p1, "mlwf_iterations", 200)), 200)
+                cfg_p1["mlwf_seconds"] = min(Float64(get(cfg_p1, "mlwf_seconds", 60.0)), 60.0)
             end
         end
         if passed
@@ -4612,6 +4614,25 @@ function build(pre_in, out, cli, report, state)
         cur_mesh = copy(mesh)
         cur_contract = base_contract
         cur_nb_keep = length(data.E[1])
+
+        if used_fast_screen && !passed && !isempty(results)
+            best_p1 = choose_candidate(results)
+            if !isnothing(best_p1) && !_is_opt_converged(best_p1) &&
+               _metric_missing(best_p1) == 0 && _metric_ghosts(best_p1) <= 2 &&
+               Float64(something(get(best_p1, "target_rms_meV", Inf), Inf)) <= max(3.0 * Float64(params["tolerance_meV"]), 6.0)
+                bidx_p1 = something(findfirst(r -> r === best_p1, results), 1)
+                if maximum(_cand_hr_edges(bidx_p1, mesh)) <= max(10.0 * Float64(params["tolerance_meV"]), 10.0)
+                    cfg_s2 = _restore_full_budget!(deepcopy(cand_cfgs[bidx_p1]), opts)
+                    u_ws_s2 = joinpath(cand_dirs[bidx_p1], "U_optimized.h5")
+                    isfile(u_ws_s2) && (cfg_s2["warm_start_U_path"] = u_ws_s2)
+                    push!(phases_run, "default_stage2_polish")
+                    passed = _run_phase!("default_stage2_polish", cfg_s2, cand_datas[bidx_p1], Int[Int(best_p1["num_wann"])],
+                                         cand_meshes[bidx_p1], points, ref;
+                                         auto_erfc=cand_auto_erfc[bidx_p1], val_source=init_val_source,
+                                         contracted=cand_contract[bidx_p1])
+                end
+            end
+        end
 
         function _expand_ao_outer_nb!(nb_new::Int, mesh_exp::Vector{Int})
             cur_cfg["kmesh"] = copy(mesh_exp)
@@ -5165,12 +5186,14 @@ function build(pre_in, out, cli, report, state)
         prev_best_rms = Inf
         prev_best_ms = typemax(Int)
         prev_best_gh = typemax(Int)
+        global_no_gain_streak = 0
         tol_loop = Float64(params["tolerance_meV"])
-        max_ref_steps = is_dense_cell ? (tol_loop <= 1.5 ? 3 : 2) : 2
+        max_ref_steps = is_dense_cell ? 3 : 2
 
         if !passed && (can_auto_recover || auto_esc)
             for router_iter in 1:12
                 passed && break
+                t_iter_start = time()
                 cur_best_all = choose_candidate(results)
                 mesh_cands = [r for r in results if get(r, "kmesh", mesh) == cur_mesh]
                 diag_res = !isempty(mesh_cands) ? choose_candidate(mesh_cands) : cur_best_all
@@ -5311,6 +5334,8 @@ function build(pre_in, out, cli, report, state)
                         did_polish = true
                         push!(exhausted_actions, "polish_opt")
                         cfg_pol = _restore_full_budget!(deepcopy(cand_cfgs[diag_idx]), opts)
+                        u_ws_pol = joinpath(cand_dirs[diag_idx], "U_optimized.h5")
+                        isfile(u_ws_pol) && (cfg_pol["warm_start_U_path"] = u_ws_pol)
                         push!(phases_run, "polished_winner")
                         passed = _run_phase!("polished_winner", cfg_pol, cand_datas[diag_idx], Int[Int(diag_res["num_wann"])],
                                              cand_meshes[diag_idx], points, ref;
@@ -5367,12 +5392,35 @@ function build(pre_in, out, cli, report, state)
                 prev_best_ms = ms_d0
                 prev_best_gh = gh_d0
 
+                dt_iter = max(time() - t_iter_start, 1e-3)
+                g_res = DiagnosticRouter.evaluate_global_gain(
+                    rms_g0, ms_g0, gh_g0, rms_g1, ms_g1, gh_g1, dt_iter, tol_loop;
+                    no_gain_streak=global_no_gain_streak,
+                    has_untried_kmesh=(!isnothing(nm_cur) && !("refine_kmesh" in exhausted_actions) &&
+                                       kmesh_refine_count == 0 && maximum(ed_cur) > max(0.5 * tol_loop, 0.5)),
+                    kmesh_refined_once=(kmesh_refine_count > 0 || isnothing(nm_cur)),
+                )
+                global_no_gain_streak = (act == "refine_anisotropic_kmesh" && g_res.global_prog) ? 0 : g_res.new_streak
+
+                diag["step_seconds"] = round(dt_iter; digits=2)
+                diag["gain_meV_per_s"] = isfinite(g_res.gain_meV_per_s) ? round(g_res.gain_meV_per_s; digits=5) : nothing
                 diag["router_iter"] = router_iter
                 diag["rms_after_meV"] = isfinite(rms_g1) ? rms_g1 : nothing
                 diag["missing_after"] = ms_g1 == typemax(Int) ? nothing : ms_g1
                 diag["ghosts_after"] = gh_g1 == typemax(Int) ? nothing : gh_g1
                 diag["improved"] = improved
                 diag["action_stall_count"] = get(action_stall_counts, fam, 0)
+                if g_res.force_kmesh_first && !passed
+                    diag["forced_kmesh_escape"] = true
+                    push!(exhausted_actions, "disentangle")
+                    push!(exhausted_actions, "escalate_nw")
+                    push!(exhausted_actions, "expand_num_band")
+                    push!(exhausted_actions, "polish_opt")
+                elseif g_res.should_stop && !passed
+                    diag["global_early_stop"] = true
+                    push!(diagnostic_trace, diag)
+                    break
+                end
                 push!(diagnostic_trace, diag)
                 passed && break
             end

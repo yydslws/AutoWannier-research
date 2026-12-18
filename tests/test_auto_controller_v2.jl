@@ -82,9 +82,15 @@ using .DiagnosticRouter
             @test ed_f ≈ [0.0, 4.0, 0.0]
         end
 
-        # 3D [2,2,2] -> [4,4,4] when force_all_active=true and edge signal absent; hex [3,3,1] -> [6,6,1]
+        # 3D ladder 2->3->4->5 for dense/light sparse; hex 3->6->9->12
         @test propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [0.0, 0.0, 0.0], 1.0;
+                                        is_dense=false, lu_mem_gb=0.4, ram_budget_gb=88.0, force_all_active=true) == [3, 3, 3]
+        @test propose_anisotropic_kmesh([3, 3, 3], [true, true, true], B_rect, [0.0, 0.0, 0.0], 1.0;
                                         is_dense=false, lu_mem_gb=0.4, ram_budget_gb=88.0, force_all_active=true) == [4, 4, 4]
+        @test propose_anisotropic_kmesh([4, 4, 4], [true, true, true], B_rect, [0.0, 0.0, 0.0], 1.0;
+                                        is_dense=false, lu_mem_gb=0.4, ram_budget_gb=88.0, force_all_active=true) == [5, 5, 5]
+        @test propose_anisotropic_kmesh([4, 4, 4], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
+                                        is_dense=true, lu_mem_gb=0.1, ram_budget_gb=88.0) == [5, 5, 5]
         B_hex = [1.0 -0.5 0.0; 0.0 sqrt(3)/2 0.0; 0.0 0.0 1.0]
         @test propose_anisotropic_kmesh([3, 3, 1], [true, true, false], B_hex, [3.0, 3.0, 0.0], 2.0;
                                         is_dense=false, lu_mem_gb=0.2, ram_budget_gb=88.0) == [6, 6, 1]
@@ -97,10 +103,17 @@ using .DiagnosticRouter
         @test isnothing(propose_anisotropic_kmesh([9, 9, 1], [true, true, false], B_hex, [3.0, 3.0, 0.0], 2.0;
                                                   is_dense=false, lu_mem_gb=4.0, ram_budget_gb=88.0))
 
-        # Memory budget guard refuses 3D refinement when LU approaches budget,
-        # while 3D sparse supercell well inside 88 GB budget allows [2,2,2] -> [4,4,4] (max_nk=64)
+        # Memory budget tiers for 3D sparse supercell:
+        # moderate (lu_mem_gb=4.0 -> max_nk=64) steps 2->3->4 and blocks 4->5;
+        # heavy (lu_mem_gb=30.0 -> max_nk=36) steps 2->3 and blocks 3->4; >0.35*ram refuses.
         @test propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
+                                        is_dense=false, lu_mem_gb=4.0, ram_budget_gb=88.0) == [3, 3, 3]
+        @test propose_anisotropic_kmesh([3, 3, 3], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
                                         is_dense=false, lu_mem_gb=4.0, ram_budget_gb=88.0) == [4, 4, 4]
+        @test isnothing(propose_anisotropic_kmesh([4, 4, 4], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
+                                                  is_dense=false, lu_mem_gb=4.0, ram_budget_gb=88.0))
+        @test propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
+                                        is_dense=false, lu_mem_gb=30.0, ram_budget_gb=88.0) == [3, 3, 3]
         @test isnothing(propose_anisotropic_kmesh([2, 2, 2], [true, true, true], B_rect, [5.0, 5.0, 5.0], 1.0;
                                                   is_dense=false, lu_mem_gb=40.0, ram_budget_gb=88.0))
     end
@@ -235,5 +248,15 @@ using .DiagnosticRouter
         )
         @test d_fine_low_sv["diagnosis"] == "disentanglement_failure"
         @test d_fine_low_sv["recommended_action"] == "switch_disentanglement_or_smooth_freeze"
+
+        # Global gain-rate stopping & untried justified k-mesh escape
+        g_prog = evaluate_global_gain(20.0, 1, 2, 12.0, 0, 0, 120.0, 2.0; no_gain_streak=2, has_untried_kmesh=true)
+        @test g_prog.global_prog && g_prog.new_streak == 0 && !g_prog.should_stop && !g_prog.force_kmesh_first
+
+        g_slow = evaluate_global_gain(12.0, 0, 0, 11.95, 0, 0, 600.0, 2.0; no_gain_streak=2, has_untried_kmesh=false, kmesh_refined_once=false)
+        @test !g_slow.global_prog && g_slow.new_streak == 3 && g_slow.should_stop && !g_slow.force_kmesh_first
+
+        g_escape = evaluate_global_gain(12.0, 0, 0, 11.95, 0, 0, 600.0, 2.0; no_gain_streak=2, has_untried_kmesh=true, kmesh_refined_once=false)
+        @test !g_escape.global_prog && g_escape.new_streak == 3 && !g_escape.should_stop && g_escape.force_kmesh_first
     end
 end

@@ -31,6 +31,7 @@ from offgrid_io import (
     CSV_COLUMNS,
     build_arg_parser,
     build_csv_row,
+    build_defect_filter,
     format_target_bands_label,
     get_git_commit,
     infer_h_version,
@@ -177,34 +178,9 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
         elif report.get("bands") is not None:
             target_bands = [int(b) for b in report["bands"]]
         elif report.get("execution_mode") == "defect-extract":
-            def_p = (model_dir / "defect_extract_report.json") if model_dir else None
-            def_rep = json.loads(def_p.read_text(encoding="utf-8")) if (def_p and def_p.is_file()) else (report.get("defect_extract") or {})
-            env = list(def_rep.get("defect_energy_envelope_eV") or [])
-            ov_p = (model_dir / "defect_overlay.csv") if model_dir else None
-            if len(env) != 2 and ov_p and ov_p.is_file():
-                with ov_p.open("r", encoding="utf-8") as fh:
-                    vals = [float(r["E_ao_eV"]) for r in csv.DictReader(fh) if r.get("E_ao_eV")]
-                if vals:
-                    env = [min(vals), max(vals)]
-            if len(env) != 2 and def_rep.get("defect_energies_gamma_eV"):
-                de_g = [float(x) for x in def_rep["defect_energies_gamma_eV"]]
-                env = [min(de_g), max(de_g)]
-            if len(env) == 2:
-                e_lo, e_hi = float(env[0]), float(env[1])
-                if not args.ao_ref and def_rep.get("defect_center_cart_A") and def_rep.get("n_defect_states"):
-                    defect_filter = {
-                        "defect_center_cart_A": [float(x) for x in def_rep["defect_center_cart_A"]],
-                        "n_defect_states": int(def_rep["n_defect_states"]),
-                        "defect_energy_envelope_eV": [e_lo, e_hi],
-                        "defect_energies_gamma_eV": [float(x) for x in def_rep.get("defect_energies_gamma_eV", [])],
-                    }
-                    solve_ef_override = 0.5 * (e_lo + e_hi)
-                else:
-                    pad = min(0.05, max(0.015, 0.25 * max(e_hi - e_lo, 0.02)))
-                    hvbm, hcbm = def_rep.get("host_vbm_eV"), def_rep.get("host_cbm_eV")
-                    wlo = max(float(hvbm) + 0.02, e_lo - pad) if (hvbm is not None and float(hvbm) < e_lo - 0.02) else (e_lo - pad)
-                    whi = min(float(hcbm) - 0.02, e_hi + pad) if (hcbm is not None and float(hcbm) > e_hi + 0.02) else (e_hi + pad)
-                    target_window_eV = (wlo, whi)
+            defect_filter, target_window_eV, solve_ef_override = build_defect_filter(
+                model_dir, report, has_ao_ref=bool(args.ao_ref)
+            )
 
     extra_excl = [Path(p) for p in (args.exclude_kpts or [])]
     exclude_kpts = load_selection_kpts(model_dir, extra_files=extra_excl)
@@ -410,6 +386,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             "solver_backend": ao_meta.get("solver_backend"),
             "eig_residual_max": ao_meta.get("eig_residual_max"),
             "s_orth_err_max": ao_meta.get("s_orth_err_max"),
+            "defect_subspace_continuity": ao_meta.get("defect_subspace_continuity"),
         },
         "metrics": metrics,
         "timing": {

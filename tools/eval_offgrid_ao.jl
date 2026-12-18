@@ -156,6 +156,8 @@ function main()
     ao_target = Vector{Vector{Float64}}(undef, nk)
     ao_target_indices = Vector{Any}(fill(nothing, nk))
     defect_core_weights = Vector{Any}(fill(nothing, nk))
+    defect_min_sv = fill(NaN, nk)
+    defect_min_weight = fill(NaN, nk)
     per_k_seconds = zeros(Float64, nk)
     per_k_from_cache = falses(nk)
     res_list = zeros(Float64, nk)
@@ -300,6 +302,12 @@ function main()
                 top_js = sort!(cand_js[1:min(n_def_states, length(cand_js))]; by = j -> e_vec[j])
                 ao_target[idx] = Float64[e_vec[j] for j in top_js]
                 defect_core_weights[idx] = Float64[round(w_core[j]; digits=4) for j in top_js]
+                if !isnothing(C_ref_gamma) && !isempty(top_js)
+                    O_sel = Matrix{ComplexF64}(C_ref_k' * (SC_d[:, top_js]))
+                    sv_k = svdvals(O_sel)
+                    defect_min_sv[idx] = isempty(sv_k) ? 0.0 : Float64(minimum(sv_k))
+                    defect_min_weight[idx] = Float64(minimum(w_core[j] for j in top_js))
+                end
             elseif has_bands
                 bmin = minimum(target_bands)
                 bmax = maximum(target_bands)
@@ -356,6 +364,30 @@ function main()
     fresh_times = [per_k_seconds[i] for i in 1:nk if !per_k_from_cache[i]]
     ao_time_per_k = isempty(fresh_times) ? nothing : (sum(fresh_times) / length(fresh_times))
 
+    def_cont = if has_def && any(isfinite, defect_min_sv)
+        valid_i = [i for i in 1:nk if isfinite(defect_min_sv[i])]
+        min_w = minimum(defect_min_weight[i] for i in valid_i)
+        all_w = Float64[w for row in defect_core_weights if !isnothing(row) for w in row]
+        mean_w = isempty(all_w) ? min_w : (sum(all_w) / length(all_w))
+        min_sv = minimum(defect_min_sv[i] for i in valid_i)
+        hyb_cnt = count(i -> defect_min_weight[i] < 0.35 || defect_min_sv[i] < 0.35, valid_i)
+        isolated = (hyb_cnt == 0 && min_sv >= 0.35)
+        if !isolated
+            @printf("[eval_offgrid_ao] WARNING: defect subspace hybridized at %d/%d k-points (min_weight=%.4f, min_sv=%.4f)\n",
+                    hyb_cnt, length(valid_i), min_w, min_sv)
+        end
+        Dict{String,Any}(
+            "isolated" => isolated,
+            "hybridized_k_count" => hyb_cnt,
+            "min_state_weight" => round(min_w; digits=4),
+            "mean_state_weight" => round(mean_w; digits=4),
+            "min_subspace_sv" => round(min_sv; digits=4),
+            "per_k_min_sv" => [round(defect_min_sv[i]; digits=4) for i in valid_i],
+        )
+    else
+        nothing
+    end
+
     result = Dict{String,Any}(
         "ao_dir" => ao_dir,
         "h_version" => basename(normpath(ao_dir)),
@@ -376,6 +408,7 @@ function main()
         "ao_full_eV" => ao_full,
         "ao_target_band_indices" => ao_target_indices,
         "defect_core_weights" => has_def ? defect_core_weights : nothing,
+        "defect_subspace_continuity" => def_cont,
         "per_k_solve_seconds" => per_k_seconds,
         "per_k_from_cache" => collect(per_k_from_cache),
         "n_solved_fresh" => length(fresh_times),

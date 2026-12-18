@@ -339,3 +339,40 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-json", help="Output JSON path (default: <model-dir>/eval_offgrid.json or stdout)")
     p.add_argument("--update-csv", help="Optional path to results.csv to upsert the evaluated row immediately")
     return p
+
+
+def build_defect_filter(
+    model_dir: Optional[Path],
+    report: Dict[str, Any],
+    *,
+    has_ao_ref: bool = False,
+) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[float, float]], Optional[float]]:
+    """Build defect-extract off-grid projection filter or fallback energy window."""
+    def_p = (model_dir / "defect_extract_report.json") if model_dir else None
+    def_rep = json.loads(def_p.read_text(encoding="utf-8")) if (def_p and def_p.is_file()) else (report.get("defect_extract") or {})
+    env = list(def_rep.get("defect_energy_envelope_eV") or [])
+    ov_p = (model_dir / "defect_overlay.csv") if model_dir else None
+    if len(env) != 2 and ov_p and ov_p.is_file():
+        with ov_p.open("r", encoding="utf-8") as fh:
+            vals = [float(r["E_ao_eV"]) for r in csv.DictReader(fh) if r.get("E_ao_eV")]
+        if vals:
+            env = [min(vals), max(vals)]
+    if len(env) != 2 and def_rep.get("defect_energies_gamma_eV"):
+        de_g = [float(x) for x in def_rep["defect_energies_gamma_eV"]]
+        env = [min(de_g), max(de_g)]
+    if len(env) != 2:
+        return None, None, None
+    e_lo, e_hi = float(env[0]), float(env[1])
+    if not has_ao_ref and def_rep.get("defect_center_cart_A") and def_rep.get("n_defect_states"):
+        df = {
+            "defect_center_cart_A": [float(x) for x in def_rep["defect_center_cart_A"]],
+            "n_defect_states": int(def_rep["n_defect_states"]),
+            "defect_energy_envelope_eV": [e_lo, e_hi],
+            "defect_energies_gamma_eV": [float(x) for x in def_rep.get("defect_energies_gamma_eV", [])],
+        }
+        return df, None, 0.5 * (e_lo + e_hi)
+    pad = min(0.05, max(0.015, 0.25 * max(e_hi - e_lo, 0.02)))
+    hvbm, hcbm = def_rep.get("host_vbm_eV"), def_rep.get("host_cbm_eV")
+    wlo = max(float(hvbm) + 0.02, e_lo - pad) if (hvbm is not None and float(hvbm) < e_lo - 0.02) else (e_lo - pad)
+    whi = min(float(hcbm) - 0.02, e_hi + pad) if (hcbm is not None and float(hcbm) > e_hi + 0.02) else (e_hi + pad)
+    return None, (wlo, whi), None

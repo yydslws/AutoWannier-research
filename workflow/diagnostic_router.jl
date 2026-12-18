@@ -11,6 +11,7 @@ export axis_hr_edge_meV,
        propose_anisotropic_kmesh,
        propose_nw_escalation,
        action_made_progress,
+       evaluate_global_gain,
        diagnose_failure
 
 function _is_hex_plane(B::AbstractMatrix{<:Real}, periodic_axes)::Bool
@@ -94,7 +95,7 @@ end
 
 Selectively refine ONLY periodic axes whose Wigner-Seitz boundary hopping exceeds
 `max(0.5 * tol_meV, 0.5)` meV (or all active axes if `force_all_active=true` and `axis_edge_meV` is zero).
-Supports hexagonal `1->3->6->9->12` and non-hexagonal `1->2->4->6->8` ladders within RAM/node caps.
+Supports hexagonal `1->3->6->9->12`, 3D `1->2->3->4->5->6->8`, and 2D/1D `1->2->4->6->8` ladders within RAM/node caps.
 """
 function propose_anisotropic_kmesh(
     mesh::AbstractVector{<:Integer},
@@ -137,6 +138,20 @@ function propose_anisotropic_kmesh(
             elseif cur < 12
                 next_mesh[ax] = 12
             end
+        elseif ndim == 3
+            if cur < 2
+                next_mesh[ax] = 2
+            elseif cur < 3
+                next_mesh[ax] = 3
+            elseif cur < 4
+                next_mesh[ax] = 4
+            elseif cur < 5
+                next_mesh[ax] = 5
+            elseif cur < 6
+                next_mesh[ax] = 6
+            elseif cur < 8
+                next_mesh[ax] = 8
+            end
         else
             if cur < 2
                 next_mesh[ax] = 2
@@ -156,6 +171,8 @@ function propose_anisotropic_kmesh(
         144
     elseif ndim <= 2 && lu_mem_gb <= max(2.0, 0.25 * ram_budget_gb)
         81
+    elseif ndim == 3 && lu_mem_gb <= min(1.0, 0.05 * ram_budget_gb)
+        125
     elseif lu_mem_gb <= max(2.0, 0.25 * ram_budget_gb)
         64
     else
@@ -222,6 +239,49 @@ function action_made_progress(
     missing_reduced = prev_missing < typemax(Int) && cur_missing < prev_missing
     ghosts_reduced = prev_ghosts < typemax(Int) && cur_ghosts < prev_ghosts
     return rms_gain || missing_reduced || ghosts_reduced
+end
+
+"""
+    evaluate_global_gain(rms_old, ms_old, gh_old, rms_new, ms_new, gh_new, dt_s, tol_meV;
+                         no_gain_streak=0, has_untried_kmesh=false, kmesh_refined_once=false)
+
+Track global time-normalized progress `G = (RMS_old - RMS_new) / dt`. Stop returning the
+best model once `no_gain_streak` reaches the global cap, unless an untried physically
+justified k-mesh refinement remains (`force_kmesh_first=true`).
+"""
+function evaluate_global_gain(
+    rms_old::Float64,
+    ms_old::Int,
+    gh_old::Int,
+    rms_new::Float64,
+    ms_new::Int,
+    gh_new::Int,
+    dt_s::Real,
+    tol_meV::Real;
+    no_gain_streak::Int=0,
+    has_untried_kmesh::Bool=false,
+    kmesh_refined_once::Bool=false,
+)
+    tol = Float64(tol_meV)
+    dt = max(Float64(dt_s), 1e-3)
+    gain_meV_per_s = (isfinite(rms_old) && isfinite(rms_new)) ? (rms_old - rms_new) / dt : Inf
+    disc_improved = (ms_old < typemax(Int) && ms_new < ms_old) || (gh_old < typemax(Int) && gh_new < gh_old)
+    disc_non_worse = ms_new <= ms_old && gh_new <= gh_old
+    rms_enough = !isfinite(rms_old) || (isfinite(rms_new) && (rms_old - rms_new) > max(0.03 * rms_old, 0.15 * tol))
+    rate_enough = !isfinite(gain_meV_per_s) || dt < 60.0 || (gain_meV_per_s * 60.0 >= 0.05 * tol)
+    global_prog = isfinite(rms_new) && (disc_improved || (disc_non_worse && rms_enough && rate_enough))
+    new_streak = global_prog ? 0 : (no_gain_streak + 1)
+    limit = kmesh_refined_once ? 2 : 3
+    should_stop = false
+    force_kmesh_first = false
+    if new_streak >= limit
+        if has_untried_kmesh
+            force_kmesh_first = true
+        else
+            should_stop = true
+        end
+    end
+    return (; global_prog, new_streak, gain_meV_per_s, should_stop, force_kmesh_first)
 end
 
 """
@@ -293,7 +353,7 @@ function diagnose_failure(
     progressed = !isfinite(prev_rms) || action_made_progress(prev_rms, prev_missing, prev_ghosts, rms, ms, gh, tol)
 
     diag, act, fam = if gh > 2 || m_min < 0.10
-        if gh == 0 && ms == 0 && coarse_mesh && !isnothing(next_mesh) && max_edge > max(20.0 * tol, 20.0) && avail("refine_kmesh")
+        if gh == 0 && ms == 0 && coarse_mesh && !isnothing(next_mesh) && max_edge > max(5.0 * tol, 10.0) && avail("refine_kmesh")
             ("kmesh_aliasing", "refine_anisotropic_kmesh", "refine_kmesh")
         elseif avail("disentangle")
             ("disentanglement_failure", "switch_disentanglement_or_smooth_freeze", "disentangle")
