@@ -96,8 +96,7 @@ def eval_static_lowdin(
     if r >= nw:
         bands = np.linalg.eigvalsh(Hk_all)
         return bands, 0.0
-    Vt = np.conj(V.T)
-    H_rot = np.einsum("ai,kab,bj->kij", Vt, Hk_all, V, optimize=True)
+    H_rot = np.einsum("ai,kab,bj->kij", np.conj(V), Hk_all, V, optimize=True)
     Hpp = H_rot[:, :r, :r]
     Hpq = H_rot[:, :r, r:]
     Hqp = H_rot[:, r:, :r]
@@ -129,6 +128,9 @@ def run_study(
     eta_eV: float = 1e-3,
     target_bands_spec: Optional[str] = None,
     target_window_spec: Optional[str] = None,
+    build_ao_solver_cache: Optional[Path] = None,
+    ao_ref_path: Optional[Path] = None,
+    save_ao_ref: Optional[Path] = None,
 ) -> Dict[str, Any]:
     report = json.loads((model_dir / "report.json").read_text(encoding="utf-8"))
     scdm_cfg = json.loads((model_dir / "scdm_config.json").read_text(encoding="utf-8"))
@@ -163,11 +165,17 @@ def run_study(
 
     nb_eval = int(report.get("effective_nb") or scdm_cfg.get("num_band") or 64)
     solve_ef = e0 if target_window is not None else None
-    ao_ref = invoke_julia_ao_solver(
-        ao_dir=ao_dir, kpts=kpts, ef_eV=ef_eV, solve_ef_eV=solve_ef,
-        target_window_eV=target_window, target_bands=target_bands,
-        num_band=nb_eval, max_num_band=max(nb_eval * 2, 160),
-    )
+    if ao_ref_path is not None and ao_ref_path.is_file():
+        from offgrid_io import load_ao_ref_file
+        ao_ref = load_ao_ref_file(ao_ref_path, target_window_eV=target_window)
+        kpts = ao_ref["kpoints"]
+    else:
+        ao_ref = invoke_julia_ao_solver(
+            ao_dir=ao_dir, kpts=kpts, ef_eV=ef_eV, solve_ef_eV=solve_ef,
+            target_window_eV=target_window, target_bands=target_bands,
+            num_band=nb_eval, max_num_band=max(nb_eval * 2, 160),
+            cache_dir=build_ao_solver_cache, save_ao_ref=save_ao_ref,
+        )
     ao_target = ao_ref["ao_target_eV"]
     ao_full = ao_ref.get("ao_full_eV")
     n_t_hint = int(round(np.mean([len(a) for a in ao_target]))) if ao_target else 4
@@ -188,8 +196,7 @@ def run_study(
         if r <= 0:
             continue
         Vr = V[:, :r]
-        Vr_h = np.conj(Vr.T)
-        H_red = np.einsum("ai,rab,bj->rij", Vr_h, H, Vr, optimize=True)
+        H_red = np.einsum("ai,rab,bj->rij", np.conj(Vr), H, Vr, optimize=True)
         red_bands = eval_wannier_bands(R, deg, H_red, kpts)
         red_sc = score_offgrid_spectra(kpts, ao_target, red_bands, ef_eV, target_window, ao_full_list=ao_full)
         red_interp = benchmark_wannier_interp(R, deg, H_red, kpts, min_bench_k=200)
@@ -240,6 +247,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p.add_argument("--eta-eV", type=float, default=1e-3)
     p.add_argument("--target-bands", default=None)
     p.add_argument("--target-window", default=None)
+    p.add_argument("--cache-dir", default=None)
+    p.add_argument("--ao-ref", default=None)
+    p.add_argument("--save-ao-ref", default=None)
     p.add_argument("--out-json", required=True)
     p.add_argument("--out-csv", default=None)
     args = p.parse_args(argv)
@@ -248,6 +258,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     res = run_study(
         Path(args.model_dir).resolve(), ranks, n_k=args.n_k, eta_eV=args.eta_eV,
         target_bands_spec=args.target_bands, target_window_spec=args.target_window,
+        build_ao_solver_cache=Path(args.cache_dir) if args.cache_dir else None,
+        ao_ref_path=Path(args.ao_ref) if args.ao_ref else None,
+        save_ao_ref=Path(args.save_ao_ref) if args.save_ao_ref else None,
     )
     out_json = Path(args.out_json)
     out_json.parent.mkdir(parents=True, exist_ok=True)
