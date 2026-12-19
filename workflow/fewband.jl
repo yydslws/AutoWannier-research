@@ -901,7 +901,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     dense_full_ref = dense && PhysicalPredicates.use_dense_eigensolver(d.n, nnz_ref; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
     lu_ref_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_ref)
     nb_max = dense_full_ref ? d.n : Int(cfg["num_band"])
-    nb_ref_cap = dense_full_ref ? d.n : (!isnothing(wlo) ? min(d.n - 2, max(nb_max, min(256, 2 * nb_max))) : nb_max)
+    nb_ref_cap = dense_full_ref ? d.n : ((!isnothing(wlo) && d.n >= 256 && nb_max >= 16) ? min(d.n - 2, max(nb_max, min(256, 2 * nb_max))) : nb_max)
     nb_seed_h = max(32, Int(get(cfg, "max_target_count_hint", 0)) + 16)
     nb_hint = Ref(dense_full_ref ? d.n : min(nb_seed_h, nb_ref_cap))
     sym_pool = job.PardisoSymbolicPool()
