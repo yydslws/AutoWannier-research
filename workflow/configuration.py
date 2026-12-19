@@ -46,6 +46,10 @@ SUBSPACE_OPT_KEYS = (
     'subspace_opt_coverage_miss_weight',
     'subspace_opt_coverage_spur_weight',
     'subspace_opt_coverage_tau_eV',
+    'subspace_opt_dos_weight',
+    'subspace_opt_dos_n_samples',
+    'subspace_opt_dos_tau_eV',
+    'subspace_opt_proj_miss_weight',
 )
 
 

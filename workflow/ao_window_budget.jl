@@ -110,7 +110,9 @@ function recommend_initial_num_band(
     end
     req = if is_3d_periodic && (n_span_est > nf_est || nf_est >= 12)
         nw_est = clamp(max(ceil(Int, 2.0 * max(nf_est, nf_hint, 1)), ceil(Int, 1.35 * max(base_span, 1))), 64, 224)
-        max(128, ceil(Int, 1.8 * nw_est), base_span + 64)
+        # Task 3: keep >= 256 outer-buffer headroom on cheap-LU 3D metals (fixes Cu_4x4x4_Ni NB=128 regression)
+        nb_floor_m = lu_mem_gb <= 1.5 ? 256 : 128
+        max(nb_floor_m, ceil(Int, 1.8 * nw_est), base_span + 64)
     elseif n_span_est > nf_est || nf_est >= 12
         max(64, ceil(Int, 2.2 * max(base_span, nf_hint, 1)), base_span + 32)
     else

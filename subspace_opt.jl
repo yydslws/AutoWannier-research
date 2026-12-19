@@ -1506,11 +1506,16 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  coverage_miss_weight::Float64=0.0,
                                  coverage_spur_weight::Float64=0.0,
                                  coverage_tau_eV::Float64=0.025,
+                                 dos_weight::Float64=0.0,
+                                 dos_n_samples::Int=7,
+                                 dos_tau_eV::Float64=0.03,
+                                 proj_miss_weight::Float64=0.0,
                                  fermi_level_eV::Union{Nothing,Float64}=nothing,
                                  target_window_eV::Union{Nothing,Tuple{Float64,Float64}}=nothing)
     validate_spread_form(spread_form)
     lambda >= 0.0 && prox >= 0.0 && ghost_weight >= 0.0 && energy_weight >= 0.0 &&
-        coverage_miss_weight >= 0.0 && coverage_spur_weight >= 0.0 ||
+        coverage_miss_weight >= 0.0 && coverage_spur_weight >= 0.0 &&
+        dos_weight >= 0.0 && proj_miss_weight >= 0.0 ||
         throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
     nk = length(K); nb_orig, nw = size(U_init[1])
@@ -1557,8 +1562,30 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     lam_buf = zeros(Float64, nk); prox_buf = zeros(Float64, nk)
     use_spec_pen = (ghost_weight > 0.0 || energy_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
     use_cov_pen = (coverage_miss_weight > 0.0 || coverage_spur_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
+    use_dos_pen = (dos_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
+    use_pmiss_pen = (proj_miss_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
     ghost_buf = zeros(Float64, nk); eng_buf = zeros(Float64, nk); cov_buf = zeros(Float64, nk)
-    cov_E = use_cov_pen ? [Float64[Float64(energies[k][i]) for i in act_union] for k in 1:nk] : Vector{Float64}[]
+    dos_buf = zeros(Float64, nk); pmiss_buf = zeros(Float64, nk)
+    cov_E = (use_cov_pen || use_dos_pen || use_pmiss_pen) ? [Float64[Float64(energies[k][i]) for i in act_union] for k in 1:nk] : Vector{Float64}[]
+    dos_e_samples = Float64[]; dos_w_samples = Float64[]; dos_ao_cum = Vector{Float64}[]
+    if use_dos_pen
+        wlo_d, whi_d = target_window_eV
+        ef_d = isnothing(fermi_level_eV) ? 0.5 * (wlo_d + whi_d) : Float64(fermi_level_eV)
+        dos_e_samples, dos_w_samples = SpectralCoverage.build_dos_energy_samples(wlo_d, whi_d, ef_d; n_pts=dos_n_samples)
+        dos_ao_cum = [SpectralCoverage.cumulative_dos_ao(cov_E[k], dos_e_samples, wlo_d, dos_tau_eV) for k in 1:nk]
+    end
+    pmiss_rows = Vector{Int}[]; pmiss_wts = Vector{Float64}[]
+    if use_pmiss_pen
+        wlo_pm, whi_pm = target_window_eV
+        ef_pm = isnothing(fermi_level_eV) ? 0.5 * (wlo_pm + whi_pm) : Float64(fermi_level_eV)
+        for k in 1:nk
+            # Only penalize unfrozen target rows (strictly frozen rows have exact p_{nk} == 1!)
+            fset_k = Set(frz_c[k])
+            rr = Int[i for i in eachindex(cov_E[k]) if !(i in fset_k) && wlo_pm <= cov_E[k][i] <= whi_pm]
+            push!(pmiss_rows, rr)
+            push!(pmiss_wts, OuterBufferPolicy.fermi_target_weights(cov_E[k], rr, ef_pm))
+        end
+    end
     cov_n_tgt = if use_cov_pen
         wlo_cv, whi_cv = target_window_eV
         Float64[Float64(count(x -> wlo_cv <= x <= whi_cv, cov_E[k])) for k in 1:nk]
@@ -1649,10 +1676,25 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                             coverage_miss_weight * scale_lam, coverage_spur_weight * scale_lam,
                         )
                     end
+                    if use_dos_pen
+                        wlo_d, _ = target_window_eV
+                        dos_buf[k] = SpectralCoverage.cumulative_dos_penalty_and_grad!(
+                            nothing, @view(U_buf[:, :, k]), cov_E[k], dos_e_samples, dos_w_samples,
+                            dos_ao_cum[k], wlo_d, dos_tau_eV, dos_weight * scale_lam,
+                        )
+                    end
+                    if use_pmiss_pen && !isempty(pmiss_rows[k])
+                        pmiss_buf[k] = SpectralCoverage.projection_miss_penalty_and_grad!(
+                            nothing, @view(U_buf[:, :, k]), pmiss_rows[k], pmiss_wts[k],
+                            proj_miss_weight * scale_lam,
+                        )
+                    end
                 end
             end
             @inbounds for k in 1:nk
                 use_cov_pen && (val += cov_buf[k])
+                use_dos_pen && (val += dos_buf[k])
+                use_pmiss_pen && !isempty(pmiss_rows[k]) && (val += pmiss_buf[k])
                 nr[k] == 0 && continue
                 lambda > 0.0 && !isempty(ut_local[k]) && (val += lam_buf[k])
                 prox > 0.0 && (val += prox_buf[k])
@@ -1666,14 +1708,29 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
             isnothing(G) || (GU_buf .+= extra_factor .* extra_grad)
         end
         if G !== nothing
-            if use_cov_pen
-                wlo_cv, whi_cv = target_window_eV
+            if use_cov_pen || use_dos_pen || use_pmiss_pen
                 foreach_k(nk) do k, _
-                    OuterBufferPolicy.spectral_coverage_penalty_and_grad!(
-                        @view(GU_buf[:, :, k]), @view(U_buf[:, :, k]), cov_E[k], wlo_cv, whi_cv,
-                        cov_n_tgt[k], coverage_tau_eV,
-                        coverage_miss_weight * scale_lam, coverage_spur_weight * scale_lam,
-                    )
+                    if use_cov_pen
+                        wlo_cv, whi_cv = target_window_eV
+                        OuterBufferPolicy.spectral_coverage_penalty_and_grad!(
+                            @view(GU_buf[:, :, k]), @view(U_buf[:, :, k]), cov_E[k], wlo_cv, whi_cv,
+                            cov_n_tgt[k], coverage_tau_eV,
+                            coverage_miss_weight * scale_lam, coverage_spur_weight * scale_lam,
+                        )
+                    end
+                    if use_dos_pen
+                        wlo_d, _ = target_window_eV
+                        SpectralCoverage.cumulative_dos_penalty_and_grad!(
+                            @view(GU_buf[:, :, k]), @view(U_buf[:, :, k]), cov_E[k], dos_e_samples, dos_w_samples,
+                            dos_ao_cum[k], wlo_d, dos_tau_eV, dos_weight * scale_lam,
+                        )
+                    end
+                    if use_pmiss_pen && !isempty(pmiss_rows[k])
+                        SpectralCoverage.projection_miss_penalty_and_grad!(
+                            @view(GU_buf[:, :, k]), @view(U_buf[:, :, k]), pmiss_rows[k], pmiss_wts[k],
+                            proj_miss_weight * scale_lam,
+                        )
+                    end
                 end
             end
             fill!(G, zero(ComplexF64))
@@ -2094,7 +2151,13 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
                                        trs_partners::Union{Nothing, Vector{Int}}=nothing,
                                        trs_B_bloch::Union{Nothing, Vector{Matrix{ComplexF64}}}=nothing,
                                        split_nrv::Union{Nothing, AbstractVector{<:Integer}}=nothing,
-                                       split_nrc::Union{Nothing, AbstractVector{<:Integer}}=nothing)
+                                       split_nrc::Union{Nothing, AbstractVector{<:Integer}}=nothing,
+                                       dos_weight::Float64=0.0,
+                                       dos_n_samples::Int=7,
+                                       dos_tau_eV::Float64=0.03,
+                                       proj_miss_weight::Float64=0.0,
+                                       fermi_level_eV::Union{Nothing,Float64}=nothing,
+                                       target_window_eV::Union{Nothing,Tuple{Float64,Float64}}=nothing)
     validate_spread_form(spread_form)
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid split_joint_manifold optimizer: $optimizer"))
     if isnothing(energies)
@@ -2196,6 +2259,27 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
     end
     has_ut = any(k -> !isempty(ut_v_local[k]) || !isempty(ut_c_local[k]), 1:nk)
     lam_buf = zeros(Float64, nk)
+    use_dos_s = (dos_weight > 0.0) && !isnothing(target_window_eV)
+    use_pmiss_s = (proj_miss_weight > 0.0) && !isnothing(target_window_eV)
+    dos_buf_s = zeros(Float64, nk); pmiss_buf_s = zeros(Float64, nk)
+    dos_es_s = Float64[]; dos_ws_s = Float64[]; dos_ao_s = Vector{Float64}[]
+    if use_dos_s
+        wlo_ds, whi_ds = target_window_eV
+        ef_ds = isnothing(fermi_level_eV) ? 0.5 * (wlo_ds + whi_ds) : Float64(fermi_level_eV)
+        dos_es_s, dos_ws_s = SpectralCoverage.build_dos_energy_samples(wlo_ds, whi_ds, ef_ds; n_pts=dos_n_samples)
+        dos_ao_s = [SpectralCoverage.cumulative_dos_ao(E_c[k], dos_es_s, wlo_ds, dos_tau_eV) for k in 1:nk]
+    end
+    pmiss_rows_s = Vector{Int}[]; pmiss_wts_s = Vector{Float64}[]
+    if use_pmiss_s
+        wlo_pms, whi_pms = target_window_eV
+        ef_pms = isnothing(fermi_level_eV) ? 0.5 * (wlo_pms + whi_pms) : Float64(fermi_level_eV)
+        for k in 1:nk
+            fset_k = Set(frz_c[k])
+            rr = Int[i for i in eachindex(E_c[k]) if !(i in fset_k) && wlo_pms <= E_c[k][i] <= whi_pms]
+            push!(pmiss_rows_s, rr)
+            push!(pmiss_wts_s, OuterBufferPolicy.fermi_target_weights(E_c[k], rr, ef_pms))
+        end
+    end
 
     function make_fg(sform_stage::String)
         return function fg!(F, G, x::AbstractVector{ComplexF64})
@@ -2257,7 +2341,45 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
                     val += lam_buf[k]
                 end
             end
+            if !isnothing(F) && (use_dos_s || use_pmiss_s)
+                foreach_k(nk) do k, _
+                    if use_dos_s
+                        wlo_ds, _ = target_window_eV
+                        dos_buf_s[k] = SpectralCoverage.cumulative_dos_penalty_and_grad!(
+                            nothing, @view(U_buf[:, :, k]), E_c[k], dos_es_s, dos_ws_s,
+                            dos_ao_s[k], wlo_ds, dos_tau_eV, dos_weight * scale_lam,
+                        )
+                    end
+                    if use_pmiss_s && !isempty(pmiss_rows_s[k])
+                        pmiss_buf_s[k] = SpectralCoverage.projection_miss_penalty_and_grad!(
+                            nothing, @view(U_buf[:, :, k]), pmiss_rows_s[k], pmiss_wts_s[k],
+                            proj_miss_weight * scale_lam,
+                        )
+                    end
+                end
+                @inbounds for k in 1:nk
+                    use_dos_s && (val += dos_buf_s[k])
+                    use_pmiss_s && !isempty(pmiss_rows_s[k]) && (val += pmiss_buf_s[k])
+                end
+            end
             if !isnothing(G)
+                if use_dos_s || use_pmiss_s
+                    foreach_k(nk) do k, _
+                        if use_dos_s
+                            wlo_ds, _ = target_window_eV
+                            SpectralCoverage.cumulative_dos_penalty_and_grad!(
+                                @view(GU_buf[:, :, k]), @view(U_buf[:, :, k]), E_c[k], dos_es_s, dos_ws_s,
+                                dos_ao_s[k], wlo_ds, dos_tau_eV, dos_weight * scale_lam,
+                            )
+                        end
+                        if use_pmiss_s && !isempty(pmiss_rows_s[k])
+                            SpectralCoverage.projection_miss_penalty_and_grad!(
+                                @view(GU_buf[:, :, k]), @view(U_buf[:, :, k]), pmiss_rows_s[k], pmiss_wts_s[k],
+                                proj_miss_weight * scale_lam,
+                            )
+                        end
+                    end
+                end
                 fill!(G, zero(ComplexF64))
                 c_lam = -2.0 * lambda * scale_lam
                 foreach_k(nk) do k, _
@@ -2424,6 +2546,8 @@ end
 
 include("tail_objective.jl")
 include(joinpath(@__DIR__, "workflow", "outer_buffer_policy.jl"))
+include(joinpath(@__DIR__, "workflow", "spectral_coverage.jl"))
 using .OuterBufferPolicy
+using .SpectralCoverage
 
 end # module subspace_opt
