@@ -113,7 +113,7 @@ def run_adaptive_pipeline(
     lat_cols = load_lattice_from_input(Path(report["input"]).resolve())
     ef_eV = float(off_prev["metrics"]["ef_eV"])
     m_prev, meta_prev = off_prev["metrics"], off_prev["metadata"]
-    t_build_base = float(report.get("total_seconds") or report.get("wall_seconds") or 0.0)
+    t_build_base = float(report.get("elapsed_seconds") or report.get("total_seconds") or report.get("wall_seconds") or 0.0)
 
     target_window = None
     if m_prev.get("target_mode") == "energy_window" and m_prev.get("target_window_rel_ef_eV"):
@@ -227,7 +227,7 @@ def run_adaptive_pipeline(
         nw_n, Rn, degn, Hn = load_hr_dat(hr_p)
         n_us = benchmark_wannier_interp(Rn, degn, Hn, mid_kpts, min_bench_k=200) * 1e6
         rep_n = json.loads((nd / "report.json").read_text(encoding="utf-8")) if (nd / "report.json").is_file() else {}
-        tb_n = float(rep_n.get("total_seconds") or t_build_base)
+        tb_n = float(rep_n.get("elapsed_seconds") or rep_n.get("total_seconds") or rep_n.get("wall_seconds") or t_build_base)
         candidates.append({
             "method": f"nonlinear_reopt:{nd.name}", "rank": nw_n,
             "t_build_s": tb_n, "t_reduce_s": 0.0, "interp_us": round(n_us, 2),

@@ -9,3 +9,4 @@ Cu_4x4x4_Ni,V6,joint_manifold_composite,66,128,4x4x4,34.9370,185.9164,26,1,0,888
 Cu_4x4x4_Ni,V6.1,split_joint_manifold_fast,102,128,4x4x4,32.2467,288.4175,0,10,4,7709.92,24.76,3
 Cu_6x6x6_Ni,Exp-A,manual,128,,4x4x4,17.8986,,0,76,,2650.30,,0
 Cu_6x6x6_Ni,V5W2,split_joint_manifold,94,384,4x4x4,13.8423,46.0290,1,65,22,10601.20,22.22,3
+Cu_6x6x6_Ni,V6,joint_manifold_composite,179,281,4x4x4,7.4865,50.0895,36,1,1,25741.77,31.85,3

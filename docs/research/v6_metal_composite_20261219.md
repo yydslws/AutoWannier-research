@@ -25,3 +25,8 @@ Zero-manual-parameter comparison of V5W2 (`split_joint_manifold`, `NB=384` cap, 
 | `Cu_4x4x4_Ni` | V6.1 | `split_joint_fast` | 102 | 128 | `4x4x4` | 32.2467 | 288.4175 | 0 / 10 | 4 | 7,709.9 | 24.76 |
 | `Cu_6x6x6_Ni` | Exp-A | manual | 128 | - | `4x4x4` | 17.8986 | - | 0 / 76 | - | 2,650.3 | - |
 | `Cu_6x6x6_Ni` | V5W2 | `split_joint` | 94 | 384 | `4x4x4` | 13.8423 | 46.0290 | 1 / 65 | 22 | 10,601.2 | 22.22 |
+| `Cu_6x6x6_Ni` | **V6** | **`joint_composite`** | **179** | **281** | `4x4x4` | **7.4865** | 50.0895 | 36 / **1** | **1** | 25,741.8 | 31.85 |
+
+3. **`Cu_6x6x6_Ni` (864 atoms / 12,096 AO) confirms the exact same `split_joint` vs `joint_composite` dichotomy**:
+   - V6 (`joint_composite`, `NW=179, NB=281`) cut RMS nearly in half vs V5W2 (`13.84 -> 7.49 meV`, **`2.39×` better than Exp-A `17.90 meV`**), collapsed missing bands from **`65 -> 1` (boundary-escaping, 0 non-boundary missing bands across 558 states!)**, and left `36` spurious bands (`14` boundary crossings; `interp=4.02 ms/kpt`, `speedup_post=10,628.6×`, `N_k*=602.5`).
+   - V7 (`2059126` `v7_al5_ab`, `2059127` `v7_cu4_sw`) directly tests multi-energy cumulative DOS (`L_spec`) + $S(\mathbf{k})$ projection-miss (`L_miss`) + `ghost_weight` to suppress those spurious bands without re-introducing missing bands.
