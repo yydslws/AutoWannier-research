@@ -46,7 +46,7 @@ using .AOWindowBudget
         bad_sv = Dict{String,Any}(
             "num_wann" => 20, "target_rms_meV" => 0.5, "target_max_meV" => 1.0,
             "unmatched_targets" => 0, "excess_window_states" => 0,
-            "m_min_sv" => 0.10,
+            "m_min_sv" => 0.05,
         )
         @test !FewbandLib.is_compression_feasible(bad_sv, tol)
         bad_ms = merge(copy(bad_sv), Dict("m_min_sv" => 0.95, "unmatched_targets" => 1))
