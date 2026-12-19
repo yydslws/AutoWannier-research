@@ -1,11 +1,12 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
-- **Evaluated**: **33/38** (`0/0` spurious/missing: **29/33**; off-grid RMS <= Exp-A: **20/33**)
-- **Total build time across 33 evaluated systems (Auto Exp-B vs Exp-A)**: **125983.8 s vs 114374.2 s** (**1.10x**)
+- **Evaluated**: **33/38** (`0/0` spurious/missing: **28/33**; off-grid RMS <= Exp-A: **20/33**)
+- **Total build time across 33 evaluated systems (Auto Exp-B vs Exp-A)**: **126122.4 s vs 114374.2 s** (**1.10x**)
 - **Off-grid pending**: 0
 - **Remaining**: 5 systems (`tMoS2_2p28, tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 4 running + `Si_11x11x11_VSi` 88 GiB 3D complex-k OOM boundary; `TBG11164_relaxed` re-run also running on `5009c64` with `[1,1,1]` refinement enabled)
 
 ## Notable Updates This Sync
+- `MoS2_MoSe2_3p91` (V6): `0.0978 meV (Max=0.3499, 0/1 besc=1, nw=19, nb=48, 9x9x1, 2353.34 s, MaxRSS=16.0 GB, rc=0)` — compressed **`62 -> 26 -> 19`** (**747×**, `89.7 µs/kpt`, `4×` faster interp) while rejecting `nw=14` and `nw=16` cleanly.
 - `tMoS2_7p34` (V6): `0.9184 meV (Max=5.8379, 0/0, nw=38, 6x6x1, 985.72 s, MaxRSS=7.30 GB, rc=0)` — unified `is_compression_feasible` (`max_ratio=2.5`) rejected borderline `nw=28` (`max=7.68`) & `nw=33` (`max=5.65`) and cleanly rolled back to `nw=38`.
 - `TBG1084_relaxed` (V6): `1.8285 meV (Max=7.9096, 0/0, nw=12, 6x6x1, 974.60 s, MaxRSS=11.92 GB, rc=0)` — `0.85 * tol` `refined_kmesh` safety margin eliminated premature `nw=8` early-stop (down from `2.7943 meV`).
 - `Cu_4x4x4_Ni` (V5W2): `8.4669 meV (0/3, nw=234, nb=384, 4x4x4)` — beats Exp-A (`8.5859 meV, 0/4`).
@@ -48,7 +49,7 @@
 | 29 | `Cu_6x6x6_Ni` | 3D_metal | V5W2 | evaluated | 17.8986 | 13.8423 | 46.0290 | 1/65 | 128 | 94 | `4x4x4` | 2649.43 | 10601.20 | 4.001x | 3 |
 | 30 | `Cu_7x7x7_Ni` | 3D_metal | PENDING | pending | 9.1457 | - | - | - | 192 | - | - | 5895.12 | - | - | - |
 | 31 | `Si_8x8x8_VSi` | 3D_defect | V5-B2 | evaluated | 0.1529 | 0.4474 | 0.8008 | 0/0 | 6 | 24 | `1x1x1` | 18346.80 | 9015.33 | 0.491x | 0 |
-| 32 | `MoS2_MoSe2_3p91` | 2D_heterobilayer | V4W3 | evaluated | 0.7744 | 0.0294 | 0.0794 | 0/0 | 16 | 62 | `6x6x1` | 967.19 | 2214.79 | 2.290x | 0 |
+| 32 | `MoS2_MoSe2_3p91` | 2D_heterobilayer | V6 | evaluated | 0.7744 | 0.0978 | 0.3499 | 0/1 | 16 | 19 | `9x9x1` | 967.19 | 2353.34 | 2.433x | 0 |
 | 33 | `Gr_GB_21p79` | 2D_grain_boundary | V4W4 | evaluated | 2.2821 | 0.6304 | 2.2230 | 0/0 | 40 | 12 | `6x6x1` | 836.33 | 312.69 | 0.374x | 0 |
 | 34 | `aSi_216` | 3D_amorphous | V4W4 | evaluated | 13.0295 | 0.5156 | 1.6589 | 0/0 | 32 | 107 | `5x5x5` | 1041.94 | 4125.75 | 3.960x | 0 |
 | 35 | `SiGe_4x4x4` | 3D_alloy | V4W5 | evaluated | 7.9520 | 3.1992 | 7.9168 | 1/0 | 48 | 32 | `4x4x4` | 941.92 | 3906.84 | 4.148x | 3 |
