@@ -108,7 +108,9 @@ function recommend_initial_num_band(
         soft_cap = max(256, base_span + 64)
         return clamp(min_need, min(n_ao, 96), min(n_ao, cap, soft_cap))
     end
-    req = if n_span_est > nf_est || nf_est >= 12
+    req = if is_3d_periodic && (n_span_est > nf_est || nf_est >= 12)
+        max(128, ceil(Int, 3.2 * max(base_span, nf_hint, 1)), base_span + 96)
+    elseif n_span_est > nf_est || nf_est >= 12
         max(64, ceil(Int, 2.2 * max(base_span, nf_hint, 1)), base_span + 32)
     else
         base_f = max(nf_est, nf_hint, 1)

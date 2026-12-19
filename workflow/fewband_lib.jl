@@ -540,6 +540,14 @@ function recommend_large_supercell_defaults!(params::Dict{String,Any}, sources::
         params["subspace_opt_seconds"] = max(Float64(params["subspace_opt_seconds"]), 900.0)
         sources["subspace_opt_seconds"] = "controller"
     end
+    if !haskey(opts, "subspace_opt_post_mlwf_iters")
+        params["subspace_opt_post_mlwf_iters"] = max(Int(params["subspace_opt_post_mlwf_iters"]), 2000)
+        sources["subspace_opt_post_mlwf_iters"] = "controller"
+    end
+    if !haskey(opts, "subspace_opt_post_mlwf_seconds")
+        params["subspace_opt_post_mlwf_seconds"] = max(Float64(params["subspace_opt_post_mlwf_seconds"]), 300.0)
+        sources["subspace_opt_post_mlwf_seconds"] = "controller"
+    end
     return params
 end
 
@@ -959,10 +967,10 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
     if metal_3d && auto_escalate && n_ao > 512 && isempty(isolated_nws)
         # 3D gapless entangled metallic supercells: start with disentanglement headroom strictly below nb
         nb_headroom = max(floor_nw, min(nb - 4, floor(Int, 0.80 * nb)))
-        c_hi = min(nb_headroom, max(4 * nf + 16, 48))
+        c_hi = min(nb_headroom, max(4 * nf + 32, 192))
         raw_m = Int[
-            clamp(ceil(Int, 1.35 * nf), floor_nw, nb_headroom),
-            clamp(max(2 * nf + 8, 3 * nf), floor_nw, nb_headroom),
+            clamp(ceil(Int, 1.50 * nf), floor_nw, nb_headroom),
+            clamp(max(3 * nf, 96), floor_nw, nb_headroom),
             clamp(c_hi, floor_nw, max(floor_nw, nb - 2)),
         ]
         if spinful

@@ -893,6 +893,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
     lo_ok(e, k, get_hs) = WindowBracket.lo_edge_bracketed(e, wlo, solve_ef, s -> inertia_at(k, s, get_hs))
     hi_ok(e, k, get_hs) = WindowBracket.hi_edge_bracketed(e, whi, solve_ef, s -> inertia_at(k, s, get_hs))
     brackets(e, k, get_hs) = WindowBracket.brackets_window(e, wlo, whi, d.n, solve_ef, s -> inertia_at(k, s, get_hs))
+    brackets_safe(e, k, get_hs) = brackets(e, k, get_hs) || (use_fp32 && WindowBracket.brackets_window(e, wlo, whi, d.n, solve_ef, s -> begin H, S = get_hs(); occupied_below(H, S, s; fp32=false) end))
     ref_target = Vector{Vector{Float64}}(undef, length(points))
     ref_ef2 = Vector{Vector{Float64}}(undef, length(points))
     ref_full = Vector{Vector{Float64}}(undef, length(points))
@@ -1014,7 +1015,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         nb = nb_max
                     end
                     (e_p, _), get_hs_p = solve_at(k_probe, nb; lu_peak_ref=lu_peak_ref)
-                    while !brackets(e_p, k_probe, get_hs_p) && nb < nb_ref_cap
+                    while !brackets_safe(e_p, k_probe, get_hs_p) && nb < nb_ref_cap
                         nb = min(max(2nb, nb + 16), nb_ref_cap)
                         (e_p, _), get_hs_p = solve_at(k_probe, nb; lu_peak_ref=lu_peak_ref)
                     end
@@ -1061,12 +1062,12 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         nb = nb_max
                     end
                     (e, _), get_hs = solve_at(k, nb)
-                    while !brackets(e, k, get_hs) && nb < nb_ref_cap
+                    while !brackets_safe(e, k, get_hs) && nb < nb_ref_cap
                         nb = min(max(2nb, nb + 16), nb_ref_cap)
                         (e, _), get_hs = solve_at(k, nb)
                     end
                     nb_hint[] = max(nb_hint[], nb)
-                    if !brackets(e, k, get_hs)
+                    if !brackets_safe(e, k, get_hs)
                         lo_flag = lo_ok(e, k, get_hs)
                         hi_flag = hi_ok(e, k, get_hs)
                         n_win_k = count(x -> wlo <= x <= whi, e)
@@ -1214,8 +1215,8 @@ function _restore_full_budget!(cfg_f::Dict{String,Any}, opts::AbstractDict)
     elseif mode in ("joint_manifold", "split_joint_manifold")
         haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
         haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 300.0))
-        haskey(opts, "subspace_opt_post_mlwf_iters") || (cfg_f["subspace_opt_post_mlwf_iters"] = max(Int(get(cfg_f, "subspace_opt_post_mlwf_iters", 0)), 600))
-        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 240.0))
+        haskey(opts, "subspace_opt_post_mlwf_iters") || (cfg_f["subspace_opt_post_mlwf_iters"] = max(Int(get(cfg_f, "subspace_opt_post_mlwf_iters", 0)), 2000))
+        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 300.0))
     else
         haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 1500))
         haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 240.0))
@@ -3236,7 +3237,9 @@ function build(pre_in, out, cli, report, state)
         k_worker_cap = PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads())
         pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
         gamma_disp_meV = nothing
-        if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= 0.15 * ram_budget_gb
+        eff_prec_g, _ = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb)
+        use_fp32_g = !is_dense_cell && (eff_prec_g in (:fp32_ir, :fp32_ir_gmres))
+        if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= (use_fp32_g ? 0.70 : 0.35) * ram_budget_gb
             try
                 hex_p = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
                 per_idx = [ax for ax in 1:3 if Bool(p_axes_phys[ax])]
@@ -3253,8 +3256,8 @@ function build(pre_in, out, cli, report, state)
                 nb_pr = is_dense_cell ? d.n : min(12, max(4, d.n - 2))
                 Hg = job.bloch_sparse(d.H, k_g); Sg = job.bloch_sparse(d.S, k_g)
                 He = job.bloch_sparse(d.H, k_e); Se = job.bloch_sparse(d.S, k_e)
-                eg, _ = job.near_fermi(Hg, Sg, eff_ef, nb_pr; dense=is_dense_cell)
-                ee, _ = job.near_fermi(He, Se, eff_ef, nb_pr; dense=is_dense_cell)
+                eg, _ = use_fp32_g ? job.near_fermi_mixed_precision(Hg, Sg, eff_ef, nb_pr; mode=eff_prec_g, eig_tol=1e-8, allow_fallback=true) : job.near_fermi(Hg, Sg, eff_ef, nb_pr; dense=is_dense_cell)
+                ee, _ = use_fp32_g ? job.near_fermi_mixed_precision(He, Se, eff_ef, nb_pr; mode=eff_prec_g, eig_tol=1e-8, allow_fallback=true) : job.near_fermi(He, Se, eff_ef, nb_pr; dense=is_dense_cell)
                 n_cmp = min(4, length(eg), length(ee))
                 eg_c = sort(eg[sortperm(abs.(eg .- eff_ef))[1:n_cmp]])
                 ee_c = sort(ee[sortperm(abs.(ee .- eff_ef))[1:n_cmp]])
@@ -3886,6 +3889,44 @@ function build(pre_in, out, cli, report, state)
         _cbm_m3d = minimum((e -> any(>=(ef), e) ? minimum(filter(>=(ef), e)) : Inf).(data.E))
         _gap_m3d = (isfinite(_vbm_m3d) && isfinite(_cbm_m3d)) ? max(0.0, _cbm_m3d - _vbm_m3d) : 0.0
         is_3d_entangled_metal = (!is_dense_cell && count(Bool, p_axes_m3d) == 3 && _gap_m3d < 0.05)
+        if is_3d_entangled_metal
+            if !haskey(opts, "subspace_opt_post_mlwf_iters")
+                params["subspace_opt_post_mlwf_iters"] = max(Int(params["subspace_opt_post_mlwf_iters"]), 2000)
+                cfg["subspace_opt_post_mlwf_iters"] = params["subspace_opt_post_mlwf_iters"]
+            end
+            if !haskey(opts, "subspace_opt_post_mlwf_seconds")
+                params["subspace_opt_post_mlwf_seconds"] = max(Float64(params["subspace_opt_post_mlwf_seconds"]), 300.0)
+                cfg["subspace_opt_post_mlwf_seconds"] = params["subspace_opt_post_mlwf_seconds"]
+            end
+            target_min_m = lu_mem_gb <= 0.02 * ram_budget_gb ? 4 : 3
+            if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_m3d[ax]) && mesh[ax] < target_min_m, 1:3) && lu_mem_gb <= 0.15 * ram_budget_gb
+                old_m3d = copy(mesh)
+                for ax in 1:3
+                    Bool(p_axes_m3d[ax]) && mesh[ax] < target_min_m && (mesh[ax] = target_min_m)
+                end
+                params["kmesh"] = copy(mesh)
+                cfg["kmesh"] = copy(mesh)
+                @info "Upfront 3D metal kmesh promotion $(old_m3d) -> $(mesh) (lu_mem_gb=$(round(lu_mem_gb; digits=2)))"
+                if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+                    ds_sym = resolve_direct_solver(opts)
+                    directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, Int(cfg["num_band"]), Int.(mesh), directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
+                    cfg["eigen_cache_dir"] = directory
+                end
+                data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
+                if isnothing(hw) && haskey(cfg, "selection") && haskey(cfg["selection"], "bands")
+                    b_sel_m = cfg["selection"]["bands"]
+                    below_m = occupied_below_all(
+                        d.H, d.S, data.ks, data.E, eff_ef;
+                        S_list=data.S, bloch_fn=job.bloch_sparse,
+                        cached_inertia_fn=(solve_k, k, e_val) -> job.cached_inertia(solve_k, directory, k, e_val; trs=trs),
+                        store_inertia_fn=(k, e_val, val) -> isnothing(directory) ? nothing : job.cached_inertia(() -> val, directory, k, e_val; trs=trs),
+                        fp32=use_fp32_prec,
+                    )
+                    offs_m = below_m .- [count(<(eff_ef), e) for e in data.E]
+                    cfg["target_local_ids"] = [collect(b_sel_m .- off) for off in offs_m]
+                end
+            end
+        end
         if is_3d_entangled_metal && prod(mesh) <= 27
             m3d_warn = "3D gapless entangled metallic supercell (n_ao=$(d.n)) using coarse kmesh=$(mesh): steep folded s/p/d bands typically require kmesh >= [4,4,4] and expanded Wannier capacity (>= 48 W) for meV-level interpolation."
             @warn m3d_warn
@@ -4845,8 +4886,8 @@ function build(pre_in, out, cli, report, state)
             else
                 cfg_esc["subspace_opt_iters"] = 1500
                 cfg_esc["subspace_opt_seconds"] = lu_mem_gb >= 0.5 ? 360.0 : 240.0
-                cfg_esc["subspace_opt_post_mlwf_iters"] = 500
-                cfg_esc["subspace_opt_post_mlwf_seconds"] = 60.0
+                cfg_esc["subspace_opt_post_mlwf_iters"] = is_3d_entangled_metal ? 2000 : 500
+                cfg_esc["subspace_opt_post_mlwf_seconds"] = is_3d_entangled_metal ? 300.0 : 120.0
             end
             nw_esc_round += 1
             etag_2g = "recovery_nw_esc_$(nw_esc_round)"
@@ -5512,7 +5553,8 @@ function build(pre_in, out, cli, report, state)
                     rms_g0, ms_g0, gh_g0, rms_g1, ms_g1, gh_g1, dt_iter, tol_loop;
                     no_gain_streak=global_no_gain_streak,
                     has_untried_kmesh=(!isnothing(nm_cur) && !("refine_kmesh" in exhausted_actions) &&
-                                       kmesh_refine_count == 0 && maximum(ed_cur) > max(0.5 * tol_loop, 0.5)),
+                                       kmesh_refine_count == 0 &&
+                                       (any(ax -> p_axes_ref[ax] && diag_mesh[ax] == 1, 1:3) || maximum(ed_cur) > max(0.5 * tol_loop, 0.5))),
                     kmesh_refined_once=(kmesh_refine_count > 0 || isnothing(nm_cur)),
                 )
                 reset_space = ran_action && (act in ("refine_anisotropic_kmesh", "expand_num_band", "expand_outer_buffer_and_reinit"))
