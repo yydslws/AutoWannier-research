@@ -1,11 +1,13 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
 - **Evaluated**: **33/38** (`0/0` spurious/missing: **29/33**; off-grid RMS <= Exp-A: **20/33**)
-- **Total build time across 33 evaluated systems (Auto Exp-B vs Exp-A)**: **125798.7 s vs 114374.2 s** (**1.10x**)
+- **Total build time across 33 evaluated systems (Auto Exp-B vs Exp-A)**: **125983.8 s vs 114374.2 s** (**1.10x**)
 - **Off-grid pending**: 0
 - **Remaining**: 5 systems (`tMoS2_2p28, tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 4 running + `Si_11x11x11_VSi` 88 GiB 3D complex-k OOM boundary; `TBG11164_relaxed` re-run also running on `5009c64` with `[1,1,1]` refinement enabled)
 
 ## Notable Updates This Sync
+- `tMoS2_7p34` (V6): `0.9184 meV (Max=5.8379, 0/0, nw=38, 6x6x1, 985.72 s, MaxRSS=7.30 GB, rc=0)` — unified `is_compression_feasible` (`max_ratio=2.5`) rejected borderline `nw=28` (`max=7.68`) & `nw=33` (`max=5.65`) and cleanly rolled back to `nw=38`.
+- `TBG1084_relaxed` (V6): `1.8285 meV (Max=7.9096, 0/0, nw=12, 6x6x1, 974.60 s, MaxRSS=11.92 GB, rc=0)` — `0.85 * tol` `refined_kmesh` safety margin eliminated premature `nw=8` early-stop (down from `2.7943 meV`).
 - `Cu_4x4x4_Ni` (V5W2): `8.4669 meV (0/3, nw=234, nb=384, 4x4x4)` — beats Exp-A (`8.5859 meV, 0/4`).
 - `Al_5x5x5_VAl` (V5W2): `7.0336 meV (0/101, nw=187, nb=384, 4x4x4)` — **2.5x** better RMS than Exp-A (`17.5987 meV`) with zero spurious bands.
 - `Cu_6x6x6_Ni` (V5W2): `13.8423 meV (1/65, nw=94, nb=384, 4x4x4)` — beats Exp-A (`17.8986 meV, 0/76`) with smaller `nw=94` vs `128`.
@@ -17,11 +19,11 @@
 | ---: | :--- | :--- | :---: | :---: | ---: | ---: | ---: | :---: | ---: | ---: | :---: | ---: | ---: | ---: | :---: |
 | 1 | `TBG76` | 2D_moire | V5 | evaluated | 2.0953 | 2.6548 | 8.1759 | 0/0 | 40 | 54 | `6x6x1` | 558.75 | 382.14 | 0.684x | 0 |
 | 2 | `TBG148` | 2D_moire | V4W4 | evaluated | 1.3593 | 1.2223 | 3.8208 | 0/0 | 48 | 41 | `9x9x1` | 789.63 | 1214.17 | 1.538x | 0 |
-| 3 | `tMoS2_7p34` | 2D_moire | V4W5 | evaluated | 6.4775 | 0.9304 | 5.8186 | 0/0 | 16 | 38 | `6x6x1` | 795.47 | 789.04 | 0.992x | 0 |
+| 3 | `tMoS2_7p34` | 2D_moire | V6 | evaluated | 6.4775 | 0.9184 | 5.8379 | 0/0 | 16 | 38 | `6x6x1` | 795.47 | 985.72 | 1.239x | 0 |
 | 4 | `tMoS2_5p09` | 2D_moire | V4W5 | evaluated | 9.3798 | 0.9829 | 3.1294 | 0/0 | 24 | 14 | `3x3x1` | 887.33 | 561.06 | 0.632x | 0 |
 | 5 | `Gr_hBN_3p50` | 2D_moire | V4W5 | evaluated | 2.2601 | 3.2182 | 13.1925 | 0/0 | 32 | 19 | `6x6x1` | 743.67 | 978.52 | 1.316x | 0 |
 | 6 | `TBG1084` | 2D_moire | V4W5 | evaluated | 0.2864 | 1.9742 | 8.5681 | 0/0 | 32 | 12 | `6x6x1` | 3154.00 | 1081.81 | 0.343x | 0 |
-| 7 | `TBG1084_relaxed` | 2D_moire | V4W4 | evaluated | 0.3227 | 2.7943 | 10.7354 | 0/0 | 32 | 8 | `6x6x1` | 1101.88 | 986.18 | 0.895x | 0 |
+| 7 | `TBG1084_relaxed` | 2D_moire | V6 | evaluated | 0.3227 | 1.8285 | 7.9096 | 0/0 | 32 | 12 | `6x6x1` | 1101.88 | 974.60 | 0.884x | 0 |
 | 8 | `tMoS2_3p89` | 2D_moire | V4W5 | evaluated | 0.3827 | 0.0473 | 0.2441 | 0/0 | 24 | 16 | `6x6x1` | 1672.78 | 1830.85 | 1.094x | 0 |
 | 9 | `tMoS2_3p89_relaxed` | 2D_moire | V4W5 | evaluated | 3.3310 | 0.2333 | 0.6245 | 0/0 | 16 | 16 | `3x3x1` | 1808.94 | 1261.02 | 0.697x | 0 |
 | 10 | `tMoS2_2p88` | 2D_moire | V4W5 | evaluated | 1.3445 | 0.4684 | 1.6942 | 0/0 | 16 | 38 | `3x3x1` | 3743.78 | 2265.07 | 0.605x | 0 |
