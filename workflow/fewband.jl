@@ -922,10 +922,12 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                     H_r = job.bloch_sparse_real(d.H, k)
                     S_r = job.bloch_sparse_real(d.S, k)
                     if use_fp32 && nb <= d.n - 2
-                        e_mp, c_mp, _ = job.near_fermi_mixed_precision(
+                        e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
                             H_r, S_r, solve_ef, nb;
-                            mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=true,
+                            mode=:fp32_ir_gmres, eig_tol=1e-8,
+                            allow_fallback=(lu_ref_gb <= 0.35 * Float64(get(cfg, "ram_budget_gb", 64.0))),
                         )
+                        !isnothing(lu_peak_ref) && (lu_peak_ref[] = max(lu_peak_ref[], Int(get(mp_info, "lu_peak_bytes", 0))))
                         (e_mp, c_mp)
                     else
                         job.near_fermi(H_r, S_r, solve_ef, nb; dense=false, sym_pool=sym_pool,
@@ -934,10 +936,12 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                 else
                     H, S = get_hs()
                     if !dense && use_fp32 && nb <= d.n - 2
-                        e_mp, c_mp, _ = job.near_fermi_mixed_precision(
+                        e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
                             H, S, solve_ef, nb;
-                            mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=true,
+                            mode=:fp32_ir_gmres, eig_tol=1e-8,
+                            allow_fallback=(lu_ref_gb <= 0.35 * Float64(get(cfg, "ram_budget_gb", 64.0))),
                         )
+                        !isnothing(lu_peak_ref) && (lu_peak_ref[] = max(lu_peak_ref[], Int(get(mp_info, "lu_peak_bytes", 0))))
                         (e_mp, c_mp)
                     else
                         job.near_fermi(H, S, solve_ef, nb; dense=dense, sym_pool=sym_pool,
@@ -1033,7 +1037,9 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         base_bytes = max(rss_before, 512 * 2^20)
                         round(Int, 1.15 * (base_bytes + est_complex_lu))
                     end
-                    workers = job._choose_packed_workers(d.n, length(miss_pts), cpus, budget, est_worker_bytes, max_k_workers)
+                    ram_b_ref = Float64(get(cfg, "ram_budget_gb", 64.0))
+                    workers = (use_fp32 && lu_ref_gb > 0.20 * ram_b_ref) ? 1 :
+                              job._choose_packed_workers(d.n, length(miss_pts), cpus, budget, est_worker_bytes, max_k_workers)
                     if workers >= 2 && length(miss_pts) >= workers
                         job.release!(sym_pool)
                         nb_pack = isnothing(wlo) ? nb_max : nb_hint[]
@@ -1086,6 +1092,9 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
             end
             ref_ef2[idx] = filter(x -> (true_ef - 2.0) <= x <= (true_ef + 2.0), e)
             ref_full[idx] = collect(Float64, e)
+            if d.n >= 50_000
+                GC.gc(false)
+            end
         end
         if isnothing(wlo) && !isempty(points)
             ks_val = reduce(hcat, [Float64.(collect(k)) for k in points])
@@ -1508,7 +1517,11 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     # errors sit on the upper target edge). Freeze [lo - m, hi + m] but keep scoring on [lo, hi]; m is the
     # largest of 0.5 / 0.3 / 0.15 eV that leaves at least one free direction at every k.
     fm = 0.0
-    ob_active = (Bool(get(opts, "outer_buffer_enabled", false)) || Float64(get(opts, "subspace_opt_ghost_weight", 0.0)) > 0.0 || Float64(get(opts, "subspace_opt_energy_weight", 0.0)) > 0.0) &&
+    ob_active = (Bool(get(c, "outer_buffer_enabled", get(opts, "outer_buffer_enabled", false))) ||
+                 Float64(get(c, "subspace_opt_ghost_weight", get(opts, "subspace_opt_ghost_weight", 0.0))) > 0.0 ||
+                 Float64(get(c, "subspace_opt_energy_weight", get(opts, "subspace_opt_energy_weight", 0.0))) > 0.0 ||
+                 Float64(get(c, "subspace_opt_coverage_miss_weight", get(opts, "subspace_opt_coverage_miss_weight", 0.0))) > 0.0 ||
+                 Float64(get(c, "subspace_opt_coverage_spur_weight", get(opts, "subspace_opt_coverage_spur_weight", 0.0))) > 0.0) &&
                 !isnothing(win) && OuterBufferPolicy.is_entangled_window(use_data.E, win)
     if !isnothing(win) && get(c, "scdm_frozen", false) && get(c, "scdm_entanglement", "") != "isolated" &&
        !haskey(opts, "scdm_frozen_bounds") && get(opts, "frozen_margin", true) != false &&
@@ -1589,6 +1602,10 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         haskey(c, "subspace_opt_ghost_guard_eV") || (c["subspace_opt_ghost_guard_eV"] = Float64(get(opts, "subspace_opt_ghost_guard_eV", 0.02)))
         haskey(c, "subspace_opt_energy_weight") || (c["subspace_opt_energy_weight"] = Float64(get(opts, "subspace_opt_energy_weight", 0.5)))
         haskey(c, "subspace_opt_energy_tau_eV") || (c["subspace_opt_energy_tau_eV"] = OuterBufferPolicy.recommend_energy_tau(use_data.E, (Float64(win[1]), Float64(win[2])), nw))
+        haskey(c, "subspace_opt_coverage_miss_weight") || (c["subspace_opt_coverage_miss_weight"] = Float64(get(opts, "subspace_opt_coverage_miss_weight", 0.0)))
+        haskey(c, "subspace_opt_coverage_spur_weight") || (c["subspace_opt_coverage_spur_weight"] = Float64(get(opts, "subspace_opt_coverage_spur_weight", 0.0)))
+        haskey(c, "subspace_opt_coverage_tau_eV") || (c["subspace_opt_coverage_tau_eV"] = Float64(get(opts, "subspace_opt_coverage_tau_eV", 0.025)))
+        haskey(c, "subspace_opt_fermi_level_eV") || (c["subspace_opt_fermi_level_eV"] = Float64(ef))
     end
     cal_active = _apply_calibration_fixed_iters!(c, opts)
     budget_plan = if cal_active
@@ -2518,14 +2535,22 @@ function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Floa
             S_k = use_real_trim ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
             ds_sym = direct_solver
             e, c, mp_info = if nb <= d.n - 2
+                lu_mp_gb = Float64(get(sp_info, "lu_memory_gb", 0.0))
+                ram_mp_gb = Float64(get(sp_info, "ram_budget_gb", 64.0))
                 job.near_fermi_mixed_precision(
                     H_k, S_k, eff_ef, nb;
-                    mode=eff_prec, eig_tol=1e-8, allow_fallback=true,
+                    mode=eff_prec, eig_tol=1e-8,
+                    allow_fallback=(lu_mp_gb <= 0.35 * ram_mp_gb),
                     direct_solver=ds_sym,
                 )
             else
                 e_d, c_d = job.near_fermi(H_k, S_k, eff_ef, nb; dense=true)
                 (e_d, c_d, Dict{String,Any}("fallback_triggered" => true, "fallback_reason" => "nb_ge_n_minus_1_dense_fallback", "eig_residual" => 0.0, "max_linear_res" => 0.0, "lu_peak_bytes" => 0))
+            end
+            if d.n >= 50_000
+                H_k = nothing
+                S_k = nothing
+                GC.gc(false)
             end
             n_solved += 1
             if Bool(get(mp_info, "fallback_triggered", false))
@@ -3241,27 +3266,53 @@ function build(pre_in, out, cli, report, state)
         use_fp32_g = !is_dense_cell && (eff_prec_g in (:fp32_ir, :fp32_ir_gmres))
         if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= (use_fp32_g ? 0.70 : 0.35) * ram_budget_gb
             try
+                trs_g = !isspinful && job.is_real_hs(d.H, d.S)
                 hex_p = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
                 per_idx = [ax for ax in 1:3 if Bool(p_axes_phys[ax])]
-                k_g = [0.0, 0.0, 0.0]
-                k_e = [0.0, 0.0, 0.0]
-                if hex_p && length(per_idx) >= 2 && Int(params["kmesh"][per_idx[1]]) == 1 && Int(params["kmesh"][per_idx[2]]) == 1
-                    k_e[per_idx[1]] = 1.0 / 3.0
-                    k_e[per_idx[2]] = 1.0 / 3.0
-                else
-                    for ax in per_idx
-                        Int(params["kmesh"][ax]) == 1 && (k_e[ax] = 0.5)
-                    end
-                end
                 nb_pr = is_dense_cell ? d.n : min(12, max(4, d.n - 2))
-                Hg = job.bloch_sparse(d.H, k_g); Sg = job.bloch_sparse(d.S, k_g)
-                He = job.bloch_sparse(d.H, k_e); Se = job.bloch_sparse(d.S, k_e)
-                eg, _ = use_fp32_g ? job.near_fermi_mixed_precision(Hg, Sg, eff_ef, nb_pr; mode=eff_prec_g, eig_tol=1e-8, allow_fallback=true) : job.near_fermi(Hg, Sg, eff_ef, nb_pr; dense=is_dense_cell)
-                ee, _ = use_fp32_g ? job.near_fermi_mixed_precision(He, Se, eff_ef, nb_pr; mode=eff_prec_g, eig_tol=1e-8, allow_fallback=true) : job.near_fermi(He, Se, eff_ef, nb_pr; dense=is_dense_cell)
-                n_cmp = min(4, length(eg), length(ee))
-                eg_c = sort(eg[sortperm(abs.(eg .- eff_ef))[1:n_cmp]])
-                ee_c = sort(ee[sortperm(abs.(ee .- eff_ef))[1:n_cmp]])
-                disp_eV = maximum(abs.(ee_c .- eg_c))
+                allow_fb_g = (lu_mem_gb <= 0.35 * ram_budget_gb)
+                function _probe_k_eigs(kv)
+                    use_r = trs_g && job._nf_is_trim_k(kv)
+                    Hp = use_r ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
+                    Sp = use_r ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
+                    ep = if use_fp32_g
+                        e_mp, _, _ = job.near_fermi_mixed_precision(Hp, Sp, eff_ef, nb_pr; mode=eff_prec_g, eig_tol=1e-8, allow_fallback=allow_fb_g)
+                        e_mp
+                    else
+                        e_d, _ = job.near_fermi(Hp, Sp, eff_ef, nb_pr; dense=is_dense_cell)
+                        e_d
+                    end
+                    Hp = nothing; Sp = nothing
+                    d.n >= 50_000 && GC.gc(false)
+                    return ep
+                end
+                k_g = [0.0, 0.0, 0.0]
+                eg = _probe_k_eigs(k_g)
+                # Probe real TRIM edge point first (0.5x LU memory vs complex K!)
+                k_e_list = Vector{Vector{Float64}}()
+                if hex_p && length(per_idx) >= 2 && Int(params["kmesh"][per_idx[1]]) == 1 && Int(params["kmesh"][per_idx[2]]) == 1
+                    km_t = [0.0, 0.0, 0.0]; km_t[per_idx[1]] = 0.5
+                    push!(k_e_list, km_t)
+                    if lu_mem_gb <= 0.55 * ram_budget_gb
+                        kk_t = [0.0, 0.0, 0.0]; kk_t[per_idx[1]] = 1.0 / 3.0; kk_t[per_idx[2]] = 1.0 / 3.0
+                        push!(k_e_list, kk_t)
+                    end
+                else
+                    ke_t = [0.0, 0.0, 0.0]
+                    for ax in per_idx
+                        Int(params["kmesh"][ax]) == 1 && (ke_t[ax] = 0.5)
+                    end
+                    push!(k_e_list, ke_t)
+                end
+                disp_eV = 0.0
+                for k_e in k_e_list
+                    ee = _probe_k_eigs(k_e)
+                    n_cmp = min(4, length(eg), length(ee))
+                    eg_c = sort(eg[sortperm(abs.(eg .- eff_ef))[1:n_cmp]])
+                    ee_c = sort(ee[sortperm(abs.(ee .- eff_ef))[1:n_cmp]])
+                    disp_eV = max(disp_eV, maximum(abs.(ee_c .- eg_c)))
+                    disp_eV > tol_eV_phys && break
+                end
                 gamma_disp_meV = round(disp_eV * 1000.0; digits=3)
                 if disp_eV > tol_eV_phys
                     old_km = copy(Int.(params["kmesh"]))
@@ -3306,7 +3357,7 @@ function build(pre_in, out, cli, report, state)
                         use_real_pr = trs_probe && job._nf_is_trim_k(kv)
                         H_p = use_real_pr ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
                         S_p = use_real_pr ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
-                        occupied_below(H_p, S_p, sh; fp32=use_fp32_pre)
+                        occupied_below(H_p, S_p, sh; fp32=use_fp32_g)
                     end;
                     hex_plane=hex_pr,
                 )
@@ -3416,7 +3467,7 @@ function build(pre_in, out, cli, report, state)
             cfg["scdm_fixed_columns"] = cols
             cfg["scdm_fixed_anchor_index"] = 1
         end
-        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split", "subspace_opt_ghost_weight", "subspace_opt_ghost_guard_eV", "subspace_opt_energy_weight", "subspace_opt_energy_tau_eV")
+        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split", "subspace_opt_ghost_weight", "subspace_opt_ghost_guard_eV", "subspace_opt_energy_weight", "subspace_opt_energy_tau_eV", "subspace_opt_coverage_miss_weight", "subspace_opt_coverage_spur_weight", "subspace_opt_coverage_tau_eV", "outer_buffer_enabled")
             haskey(opts, key) && (cfg[key] = opts[key])
         end
         cal_fixed_opt = get(opts, "calibration_fixed_iters", nothing)
@@ -3890,12 +3941,20 @@ function build(pre_in, out, cli, report, state)
         _gap_m3d = (isfinite(_vbm_m3d) && isfinite(_cbm_m3d)) ? max(0.0, _cbm_m3d - _vbm_m3d) : 0.0
         is_3d_entangled_metal = (!is_dense_cell && count(Bool, p_axes_m3d) == 3 && _gap_m3d < 0.05)
         if is_3d_entangled_metal
+            if !haskey(opts, "subspace_opt_mode") && !isnothing(win)
+                cfg["subspace_opt_mode"] = "joint_manifold"
+                cfg["outer_buffer_enabled"] = true
+                haskey(opts, "subspace_opt_ghost_weight") || (cfg["subspace_opt_ghost_weight"] = 8.0)
+                haskey(opts, "subspace_opt_energy_weight") || (cfg["subspace_opt_energy_weight"] = 1.0)
+                haskey(opts, "subspace_opt_coverage_miss_weight") || (cfg["subspace_opt_coverage_miss_weight"] = 4.0)
+                haskey(opts, "subspace_opt_coverage_spur_weight") || (cfg["subspace_opt_coverage_spur_weight"] = 4.0)
+            end
             if !haskey(opts, "subspace_opt_post_mlwf_iters")
                 params["subspace_opt_post_mlwf_iters"] = max(Int(params["subspace_opt_post_mlwf_iters"]), 2000)
                 cfg["subspace_opt_post_mlwf_iters"] = params["subspace_opt_post_mlwf_iters"]
             end
             if !haskey(opts, "subspace_opt_post_mlwf_seconds")
-                params["subspace_opt_post_mlwf_seconds"] = max(Float64(params["subspace_opt_post_mlwf_seconds"]), 300.0)
+                params["subspace_opt_post_mlwf_seconds"] = max(Float64(params["subspace_opt_post_mlwf_seconds"]), 240.0)
                 cfg["subspace_opt_post_mlwf_seconds"] = params["subspace_opt_post_mlwf_seconds"]
             end
             target_min_m = lu_mem_gb <= 0.02 * ram_budget_gb ? 4 : 3
@@ -4382,7 +4441,9 @@ function build(pre_in, out, cli, report, state)
                     push!(cand_nb_keep, length(data_p.E[1]))
                     push!(cand_contract, contracted)
                     _is_cont = !(something(get(metrics, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
-                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont
+                    _ref_margin_ok = !startswith(phase_tag, "refined_kmesh") ||
+                                     Float64(something(get(metrics, "target_rms_meV", Inf), Inf)) <= 0.85 * Float64(params["tolerance_meV"])
+                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont && _ref_margin_ok
                         passed_any = true
                         par || break
                     end
@@ -4473,7 +4534,9 @@ function build(pre_in, out, cli, report, state)
                     push!(cand_nb_keep, length(data_p.E[1]))
                     push!(cand_contract, contracted)
                     _is_cont = !(something(get(metrics, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
-                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont
+                    _ref_margin_ok = !startswith(phase_tag, "refined_kmesh") ||
+                                     Float64(something(get(metrics, "target_rms_meV", Inf), Inf)) <= 0.85 * Float64(params["tolerance_meV"])
+                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont && _ref_margin_ok
                         passed_any = true
                         par || break
                     end
@@ -4626,7 +4689,7 @@ function build(pre_in, out, cli, report, state)
             cfg_p1["subspace_opt_iters"] = min(Int(get(cfg_p1, "subspace_opt_iters", 120)), 120)
             cfg_p1["subspace_opt_seconds"] = min(Float64(get(cfg_p1, "subspace_opt_seconds", 60.0)), 60.0)
             cfg_p1["subspace_opt_post_mlwf_iters"] = min(Int(get(cfg_p1, "subspace_opt_post_mlwf_iters", 120)), 120)
-            cfg_p1["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_p1, "subspace_opt_post_mlwf_seconds", 60.0)), 60.0)
+            cfg_p1["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_p1, "subspace_opt_post_mlwf_seconds", 45.0)), 45.0)
             if get(cfg_p1, "use_MLWF", false)
                 cfg_p1["mlwf_iterations"] = min(Int(get(cfg_p1, "mlwf_iterations", 200)), 200)
                 cfg_p1["mlwf_seconds"] = min(Float64(get(cfg_p1, "mlwf_seconds", 60.0)), 60.0)
@@ -4875,8 +4938,20 @@ function build(pre_in, out, cli, report, state)
                 cfg_esc["pre_joint_smv"] = true
             end
             if !isnothing(win) && OuterBufferPolicy.is_entangled_window(cur_data.E, win)
-                Float64(get(cfg_esc, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_ghost_weight"] = 1.0)
-                Float64(get(cfg_esc, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_energy_weight"] = 1.0)
+                cfg_esc["outer_buffer_enabled"] = true
+                if is_3d_entangled_metal && !haskey(opts, "subspace_opt_mode")
+                    cfg_esc["subspace_opt_mode"] = "joint_manifold"
+                    best_e = choose_candidate(results)
+                    ex_e = isnothing(best_e) ? 0 : ghost_count(best_e)
+                    ms_e = isnothing(best_e) ? 0 : Int(something(get(best_e, "unmatched_targets", 0), 0))
+                    cfg_esc["subspace_opt_ghost_weight"] = ex_e > 0 ? 24.0 : max(Float64(get(cfg_esc, "subspace_opt_ghost_weight", 8.0)), 8.0)
+                    cfg_esc["subspace_opt_energy_weight"] = max(Float64(get(cfg_esc, "subspace_opt_energy_weight", 1.0)), 1.0)
+                    cfg_esc["subspace_opt_coverage_miss_weight"] = (ms_e > 0 && ex_e == 0) ? 12.0 : max(Float64(get(cfg_esc, "subspace_opt_coverage_miss_weight", 4.0)), 4.0)
+                    cfg_esc["subspace_opt_coverage_spur_weight"] = ex_e > 0 ? 12.0 : max(Float64(get(cfg_esc, "subspace_opt_coverage_spur_weight", 4.0)), 4.0)
+                else
+                    Float64(get(cfg_esc, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_ghost_weight"] = 1.0)
+                    Float64(get(cfg_esc, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_energy_weight"] = 1.0)
+                end
             end
             if is_dense_cell
                 cfg_esc["subspace_opt_iters"] = 400
@@ -4884,10 +4959,10 @@ function build(pre_in, out, cli, report, state)
                 cfg_esc["subspace_opt_post_mlwf_iters"] = 250
                 cfg_esc["subspace_opt_post_mlwf_seconds"] = 300.0
             else
-                cfg_esc["subspace_opt_iters"] = 1500
-                cfg_esc["subspace_opt_seconds"] = lu_mem_gb >= 0.5 ? 360.0 : 240.0
-                cfg_esc["subspace_opt_post_mlwf_iters"] = is_3d_entangled_metal ? 2000 : 500
-                cfg_esc["subspace_opt_post_mlwf_seconds"] = is_3d_entangled_metal ? 300.0 : 120.0
+                cfg_esc["subspace_opt_iters"] = is_3d_entangled_metal ? 500 : 1500
+                cfg_esc["subspace_opt_seconds"] = is_3d_entangled_metal ? 60.0 : (lu_mem_gb >= 0.5 ? 360.0 : 240.0)
+                cfg_esc["subspace_opt_post_mlwf_iters"] = is_3d_entangled_metal ? 400 : 500
+                cfg_esc["subspace_opt_post_mlwf_seconds"] = is_3d_entangled_metal ? 45.0 : 120.0
             end
             nw_esc_round += 1
             etag_2g = "recovery_nw_esc_$(nw_esc_round)"
@@ -5438,8 +5513,19 @@ function build(pre_in, out, cli, report, state)
                         cfg_nb["subspace_opt_mode"] = get(cfg, "subspace_opt_mode", "split_joint_manifold")
                         cfg_nb["subspace_opt_optimizer"] = get(cfg, "subspace_opt_optimizer", "cg")
                         if !isnothing(win) && OuterBufferPolicy.is_entangled_window(cur_data.E, win)
-                            Float64(get(cfg_nb, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_ghost_weight"] = 1.0)
-                            Float64(get(cfg_nb, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_energy_weight"] = 1.0)
+                            cfg_nb["outer_buffer_enabled"] = true
+                            if is_3d_entangled_metal && !haskey(opts, "subspace_opt_mode")
+                                cfg_nb["subspace_opt_mode"] = "joint_manifold"
+                                cfg_nb["subspace_opt_ghost_weight"] = max(Float64(get(cfg_nb, "subspace_opt_ghost_weight", 8.0)), 8.0)
+                                cfg_nb["subspace_opt_energy_weight"] = max(Float64(get(cfg_nb, "subspace_opt_energy_weight", 1.0)), 1.0)
+                                cfg_nb["subspace_opt_coverage_miss_weight"] = max(Float64(get(cfg_nb, "subspace_opt_coverage_miss_weight", 4.0)), 4.0)
+                                cfg_nb["subspace_opt_coverage_spur_weight"] = max(Float64(get(cfg_nb, "subspace_opt_coverage_spur_weight", 4.0)), 4.0)
+                                cfg_nb["subspace_opt_seconds"] = min(Float64(get(cfg_nb, "subspace_opt_seconds", 60.0)), 60.0)
+                                cfg_nb["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_nb, "subspace_opt_post_mlwf_seconds", 45.0)), 45.0)
+                            else
+                                Float64(get(cfg_nb, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_ghost_weight"] = 1.0)
+                                Float64(get(cfg_nb, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_energy_weight"] = 1.0)
+                            end
                         end
                         ptag_nb = "router_nb_expand_$(nb_expand_count)"
                         push!(phases_run, ptag_nb)
@@ -5587,16 +5673,17 @@ function build(pre_in, out, cli, report, state)
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
         report["diagnostic_trace"] = diagnostic_trace
 
-        # V5 precision-constrained downward N_W compression (reuses winner's AO & overlap data; zero AO re-solve)
+        # V5/V6 precision-constrained downward N_W compression (reuses winner's AO & overlap data; zero AO re-solve)
         function _step_nw_compress!()
-            win_c = choose_candidate(results; tol_meV=tol_loop)
-            isnothing(win_c) && return
+            pre_compress_winner = choose_candidate(results; tol_meV=tol_loop)
+            isnothing(pre_compress_winner) && return
             nw_floor = (is_soc_trs && isodd(nf)) ? nf + 1 : nf
-            nw_hi = Int(win_c["num_wann"])
-            rms_hi = Float64(something(get(win_c, "target_rms_meV", Inf), Inf))
-            (nw_hi >= max(nw_floor + 6, 16) && isfinite(rms_hi) && rms_hi <= 0.80 * tol_loop) || return
+            nw_hi = Int(pre_compress_winner["num_wann"])
+            init_nw = nw_hi
+            rms_hi = Float64(something(get(pre_compress_winner, "target_rms_meV", Inf), Inf))
+            (nw_hi >= max(nw_floor + 6, 16) && isfinite(rms_hi) && rms_hi <= 0.75 * tol_loop) || return
 
-            win_idx = something(findfirst(r -> r === win_c, results), 1)
+            win_idx = something(findfirst(r -> r === pre_compress_winner, results), 1)
             comp_mesh = cand_meshes[win_idx]
             comp_data = cand_datas[win_idx]
             comp_erfc = cand_auto_erfc[win_idx]
@@ -5623,15 +5710,11 @@ function build(pre_in, out, cli, report, state)
                 x = clamp(round(Int, w), nw_floor, hi - 1)
                 (is_soc_trs && isodd(x)) ? (x + 1 < hi ? x + 1 : max(nw_floor, x - 1)) : x
             end
-            _is_ok_cand(r) = judge_quality(r, params)[1] == "passed" &&
-                            !(something(get(r, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN) &&
-                            Float64(something(get(r, "target_rms_meV", Inf), Inf)) <= 0.85 * tol_loop
 
             tried_nws = Set{Int}(Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == comp_mesh])
             trials_log = Dict{String,Any}[]
             t_comp0 = time()
-            init_nw = nw_hi
-            while length(trials_log) < 5 && (time() - t_comp0 < 240.0) && nw_hi > nw_floor
+            while length(trials_log) < 4 && (time() - t_comp0 < 180.0) && nw_hi > nw_floor
                 nw_try = _adj_nw(floor(Int, 0.75 * nw_hi), nw_hi)
                 (nw_try >= nw_hi || (nw_try in tried_nws)) && break
                 push!(tried_nws, nw_try)
@@ -5640,10 +5723,13 @@ function build(pre_in, out, cli, report, state)
                             auto_erfc=comp_erfc, val_source=init_val_source, contracted=comp_contract)
                 length(results) > n_prev || break
                 tr = results[end]
-                ok_t = _is_ok_cand(tr)
+                ok_t = FewbandLib.is_compression_feasible(tr, tol_loop; safety_margin=0.80, max_ratio=2.5)
+                tr["compression_trial"] = true
+                tr["compression_accepted"] = ok_t
                 push!(trials_log, Dict{String,Any}(
                     "num_wann" => nw_try, "feasible" => ok_t,
                     "rms_meV" => get(tr, "target_rms_meV", nothing),
+                    "max_meV" => get(tr, "target_max_meV", nothing),
                 ))
                 if ok_t
                     nw_hi = nw_try
@@ -5651,17 +5737,20 @@ function build(pre_in, out, cli, report, state)
                     nw_lo = nw_try
                     nw_mid_raw = div(nw_lo + nw_hi, 2)
                     nw_mid = (is_soc_trs && isodd(nw_mid_raw)) ? (nw_mid_raw + 1 < nw_hi ? nw_mid_raw + 1 : nw_mid_raw - 1) : nw_mid_raw
-                    if nw_lo < nw_mid < nw_hi && !(nw_mid in tried_nws) && length(trials_log) < 5 && (time() - t_comp0 < 240.0)
+                    if nw_lo < nw_mid < nw_hi && !(nw_mid in tried_nws) && length(trials_log) < 4 && (time() - t_comp0 < 180.0)
                         push!(tried_nws, nw_mid)
                         n_prev_m = length(results)
                         _run_phase!("compress_nw_$(nw_mid)", cfg_c, comp_data, Int[nw_mid], comp_mesh, points, ref;
                                     auto_erfc=comp_erfc, val_source=init_val_source, contracted=comp_contract)
                         if length(results) > n_prev_m
                             tr_m = results[end]
-                            ok_m = _is_ok_cand(tr_m)
+                            ok_m = FewbandLib.is_compression_feasible(tr_m, tol_loop; safety_margin=0.80, max_ratio=2.5)
+                            tr_m["compression_trial"] = true
+                            tr_m["compression_accepted"] = ok_m
                             push!(trials_log, Dict{String,Any}(
                                 "num_wann" => nw_mid, "feasible" => ok_m, "midpoint" => true,
                                 "rms_meV" => get(tr_m, "target_rms_meV", nothing),
+                                "max_meV" => get(tr_m, "target_max_meV", nothing),
                             ))
                             ok_m && (nw_hi = nw_mid)
                         end
@@ -5669,8 +5758,14 @@ function build(pre_in, out, cli, report, state)
                     break
                 end
             end
+            post_winner = choose_candidate(results; tol_meV=tol_loop)
+            rolled_back = (isnothing(post_winner) || Int(post_winner["num_wann"]) == init_nw)
+            if !isnothing(post_winner) && get(post_winner, "compression_trial", false) == true && get(post_winner, "compression_accepted", false) != true
+                error("Internal invariant violated: rejected compression trial was selected")
+            end
             !isempty(trials_log) && (report["nw_compression"] = Dict{String,Any}(
-                "initial_nw" => init_nw, "final_nw" => nw_hi,
+                "pre_compress_nw" => init_nw, "initial_nw" => init_nw,
+                "final_nw" => nw_hi, "rolled_back" => rolled_back,
                 "elapsed_s" => round(time() - t_comp0; digits=2), "trials" => trials_log,
             ))
         end

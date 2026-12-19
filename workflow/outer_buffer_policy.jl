@@ -20,7 +20,9 @@ export recommend_outer_buffer_nb,
        recommend_energy_tau,
        energy_penalty_and_grad!,
        complementary_ghost_penalty_and_grad!,
-       complementary_ghost_audit
+       complementary_ghost_audit,
+       fermi_target_weights,
+       spectral_coverage_penalty_and_grad!
 
 """
     recommend_outer_buffer_nb(nb_current, nw_max, n_ao; ratio=1.4, min_extra=8) -> Int
@@ -195,13 +197,14 @@ end
 end
 
 """
-    complementary_ghost_penalty_and_grad!(GQ, Q, e_unfrz, wlo, whi, guard_eV, coeff) -> Float64
+    complementary_ghost_penalty_and_grad!(GQ, Q, e_unfrz, wlo, whi, guard_eV, coeff; exclude_rows=nothing) -> Float64
 
 Evaluate smooth complementary-spectrum ghost exclusion penalty
-`J_G = coeff * tr(phi(Q' * diag(e_unfrz) * Q))` with
+`J_G = coeff * tr(phi(Q_sub' * diag(e_sub) * Q_sub))` with
 `phi(x) = max(0, 1 - ((x - c) / a)^2)^2`, `c = (wlo + whi)/2`, `a = (whi - wlo)/2 + guard_eV`,
-and accumulate its exact complex Euclidean gradient
-`GQ .+= 2 * coeff * diag(e_unfrz) * Q * phi'(B)` into `GQ`.
+and accumulate its exact complex Euclidean gradient into `GQ`.
+When `exclude_rows` is non-empty, those unfrozen target rows are masked out so ghost
+exclusion remains active alongside soft-target protection.
 """
 function complementary_ghost_penalty_and_grad!(
     GQ::Union{Nothing,AbstractMatrix{ComplexF64}},
@@ -210,7 +213,8 @@ function complementary_ghost_penalty_and_grad!(
     wlo::Float64,
     whi::Float64,
     guard_eV::Float64,
-    coeff::Float64,
+    coeff::Float64;
+    exclude_rows::Union{Nothing,AbstractVector{Int}}=nothing,
 )::Float64
     (coeff <= 0.0 || isempty(Q)) && return 0.0
     nu, nr = size(Q)
@@ -219,11 +223,22 @@ function complementary_ghost_penalty_and_grad!(
     a <= 1e-12 && return 0.0
     inv_a2 = 1.0 / (a * a)
 
-    DQ = Matrix{ComplexF64}(undef, nu, nr)
-    @inbounds for j in 1:nr, i in 1:nu
-        DQ[i, j] = e_unfrz[i] * Q[i, j]
+    use_mask = !isnothing(exclude_rows) && !isempty(exclude_rows)
+    keep_rows = use_mask ? begin
+        ex = Set{Int}(exclude_rows)
+        Int[i for i in 1:nu if !(i in ex)]
+    end : Int[]
+    use_mask && isempty(keep_rows) && return 0.0
+
+    Q_eff = use_mask ? Q[keep_rows, :] : Q
+    e_eff = use_mask ? e_unfrz[keep_rows] : e_unfrz
+    nu_eff = length(e_eff)
+
+    DQ = Matrix{ComplexF64}(undef, nu_eff, nr)
+    @inbounds for j in 1:nr, i in 1:nu_eff
+        DQ[i, j] = e_eff[i] * Q_eff[i, j]
     end
-    B = Q' * DQ
+    B = Q_eff' * DQ
     F = eigen(Hermitian(0.5 .* (B .+ B')))
     vals = F.values
     V = F.vectors
@@ -239,9 +254,115 @@ function complementary_ghost_penalty_and_grad!(
     if !isnothing(GQ) && any(!=(0.0), dphi)
         Vd = V .* transpose(dphi)
         phi_prime_B = Vd * V'
-        mul!(GQ, DQ, phi_prime_B, ComplexF64(2.0 * coeff), ComplexF64(1.0))
+        if use_mask
+            dQ_sub = Matrix{ComplexF64}(undef, nu_eff, nr)
+            mul!(dQ_sub, DQ, phi_prime_B)
+            @inbounds for j in 1:nr, (ii, r) in enumerate(keep_rows)
+                GQ[r, j] += ComplexF64(2.0 * coeff) * dQ_sub[ii, j]
+            end
+        else
+            mul!(GQ, DQ, phi_prime_B, ComplexF64(2.0 * coeff), ComplexF64(1.0))
+        end
     end
     return coeff * phi_sum
+end
+
+"""
+    fermi_target_weights(e_unfrz, ut_local, ef; alpha=1.5, sigma_eV=0.15) -> Vector{Float64}
+
+Per-target-row weights `w_i = 1 + alpha * exp(-((E_i - E_F)/sigma_eV)^2)` emphasizing
+deep/near-Fermi states inside `ut_local`.
+"""
+function fermi_target_weights(
+    e_unfrz::AbstractVector{<:Real},
+    ut_local::AbstractVector{<:Integer},
+    ef::Real;
+    alpha::Float64=1.5,
+    sigma_eV::Float64=0.15,
+)::Vector{Float64}
+    inv_s2 = 1.0 / (max(sigma_eV, 1e-3)^2)
+    ef_f = Float64(ef)
+    out = Vector{Float64}(undef, length(ut_local))
+    @inbounds for (j, idx) in enumerate(ut_local)
+        de = Float64(e_unfrz[idx]) - ef_f
+        out[j] = 1.0 + alpha * exp(-de * de * inv_s2)
+    end
+    return out
+end
+
+@inline function _sigmoid_clamped(z::Float64)::Float64
+    if z >= 35.0
+        return 1.0
+    elseif z <= -35.0
+        return 0.0
+    end
+    return 1.0 / (1.0 + exp(-z))
+end
+
+"""
+    spectral_coverage_penalty_and_grad!(GU_k, U_k, E_k, wlo, whi, n_target_k, tau_eV,
+                                        coeff_miss, coeff_spur) -> Float64
+
+Differentiable smooth-window occupancy loss on `H_W(k) = U_k' * diag(E_k) * U_k`:
+`f_win(e) = sigma((e - wlo)/tau) - sigma((e - whi)/tau)`, `Delta = sum_m f_win(eps_m) - n_target_k`,
+`J = coeff_miss * max(0, -Delta)^2 + coeff_spur * max(0, Delta)^2`.
+Accumulates the exact Euclidean Wirtinger gradient `GU_k .+= 2 * diag(E_k) * U_k * V * diag(c_eff * f') * V'`.
+"""
+function spectral_coverage_penalty_and_grad!(
+    GU_k::Union{Nothing,AbstractMatrix{ComplexF64}},
+    U_k::AbstractMatrix{ComplexF64},
+    E_k::AbstractVector{<:Real},
+    wlo::Float64,
+    whi::Float64,
+    n_target_k::Float64,
+    tau_eV::Float64,
+    coeff_miss::Float64,
+    coeff_spur::Float64,
+)::Float64
+    ((coeff_miss <= 0.0 && coeff_spur <= 0.0) || isempty(U_k)) && return 0.0
+    nb, nw = size(U_k)
+    width = max(whi - wlo, 1e-4)
+    tau = clamp(min(tau_eV, 0.10 * width), 1e-3, 0.05)
+    inv_tau = 1.0 / tau
+
+    EU = Matrix{ComplexF64}(undef, nb, nw)
+    @inbounds for j in 1:nw, i in 1:nb
+        EU[i, j] = Float64(E_k[i]) * U_k[i, j]
+    end
+    H_raw = U_k' * EU
+    F = eigen(Hermitian(0.5 .* (H_raw .+ H_raw')))
+    vals = F.values
+    V = F.vectors
+
+    n_occ = 0.0
+    df = Vector{Float64}(undef, nw)
+    @inbounds for m in 1:nw
+        em = vals[m]
+        s_lo = _sigmoid_clamped((em - wlo) * inv_tau)
+        s_hi = _sigmoid_clamped((em - whi) * inv_tau)
+        n_occ += (s_lo - s_hi)
+        df[m] = (s_lo * (1.0 - s_lo) - s_hi * (1.0 - s_hi)) * inv_tau
+    end
+    delta = n_occ - n_target_k
+    if delta < 0.0
+        coeff_miss <= 0.0 && return 0.0
+        jval = coeff_miss * delta * delta
+        c_eff = 2.0 * coeff_miss * delta
+    elseif delta > 0.0
+        coeff_spur <= 0.0 && return 0.0
+        jval = coeff_spur * delta * delta
+        c_eff = 2.0 * coeff_spur * delta
+    else
+        return 0.0
+    end
+
+    if !isnothing(GU_k) && c_eff != 0.0
+        cd = c_eff .* df
+        Vd = V .* transpose(cd)
+        M_k = Vd * V'
+        mul!(GU_k, EU, M_k, ComplexF64(2.0), ComplexF64(1.0))
+    end
+    return jval
 end
 
 """

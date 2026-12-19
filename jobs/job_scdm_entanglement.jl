@@ -862,9 +862,14 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
    sub_ghost_g = Float64(get(config, "subspace_opt_ghost_guard_eV", 0.02))
    sub_eng_w = Float64(get(config, "subspace_opt_energy_weight", 0.0))
    sub_eng_tau = Float64(get(config, "subspace_opt_energy_tau_eV", 0.5))
+   sub_cov_miss_w = Float64(get(config, "subspace_opt_coverage_miss_weight", 0.0))
+   sub_cov_spur_w = Float64(get(config, "subspace_opt_coverage_spur_weight", 0.0))
+   sub_cov_tau = Float64(get(config, "subspace_opt_coverage_tau_eV", 0.025))
+   sub_ef_raw = get(config, "subspace_opt_fermi_level_eV", nothing)
+   sub_ef = isnothing(sub_ef_raw) ? nothing : Float64(sub_ef_raw)
    sub_tw_raw = get(config, "subspace_opt_target_window_eV", nothing)
    sub_tw = (!isnothing(sub_tw_raw) && length(sub_tw_raw) == 2) ? (Float64(sub_tw_raw[1]), Float64(sub_tw_raw[2])) : nothing
-   U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec,lambda_scale=sub_lam_scale,trs_partners=trs_partners_sub,trs_B_bloch=trs_B_bloch_sub,ghost_weight=sub_ghost_w,ghost_guard_eV=sub_ghost_g,energy_weight=sub_eng_w,energy_tau_eV=sub_eng_tau,target_window_eV=sub_tw)
+   U,sub_audit_run=subspace_opt.optimize_joint_manifold(K,U,sub_frozen_ids_vec,target_ids_vec;extra_weight=hw+pw,probe=probe,check_extra=get(config,"check_extra_gradient",false),energies=E,outer_pad_eV=sub_outer_pad,spread_form=sform,lambda=sub_lambda,prox=sub_prox,iters=sub_iters,seconds=sub_seconds,g_tol=g_tol,optimizer=sub_optimizer,checkpoint=save_checkpoints ? write_checkpoint : nothing,checkpoint_iters=Int.(get(config,"subspace_opt_checkpoint_iters",Int[])),disable_early_stop=cal_no_early_stop,allow_freeze_fallback=get(config,"allow_freeze_fallback",true),fallback_frozen_ids=frozen_ids_vec,lambda_scale=sub_lam_scale,trs_partners=trs_partners_sub,trs_B_bloch=trs_B_bloch_sub,ghost_weight=sub_ghost_w,ghost_guard_eV=sub_ghost_g,energy_weight=sub_eng_w,energy_tau_eV=sub_eng_tau,coverage_miss_weight=sub_cov_miss_w,coverage_spur_weight=sub_cov_spur_w,coverage_tau_eV=sub_cov_tau,fermi_level_eV=sub_ef,target_window_eV=sub_tw)
   end
   sub_audit_run["performed"]=true; sub_audit_run["skipped"]=false
   save_checkpoints && write_checkpoint("joint",sub_audit_run["seconds"],sub_audit_run["projected_gradient_inf"],U)

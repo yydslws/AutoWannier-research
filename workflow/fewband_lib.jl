@@ -965,12 +965,14 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
         return unique(Int[clamp(6 * nf, floor_nw, nb), clamp(8 * nf, floor_nw, nb)])
     end
     if metal_3d && auto_escalate && n_ao > 512 && isempty(isolated_nws)
-        # 3D gapless entangled metallic supercells: start with disentanglement headroom strictly below nb
+        # 3D gapless entangled metallic supercells: size initial NW from target count & span
+        # with disentanglement headroom strictly below nb so search avoids starting too small.
         nb_headroom = max(floor_nw, min(nb - 4, floor(Int, 0.80 * nb)))
-        c_hi = min(nb_headroom, max(4 * nf + 32, 192))
+        nw_init_m = clamp(max(ceil(Int, 2.0 * nf), ceil(Int, 1.35 * max(min_nw, nf))), 64, max(64, min(224, nb - 32)))
+        c_hi = min(nb_headroom, max(nw_init_m + 48, 3 * nf + 32, 192))
         raw_m = Int[
-            clamp(ceil(Int, 1.50 * nf), floor_nw, nb_headroom),
-            clamp(max(3 * nf, 96), floor_nw, nb_headroom),
+            clamp(nw_init_m, floor_nw, nb_headroom),
+            clamp(max(nw_init_m + 32, 3 * nf), floor_nw, nb_headroom),
             clamp(c_hi, floor_nw, max(floor_nw, nb - 2)),
         ]
         if spinful
@@ -1170,12 +1172,35 @@ function continuous_outer_rank(K; sv_min::Float64=0.5)
     return isempty(ranks) ? nothing : minimum(ranks)
 end
 
+"""Unified acceptance check for downward N_W compression trials and final selector."""
+function is_compression_feasible(r, tol_meV::Real; safety_margin::Float64=0.80, max_ratio::Float64=2.5)::Bool
+    rms = get(r, "target_rms_meV", nothing)
+    isnothing(rms) && return false
+    rms_f = Float64(rms)
+    isfinite(rms_f) || return false
+    bad_cnt = something(get(r, "unmatched_targets", 0), 0) + ghost_count(r)
+    bad_cnt == 0 || return false
+    sv = get(r, "m_min_sv", nothing)
+    if !isnothing(sv) && Float64(sv) < SUBSPACE_DISCONTINUITY_SV_MIN
+        return false
+    end
+    tol = Float64(tol_meV)
+    rms_f <= safety_margin * tol || return false
+    mx = get(r, "target_max_meV", nothing)
+    if !isnothing(mx) && isfinite(Float64(mx)) && Float64(mx) > max_ratio * tol
+        return false
+    end
+    return true
+end
+
 """Pick the best candidate. When `tol_meV` is given and feasible candidates exist
 (zero ghost/unmatched states, continuous subspace, RMS <= tol_meV), minimize `num_wann`
-(breaking ties by lowest RMS). Otherwise rank by fewest defects, subspace continuity,
-lowest RMS, then smaller `num_wann`."""
+(breaking ties by lowest RMS). Rejected compression trials are never re-selected.
+Otherwise rank by fewest defects, subspace continuity, lowest RMS, then smaller `num_wann`."""
 function choose_candidate(results; tol_meV=nothing)
-    ok = filter(r -> !isnothing(get(r, "target_rms_meV", nothing)), results)
+    ok = filter(r -> !isnothing(get(r, "target_rms_meV", nothing)) &&
+                     !(get(r, "compression_trial", false) == true && get(r, "compression_accepted", false) != true),
+                results)
     isempty(ok) && return nothing
     function discont(r)
         sv = get(r, "m_min_sv", nothing)

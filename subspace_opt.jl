@@ -1503,9 +1503,15 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                                  ghost_guard_eV::Float64=0.02,
                                  energy_weight::Float64=0.0,
                                  energy_tau_eV::Float64=0.5,
+                                 coverage_miss_weight::Float64=0.0,
+                                 coverage_spur_weight::Float64=0.0,
+                                 coverage_tau_eV::Float64=0.025,
+                                 fermi_level_eV::Union{Nothing,Float64}=nothing,
                                  target_window_eV::Union{Nothing,Tuple{Float64,Float64}}=nothing)
     validate_spread_form(spread_form)
-    lambda >= 0.0 && prox >= 0.0 && ghost_weight >= 0.0 && energy_weight >= 0.0 || throw(ArgumentError("Invalid joint_manifold hyperparameters"))
+    lambda >= 0.0 && prox >= 0.0 && ghost_weight >= 0.0 && energy_weight >= 0.0 &&
+        coverage_miss_weight >= 0.0 && coverage_spur_weight >= 0.0 ||
+        throw(ArgumentError("Invalid joint_manifold hyperparameters"))
     optimizer in ("cg", "lbfgs") || throw(ArgumentError("Invalid joint_manifold optimizer: $optimizer"))
     nk = length(K); nb_orig, nw = size(U_init[1])
     K_c, U_c, frz_c, tgt_c, act_union, cstats = compress_active_problem(
@@ -1550,11 +1556,24 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
     extra_factor = 0.0
     lam_buf = zeros(Float64, nk); prox_buf = zeros(Float64, nk)
     use_spec_pen = (ghost_weight > 0.0 || energy_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
-    ghost_buf = zeros(Float64, nk); eng_buf = zeros(Float64, nk)
-    unfrz_E = if use_spec_pen
+    use_cov_pen = (coverage_miss_weight > 0.0 || coverage_spur_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
+    ghost_buf = zeros(Float64, nk); eng_buf = zeros(Float64, nk); cov_buf = zeros(Float64, nk)
+    cov_E = use_cov_pen ? [Float64[Float64(energies[k][i]) for i in act_union] for k in 1:nk] : Vector{Float64}[]
+    cov_n_tgt = if use_cov_pen
+        wlo_cv, whi_cv = target_window_eV
+        Float64[Float64(count(x -> wlo_cv <= x <= whi_cv, cov_E[k])) for k in 1:nk]
+    else
+        Float64[]
+    end
+    unfrz_E = if (use_spec_pen || !isnothing(fermi_level_eV)) && !isnothing(energies)
         [Float64[Float64(energies[k][act_union[i]]) for i in unfrozen_ids[k]] for k in 1:nk]
     else
         Vector{Float64}[]
+    end
+    ut_weights = if !isnothing(fermi_level_eV) && !isempty(unfrz_E)
+        [OuterBufferPolicy.fermi_target_weights(unfrz_E[k], ut_local[k], fermi_level_eV) for k in 1:nk]
+    else
+        [ones(Float64, length(ut_local[k])) for k in 1:nk]
     end
     unfrz_a = if use_spec_pen && energy_weight > 0.0
         wlo_p, whi_p = target_window_eV
@@ -1593,11 +1612,17 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                         Qk = _view_Q(M, x, k)
                         ut = ut_local[k]
                         if lambda > 0.0 && !isempty(ut)
+                            wt = ut_weights[k]
+                            w_sum = 0.0
                             s_ut = 0.0
-                            for j in 1:nrk, idx in ut
-                                s_ut += abs2(Qk[idx, j])
+                            for (ii, idx) in enumerate(ut)
+                                wi = wt[ii]
+                                w_sum += wi
+                                for j in 1:nrk
+                                    s_ut += wi * abs2(Qk[idx, j])
+                                end
                             end
-                            lam_buf[k] = lambda * scale_lam * (length(ut) - s_ut)
+                            lam_buf[k] = lambda * scale_lam * (w_sum - s_ut)
                         end
                         if prox > 0.0
                             mul!(ov_buf[k], Q0[k]', Qk)
@@ -1607,17 +1632,27 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                             if energy_weight > 0.0
                                 eng_buf[k] = OuterBufferPolicy.energy_penalty_and_grad!(nothing, Qk, unfrz_a[k], energy_weight * scale)
                             end
-                            if ghost_weight > 0.0 && isempty(ut_local[k])
+                            if ghost_weight > 0.0
                                 wlo_p, whi_p = target_window_eV
                                 ghost_buf[k] = OuterBufferPolicy.complementary_ghost_penalty_and_grad!(
-                                    nothing, Qk, unfrz_E[k], wlo_p, whi_p, ghost_guard_eV, ghost_weight * scale_lam,
+                                    nothing, Qk, unfrz_E[k], wlo_p, whi_p, ghost_guard_eV, ghost_weight * scale_lam;
+                                    exclude_rows=ut_local[k],
                                 )
                             end
                         end
                     end
+                    if use_cov_pen
+                        wlo_cv, whi_cv = target_window_eV
+                        cov_buf[k] = OuterBufferPolicy.spectral_coverage_penalty_and_grad!(
+                            nothing, @view(U_buf[:, :, k]), cov_E[k], wlo_cv, whi_cv,
+                            cov_n_tgt[k], coverage_tau_eV,
+                            coverage_miss_weight * scale_lam, coverage_spur_weight * scale_lam,
+                        )
+                    end
                 end
             end
             @inbounds for k in 1:nk
+                use_cov_pen && (val += cov_buf[k])
                 nr[k] == 0 && continue
                 lambda > 0.0 && !isempty(ut_local[k]) && (val += lam_buf[k])
                 prox > 0.0 && (val += prox_buf[k])
@@ -1631,6 +1666,16 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
             isnothing(G) || (GU_buf .+= extra_factor .* extra_grad)
         end
         if G !== nothing
+            if use_cov_pen
+                wlo_cv, whi_cv = target_window_eV
+                foreach_k(nk) do k, _
+                    OuterBufferPolicy.spectral_coverage_penalty_and_grad!(
+                        @view(GU_buf[:, :, k]), @view(U_buf[:, :, k]), cov_E[k], wlo_cv, whi_cv,
+                        cov_n_tgt[k], coverage_tau_eV,
+                        coverage_miss_weight * scale_lam, coverage_spur_weight * scale_lam,
+                    )
+                end
+            end
             fill!(G, zero(ComplexF64))
             foreach_k(nk) do k, _
                 @inbounds begin
@@ -1652,8 +1697,12 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                         mul!(GQk, GUu, Wqk')
                         if lambda > 0.0 && !isempty(ut_local[k])
                             c_lam = -2.0 * lambda * scale_lam
-                            for j in 1:nrk, idx in ut_local[k]
-                                GQk[idx, j] += c_lam * Qk[idx, j]
+                            wt = ut_weights[k]
+                            for (ii, idx) in enumerate(ut_local[k])
+                                cw = c_lam * wt[ii]
+                                for j in 1:nrk
+                                    GQk[idx, j] += cw * Qk[idx, j]
+                                end
                             end
                         end
                         if prox > 0.0
@@ -1665,10 +1714,11 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
                             if energy_weight > 0.0
                                 OuterBufferPolicy.energy_penalty_and_grad!(GQk, Qk, unfrz_a[k], energy_weight * scale)
                             end
-                            if ghost_weight > 0.0 && isempty(ut_local[k])
+                            if ghost_weight > 0.0
                                 wlo_p, whi_p = target_window_eV
                                 OuterBufferPolicy.complementary_ghost_penalty_and_grad!(
-                                    GQk, Qk, unfrz_E[k], wlo_p, whi_p, ghost_guard_eV, ghost_weight * scale_lam,
+                                    GQk, Qk, unfrz_E[k], wlo_p, whi_p, ghost_guard_eV, ghost_weight * scale_lam;
+                                    exclude_rows=ut_local[k],
                                 )
                             end
                         end

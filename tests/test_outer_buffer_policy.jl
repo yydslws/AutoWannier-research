@@ -97,5 +97,38 @@ using .OuterBufferPolicy
         df_fd_g = (fp_g - fm_g) / (2 * eps_fd)
         df_an_g = real(dot(GQ_g, dQ))
         @test abs(df_fd_g - df_an_g) / max(abs(df_an_g), 1e-12) < 1e-6
+
+        # 5c. Complementary ghost exclusion with exclude_rows (keeps target rows free of ghost penalty)
+        ex_rows = [3, 6]
+        GQ_gx = zeros(ComplexF64, nu, nr)
+        f0_gx = complementary_ghost_penalty_and_grad!(GQ_gx, Q, e_u, wlo, whi, guard_eV, 2.3; exclude_rows=ex_rows)
+        fp_gx = complementary_ghost_penalty_and_grad!(nothing, Q .+ eps_fd .* dQ, e_u, wlo, whi, guard_eV, 2.3; exclude_rows=ex_rows)
+        fm_gx = complementary_ghost_penalty_and_grad!(nothing, Q .- eps_fd .* dQ, e_u, wlo, whi, guard_eV, 2.3; exclude_rows=ex_rows)
+        df_fd_gx = (fp_gx - fm_gx) / (2 * eps_fd)
+        df_an_gx = real(dot(GQ_gx, dQ))
+        @test all(iszero, GQ_gx[ex_rows, :])
+        @test abs(df_fd_gx - df_an_gx) / max(abs(df_an_gx), 1e-12) < 1e-6
+
+        # 5d. Spectral coverage penalty gradient (both deficit delta<0 and excess delta>0)
+        nb_c, nw_c = 12, 5
+        E_c = [-1.1, -0.7, -0.4, -0.2, -0.05, 0.04, 0.16, 0.22, 0.38, 0.65, 1.0, 1.5]
+        U_c = Matrix(qr(randn(rng, ComplexF64, nb_c, nw_c)).Q)
+        dU_c = randn(rng, ComplexF64, nb_c, nw_c)
+        dU_c ./= norm(dU_c)
+        for (n_tgt, cm, cs) in ((5.0, 4.0, 4.0), (0.5, 4.0, 4.0))
+            GU_c = zeros(ComplexF64, nb_c, nw_c)
+            f0_c = spectral_coverage_penalty_and_grad!(GU_c, U_c, E_c, -0.25, 0.25, n_tgt, 0.03, cm, cs)
+            @test f0_c > 0.0
+            fp_c = spectral_coverage_penalty_and_grad!(nothing, U_c .+ eps_fd .* dU_c, E_c, -0.25, 0.25, n_tgt, 0.03, cm, cs)
+            fm_c = spectral_coverage_penalty_and_grad!(nothing, U_c .- eps_fd .* dU_c, E_c, -0.25, 0.25, n_tgt, 0.03, cm, cs)
+            df_fd_c = (fp_c - fm_c) / (2 * eps_fd)
+            df_an_c = real(dot(GU_c, dU_c))
+            @test abs(df_fd_c - df_an_c) / max(abs(df_an_c), 1e-12) < 1e-6
+        end
+
+        # 5e. Fermi-level target weighting emphasizes near-Ef states
+        wt_f = fermi_target_weights([-0.6, -0.02, 0.01, 0.5], [1, 2, 3, 4], 0.0; alpha=1.5, sigma_eV=0.15)
+        @test wt_f[2] > wt_f[1] && wt_f[3] > wt_f[4]
+        @test wt_f[2] > 2.4 && wt_f[1] < 1.05
     end
 end
