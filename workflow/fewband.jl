@@ -1607,6 +1607,17 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         haskey(c, "subspace_opt_coverage_tau_eV") || (c["subspace_opt_coverage_tau_eV"] = Float64(get(opts, "subspace_opt_coverage_tau_eV", 0.025)))
         haskey(c, "subspace_opt_fermi_level_eV") || (c["subspace_opt_fermi_level_eV"] = Float64(ef))
     end
+    v7_spec_active = (Float64(get(c, "subspace_opt_dos_weight", get(opts, "subspace_opt_dos_weight", 0.0))) > 0.0 ||
+                      Float64(get(c, "subspace_opt_proj_miss_weight", get(opts, "subspace_opt_proj_miss_weight", 0.0))) > 0.0) &&
+                     !isnothing(win)
+    if v7_spec_active
+        haskey(c, "subspace_opt_target_window_eV") || (c["subspace_opt_target_window_eV"] = [Float64(win[1]), Float64(win[2])])
+        haskey(c, "subspace_opt_fermi_level_eV") || (c["subspace_opt_fermi_level_eV"] = Float64(ef))
+        haskey(c, "subspace_opt_dos_weight") || (c["subspace_opt_dos_weight"] = Float64(get(opts, "subspace_opt_dos_weight", 0.0)))
+        haskey(c, "subspace_opt_dos_n_samples") || (c["subspace_opt_dos_n_samples"] = Int(get(opts, "subspace_opt_dos_n_samples", 7)))
+        haskey(c, "subspace_opt_dos_tau_eV") || (c["subspace_opt_dos_tau_eV"] = Float64(get(opts, "subspace_opt_dos_tau_eV", 0.03)))
+        haskey(c, "subspace_opt_proj_miss_weight") || (c["subspace_opt_proj_miss_weight"] = Float64(get(opts, "subspace_opt_proj_miss_weight", 0.0)))
+    end
     cal_active = _apply_calibration_fixed_iters!(c, opts)
     budget_plan = if cal_active
         Dict{String,Any}("mode" => "calibration", "enabled" => false, "any_fallback_hit" => false, "stages" => Dict{String,Any}())
