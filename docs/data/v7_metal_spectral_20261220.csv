@@ -14,3 +14,5 @@ Cu_4x4x4_Ni,V7,nb256_nw160_dos,split_joint_manifold,cg,160,256,4x4x4,1.0,0.0,0.0
 Cu_4x4x4_Ni,V7,nb256_nw192_base,split_joint_manifold,cg,192,256,4x4x4,0.0,0.0,0.0,8.8797,17.2404,34.1472,2,1,1,986.95,cached AO
 Cu_4x4x4_Ni,V7,nb256_nw192_dos,split_joint_manifold,cg,192,256,4x4x4,1.0,0.0,0.0,9.1072,17.8172,35.6021,2,2,2,978.82,cached AO
 Cu_4x4x4_Ni,V7,nb320_nw192_dos,split_joint_manifold,cg,192,320,4x4x4,1.0,0.0,0.0,8.6798,16.2757,29.0150,1,2,2,4220.00,fresh NB=320 LU
+Al_5x5x5_VAl,V7b,jt_base_nofm,joint_manifold,lbfgs,168,256,4x4x4,0.0,0.0,0.0,6.4349,14.5413,27.6426,114,0,0,969.50,cached AO fm=false 800it/300s
+Al_5x5x5_VAl,V7b,jt_dos_w1p0_nofm,joint_manifold,lbfgs,168,256,4x4x4,1.0,0.0,0.0,19.5753,38.1265,75.5611,22,7,1,948.28,cached AO fm=false (sp 114->22)

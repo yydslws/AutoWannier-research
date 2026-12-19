@@ -15,3 +15,8 @@ Zero-hardcoding cached-AO ablation of Scheme A (multi-energy cumulative DOS $\ma
    - On `joint_manifold` (`lbfgs`), **`L_spec` alone (`jt_dos_w1p0`, no `ghost_weight`)** cut spurious bands by **`2.6×` (`71 → 27`)** with only `10` missing (`0` boundary-escaping), in **`837.8 s`**.
    - Adding `ghost_weight=2.0` (`jt_dos_w1p0_gh2p0`) triggered `ob_active` → `frozen_margin = 0.15 eV`, pushing `sp/ms` back to `71 / 0`.
    - Follow-up job `v7b_al5_jt` (submitted 2026-12-20) runs 7 cached-AO `joint_manifold` cases with `frozen_margin = false`, stronger `dos_w ∈ {0, 1, 3, 8}`, `pmiss_w = 2.0`, `cg` vs `lbfgs`, and `NW=208` at `800 iters / 300 s`.
+
+3. **V7b Clean A/B on `Al_5x5x5_VAl` (`joint_manifold`, `frozen_margin = false`, `800 iters / 300 s`)**:
+   - `jt_base_nofm` (`dos_w = 0.0`): **`RMS = 6.4349 meV`**, `P95 = 14.5413`, `Max = 27.6426`, **`sp/ms = 114 / 0`**, `969.5 s`.
+   - `jt_dos_w1p0_nofm` (`dos_w = 1.0`): `RMS = 19.5753 meV`, `P95 = 38.1265`, `Max = 75.5611`, **`sp/ms = 22 / 7 (besc=1)`**, `948.3 s` — **obliterates `81%` of spurious bands (`114 -> 22`, `5.2x`)**, proving `dos_w = 1.0` is too strong relative to `Omega_I` smoothness.
+   - Cancelled over-weighted `dos_w=3/8` cases in `2059157` and launched matched Pareto sweeps `v7c_al5_par` (`2059180`) and `v7c_cu4_par` across `dos_w in {0.02, 0.05, 0.10, 0.20, 0.40}`.
