@@ -1,11 +1,13 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
 - **Evaluated**: **34/38** (`0/0` spurious/missing: **28/34**; off-grid RMS <= Exp-A: **21/34**)
-- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **171821.1 s vs 119354.5 s** (**1.44x**)
+- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **186961.7 s vs 119354.5 s** (**1.57x**)
 - **Off-grid pending**: 0
-- **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 3 running + `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary across 3 runs)
+- **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 1 running + `MoS2_58x58_VS` V6.1 solved 151k AO cleanly in 4,172 s / 8.68 GB LU before hitting FP32 2N inertia odd-parity guard `neg=87473` + `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary)
 
 ## Notable Updates This Sync
+- `Cu_6x6x6_Ni` (V6): **`7.4865 meV (Max=50.0895, sp/ms=36/1 besc=1, nw=179, nb=281, 4x4x4, 25741.77 s, MaxRSS=31.85 GB, rc=3)`** — cuts RMS nearly in half vs V5W2 (`13.84 -> 7.49 meV`, **`2.39x`** better than Exp-A `17.90 meV`) and collapses missing bands **`65 -> 1`** (0 non-boundary missing!).
+- `MoS2_58x58_VS` (V6.1 `2059105`, 151,367 AO): **solved cleanly** (`max_eig_residual=3.76e-10`, `solve_seconds=4172.4 s`, `peak_lu=8.68 GB`, `ef=8.32196 eV`), then aborted at `workflow/inertia.jl:191` (`FP32 2N inertia odd/mismatch neg=87473 pos=215261; skipping FP64 2N fallback to avoid OOM`).
 - `TBG11164_relaxed` (V5-B2 `2058990`, 11,164 atoms / 145,132 AO): **`0.5351 meV (Max=1.7332, 0/0, nw=12, nb=60, 6x6x1, 30922.68 s, MaxRSS=61.91 GB, rc=0)`** — **`12,094×` compression** (`25%` smaller than Exp-A `nw=16`), smashing `[1,1,1]` `12.5222 meV` by **`23.4×`**!
 - `Al_5x5x5_VAl` (V6.1): **`6.9112 meV (Max=22.2861, sp/ms=0/84 besc=18, nw=168, nb=263, 4x4x4, 5867.96 s, MaxRSS=26.98 GB, rc=3)`** — **best result ever**: beats V5W2 on RMS (`7.03->6.91`), Max (`29.31->22.29`), missing (`101->84`), NW (`187->168`), and time (`8802.6->5868.0 s`, **`-33.3%`**).
 - `aSi_216` (V6.1): `0.5701 meV (Max=1.7403, 0/0, nw=107, 5x5x5, 3239.95 s, MaxRSS=31.23 GB, rc=0)` — restored cleanly from V6 `39/0` spurious regression and **886 s faster** than V4W4 (`4125.75 s`).
@@ -54,7 +56,7 @@
 | 26 | `Si_6x6x6_VSi` | 3D_defect | V4W5 | evaluated | 0.0475 | 0.0636 | 0.1454 | 0/0 | 6 | 12 | `3x3x3` | 3002.10 | 3677.03 | 1.225x | 0 |
 | 27 | `Cu_4x4x4_Ni` | 3D_metal | V5W2 | evaluated | 8.5859 | 8.4669 | 31.1695 | 0/3 | 192 | 234 | `4x4x4` | 5156.20 | 14632.68 | 2.838x | 3 |
 | 28 | `Al_5x5x5_VAl` | 3D_metal | V6.1 | evaluated | 17.5987 | 6.9112 | 22.2861 | 0/84 | 112 | 168 | `4x4x4` | 2778.81 | 5867.96 | 2.112x | 3 |
-| 29 | `Cu_6x6x6_Ni` | 3D_metal | V5W2 | evaluated | 17.8986 | 13.8423 | 46.0290 | 1/65 | 128 | 94 | `4x4x4` | 2649.43 | 10601.20 | 4.001x | 3 |
+| 29 | `Cu_6x6x6_Ni` | 3D_metal | V6 | evaluated | 17.8986 | 7.4865 | 50.0895 | 36/1 | 128 | 179 | `4x4x4` | 2649.43 | 25741.77 | 9.716x | 3 |
 | 30 | `Cu_7x7x7_Ni` | 3D_metal | PENDING | pending | 9.1457 | - | - | - | 192 | - | - | 5895.12 | - | - | - |
 | 31 | `Si_8x8x8_VSi` | 3D_defect | V5-B2 | evaluated | 0.1529 | 0.4474 | 0.8008 | 0/0 | 6 | 24 | `1x1x1` | 18346.80 | 9015.33 | 0.491x | 0 |
 | 32 | `MoS2_MoSe2_3p91` | 2D_heterobilayer | V6 | evaluated | 0.7744 | 0.0978 | 0.3499 | 0/1 | 16 | 19 | `9x9x1` | 967.19 | 2353.34 | 2.433x | 0 |
