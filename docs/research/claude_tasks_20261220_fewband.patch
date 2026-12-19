@@ -1,0 +1,45 @@
+diff --git a/workflow/fewband.jl b/workflow/fewband.jl
+index 5f0e703..672d1a1 100644
+--- a/workflow/fewband.jl
++++ b/workflow/fewband.jl
+@@ -7,6 +7,7 @@ for file in ("scdm_utils.jl","kmesh.jl","spread_functional.jl","maximally_locali
+ end
+ include("inertia.jl")
+ include(joinpath(@__DIR__, "window_bracket.jl"))
++include(joinpath(@__DIR__, "inertia_recover.jl"))
+ include(joinpath(@__DIR__, "subspace_policy.jl"))
+ include(joinpath(@__DIR__, "outer_buffer_policy.jl"))
+ include(joinpath(@__DIR__, "ao_window_budget.jl"))
+@@ -890,10 +891,10 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
+     inertia_at(k, shift, get_hs) = job.cached_inertia(directory, k, shift; trs) do
+         H, S = get_hs(); occupied_below(H, S, shift; fp32=use_fp32)
+     end
+-    lo_ok(e, k, get_hs) = WindowBracket.lo_edge_bracketed(e, wlo, solve_ef, s -> inertia_at(k, s, get_hs))
+-    hi_ok(e, k, get_hs) = WindowBracket.hi_edge_bracketed(e, whi, solve_ef, s -> inertia_at(k, s, get_hs))
+-    brackets(e, k, get_hs) = WindowBracket.brackets_window(e, wlo, whi, d.n, solve_ef, s -> inertia_at(k, s, get_hs))
+-    brackets_safe(e, k, get_hs) = brackets(e, k, get_hs) || (use_fp32 && WindowBracket.brackets_window(e, wlo, whi, d.n, solve_ef, s -> begin H, S = get_hs(); occupied_below(H, S, s; fp32=false) end))
++    lo_ok(e, k, get_hs) = WindowBracket.lo_edge_bracketed(e, wlo, solve_ef, InertiaRecover.window_counter(s -> inertia_at(k, s, get_hs), e, wlo, whi))
++    hi_ok(e, k, get_hs) = WindowBracket.hi_edge_bracketed(e, whi, solve_ef, InertiaRecover.window_counter(s -> inertia_at(k, s, get_hs), e, wlo, whi))
++    brackets(e, k, get_hs) = WindowBracket.brackets_window(e, wlo, whi, d.n, solve_ef, InertiaRecover.window_counter(s -> inertia_at(k, s, get_hs), e, wlo, whi))
++    brackets_safe(e, k, get_hs) = brackets(e, k, get_hs) || (use_fp32 && d.n <= 40_000 && WindowBracket.brackets_window(e, wlo, whi, d.n, solve_ef, s -> begin H, S = get_hs(); occupied_below(H, S, s; fp32=false) end))
+     ref_target = Vector{Vector{Float64}}(undef, length(points))
+     ref_ef2 = Vector{Vector{Float64}}(undef, length(points))
+     ref_full = Vector{Vector{Float64}}(undef, length(points))
+@@ -1080,7 +1081,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
+                         error("Validation spectrum does not bracket target " *
+                               "(k=$(round.(k; digits=4)), solve_ef=$(round(solve_ef; digits=4)), " *
+                               "win=($(round(wlo; digits=4)), $(round(whi; digits=4))), " *
+-                              "nb=$(length(e))/$(nb_ref_cap), E_range=($(round(first(e); digits=4)), $(round(last(e); digits=4))), " *
++                              "nb=$(length(e))/$(nb_ref_cap), E_range=" * (isempty(e) ? "(empty spectrum)" : "($(round(first(e); digits=4)), $(round(last(e); digits=4)))") * ", " *
+                               "n_in_win=$(n_win_k), lo_ok=$(lo_flag), hi_ok=$(hi_flag)). " *
+                               "Hint: increase num_band (> $(nb_max)) or narrow target_window_eV.")
+                     end
+@@ -3478,7 +3479,7 @@ function build(pre_in, out, cli, report, state)
+             cfg["scdm_fixed_columns"] = cols
+             cfg["scdm_fixed_anchor_index"] = 1
+         end
+-        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split", "subspace_opt_ghost_weight", "subspace_opt_ghost_guard_eV", "subspace_opt_energy_weight", "subspace_opt_energy_tau_eV", "subspace_opt_coverage_miss_weight", "subspace_opt_coverage_spur_weight", "subspace_opt_coverage_tau_eV", "subspace_opt_dos_weight", "subspace_opt_dos_n_samples", "subspace_opt_dos_tau_eV", "subspace_opt_proj_miss_weight", "subspace_opt_target_window_eV", "subspace_opt_fermi_level_eV", "outer_buffer_enabled")
++        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split", "subspace_opt_ghost_weight", "subspace_opt_ghost_guard_eV", "subspace_opt_energy_weight", "subspace_opt_energy_tau_eV", "subspace_opt_coverage_miss_weight", "subspace_opt_coverage_spur_weight", "subspace_opt_coverage_tau_eV", "subspace_opt_dos_weight", "subspace_opt_dos_n_samples", "subspace_opt_dos_tau_eV", "subspace_opt_proj_miss_weight", "subspace_opt_target_window_eV", "subspace_opt_fermi_level_eV", "outer_buffer_enabled", "warm_start_U_path", "subspace_opt_post_mlwf")
+             haskey(opts, key) && (cfg[key] = opts[key])
+         end
+         cal_fixed_opt = get(opts, "calibration_fixed_iters", nothing)
