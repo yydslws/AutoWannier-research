@@ -1,11 +1,13 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
 - **Evaluated**: **34/38** (`0/0` spurious/missing: **28/34**; off-grid RMS <= Exp-A: **21/34**)
-- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **148795.0 s vs 119354.5 s** (**1.25x**)
+- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **147909.2 s vs 119354.5 s** (**1.24x**)
 - **Off-grid pending**: 0
 - **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 3 running + `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary across 3 runs)
 
 ## Notable Updates This Sync
+- `aSi_216` (V6.1): `0.5701 meV (Max=1.7403, 0/0, nw=107, 5x5x5, 3239.95 s, MaxRSS=31.23 GB, rc=0)` — restored cleanly from V6 `39/0` spurious regression and **886 s faster** than V4W4 (`4125.75 s`).
+- `TBG11164_relaxed` (V5 `2058990`): `status=passed, nw=12` (`12,094×` compression, `30,922.7 s`); off-grid evaluation in progress.
 - `tMoS2_2p28` (V5): `0.2489 meV (Max=1.6524, 0/3 besc=3, nw=14, 6x6x1, 25395.61 s, MaxRSS=34.74 GB, rc=0)` — **3.1× better RMS** and **1.7× smaller NW** than Exp-A (`0.7817 meV, nw=24`).
 - `GaP_4x4x4_Vp` (V6): `1.1478 meV (Max=2.9792, 0/0, nw=20, nb=128, 4x4x4, 1179.64 s, MaxRSS=15.26 GB, rc=0)` — compressed **`64 -> 23 -> 20`** (**101.75×**, `3.2×` smaller than V5 `64`, `88.45 µs/kpt` = **`4.4×` faster interp**).
 - `Al_5x5x5_VAl` (V6 composite loss): `8.0876 meV (Max=30.9041, sp/ms=69/0, nw=168, nb=263, fm=0.15 eV, 6147.74 s, MaxRSS=26.64 GB, rc=3)` — **30% faster** (`8802.6 -> 6147.7 s`) and **all 101 missing bands eliminated (`101 -> 0`)**, trading `101 ms` for `69 sp` (`ghost_weight=8.0, cov_spur=4.0` too soft vs `fm=0.15 eV`).
@@ -55,7 +57,7 @@
 | 31 | `Si_8x8x8_VSi` | 3D_defect | V5-B2 | evaluated | 0.1529 | 0.4474 | 0.8008 | 0/0 | 6 | 24 | `1x1x1` | 18346.80 | 9015.33 | 0.491x | 0 |
 | 32 | `MoS2_MoSe2_3p91` | 2D_heterobilayer | V6 | evaluated | 0.7744 | 0.0978 | 0.3499 | 0/1 | 16 | 19 | `9x9x1` | 967.19 | 2353.34 | 2.433x | 0 |
 | 33 | `Gr_GB_21p79` | 2D_grain_boundary | V4W4 | evaluated | 2.2821 | 0.6304 | 2.2230 | 0/0 | 40 | 12 | `6x6x1` | 836.33 | 312.69 | 0.374x | 0 |
-| 34 | `aSi_216` | 3D_amorphous | V4W4 | evaluated | 13.0295 | 0.5156 | 1.6589 | 0/0 | 32 | 107 | `5x5x5` | 1041.94 | 4125.75 | 3.960x | 0 |
+| 34 | `aSi_216` | 3D_amorphous | V6.1 | evaluated | 13.0295 | 0.5701 | 1.7403 | 0/0 | 32 | 107 | `5x5x5` | 1041.94 | 3239.95 | 3.110x | 0 |
 | 35 | `SiGe_4x4x4` | 3D_alloy | V4W5 | evaluated | 7.9520 | 3.1992 | 7.9168 | 1/0 | 48 | 32 | `4x4x4` | 941.92 | 3906.84 | 4.148x | 3 |
 | 36 | `tMoSe2_3p89` | 2D_moire | V4W5 | evaluated | 0.1890 | 0.0218 | 0.0808 | 0/0 | 12 | 30 | `6x6x1` | 2688.60 | 2761.36 | 1.027x | 0 |
 | 37 | `Si_11x11x11_VSi` | 3D_defect | PENDING | pending | 0.0110 | - | - | - | 3 | - | - | 25954.98 | - | - | - |

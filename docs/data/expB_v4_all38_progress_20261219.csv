@@ -32,7 +32,7 @@ index,system,category,wave,status,expA_rms_mev,v4_rms_mev,v4_max_mev,expA_spurio
 31,Si_8x8x8_VSi,3D_defect,V5-B2,evaluated,0.1529,0.4474,0.8008,0,0,0,0,6,24,60,1x1x1,18346.8,9015.33,0.491,0
 32,MoS2_MoSe2_3p91,2D_heterobilayer,V6,evaluated,0.7744,0.0978,0.3499,1,3,0,1,16,19,48,9x9x1,967.19,2353.34,2.433,0
 33,Gr_GB_21p79,2D_grain_boundary,V4W4,evaluated,2.2821,0.6304,2.223,0,0,0,0,40,12,64,6x6x1,836.33,312.69,0.374,0
-34,aSi_216,3D_amorphous,V4W4,evaluated,13.0295,0.5156,1.6589,4,2,0,0,32,107,128,5x5x5,1041.94,4125.75,3.960,0
+34,aSi_216,3D_amorphous,V6.1,evaluated,13.0295,0.5701,1.7403,4,2,0,0,32,107,128,5x5x5,1041.94,3239.95,3.110,0
 35,SiGe_4x4x4,3D_alloy,V4W5,evaluated,7.952,3.1992,7.9168,2,1,1,0,48,32,128,4x4x4,941.92,3906.84,4.148,3
 36,tMoSe2_3p89,2D_moire,V4W5,evaluated,0.189,0.0218,0.0808,0,2,0,0,12,30,48,6x6x1,2688.6,2761.36,1.027,0
 37,Si_11x11x11_VSi,3D_defect,PENDING,pending,0.011,,,0,0,,,3,,,,25954.98,,,
