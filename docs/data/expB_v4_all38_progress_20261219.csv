@@ -36,4 +36,4 @@ index,system,category,wave,status,expA_rms_mev,v4_rms_mev,v4_max_mev,expA_spurio
 35,SiGe_4x4x4,3D_alloy,V4W5,evaluated,7.952,3.1992,7.9168,2,1,1,0,48,32,128,4x4x4,941.92,3906.84,4.148,3
 36,tMoSe2_3p89,2D_moire,V4W5,evaluated,0.189,0.0218,0.0808,0,2,0,0,12,30,48,6x6x1,2688.6,2761.36,1.027,0
 37,Si_11x11x11_VSi,3D_defect,PENDING,pending,0.011,,,0,0,,,3,,,,25954.98,,,
-38,TBG11164_relaxed,2D_moire,V5-B2,evaluated,0.0509,12.5222,19.6562,0,0,0,0,16,32,60,1x1x1,17250.39,6730.99,0.390,3
+38,TBG11164_relaxed,2D_moire,V5-B2,evaluated,0.0509,0.5351,1.7332,0,0,0,0,16,12,60,6x6x1,17250.39,30922.68,1.793,0

@@ -1,0 +1,11 @@
+system,version,mode,nw,nb,kmesh,rms_mev,max_mev,spurious,missing,boundary_esc,elapsed_s,max_rss_gb,rc
+Al_5x5x5_VAl,Exp-A,manual,112,,4x4x4,17.5987,,14,29,,2778.81,,0
+Al_5x5x5_VAl,V5W2,split_joint_manifold,187,384,4x4x4,7.0336,29.3121,0,101,21,8802.58,28.10,3
+Al_5x5x5_VAl,V6,joint_manifold_composite,168,263,4x4x4,8.0876,30.9041,69,0,0,6147.74,26.64,3
+Al_5x5x5_VAl,V6.1,split_joint_manifold_fast,168,263,4x4x4,6.9112,22.2861,0,84,18,5867.96,26.98,3
+Cu_4x4x4_Ni,Exp-A,manual,192,,4x4x4,8.5859,,0,4,,5156.20,,0
+Cu_4x4x4_Ni,V5W2,split_joint_manifold,234,384,4x4x4,8.4669,31.1695,0,3,3,14632.68,24.40,3
+Cu_4x4x4_Ni,V6,joint_manifold_composite,66,128,4x4x4,34.9370,185.9164,26,1,0,8881.55,24.57,3
+Cu_4x4x4_Ni,V6.1,split_joint_manifold_fast,102,128,4x4x4,32.2467,288.4175,0,10,4,7709.92,24.76,3
+Cu_6x6x6_Ni,Exp-A,manual,128,,4x4x4,17.8986,,0,76,,2650.30,,0
+Cu_6x6x6_Ni,V5W2,split_joint_manifold,94,384,4x4x4,13.8423,46.0290,1,65,22,10601.20,22.22,3

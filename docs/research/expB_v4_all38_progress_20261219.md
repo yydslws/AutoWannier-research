@@ -1,11 +1,12 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
 - **Evaluated**: **34/38** (`0/0` spurious/missing: **28/34**; off-grid RMS <= Exp-A: **21/34**)
-- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **147629.4 s vs 119354.5 s** (**1.24x**)
+- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **171821.1 s vs 119354.5 s** (**1.44x**)
 - **Off-grid pending**: 0
 - **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 3 running + `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary across 3 runs)
 
 ## Notable Updates This Sync
+- `TBG11164_relaxed` (V5-B2 `2058990`, 11,164 atoms / 145,132 AO): **`0.5351 meV (Max=1.7332, 0/0, nw=12, nb=60, 6x6x1, 30922.68 s, MaxRSS=61.91 GB, rc=0)`** — **`12,094×` compression** (`25%` smaller than Exp-A `nw=16`), smashing `[1,1,1]` `12.5222 meV` by **`23.4×`**!
 - `Al_5x5x5_VAl` (V6.1): **`6.9112 meV (Max=22.2861, sp/ms=0/84 besc=18, nw=168, nb=263, 4x4x4, 5867.96 s, MaxRSS=26.98 GB, rc=3)`** — **best result ever**: beats V5W2 on RMS (`7.03->6.91`), Max (`29.31->22.29`), missing (`101->84`), NW (`187->168`), and time (`8802.6->5868.0 s`, **`-33.3%`**).
 - `aSi_216` (V6.1): `0.5701 meV (Max=1.7403, 0/0, nw=107, 5x5x5, 3239.95 s, MaxRSS=31.23 GB, rc=0)` — restored cleanly from V6 `39/0` spurious regression and **886 s faster** than V4W4 (`4125.75 s`).
 - `TBG11164_relaxed` (V5 `2058990`): `status=passed, nw=12` (`12,094×` compression, `30,922.7 s`); off-grid evaluation in progress.
@@ -62,4 +63,4 @@
 | 35 | `SiGe_4x4x4` | 3D_alloy | V4W5 | evaluated | 7.9520 | 3.1992 | 7.9168 | 1/0 | 48 | 32 | `4x4x4` | 941.92 | 3906.84 | 4.148x | 3 |
 | 36 | `tMoSe2_3p89` | 2D_moire | V4W5 | evaluated | 0.1890 | 0.0218 | 0.0808 | 0/0 | 12 | 30 | `6x6x1` | 2688.60 | 2761.36 | 1.027x | 0 |
 | 37 | `Si_11x11x11_VSi` | 3D_defect | PENDING | pending | 0.0110 | - | - | - | 3 | - | - | 25954.98 | - | - | - |
-| 38 | `TBG11164_relaxed` | 2D_moire | V5-B2 | evaluated | 0.0509 | 12.5222 | 19.6562 | 0/0 | 16 | 32 | `1x1x1` | 17250.39 | 6730.99 | 0.390x | 3 |
+| 38 | `TBG11164_relaxed` | 2D_moire | V5-B2 | evaluated | 0.0509 | 0.5351 | 1.7332 | 0/0 | 16 | 12 | `6x6x1` | 17250.39 | 30922.68 | 1.793x | 0 |
