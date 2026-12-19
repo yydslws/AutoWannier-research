@@ -1,11 +1,12 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
-- **Evaluated**: **33/38** (`0/0` spurious/missing: **28/33**; off-grid RMS <= Exp-A: **20/33**)
-- **Total build time across 33 evaluated systems (Auto Exp-B vs Exp-A)**: **123399.4 s vs 114374.2 s** (**1.08x**)
+- **Evaluated**: **34/38** (`0/0` spurious/missing: **28/34**; off-grid RMS <= Exp-A: **21/34**)
+- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **148795.0 s vs 119354.5 s** (**1.25x**)
 - **Off-grid pending**: 0
-- **Remaining**: 5 systems (`tMoS2_2p28, tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 4 running + `Si_11x11x11_VSi` 88 GiB 3D complex-k OOM boundary; `TBG11164_relaxed` re-run also running on `5009c64` with `[1,1,1]` refinement enabled)
+- **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 3 running + `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary across 3 runs)
 
 ## Notable Updates This Sync
+- `tMoS2_2p28` (V5): `0.2489 meV (Max=1.6524, 0/3 besc=3, nw=14, 6x6x1, 25395.61 s, MaxRSS=34.74 GB, rc=0)` — **3.1× better RMS** and **1.7× smaller NW** than Exp-A (`0.7817 meV, nw=24`).
 - `GaP_4x4x4_Vp` (V6): `1.1478 meV (Max=2.9792, 0/0, nw=20, nb=128, 4x4x4, 1179.64 s, MaxRSS=15.26 GB, rc=0)` — compressed **`64 -> 23 -> 20`** (**101.75×**, `3.2×` smaller than V5 `64`, `88.45 µs/kpt` = **`4.4×` faster interp**).
 - `Al_5x5x5_VAl` (V6 composite loss): `8.0876 meV (Max=30.9041, sp/ms=69/0, nw=168, nb=263, fm=0.15 eV, 6147.74 s, MaxRSS=26.64 GB, rc=3)` — **30% faster** (`8802.6 -> 6147.7 s`) and **all 101 missing bands eliminated (`101 -> 0`)**, trading `101 ms` for `69 sp` (`ghost_weight=8.0, cov_spur=4.0` too soft vs `fm=0.15 eV`).
 - `TBG76` (V6): `2.3380 meV (Max=7.6279, 0/0, nw=60, 6x6x1, 606.01 s, rc=0)` — rejected `nw=45/52` cleanly.
@@ -33,7 +34,7 @@
 | 10 | `tMoS2_2p88` | 2D_moire | V4W5 | evaluated | 1.3445 | 0.4684 | 1.6942 | 0/0 | 16 | 38 | `3x3x1` | 3743.78 | 2265.07 | 0.605x | 0 |
 | 11 | `TBG3676` | 2D_moire | V5-B2 | evaluated | 0.0697 | 0.8793 | 2.9406 | 0/0 | 40 | 13 | `6x6x1` | 6170.56 | 4179.63 | 0.677x | 0 |
 | 12 | `TBG3676_relaxed` | 2D_moire | V5-B2 | evaluated | 0.0776 | 0.5925 | 2.1587 | 0/0 | 40 | 13 | `6x6x1` | 6763.40 | 4049.68 | 0.599x | 0 |
-| 13 | `tMoS2_2p28` | 2D_moire | PENDING | pending | 0.7817 | - | - | - | 24 | - | - | 4980.26 | - | - | - |
+| 13 | `tMoS2_2p28` | 2D_moire | V5 | evaluated | 0.7817 | 0.2489 | 1.6524 | 0/3 | 24 | 14 | `6x6x1` | 4980.26 | 25395.61 | 5.099x | 0 |
 | 14 | `tMoS2_2p00` | 2D_moire | PENDING | pending | 1.1377 | - | - | - | 16 | - | - | 3703.20 | - | - | - |
 | 15 | `TBG11164` | 2D_moire | V5-B2 | evaluated | 0.5305 | 29.6516 | 68.0619 | 0/0 | 32 | 32 | `1x1x1` | 11472.42 | 11637.67 | 1.014x | 3 |
 | 16 | `MoS2_8x8_Vs` | 2D_defect | V4W4 | evaluated | 0.8693 | 1.7322 | 10.5217 | 0/0 | 16 | 8 | `6x6x1` | 568.60 | 576.22 | 1.013x | 0 |
