@@ -1,11 +1,14 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
 - **Evaluated**: **33/38** (`0/0` spurious/missing: **28/33**; off-grid RMS <= Exp-A: **20/33**)
-- **Total build time across 33 evaluated systems (Auto Exp-B vs Exp-A)**: **126122.4 s vs 114374.2 s** (**1.10x**)
+- **Total build time across 33 evaluated systems (Auto Exp-B vs Exp-A)**: **123399.4 s vs 114374.2 s** (**1.08x**)
 - **Off-grid pending**: 0
 - **Remaining**: 5 systems (`tMoS2_2p28, tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 4 running + `Si_11x11x11_VSi` 88 GiB 3D complex-k OOM boundary; `TBG11164_relaxed` re-run also running on `5009c64` with `[1,1,1]` refinement enabled)
 
 ## Notable Updates This Sync
+- `GaP_4x4x4_Vp` (V6): `1.1478 meV (Max=2.9792, 0/0, nw=20, nb=128, 4x4x4, 1179.64 s, MaxRSS=15.26 GB, rc=0)` — compressed **`64 -> 23 -> 20`** (**101.75×**, `3.2×` smaller than V5 `64`, `88.45 µs/kpt` = **`4.4×` faster interp**).
+- `Al_5x5x5_VAl` (V6 composite loss): `8.0876 meV (Max=30.9041, sp/ms=69/0, nw=168, nb=263, fm=0.15 eV, 6147.74 s, MaxRSS=26.64 GB, rc=3)` — **30% faster** (`8802.6 -> 6147.7 s`) and **all 101 missing bands eliminated (`101 -> 0`)**, trading `101 ms` for `69 sp` (`ghost_weight=8.0, cov_spur=4.0` too soft vs `fm=0.15 eV`).
+- `TBG76` (V6): `2.3380 meV (Max=7.6279, 0/0, nw=60, 6x6x1, 606.01 s, rc=0)` — rejected `nw=45/52` cleanly.
 - `MoS2_MoSe2_3p91` (V6): `0.0978 meV (Max=0.3499, 0/1 besc=1, nw=19, nb=48, 9x9x1, 2353.34 s, MaxRSS=16.0 GB, rc=0)` — compressed **`62 -> 26 -> 19`** (**747×**, `89.7 µs/kpt`, `4×` faster interp) while rejecting `nw=14` and `nw=16` cleanly.
 - `tMoS2_7p34` (V6): `0.9184 meV (Max=5.8379, 0/0, nw=38, 6x6x1, 985.72 s, MaxRSS=7.30 GB, rc=0)` — unified `is_compression_feasible` (`max_ratio=2.5`) rejected borderline `nw=28` (`max=7.68`) & `nw=33` (`max=5.65`) and cleanly rolled back to `nw=38`.
 - `TBG1084_relaxed` (V6): `1.8285 meV (Max=7.9096, 0/0, nw=12, 6x6x1, 974.60 s, MaxRSS=11.92 GB, rc=0)` — `0.85 * tol` `refined_kmesh` safety margin eliminated premature `nw=8` early-stop (down from `2.7943 meV`).
@@ -18,7 +21,7 @@
 
 | # | System | Category | Wave | Status | Exp-A RMS | Exp-B RMS | Exp-B Max | sp/ms | Exp-A NW | Exp-B NW | Exp-B k-mesh | Exp-A t (s) | Exp-B t (s) | Ratio | rc |
 | ---: | :--- | :--- | :---: | :---: | ---: | ---: | ---: | :---: | ---: | ---: | :---: | ---: | ---: | ---: | :---: |
-| 1 | `TBG76` | 2D_moire | V5 | evaluated | 2.0953 | 2.6548 | 8.1759 | 0/0 | 40 | 54 | `6x6x1` | 558.75 | 382.14 | 0.684x | 0 |
+| 1 | `TBG76` | 2D_moire | V6 | evaluated | 2.0953 | 2.3380 | 7.6279 | 0/0 | 40 | 60 | `6x6x1` | 558.75 | 606.01 | 1.085x | 0 |
 | 2 | `TBG148` | 2D_moire | V4W4 | evaluated | 1.3593 | 1.2223 | 3.8208 | 0/0 | 48 | 41 | `9x9x1` | 789.63 | 1214.17 | 1.538x | 0 |
 | 3 | `tMoS2_7p34` | 2D_moire | V6 | evaluated | 6.4775 | 0.9184 | 5.8379 | 0/0 | 16 | 38 | `6x6x1` | 795.47 | 985.72 | 1.239x | 0 |
 | 4 | `tMoS2_5p09` | 2D_moire | V4W5 | evaluated | 9.3798 | 0.9829 | 3.1294 | 0/0 | 24 | 14 | `3x3x1` | 887.33 | 561.06 | 0.632x | 0 |
@@ -38,14 +41,14 @@
 | 18 | `MoS2_58x58_VS` | 2D_defect | PENDING | pending | 0.0000 | - | - | - | 3 | - | - | 9684.80 | - | - | - |
 | 19 | `hBN_72x72_Vb_5x5` | 2D_defect | V5-B2 | evaluated | 0.0008 | 0.0974 | 0.2132 | 0/0 | 12 | 4 | `1x1x1` | 11071.50 | 12287.43 | 1.110x | 0 |
 | 20 | `GaP_4x4x4` | 3D_semiconductor | V4W4 | evaluated | 2.9581 | 2.4648 | 9.7557 | 0/0 | 32 | 84 | `5x5x5` | 3017.81 | 3389.32 | 1.123x | 3 |
-| 21 | `GaP_4x4x4_Vp` | 3D_defect | V5 | evaluated | 9.4720 | 0.8190 | 1.8761 | 0/0 | 8 | 64 | `4x4x4` | 561.17 | 1471.70 | 2.623x | 0 |
+| 21 | `GaP_4x4x4_Vp` | 3D_defect | V6 | evaluated | 9.4720 | 1.1478 | 2.9792 | 0/0 | 8 | 20 | `4x4x4` | 561.17 | 1179.64 | 2.102x | 0 |
 | 22 | `3CSiC_4x4x4_VSi` | 3D_defect | V4W5 | evaluated | 0.0889 | 0.0629 | 0.1562 | 0/0 | 6 | 57 | `4x4x4` | 700.37 | 2449.88 | 3.498x | 0 |
 | 23 | `Diamond_4x4x4_NV` | 3D_defect | V4W4 | evaluated | 1.3029 | 0.2888 | 1.0831 | 0/0 | 16 | 5 | `4x4x4` | 1231.56 | 2237.21 | 1.817x | 0 |
 | 24 | `GaAs_4x4x4_VAs` | 3D_defect | V5 | evaluated | 5.1182 | 1.4356 | 6.9769 | 0/0 | 8 | 39 | `4x4x4` | 659.82 | 4175.74 | 6.329x | 0 |
 | 25 | `Si_4x4x4_VSi` | 3D_defect | V4W2 | evaluated | 0.1418 | 0.1362 | 0.3022 | 0/0 | 6 | 5 | `4x4x4` | 806.89 | 803.32 | 0.996x | 0 |
 | 26 | `Si_6x6x6_VSi` | 3D_defect | V4W5 | evaluated | 0.0475 | 0.0636 | 0.1454 | 0/0 | 6 | 12 | `3x3x3` | 3002.10 | 3677.03 | 1.225x | 0 |
 | 27 | `Cu_4x4x4_Ni` | 3D_metal | V5W2 | evaluated | 8.5859 | 8.4669 | 31.1695 | 0/3 | 192 | 234 | `4x4x4` | 5156.20 | 14632.68 | 2.838x | 3 |
-| 28 | `Al_5x5x5_VAl` | 3D_metal | V5W2 | evaluated | 17.5987 | 7.0336 | 29.3121 | 0/101 | 112 | 187 | `4x4x4` | 2778.81 | 8802.58 | 3.168x | 3 |
+| 28 | `Al_5x5x5_VAl` | 3D_metal | V6 | evaluated | 17.5987 | 8.0876 | 30.9041 | 69/0 | 112 | 168 | `4x4x4` | 2778.81 | 6147.74 | 2.212x | 3 |
 | 29 | `Cu_6x6x6_Ni` | 3D_metal | V5W2 | evaluated | 17.8986 | 13.8423 | 46.0290 | 1/65 | 128 | 94 | `4x4x4` | 2649.43 | 10601.20 | 4.001x | 3 |
 | 30 | `Cu_7x7x7_Ni` | 3D_metal | PENDING | pending | 9.1457 | - | - | - | 192 | - | - | 5895.12 | - | - | - |
 | 31 | `Si_8x8x8_VSi` | 3D_defect | V5-B2 | evaluated | 0.1529 | 0.4474 | 0.8008 | 0/0 | 6 | 24 | `1x1x1` | 18346.80 | 9015.33 | 0.491x | 0 |
