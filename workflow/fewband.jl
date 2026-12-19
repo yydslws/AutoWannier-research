@@ -3941,14 +3941,6 @@ function build(pre_in, out, cli, report, state)
         _gap_m3d = (isfinite(_vbm_m3d) && isfinite(_cbm_m3d)) ? max(0.0, _cbm_m3d - _vbm_m3d) : 0.0
         is_3d_entangled_metal = (!is_dense_cell && count(Bool, p_axes_m3d) == 3 && _gap_m3d < 0.05)
         if is_3d_entangled_metal
-            if !haskey(opts, "subspace_opt_mode") && !isnothing(win)
-                cfg["subspace_opt_mode"] = "joint_manifold"
-                cfg["outer_buffer_enabled"] = true
-                haskey(opts, "subspace_opt_ghost_weight") || (cfg["subspace_opt_ghost_weight"] = 8.0)
-                haskey(opts, "subspace_opt_energy_weight") || (cfg["subspace_opt_energy_weight"] = 1.0)
-                haskey(opts, "subspace_opt_coverage_miss_weight") || (cfg["subspace_opt_coverage_miss_weight"] = 4.0)
-                haskey(opts, "subspace_opt_coverage_spur_weight") || (cfg["subspace_opt_coverage_spur_weight"] = 4.0)
-            end
             if !haskey(opts, "subspace_opt_post_mlwf_iters")
                 params["subspace_opt_post_mlwf_iters"] = max(Int(params["subspace_opt_post_mlwf_iters"]), 2000)
                 cfg["subspace_opt_post_mlwf_iters"] = params["subspace_opt_post_mlwf_iters"]
@@ -4937,21 +4929,11 @@ function build(pre_in, out, cli, report, state)
                 cfg_esc["subspace_opt_optimizer"] = "lbfgs"
                 cfg_esc["pre_joint_smv"] = true
             end
-            if !isnothing(win) && OuterBufferPolicy.is_entangled_window(cur_data.E, win)
-                cfg_esc["outer_buffer_enabled"] = true
-                if is_3d_entangled_metal && !haskey(opts, "subspace_opt_mode")
-                    cfg_esc["subspace_opt_mode"] = "joint_manifold"
-                    best_e = choose_candidate(results)
-                    ex_e = isnothing(best_e) ? 0 : ghost_count(best_e)
-                    ms_e = isnothing(best_e) ? 0 : Int(something(get(best_e, "unmatched_targets", 0), 0))
-                    cfg_esc["subspace_opt_ghost_weight"] = ex_e > 0 ? 24.0 : max(Float64(get(cfg_esc, "subspace_opt_ghost_weight", 8.0)), 8.0)
-                    cfg_esc["subspace_opt_energy_weight"] = max(Float64(get(cfg_esc, "subspace_opt_energy_weight", 1.0)), 1.0)
-                    cfg_esc["subspace_opt_coverage_miss_weight"] = (ms_e > 0 && ex_e == 0) ? 12.0 : max(Float64(get(cfg_esc, "subspace_opt_coverage_miss_weight", 4.0)), 4.0)
-                    cfg_esc["subspace_opt_coverage_spur_weight"] = ex_e > 0 ? 12.0 : max(Float64(get(cfg_esc, "subspace_opt_coverage_spur_weight", 4.0)), 4.0)
-                else
-                    Float64(get(cfg_esc, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_ghost_weight"] = 1.0)
-                    Float64(get(cfg_esc, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_esc["subspace_opt_energy_weight"] = 1.0)
-                end
+            if !isnothing(win) && is_3d_entangled_metal && !haskey(opts, "subspace_opt_mode")
+                # Keep split_joint_manifold (sp=0) as primary metal strategy; try high-penalty
+                # joint_manifold ONLY when outer_buffer_enabled is explicitly requested or escalated.
+                cfg_esc["subspace_opt_mode"] = "split_joint_manifold"
+                cfg_esc["subspace_opt_optimizer"] = get(cfg, "subspace_opt_optimizer", "cg")
             end
             if is_dense_cell
                 cfg_esc["subspace_opt_iters"] = 400
@@ -5512,20 +5494,11 @@ function build(pre_in, out, cli, report, state)
                         cfg_nb["scdm_entanglement"] = "erfc"
                         cfg_nb["subspace_opt_mode"] = get(cfg, "subspace_opt_mode", "split_joint_manifold")
                         cfg_nb["subspace_opt_optimizer"] = get(cfg, "subspace_opt_optimizer", "cg")
-                        if !isnothing(win) && OuterBufferPolicy.is_entangled_window(cur_data.E, win)
-                            cfg_nb["outer_buffer_enabled"] = true
-                            if is_3d_entangled_metal && !haskey(opts, "subspace_opt_mode")
-                                cfg_nb["subspace_opt_mode"] = "joint_manifold"
-                                cfg_nb["subspace_opt_ghost_weight"] = max(Float64(get(cfg_nb, "subspace_opt_ghost_weight", 8.0)), 8.0)
-                                cfg_nb["subspace_opt_energy_weight"] = max(Float64(get(cfg_nb, "subspace_opt_energy_weight", 1.0)), 1.0)
-                                cfg_nb["subspace_opt_coverage_miss_weight"] = max(Float64(get(cfg_nb, "subspace_opt_coverage_miss_weight", 4.0)), 4.0)
-                                cfg_nb["subspace_opt_coverage_spur_weight"] = max(Float64(get(cfg_nb, "subspace_opt_coverage_spur_weight", 4.0)), 4.0)
-                                cfg_nb["subspace_opt_seconds"] = min(Float64(get(cfg_nb, "subspace_opt_seconds", 60.0)), 60.0)
-                                cfg_nb["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_nb, "subspace_opt_post_mlwf_seconds", 45.0)), 45.0)
-                            else
-                                Float64(get(cfg_nb, "subspace_opt_ghost_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_ghost_weight"] = 1.0)
-                                Float64(get(cfg_nb, "subspace_opt_energy_weight", 0.0)) == 0.0 && (cfg_nb["subspace_opt_energy_weight"] = 1.0)
-                            end
+                        if !isnothing(win) && is_3d_entangled_metal && !haskey(opts, "subspace_opt_mode")
+                            cfg_nb["subspace_opt_mode"] = "split_joint_manifold"
+                            cfg_nb["subspace_opt_optimizer"] = get(cfg, "subspace_opt_optimizer", "cg")
+                            cfg_nb["subspace_opt_seconds"] = min(Float64(get(cfg_nb, "subspace_opt_seconds", 60.0)), 60.0)
+                            cfg_nb["subspace_opt_post_mlwf_seconds"] = min(Float64(get(cfg_nb, "subspace_opt_post_mlwf_seconds", 45.0)), 45.0)
                         end
                         ptag_nb = "router_nb_expand_$(nb_expand_count)"
                         push!(phases_run, ptag_nb)

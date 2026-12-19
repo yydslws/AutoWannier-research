@@ -163,6 +163,33 @@ function occupied_below(
         mat = SparseMatrixCSC{T,Int}([r -im_a; im_a r])
         neg, pos = _pardiso_inertia_real_sym(mat; sym_handle=sym_complex, iparm2=iparm2, fp32=fp32)
         if fp32 && !(neg + pos == size(mat, 1) && iseven(neg))
+            # Release 2N FP32 matrix before retrying at a tiny shifted pivot (avoids instant >88 GB FP64 OOM on 10k-atom systems).
+            mat = nothing
+            GC.gc(false)
+            for delta in (1e-4, -1e-4)
+                a_d = h - (shift + delta) * s
+                rd, im_d = if a_d isa SparseMatrixCSC
+                    SparseMatrixCSC{T,Int}(a_d.m, a_d.n, copy(a_d.colptr), copy(a_d.rowval), T.(real.(a_d.nzval))),
+                    SparseMatrixCSC{T,Int}(a_d.m, a_d.n, copy(a_d.colptr), copy(a_d.rowval), T.(imag.(a_d.nzval)))
+                else
+                    SparseMatrixCSC{T,Int}(sparse(T.(real.(Matrix(a_d))))),
+                    SparseMatrixCSC{T,Int}(sparse(T.(imag.(Matrix(a_d)))))
+                end
+                rd = SparseMatrixCSC{T,Int}(T(0.5) .* (rd + transpose(rd)))
+                im_d = SparseMatrixCSC{T,Int}(T(0.5) .* (im_d - transpose(im_d)))
+                mat_d = SparseMatrixCSC{T,Int}([rd -im_d; im_d rd])
+                nd, pd = _pardiso_inertia_real_sym(mat_d; sym_handle=sym_complex, iparm2=iparm2, fp32=true)
+                mat_d = nothing
+                GC.gc(false)
+                if nd + pd == 2 * size(h, 1) && iseven(nd)
+                    @info "FP32 2N inertia recovered at nudged pivot shift=$(shift + delta) (neg=$nd pos=$pd)."
+                    return nd ÷ 2
+                end
+            end
+            n_ao_in = size(h, 1)
+            if n_ao_in > 40_000
+                error("FP32 2N inertia odd/mismatch (neg=$neg pos=$pos) on n_ao=$n_ao_in; skipping FP64 2N fallback to avoid OOM.")
+            end
             @warn "FP32 2N inertia odd/mismatch (neg=$neg pos=$pos); retrying FP64."
             return occupied_below(h, s, shift; iparm2=iparm2, fp32=false)
         end
