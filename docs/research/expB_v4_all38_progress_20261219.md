@@ -1,11 +1,12 @@
 # Experiment B — V4/V5 38-System Progress Snapshot (2026-12-19)
 
 - **Evaluated**: **34/38** (`0/0` spurious/missing: **28/34**; off-grid RMS <= Exp-A: **21/34**)
-- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **147909.2 s vs 119354.5 s** (**1.24x**)
+- **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **147629.4 s vs 119354.5 s** (**1.24x**)
 - **Off-grid pending**: 0
 - **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 3 running + `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary across 3 runs)
 
 ## Notable Updates This Sync
+- `Al_5x5x5_VAl` (V6.1): **`6.9112 meV (Max=22.2861, sp/ms=0/84 besc=18, nw=168, nb=263, 4x4x4, 5867.96 s, MaxRSS=26.98 GB, rc=3)`** — **best result ever**: beats V5W2 on RMS (`7.03->6.91`), Max (`29.31->22.29`), missing (`101->84`), NW (`187->168`), and time (`8802.6->5868.0 s`, **`-33.3%`**).
 - `aSi_216` (V6.1): `0.5701 meV (Max=1.7403, 0/0, nw=107, 5x5x5, 3239.95 s, MaxRSS=31.23 GB, rc=0)` — restored cleanly from V6 `39/0` spurious regression and **886 s faster** than V4W4 (`4125.75 s`).
 - `TBG11164_relaxed` (V5 `2058990`): `status=passed, nw=12` (`12,094×` compression, `30,922.7 s`); off-grid evaluation in progress.
 - `tMoS2_2p28` (V5): `0.2489 meV (Max=1.6524, 0/3 besc=3, nw=14, 6x6x1, 25395.61 s, MaxRSS=34.74 GB, rc=0)` — **3.1× better RMS** and **1.7× smaller NW** than Exp-A (`0.7817 meV, nw=24`).
@@ -51,7 +52,7 @@
 | 25 | `Si_4x4x4_VSi` | 3D_defect | V4W2 | evaluated | 0.1418 | 0.1362 | 0.3022 | 0/0 | 6 | 5 | `4x4x4` | 806.89 | 803.32 | 0.996x | 0 |
 | 26 | `Si_6x6x6_VSi` | 3D_defect | V4W5 | evaluated | 0.0475 | 0.0636 | 0.1454 | 0/0 | 6 | 12 | `3x3x3` | 3002.10 | 3677.03 | 1.225x | 0 |
 | 27 | `Cu_4x4x4_Ni` | 3D_metal | V5W2 | evaluated | 8.5859 | 8.4669 | 31.1695 | 0/3 | 192 | 234 | `4x4x4` | 5156.20 | 14632.68 | 2.838x | 3 |
-| 28 | `Al_5x5x5_VAl` | 3D_metal | V6 | evaluated | 17.5987 | 8.0876 | 30.9041 | 69/0 | 112 | 168 | `4x4x4` | 2778.81 | 6147.74 | 2.212x | 3 |
+| 28 | `Al_5x5x5_VAl` | 3D_metal | V6.1 | evaluated | 17.5987 | 6.9112 | 22.2861 | 0/84 | 112 | 168 | `4x4x4` | 2778.81 | 5867.96 | 2.112x | 3 |
 | 29 | `Cu_6x6x6_Ni` | 3D_metal | V5W2 | evaluated | 17.8986 | 13.8423 | 46.0290 | 1/65 | 128 | 94 | `4x4x4` | 2649.43 | 10601.20 | 4.001x | 3 |
 | 30 | `Cu_7x7x7_Ni` | 3D_metal | PENDING | pending | 9.1457 | - | - | - | 192 | - | - | 5895.12 | - | - | - |
 | 31 | `Si_8x8x8_VSi` | 3D_defect | V5-B2 | evaluated | 0.1529 | 0.4474 | 0.8008 | 0/0 | 6 | 24 | `1x1x1` | 18346.80 | 9015.33 | 0.491x | 0 |
