@@ -47,7 +47,7 @@ from downfold_context import load_model_context, target_density_matrix  # noqa: 
 from downfold_search import (  # noqa: E402
     cost_table, crossover_queries, cutoff_sweep, evaluate_model, incremental_cost_s, is_feasible,
     lowdin_kspace_check, non_monotonic, propose_ranks, refine_rank, retained_weight, scratch_cost_s,
-    select_winner, stop_before,
+    select_winner, stop_before, winners_by_query,
 )
 from offgrid_kpoints import benchmark_wannier_interp, eval_wannier_bands, load_hr_dat  # noqa: E402
 
@@ -285,6 +285,7 @@ def run_adaptive_pipeline(
         "non_monotonic_ranks": non_monotonic(feas_by_rank), "lowdin": lowdin_log, "candidates": cands,
         "winner": winner["label"] if winner else None, "nonlinear_plan": plan,
         "cost_table": cost_table(cands, ctx["t_build_s"]),
+        "winners_by_query": winners_by_query(cands, (1_000, 10_000, 100_000, 1_000_000), has_parent=has_parent, t_parent_build=ctx["t_build_s"]),
         "search_wall_s": round(search_wall, 3), "t_parent_build_s": ctx["t_build_s"],
     }
     if winner is not None:

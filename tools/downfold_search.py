@@ -239,3 +239,15 @@ def select_winner(cands: Sequence[Dict[str, Any]], n_query: int, *, has_parent: 
         return next((c for c in cands if c["method"] == "original"), None)
     key = (lambda c: incremental_cost_s(c, n_query)) if has_parent else (lambda c: scratch_cost_s(c, n_query, t_parent_build))
     return min(feas, key=key)
+
+
+def winners_by_query(cands: Sequence[Dict[str, Any]], n_queries: Sequence[int], *, has_parent: bool,
+                     t_parent_build: float) -> Dict[str, Any]:
+    """Re-select from the SAME candidates for several query volumes (no recomputation)."""
+    out = {}
+    for n in n_queries:
+        w = select_winner(cands, int(n), has_parent=has_parent, t_parent_build=t_parent_build)
+        if w is not None:
+            cost = incremental_cost_s(w, int(n)) if has_parent else scratch_cost_s(w, int(n), t_parent_build)
+            out[str(int(n))] = {"label": w["label"], "rank": w["rank"], "cost_s": round(cost, 3)}
+    return out
