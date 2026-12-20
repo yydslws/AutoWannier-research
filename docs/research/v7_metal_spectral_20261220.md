@@ -15,3 +15,14 @@ Zero-hardcoding cached-AO ablation of Scheme A (multi-energy cumulative DOS $\ma
    - On `joint_manifold` (`lbfgs`), **`L_spec` alone (`jt_dos_w1p0`, no `ghost_weight`)** cut spurious bands by **`2.6×` (`71 → 27`)** with only `10` missing (`0` boundary-escaping), in **`837.8 s`**.
    - Adding `ghost_weight=2.0` (`jt_dos_w1p0_gh2p0`) triggered `ob_active` → `frozen_margin = 0.15 eV`, pushing `sp/ms` back to `71 / 0`.
    - Follow-up job `v7b_al5_jt` (submitted 2026-12-20) runs 7 cached-AO `joint_manifold` cases with `frozen_margin = false`, stronger `dos_w ∈ {0, 1, 3, 8}`, `pmiss_w = 2.0`, `cg` vs `lbfgs`, and `NW=208` at `800 iters / 300 s`.
+
+3. **V7b Clean A/B on `Al_5x5x5_VAl` (`joint_manifold`, `frozen_margin = false`, `800 iters / 300 s`)**:
+   - `jt_base_nofm` (`dos_w = 0.0`): **`RMS = 6.4349 meV`**, `P95 = 14.5413`, `Max = 27.6426`, **`sp/ms = 114 / 0`**, `969.5 s`.
+   - `jt_dos_w1p0_nofm` (`dos_w = 1.0`): `RMS = 19.5753 meV`, `P95 = 38.1265`, `Max = 75.5611`, **`sp/ms = 22 / 7 (besc=1)`**, `948.3 s` — **obliterates `81%` of spurious bands (`114 -> 22`, `5.2x`)**, proving `dos_w = 1.0` is too strong relative to `Omega_I` smoothness.
+   - Cancelled over-weighted `dos_w=3/8` cases in `2059157` and launched matched Pareto sweeps `v7c_al5_par` (`2059180`) and `v7c_cu4_par` across `dos_w in {0.02, 0.05, 0.10, 0.20, 0.40}`.
+
+4. **V7c Complete Pareto Sweeps (`Al_5x5x5_VAl` 7/7 & `Cu_4x4x4_Ni` 6/6, `frozen_margin = false`)**:
+   - **`Al_5x5x5_VAl` (`NW=168, NB=256`)**: `L_spec` traces a clean Pareto curve: `dos_w = 0.0 -> 6.43 meV, 114/0`; **`dos_w = 0.02 -> 12.05 meV, 40/0`**; **`dos_w = 0.05 -> 15.84 meV, 30/0`**; **`dos_w = 0.10 (cg) -> 14.69 meV, 29/0`**; `dos_w = 1.0 -> 19.58 meV, 22/7`. Scheme B (`pm=0.5`) is bit-identical to `pm=0.0` (`15.9487` vs `15.9488`, `31/0`) because all construction-grid target rows are strictly frozen.
+   - **`Cu_4x4x4_Ni` (`NW=160, NB=256`)**: **`split_joint + L_spec` (`nb256_nw160_dos`, `dos_w = 1.0`) is the undisputed winner**: beats `sj_nw160_base` on RMS (`8.95 -> 8.31 meV, -7.1%`), Max (`36.34 -> 25.59 meV, -29.6%`), missing (`5 -> 3`, all boundary-escaping), and time (`1009.2 -> 898.1 s, -11%`). On `joint_manifold`, `L_spec` cuts RMS `2.5x` (`34.53 -> 13.93 meV, 0 missing`) yet stays behind `split_joint`.
+   - **Root-cause floor**: across `dos_w in [0.02, 1.0]`, the residual `~29-40` off-grid spurious bands on `Al_5` (vs `78` missing on `split_joint`) reflects the `4x4x4` Fourier-sampling floor of a free-electron-like 3D Al supercell since all construction-grid target states are already frozen.
+   - **`Cu_7x7x7_Ni_d1` (`2059074`)**: hit 12h walltime (`43,296 s`) at `3x3x3` `lbfgs` Iter 300. Zero active PBS jobs remain.

@@ -14,3 +14,18 @@ Cu_4x4x4_Ni,V7,nb256_nw160_dos,split_joint_manifold,cg,160,256,4x4x4,1.0,0.0,0.0
 Cu_4x4x4_Ni,V7,nb256_nw192_base,split_joint_manifold,cg,192,256,4x4x4,0.0,0.0,0.0,8.8797,17.2404,34.1472,2,1,1,986.95,cached AO
 Cu_4x4x4_Ni,V7,nb256_nw192_dos,split_joint_manifold,cg,192,256,4x4x4,1.0,0.0,0.0,9.1072,17.8172,35.6021,2,2,2,978.82,cached AO
 Cu_4x4x4_Ni,V7,nb320_nw192_dos,split_joint_manifold,cg,192,320,4x4x4,1.0,0.0,0.0,8.6798,16.2757,29.0150,1,2,2,4220.00,fresh NB=320 LU
+Al_5x5x5_VAl,V7b,jt_base_nofm,joint_manifold,lbfgs,168,256,4x4x4,0.0,0.0,0.0,6.4349,14.5413,27.6426,114,0,0,969.50,cached AO fm=false 800it/300s
+Al_5x5x5_VAl,V7b,jt_dos_w1p0_nofm,joint_manifold,lbfgs,168,256,4x4x4,1.0,0.0,0.0,19.5753,38.1265,75.5611,22,7,1,948.28,cached AO fm=false (sp 114->22)
+Al_5x5x5_VAl,V7c,jt_dos_w0p02,joint_manifold,lbfgs,168,256,4x4x4,0.02,0.0,0.0,12.0480,26.1897,60.2128,40,0,0,988.30,cached AO fm=false Pareto knee (sp 114->40 ms=0)
+Al_5x5x5_VAl,V7c,jt_dos_w0p05,joint_manifold,lbfgs,168,256,4x4x4,0.05,0.0,0.0,15.8368,31.4436,72.7774,30,0,0,949.30,cached AO fm=false (sp 114->30 ms=0)
+Al_5x5x5_VAl,V7c,jt_dos_w0p10,joint_manifold,lbfgs,168,256,4x4x4,0.10,0.0,0.0,15.9488,33.8263,60.1875,31,0,0,957.30,cached AO fm=false
+Al_5x5x5_VAl,V7c,jt_dos_w0p10_cg,joint_manifold,cg,168,256,4x4x4,0.10,0.0,0.0,14.6855,29.6028,67.0185,29,0,0,945.20,cached AO fm=false cg beats lbfgs
+Al_5x5x5_VAl,V7c,jt_dos_w0p10_pm0p5,joint_manifold,lbfgs,168,256,4x4x4,0.10,0.5,0.0,15.9487,33.8261,60.1870,31,0,0,951.90,identical to w0p10 (frozen rows empty)
+Al_5x5x5_VAl,V7c,jt_dos_w0p20,joint_manifold,lbfgs,168,256,4x4x4,0.20,0.0,0.0,18.3936,40.9345,79.1598,30,2,0,957.60,cached AO fm=false
+Al_5x5x5_VAl,V7c,jt_dos_w0p40,joint_manifold,lbfgs,168,256,4x4x4,0.40,0.0,0.0,18.4342,35.1057,91.4074,33,2,0,961.40,cached AO fm=false
+Cu_4x4x4_Ni,V7c,sj_nw160_base,split_joint_manifold,cg,160,256,4x4x4,0.0,0.0,0.0,8.9477,16.4866,36.3366,0,5,5,1009.20,cached AO fm=false baseline
+Cu_4x4x4_Ni,V7c,jt_nw160_base,joint_manifold,lbfgs,160,256,4x4x4,0.0,0.0,0.0,34.5335,58.9580,280.3304,7,1,0,799.00,cached AO fm=false
+Cu_4x4x4_Ni,V7c,jt_nw160_dos_w0p05,joint_manifold,lbfgs,160,256,4x4x4,0.05,0.0,0.0,18.5844,39.9562,87.9437,34,0,0,801.20,cached AO fm=false
+Cu_4x4x4_Ni,V7c,jt_nw160_dos_w0p10,joint_manifold,lbfgs,160,256,4x4x4,0.10,0.0,0.0,13.9335,27.7608,85.8830,42,0,0,806.50,cached AO fm=false (2.5x vs jt_base)
+Cu_4x4x4_Ni,V7c,jt_nw160_dos_w0p20,joint_manifold,lbfgs,160,256,4x4x4,0.20,0.0,0.0,18.6443,38.1308,97.4047,30,0,0,795.20,cached AO fm=false
+Cu_4x4x4_Ni,V7c,jt_nw160_dos_w0p40,joint_manifold,lbfgs,160,256,4x4x4,0.40,0.0,0.0,17.2584,39.1186,81.5223,36,0,0,805.40,cached AO fm=false
