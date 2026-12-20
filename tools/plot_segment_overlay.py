@@ -24,6 +24,7 @@ TOOLS = Path(__file__).resolve().parent
 for p in (str(TOOLS.parent), str(TOOLS)):
     if p not in sys.path:
         sys.path.insert(0, p)
+from edge_match import decompose_edge  # noqa: E402
 from offgrid_kpoints import eval_wannier_bands, load_hr_dat  # noqa: E402
 
 SERIES = ("#257de0", "#f47230", "#00b894")          # validated categorical slots 1-3, fixed order
@@ -38,6 +39,8 @@ def main(argv=None):
     ap.add_argument("--pad", type=float, default=0.06, help="eV shown outside the window")
     ap.add_argument("--ylim", type=float, nargs=2, help="zoom (eV rel. E_F) on the region where the defects sit")
     ap.add_argument("--model", nargs=2, action="append", metavar=("LABEL", "DIR"), required=True)
+    ap.add_argument("--mark-defects", action="store_true", help="mark true missing (open circle) / spurious (x), task-35 matching")
+    ap.add_argument("--edge-tol", type=float, default=0.015)
     a = ap.parse_args(argv)
     seg = json.loads(Path(a.seg).read_text())
     k0, k1 = np.asarray(seg["segment"][0], float), np.asarray(seg["segment"][1], float)
@@ -69,7 +72,21 @@ def main(argv=None):
             e = e - a.ef
             e = e[(e >= ylo) & (e <= yhi)]
             ax.scatter(np.full(len(e), ti), e, s=12, color=INK, zorder=10, linewidths=0)
-        ax.set_title(lab, fontsize=8.5, color=INK)
+        if a.mark_defects:
+            wk = eval_wannier_bands(R, deg, H, kp)
+            nm = ns = 0
+            for ti, e, w in zip(t, ao, wk):
+                dd = decompose_edge(e, w, a.window[0], a.window[1], a.ef, a.edge_tol, 0.05)
+                for x in dd["miss_E"]:
+                    ax.scatter([ti], [x - a.ef], s=70, facecolors="none", edgecolors=INK, linewidths=1.3, zorder=12,
+                               label="true missing" if nm == 0 else None); nm += 1
+                for x in dd["spur_E"]:
+                    ax.scatter([ti], [x - a.ef], s=60, marker="x", color=INK, linewidths=1.5, zorder=12,
+                               label="true spurious" if ns == 0 else None); ns += 1
+            ax.set_title(f"{lab}\ntrue missing {nm}, spurious {ns} on this segment", fontsize=8.5, color=INK)
+            if nm or ns:
+                ax.legend(fontsize=7, frameon=False, loc="lower right")
+        a.mark_defects or ax.set_title(lab, fontsize=8.5, color=INK)
         ax.set_xticks([0, 1]); ax.set_xticklabels([fmt(k0), fmt(k1)], fontsize=7)
         ax.set_xlim(0, 1); ax.set_ylim(ylo, yhi)
         ax.grid(True, color=GRID, lw=0.6); ax.set_axisbelow(True)

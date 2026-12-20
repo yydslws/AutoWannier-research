@@ -7,6 +7,7 @@ module DiagnosticRouter
 
 using LinearAlgebra
 include(joinpath(@__DIR__, "trial_compare.jl"))   # task 28: one source for "did this change help"
+include(joinpath(@__DIR__, "diagnose_metal.jl"))  # tasks 37/39: metal branch of diagnose_failure
 
 export axis_hr_edge_meV,
        propose_anisotropic_kmesh,
@@ -353,6 +354,12 @@ function diagnose_failure(
         )
     end
 
+    em = get(best_res, "edge_match", nothing)
+    if !isnothing(em)
+        return _diagnose_metal(best_res, em; tol=tol, nf=nf, n_span=n_span, nw_saturated=nw_saturated,
+                               next_mesh=next_mesh, can_expand_nb=can_expand_nb, converged_opt=converged_opt,
+                               avail=avail, stall=action_stall_counts, max_edge=max_edge, stalls_dict=stalls_dict)
+    end
     rms = Float64(something(get(best_res, "target_rms_meV", Inf), Inf))
     gh = Int(something(get(best_res, "spurious_count", get(best_res, "ghost_states", 0)), 0))
     ms = Int(something(get(best_res, "unmatched_targets", get(best_res, "missing_count", 0)), 0))

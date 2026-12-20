@@ -1,0 +1,51 @@
+diff --git a/workflow/fewband.jl b/workflow/fewband.jl
+index 964def7..efcf8cf 100644
+--- a/workflow/fewband.jl
++++ b/workflow/fewband.jl
+@@ -1665,6 +1665,15 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
+     open(io -> JSON.print(io, (; points=vec(points), ref, ef, true_ef, hw, window=win_json, ref_ef2, ref_full,
+                                 evaluation_set="selection", evaluation=get(opts, "evaluation", Dict()))), joinpath(dir, "reference.json"), "w")
+     metrics = FewbandScore.score_directory(dir, "wannier90_hr.dat"; write_metrics=true)
++    if FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, true_ef)
++        ref_em = JSON.parsefile(joinpath(dir, "reference.json"))
++        hr_em = FewbandScore.read_hr_dat(joinpath(dir, "wannier90_hr.dat"))
++        em = FewbandLib.EdgeMatch.score_reference(ref_em, FewbandScore.eval_hr_energies(hr_em.cells, hr_em.weights, hr_em.H_R, ref_em["points"]))
++        if !isnothing(em)
++            haskey(opts, "tolerance_meV") && (em["tol_meV"] = Float64(opts["tolerance_meV"]))
++            metrics["edge_match"] = em
++        end
++    end
+     metrics["num_wann"] = nw
+     metrics["subspace_opt_mode_effective"] = String(get(c, "subspace_opt_mode", "none"))
+     haskey(c, "subspace_opt_split_plan") && (metrics["split_plan"] = c["subspace_opt_split_plan"])
+@@ -4113,6 +4122,17 @@ function build(pre_in, out, cli, report, state)
+                 init_val_source = "fixed_irrational_offset"
+             end
+         end
++        if val_mode == "kpath" && !haskey(opts, "validation_points_file") &&
++           FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef)
++            # Tasks 36/39: the high-symmetry path alone misses true defects in metals; add scattered internal points
++            n_gen = Int(get(opts, "metal_general_points", 8))
++            if n_gen > 0
++                gen_pts = FewbandLib.EdgeMatch.general_points(mesh, n_gen; periodic=report["input_validation"]["periodic_axes"])
++                points = vcat(vec(points), gen_pts)
++                report["metal_general_points"] = length(gen_pts)
++                @info "Metal window: $(length(gen_pts)) scattered internal selection points added to the high-symmetry path"
++            end
++        end
+         dense_backend = cfg["eigensolver"] == "dense_interior"
+         report["eigensolver_backend"] = cfg["eigensolver"]
+         if val_mode == "unsupervised"
+@@ -4746,8 +4766,10 @@ function build(pre_in, out, cli, report, state)
+             hp = isfile(joinpath(cdir, "wannier90_hr.dat")) ? joinpath(cdir, "wannier90_hr.dat") : joinpath(cdir, "wannier_hr.dat")
+             return isfile(hp) ? DiagnosticRouter.axis_hr_edge_meV(hp, nothing, m_cur, p_axes_ref) : zeros(Float64, 3)
+         end
+-        _metric_missing(res) = isnothing(res) ? typemax(Int) : Int(something(get(res, "unmatched_targets", get(res, "missing_count", 0)), 0))
+-        _metric_ghosts(res) = isnothing(res) ? typemax(Int) : Int(something(get(res, "spurious_count", ghost_count(res)), 0))
++        _metric_missing(res) = isnothing(res) ? typemax(Int) :
++            (haskey(res, "edge_match") ? Int(res["edge_match"]["true_missing"]) : Int(something(get(res, "unmatched_targets", get(res, "missing_count", 0)), 0)))
++        _metric_ghosts(res) = isnothing(res) ? typemax(Int) :
++            (haskey(res, "edge_match") ? Int(res["edge_match"]["true_spurious"]) : Int(something(get(res, "spurious_count", ghost_count(res)), 0)))
+         function _is_opt_converged(res)
+             isnothing(res) && return false
+             st = get(res, "convergence_stages", Dict())
