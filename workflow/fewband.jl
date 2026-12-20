@@ -1536,8 +1536,15 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         fm > 0 && (c["scdm_frozen_bounds"] = [win[1] - fm - ef, win[2] + fm - ef])
     end
     global_offsets_sp = nothing
-    if !ob_active && get(c, "subspace_opt_mode", "none") == "split_joint_manifold" &&
-       !Bool(get(opts, "force_split_joint_manifold", false))
+    side_w = Float64(get(c, "subspace_opt_side_weight", get(opts, "subspace_opt_side_weight", 0.0)))
+    if side_w > 0.0 && !isnothing(win)
+        c["subspace_opt_side_weight"] = side_w
+        c["subspace_opt_side_q"] = String(get(c, "subspace_opt_side_q", get(opts, "subspace_opt_side_q", "given")))
+        haskey(c, "subspace_opt_target_window_eV") || (c["subspace_opt_target_window_eV"] = [Float64(win[1]), Float64(win[2])])
+    end
+    split_explicit = String(get(opts, "subspace_opt_mode", "")) == "split_joint_manifold"
+    if ((!ob_active || split_explicit) && get(c, "subspace_opt_mode", "none") == "split_joint_manifold" ||
+        side_w > 0.0) && !Bool(get(opts, "force_split_joint_manifold", false))
         if length(use_data.E[1]) == d.n
             global_offsets_sp = fill(0, length(use_data.E))
         else
@@ -1583,12 +1590,25 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         global_offsets=global_offsets_sp,
         nw=nw,
         force_split=Bool(get(opts, "force_split_joint_manifold", false)),
+        b_min_shift_frac=Float64(get(c, "subspace_opt_split_bmin_shift_frac", get(opts, "subspace_opt_split_bmin_shift_frac", 0.0))),
     )
+    if side_w > 0.0 && String(get(c, "subspace_opt_mode", "none")) == "joint_manifold" && get(c, "subspace_opt_side_q", "given") == "given"
+        _, _, side_plan = SubspacePolicy.resolve_subspace_opt_mode("split_joint_manifold", use_data.E, win,
+            get(c, "scdm_frozen_bounds", nothing), ef; target_local_ids=get(c, "target_local_ids", nothing),
+            global_offsets=global_offsets_sp, nw=nw)
+        if isnothing(side_plan)
+            @info "Joint side constraint skipped: no reliable index-consistent side assignment for nw=$(nw)"
+        else
+            c["subspace_opt_side_nlo"] = side_plan.nrv
+            @info "Joint side constraint (weight $(side_w)): lower-side extra dims nrv=$(minimum(side_plan.nrv))..$(maximum(side_plan.nrv))"
+        end
+    end
     if !isnothing(split_plan)
         c["subspace_opt_split_nrv"] = split_plan.nrv
         c["subspace_opt_split_nrc"] = split_plan.nrc
         c["subspace_opt_mode_resolved_reason"] = mode_reason
-        @info "SubspacePolicy index-consistent split pools ($(mode_reason)) for nw=$(nw): B=[$(split_plan.B_min)..$(split_plan.B_max)] (N_span=$(split_plan.n_span)), nrv=$(minimum(split_plan.nrv))..$(maximum(split_plan.nrv)), nrc=$(minimum(split_plan.nrc))..$(maximum(split_plan.nrc))"
+        c["subspace_opt_split_plan"] = Dict("B_min" => split_plan.B_min, "B0" => split_plan.B0, "B_lo" => split_plan.B_lo, "B_hi" => split_plan.B_hi, "n_span" => split_plan.n_span, "policy" => split_plan.policy)
+        @info "SubspacePolicy index-consistent split pools ($(mode_reason)) for nw=$(nw): B=[$(split_plan.B_min)..$(split_plan.B_max)] (default B0=$(split_plan.B0), legal [$(split_plan.B_lo)..$(split_plan.B_hi)], N_span=$(split_plan.n_span)), nrv=$(minimum(split_plan.nrv))..$(maximum(split_plan.nrv)), nrc=$(minimum(split_plan.nrc))..$(maximum(split_plan.nrc))"
     elseif resolved_mode != get(c, "subspace_opt_mode", "none")
         @info "SubspacePolicy switched subspace_opt_mode $(c["subspace_opt_mode"]) -> $(resolved_mode) ($(mode_reason)) for nw=$(nw)"
         c["subspace_opt_mode"] = resolved_mode
@@ -1596,7 +1616,11 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     end
     if ob_active
         if get(c, "subspace_opt_mode", "none") == "split_joint_manifold" && !Bool(get(opts, "force_split_joint_manifold", false))
-            c["subspace_opt_mode"] = "joint_manifold"
+            if split_explicit
+                @info "Outer-buffer/ghost settings active but subspace_opt_mode=split_joint_manifold was set explicitly: keeping Split"
+            else
+                c["subspace_opt_mode"] = "joint_manifold"
+            end
         end
         c["subspace_opt_target_window_eV"] = [Float64(win[1]), Float64(win[2])]
         haskey(c, "subspace_opt_ghost_weight") || (c["subspace_opt_ghost_weight"] = Float64(get(opts, "subspace_opt_ghost_weight", 5.0)))
@@ -1642,6 +1666,8 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
                                 evaluation_set="selection", evaluation=get(opts, "evaluation", Dict()))), joinpath(dir, "reference.json"), "w")
     metrics = FewbandScore.score_directory(dir, "wannier90_hr.dat"; write_metrics=true)
     metrics["num_wann"] = nw
+    metrics["subspace_opt_mode_effective"] = String(get(c, "subspace_opt_mode", "none"))
+    haskey(c, "subspace_opt_split_plan") && (metrics["split_plan"] = c["subspace_opt_split_plan"])
     metrics["effective_nb"] = length(use_data.E[1])
     metrics["nk"] = length(use_data.E)
     metrics["nbvec"] = use_data.K[1].n_neighbors
@@ -3479,7 +3505,7 @@ function build(pre_in, out, cli, report, state)
             cfg["scdm_fixed_columns"] = cols
             cfg["scdm_fixed_anchor_index"] = 1
         end
-        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split", "subspace_opt_ghost_weight", "subspace_opt_ghost_guard_eV", "subspace_opt_energy_weight", "subspace_opt_energy_tau_eV", "subspace_opt_coverage_miss_weight", "subspace_opt_coverage_spur_weight", "subspace_opt_coverage_tau_eV", "subspace_opt_dos_weight", "subspace_opt_dos_n_samples", "subspace_opt_dos_tau_eV", "subspace_opt_proj_miss_weight", "subspace_opt_target_window_eV", "subspace_opt_fermi_level_eV", "outer_buffer_enabled", "warm_start_U_path", "subspace_opt_post_mlwf")
+        for key in ("mlwf_g_tol", "mlwf_optimizer", "subspace_opt_warmstart_iters", "subspace_opt_warmstart_seconds", "pre_joint_smv_iters", "pre_joint_smv_seconds", "eigen_cache_dir", "node_cpus", "max_k_workers", "single_k_peak_bytes", "node_memory_bytes", "k_selective_smooth_freeze", "smooth_freeze_gap_eV", "smooth_freeze_leak_thr", "subspace_opt_lambda_scale", "subspace_opt_tail_weight", "subspace_opt_omega_weight", "subspace_opt_tail_split", "subspace_opt_ghost_weight", "subspace_opt_ghost_guard_eV", "subspace_opt_energy_weight", "subspace_opt_energy_tau_eV", "subspace_opt_coverage_miss_weight", "subspace_opt_coverage_spur_weight", "subspace_opt_coverage_tau_eV", "subspace_opt_dos_weight", "subspace_opt_dos_n_samples", "subspace_opt_dos_tau_eV", "subspace_opt_proj_miss_weight", "subspace_opt_target_window_eV", "subspace_opt_fermi_level_eV", "outer_buffer_enabled", "warm_start_U_path", "subspace_opt_post_mlwf", "subspace_opt_side_weight", "subspace_opt_side_q", "subspace_opt_split_bmin_shift_frac")
             haskey(opts, key) && (cfg[key] = opts[key])
         end
         cal_fixed_opt = get(opts, "calibration_fixed_iters", nothing)
@@ -4455,6 +4481,7 @@ function build(pre_in, out, cli, report, state)
                     last_err = err
                     err_msg = sprint(showerror, err)
                     bt_str = sprint(showerror, err, catch_backtrace())
+                    @warn "Candidate failed" exception=(err, catch_backtrace())
                     push!(failed_candidates, Dict{String,Any}(
                         "candidate_id" => "$(phase_tag)-nw-$(nw_try)",
                         "phase" => phase_tag,
@@ -4548,6 +4575,7 @@ function build(pre_in, out, cli, report, state)
                     last_err = err
                     err_msg = sprint(showerror, err)
                     bt_str = sprint(showerror, err, catch_backtrace())
+                    @warn "Candidate failed" exception=(err, catch_backtrace())
                     push!(failed_candidates, Dict{String,Any}(
                         "candidate_id" => "$(phase_tag)-s$(idx)-nw-$(nw_i)",
                         "phase" => phase_tag,
