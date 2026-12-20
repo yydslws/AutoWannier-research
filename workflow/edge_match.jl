@@ -97,7 +97,8 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
     ef = Float64(something(get(data, "true_ef", nothing), data["ef"]))
     errs = Float64[]
     tot = Dict{String,Int}(k => 0 for k in ("true_missing", "true_spurious", "near_ef_missing", "near_ef_spurious",
-                                             "cross_lo", "cross_hi", "suspect", "n_target"))
+                                             "cross_lo", "cross_hi", "suspect", "n_target", "deep_missing", "deep_spurious"))
+    deep(x) = min(x - wlo, whi - x) > 2 * edge    # task 44: farther than twice the edge buffer from both edges
     for (ik, aoraw) in enumerate(data["ref_full"])
         ao = Float64[Float64(x) for x in aoraw]
         known = !isempty(ao) && minimum(ao) < wlo && maximum(ao) > whi
@@ -117,6 +118,7 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
         tot["suspect"] += min(length(miss), length(spur))
         tot["near_ef_missing"] += count(i -> abs(a[i] - ef) <= local_half, miss)
         tot["near_ef_spurious"] += count(j -> abs(w[j] - ef) <= local_half, spur)
+        tot["deep_missing"] += count(i -> deep(a[i]), miss); tot["deep_spurious"] += count(j -> deep(w[j]), spur)
     end
     e = isempty(errs) ? [0.0] : abs.(errs)
     out = Dict{String,Any}(k => v for (k, v) in tot)

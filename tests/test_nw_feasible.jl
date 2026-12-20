@@ -1,0 +1,124 @@
+using Test, Random
+include(joinpath(@__DIR__, "..", "workflow", "subspace_policy.jl"))
+include(joinpath(@__DIR__, "..", "workflow", "nw_feasible.jl"))
+using .NWFeasible
+
+# Synthetic k set: global spectrum = 0.01*(1:N) + small k-dependent shift; each k solves `nb` states
+# starting at global index off_k+1; frozen window [wlo, whi].
+function synth(; nk=8, nb=60, seed=1)
+    rng = MersenneTwister(seed)
+    E = Vector{Vector{Float64}}(undef, nk)
+    offs = Int[]
+    for k in 1:nk
+        off = 100 + rand(rng, 0:6)
+        g = (off + 1):(off + nb)
+        E[k] = [0.01 * i + 0.004 * sin(k + 0.3 * i) for i in g]
+        push!(offs, off)
+    end
+    return E, offs
+end
+
+@testset "NWFeasible" begin
+    @testset "range equals split-pool admissibility" begin
+        for seed in 1:5
+            E, offs = synth(seed=seed)
+            wlo, whi = 1.30, 1.45
+            frz = frozen_sets(E, wlo, whi)
+            r = feasible_range(E, frz, offs)
+            @test !isnothing(r)
+            r.ok || continue
+            for nw in (r.nw_lo - 2):(r.nw_hi + 2)
+                nw <= 0 && continue
+                plan = SubspacePolicy.compute_index_consistent_split_pools(E, frz, offs, nw)
+                # nw == nw_lo can give an all-zero buffer (pool code returns nothing): only test > nw_lo
+                if nw > r.nw_lo
+                    @test isnothing(plan) == !admissible(r, nw)
+                end
+                if !isnothing(plan)
+                    lo, hi = start_range(r, nw)
+                    @test lo <= plan.B_min <= hi
+                    @test (plan.B_lo, plan.B_hi) == (lo, hi)
+                end
+            end
+        end
+    end
+
+    @testset "Cu6 NB281 numbers (from the stopped task-39 log)" begin
+        # A=4606, D=4869, B=4720, C=4803 -> [84, 264]; NW=240 admissible, old headroom 0.85*281=238
+        E = [collect(1.0:281.0), collect(1.0:264.0)]
+        offs = [4605, 4605]           # a=4606
+        E[1] = collect(1.0:281.0)     # d1 = 4605+281 = 4886
+        E[2] = collect(1.0:264.0)     # d2 = 4869 -> D
+        frz = [collect(115:198), collect(120:150)]   # b=4720.., c=4803 at k1
+        r = feasible_range(E, frz, offs)
+        @test (r.A, r.B, r.C, r.D) == (4606, 4720, 4803, 4869)
+        @test (r.nw_lo, r.nw_hi) == (84, 264)
+        @test admissible(r, 240)
+        esc = metal_escalation([156, 224], r; nb=281)
+        @test esc.candidates == [240, 264]
+        @test !esc.needs_nb_expand
+        @test metal_initial_candidates(78, 84, r) == [156, 234, 264]
+    end
+
+    @testset "NB needed" begin
+        r = (; ok=true, A=1353, B=1404, C=1443, D=1461, nw_lo=40, nw_hi=109)   # Cu4 NB128
+        @test nb_for_target(r, 128, 100) == 128
+        @test nb_for_target(r, 128, 144) == 176          # 128 + 35 + 8 -> 171 -> 176
+        rs = (; ok=false, A=1410, B=1404, C=1443, D=1461, nw_lo=40, nw_hi=52)  # lower side short by 6
+        @test nb_for_target(rs, 128, 48) == 152          # 128 + max(12, 0) + 8 = 148 -> 152
+        esc = metal_escalation([66, 99, 102], r; nb=128)
+        @test esc.needs_nb_expand && esc.desired_nw == 112
+        @test esc.candidates == [109]
+        p = nb_from_probe([1420, 1428, 1432], [1405, 1410, 1414], [1430, 1440, 1445], 208)
+        @test p.spread == 12 && p.w_need == 220
+        @test p.nb == 232                            # 208 + 12 + 8 = 228 -> 232
+        # task 45 numbers: Cu4 probes (spread 34, target 208) -> 256; Al5 (spread 27, target 264) -> 304
+        @test nb_from_probe([1400, 1434, 1420], [1400, 1400, 1400], [1440, 1440, 1440], 208).nb == 256
+        @test nb_from_probe([700, 727, 710], [700, 700, 700], [760, 760, 760], 264).nb == 304
+    end
+
+    @testset "mesh point cap" begin
+        m = mesh_point_cap([5, 5, 5], 1600, 296, 0.4, 88.0; k_workers=8)
+        @test m.fits && m.n_irr == 67 && m.workers >= 1
+        @test !mesh_point_cap([8, 8, 8], 60000, 400, 20.0, 88.0).fits
+    end
+end
+
+@testset "NWFeasible helpers" begin
+    em(n, m) = Dict("near_ef_missing" => n, "near_ef_spurious" => 0, "true_missing" => m)
+    R(nw, n, m; mesh=[4, 4, 4], nb=263) = Dict{String,Any}("num_wann" => nw, "kmesh" => mesh, "outer_nb" => nb, "edge_match" => em(n, m))
+    # Al5-like: 210 -> 252 keeps 13 near-E_F defects, 40 -> 31 missing: weak
+    @test nw_step_weak([R(210, 13, 40), R(252, 13, 31)], [4, 4, 4], 263)
+    @test !nw_step_weak([R(210, 13, 40), R(252, 5, 31)], [4, 4, 4], 263)     # near-E_F improved
+    @test !nw_step_weak([R(210, 2, 40), R(252, 2, 12)], [4, 4, 4], 263)      # window halved
+    @test !nw_step_weak([R(210, 0, 4), R(252, 0, 2)], [4, 4, 4], 263)        # clean near E_F, <= 2 left
+    @test !nw_step_weak([R(210, 13, 40), R(252, 13, 31; nb=384)], [4, 4, 4], 263)   # different NB
+    memo = Dict{Tuple{UInt,Int},Any}()
+    E, offs = synth(seed=3)
+    data = (; E=E, ks=zeros(3, length(E)))
+    calls = Ref(0)
+    inert = (kv, piv, ik) -> (calls[] += 1; offs[ik] + count(<(piv), E[ik]))
+    r1 = range_for_data(memo, data, (1.30, 1.45), 1.38; active=true, pivot_fn=(e, ef) -> ef, inertia_fn=inert)
+    n1 = calls[]
+    r2 = range_for_data(memo, data, (1.30, 1.45), 1.38; active=true, pivot_fn=(e, ef) -> ef, inertia_fn=inert)
+    @test r1 == r2 && calls[] == n1 == length(E)
+    @test r1 == feasible_range(E, frozen_sets(E, 1.30, 1.45), offs)
+    # offsets already stored by a candidate build (other data object, same spectrum): no inertia at all
+    E3, offs3 = synth(seed=11); store_offsets!(E3, 1.38, offs3)
+    calls[] = 0
+    r3 = range_for_data(memo, (; E=deepcopy(E3), ks=zeros(3, length(E3))), (1.30, 1.45), 1.38; active=true,
+                        pivot_fn=(e, ef) -> ef, inertia_fn=(kv, piv, ik) -> (calls[] += 1; 0))
+    @test calls[] == 0 && r3 == feasible_range(E3, frozen_sets(E3, 1.30, 1.45), offs3)
+    est = probe_nb_estimate((kv, sh) -> round(Int, 1000 + 100 * sh + 3 * kv[1]), [[0.0, 0, 0], [0.5, 0, 0]], (8.0, 8.4), 8.2, 24, 34)
+    @test est.nw_top == 192 && est.nw_target == 208 && est.nb >= est.nw_target
+end
+
+@testset "offset memo (task 44)" begin
+    E, offs = synth(seed=7)
+    @test isnothing(cached_offsets(E, 1.38))
+    store_offsets!(E, 1.38, offs)
+    @test cached_offsets(E, 1.38) == offs
+    @test isnothing(cached_offsets(E, 1.39))                    # other centre, other key
+    E2 = deepcopy(E); E2[3][5] += 1e-9
+    @test isnothing(cached_offsets(E2, 1.38))                   # any change of the spectrum invalidates
+end

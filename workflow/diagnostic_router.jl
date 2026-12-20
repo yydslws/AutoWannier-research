@@ -109,6 +109,7 @@ function propose_anisotropic_kmesh(
     lu_mem_gb::Float64=0.5,
     ram_budget_gb::Float64=64.0,
     force_all_active::Bool=false,
+    nk_fits::Function=(m -> false),
 )::Union{Vector{Int},Nothing}
     active = [Bool(periodic_axes[i]) for i in 1:3]
     ndim = count(active)
@@ -180,7 +181,7 @@ function propose_anisotropic_kmesh(
     else
         36
     end
-    prod(next_mesh) <= max_nk || return nothing
+    (prod(next_mesh) <= max_nk || nk_fits(next_mesh)) || return nothing   # task 42: resource check may lift the fixed cap
     return next_mesh
 end
 
@@ -327,6 +328,7 @@ function diagnose_failure(
     action_stall_counts::AbstractDict{String,Int}=Dict{String,Int}(),
     exhausted_actions::AbstractSet{String}=Set{String}(),
     coarse_mesh::Bool=false,
+    metal_nw_step_weak::Bool=false,
 )::Dict{String,Any}
     avail(fam::String) = !(fam in exhausted_actions) && get(action_stall_counts, fam, 0) < 2
     stalled_any = any(v -> v >= 2, values(action_stall_counts))
@@ -358,7 +360,8 @@ function diagnose_failure(
     if !isnothing(em)
         return _diagnose_metal(best_res, em; tol=tol, nf=nf, n_span=n_span, nw_saturated=nw_saturated,
                                next_mesh=next_mesh, can_expand_nb=can_expand_nb, converged_opt=converged_opt,
-                               avail=avail, stall=action_stall_counts, max_edge=max_edge, stalls_dict=stalls_dict)
+                               avail=avail, stall=action_stall_counts, max_edge=max_edge, stalls_dict=stalls_dict,
+                               nw_step_weak=metal_nw_step_weak)
     end
     rms = Float64(something(get(best_res, "target_rms_meV", Inf), Inf))
     gh = Int(something(get(best_res, "spurious_count", get(best_res, "ghost_states", 0)), 0))

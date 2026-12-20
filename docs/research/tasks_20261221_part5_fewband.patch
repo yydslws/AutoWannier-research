@@ -1,0 +1,243 @@
+diff --git a/workflow/fewband.jl b/workflow/fewband.jl
+index efcf8cf..5531026 100644
+--- a/workflow/fewband.jl
++++ b/workflow/fewband.jl
+@@ -12,6 +12,7 @@ include(joinpath(@__DIR__, "subspace_policy.jl"))
+ include(joinpath(@__DIR__, "outer_buffer_policy.jl"))
+ include(joinpath(@__DIR__, "ao_window_budget.jl"))
+ include(joinpath(@__DIR__, "diagnostic_router.jl"))
++include(joinpath(@__DIR__, "nw_feasible.jl"))   # tasks 40-42: feasible NW range, NB need, mesh cap
+ include("fewband_lib.jl")
+ include(joinpath(@__DIR__, "fewband_score.jl"))
+ include(joinpath(@__DIR__, "fermi_level.jl"))
+@@ -1558,9 +1559,10 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
+                 trs_sp = !isspinful && job.is_real_hs(d.H, d.S)
+                 ram_lim_auto = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
+                 allow_fresh_inertia = (String(get(c, "solver_precision", "fp64")) == "fp64") && (PhysicalPredicates.estimate_lu_memory_gb(d.n, PhysicalPredicates.bloch_union_nnz(d.H, d.n)) <= 0.35 * ram_lim_auto)
+-                offs = Vector{Int}(undef, length(use_data.E))
++                offs_memo = NWFeasible.cached_offsets(use_data.E, ef)   # task 44: once per AO data set
++                offs = isnothing(offs_memo) ? Vector{Int}(undef, length(use_data.E)) : copy(offs_memo)
+                 ok_off = true
+-                for ik in eachindex(use_data.E)
++                isnothing(offs_memo) && for ik in eachindex(use_data.E)
+                     ek = use_data.E[ik]
+                     piv = WindowBracket.interior_inertia_pivot(ek, ef)
+                     piv_use = isnothing(piv) ? Float64(ef) : Float64(piv)
+@@ -1576,7 +1578,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
+                         break
+                     end
+                 end
+-                ok_off && (global_offsets_sp = offs)
++                ok_off && (global_offsets_sp = offs; isnothing(offs_memo) && NWFeasible.store_offsets!(use_data.E, ef, offs))
+             end
+         end
+     end
+@@ -2622,6 +2624,8 @@ function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Floa
+     sp_info["max_linear_res"] = isfinite(max_lin_res) ? max_lin_res : nothing
+     sp_info["peak_lu_bytes"] = peak_lu
+     sp_info["solve_seconds"] = time() - t0
++    push!(get!(sp_info, "solve_log", Any[]), Dict{String,Any}("nb" => nb, "mesh" => collect(Int, mesh),
++        "kpoints_solved" => n_solved, "seconds" => round(time() - t0; digits=1)))   # task 45: AO time per full-mesh solve
+     return cache_dir
+ end
+ 
+@@ -3394,20 +3398,18 @@ function build(pre_in, out, cli, report, state)
+         nk_plan = max(1, prod(Int.(params["kmesh"])))
+         ao_budget_info = Dict{String,Any}("probed" => false, "bracket_expansions" => 0)
+         nf_probe, n_span_probe = 0, 0
++        probe_memo = Dict{Tuple{NTuple{3,Float64},Float64},Int}()
++        trs_probe = !isspinful && job.is_real_hs(d.H, d.S)
++        inertia_pr = (kv, sh) -> get!(probe_memo, (Tuple(Float64.(kv)), Float64(sh))) do
++            use_real_pr = trs_probe && job._nf_is_trim_k(kv)
++            H_p = use_real_pr ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
++            S_p = use_real_pr ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
++            occupied_below(H_p, S_p, sh; fp32=use_fp32_g)
++        end
+         if !haskey(opts, "num_band") && !is_dense_cell && !isnothing(win) && lu_mem_gb <= 0.45 * ram_budget_gb
+             try
+-                trs_probe = !isspinful && job.is_real_hs(d.H, d.S)
+                 hex_pr = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
+-                pr_res = AOWindowBudget.probe_window_state_counts(
+-                    win, p_axes_phys,
+-                    (kv, sh) -> begin
+-                        use_real_pr = trs_probe && job._nf_is_trim_k(kv)
+-                        H_p = use_real_pr ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
+-                        S_p = use_real_pr ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
+-                        occupied_below(H_p, S_p, sh; fp32=use_fp32_g)
+-                    end;
+-                    hex_plane=hex_pr,
+-                )
++                pr_res = AOWindowBudget.probe_window_state_counts(win, p_axes_phys, inertia_pr; hex_plane=hex_pr)
+                 nf_probe = pr_res.nf_est
+                 n_span_probe = pr_res.n_span_est
+                 ao_budget_info["probed"] = true
+@@ -3431,6 +3433,22 @@ function build(pre_in, out, cli, report, state)
+             )
+             params["num_band"] = max(nb_rec, nf_hint_b)
+             params["num_band"] = min(backend == "dense_interior" && is_dense_cell ? d.n : d.n - 2, params["num_band"])
++            if haskey(opts, "num_band_start")   # start NB (e.g. an existing cache); expansion stays allowed
++                params["num_band"] = Int(opts["num_band_start"])
++                sources["num_band"] = "config_start"
++            elseif ao_budget_info["probed"] && count(p_axes_phys) == 3 && Bool(get(opts, "metal_nb_probe", true)) &&
++                   FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef)
++                try   # task 41: one NB that holds the heuristic top NW plus one small step
++                    est = NWFeasible.probe_nb_estimate(inertia_pr, ao_budget_info["probe_kpts"], win, eff_ef, nf_probe, n_span_probe)
++                    ao_budget_info["metal_nb_probe"] = Dict{String,Any}(string(k) => v for (k, v) in pairs(est))
++                    ao_budget_info["nb_old_rule"] = Int(params["num_band"])
++                    params["num_band"] = min(d.n - 2, est.nb)
++                    sources["num_band"] = "metal_nb_probe"
++                    @info "NWFeasible probe NB $(est.nb) for NW target $(est.nw_target) (spread=$(est.spread), old rule $(ao_budget_info["nb_old_rule"]))"
++                catch err
++                    ao_budget_info["metal_nb_probe_warning"] = first(sprint(showerror, err), 160)
++                end
++            end
+             sources["num_band"] = ao_budget_info["probed"] ? "ao_window_budget_probe" : "ao_window_budget"
+         end
+         ao_budget_info["initial_num_band"] = Int(params["num_band"])
+@@ -4041,6 +4059,26 @@ function build(pre_in, out, cli, report, state)
+         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=is_soc_trs,
+                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n,
+                                          metal_3d=is_3d_entangled_metal)
++        nw_range_memo = Dict{Tuple{UInt,Int},Any}()
++        nw_fresh_ok = String(get(cfg, "solver_precision", "fp64")) == "fp64" &&
++            PhysicalPredicates.estimate_lu_memory_gb(d.n, PhysicalPredicates.bloch_union_nnz(d.H, d.n)) <= 0.35 * ram_budget_gb
++        nw_trs = !isspinful && job.is_real_hs(d.H, d.S)
++        _nw_range_for(data_p, cfg_p) = NWFeasible.range_for_data(nw_range_memo, data_p, win, eff_ef;
++            active=is_3d_entangled_metal && Bool(get(opts, "nw_feasible", true)),
++            pivot_fn=WindowBracket.interior_inertia_pivot,
++            inertia_fn=(kv, piv, ik) -> job.cached_inertia(get(cfg_p, "eigen_cache_dir", nothing), kv, piv; trs=nw_trs) do
++                nw_fresh_ok || error("no cached inertia at k=$(kv)")
++                occupied_below(job.bloch_sparse(d.H, kv), data_p.S[ik], piv)
++            end)
++        if auto_esc && is_3d_entangled_metal && d.n > 512 && isempty(isolated_nws) && !isnothing(win)
++            rng0 = _nw_range_for(data, cfg)
++            if !isnothing(rng0) && rng0.ok
++                candidates = NWFeasible.metal_initial_candidates(nf, Int(min_nw_auto), rng0; spinful=is_soc_trs)
++                report["nw_feasible_initial"] = Dict{String,Any}("nb" => length(data.E[1]), "nw_lo" => rng0.nw_lo,
++                    "nw_hi" => rng0.nw_hi, "A" => rng0.A, "B" => rng0.B, "C" => rng0.C, "D" => rng0.D, "candidates" => candidates)
++                @info "NWFeasible initial candidates $(candidates) (range [$(rng0.nw_lo)..$(rng0.nw_hi)] at nb=$(length(data.E[1])))"
++            end
++        end
+         nb_cfg = cfg["num_band"]
+         if (!all(w -> nf <= w <= nb_cfg, candidates) || isempty(candidates)) && Bool(get(opts, "auto_adapt", false)) && nf <= nb_cfg
+             req_nw = get(params, "num_wann_candidates", Int[])
+@@ -4964,16 +5002,21 @@ function build(pre_in, out, cli, report, state)
+         function _step_nw_escalate!(esc_in, can_exp_nb_cur::Bool)
+             n_res0 = length(results)
+             esc = esc_in
+-            if esc.needs_nb_expand && !did_nb_exp_esc && can_exp_nb_cur
++            metal_rng = hasproperty(esc, :range)
++            if esc.needs_nb_expand && !did_nb_exp_esc && can_exp_nb_cur && (!metal_rng || isempty(esc.candidates))
+                 nb_cap_2g = is_dense_cell ? min(d.n, 384) : min(d.n - 2, 384)
+-                nb_new_2g = clamp(max(length(cur_data.E[1]) + 48, ceil(Int, 1.45 * esc.desired_nw)), length(cur_data.E[1]), nb_cap_2g)
++                nb_new_2g = metal_rng ? clamp(esc.nb_needed, length(cur_data.E[1]), nb_cap_2g) :   # task 40/41: targeted NB
++                    clamp(max(length(cur_data.E[1]) + 48, ceil(Int, 1.45 * esc.desired_nw)), length(cur_data.E[1]), nb_cap_2g)
+                 if nb_new_2g > length(cur_data.E[1])
+                     did_nb_exp_esc = true
+                     @info "DiagnosticRouter expanding outer num_band $(length(cur_data.E[1])) -> $(nb_new_2g) for desired N_W=$(esc.desired_nw)"
+                     _expand_ao_outer_nb!(nb_new_2g, cur_mesh)
+                     n_span_2g = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), cur_data.E) - minimum(e -> count(<(win[1]), e), cur_data.E))
+                     tested_2g = Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == cur_mesh]
+-                    esc = DiagnosticRouter.propose_nw_escalation(
++                    rng_2g = metal_rng ? _nw_range_for(cur_data, cur_cfg) : nothing
++                    esc = (!isnothing(rng_2g) && rng_2g.ok) ?
++                        NWFeasible.metal_escalation(tested_2g, rng_2g; nb=length(cur_data.E[1]), spinful=is_soc_trs) :
++                        DiagnosticRouter.propose_nw_escalation(
+                         tested_2g, nf, n_span_2g, length(cur_data.E[1]);
+                         is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
+                     )
+@@ -5335,6 +5378,16 @@ function build(pre_in, out, cli, report, state)
+             n_res0 = length(results)
+             seed_ref = results[seed_idx]
+             best_nb_keep = cand_nb_keep[seed_idx]
++            metal_ref = haskey(seed_ref, "edge_match") && is_3d_entangled_metal
++            if metal_ref   # task 42: plan NB for the new mesh together with the NW (seed + one step)
++                r_old = _nw_range_for(cand_datas[seed_idx], cand_cfgs[seed_idx])
++                if !isnothing(r_old) && r_old.ok
++                    nw_seed = Int(seed_ref["num_wann"])
++                    s1_ref = NWFeasible.metal_escalation(Int[nw_seed], r_old).desired_nw
++                    best_nb_keep = clamp(8 * cld(s1_ref + (best_nb_keep - r_old.nw_hi) + 8, 8), nw_seed + 8, best_nb_keep)
++                    @info "NWFeasible mesh refine: NB planned $(cand_nb_keep[seed_idx]) -> $(best_nb_keep) for NW $(nw_seed) (+step $(s1_ref))"
++                end
++            end
+             best_contract_ref = cand_contract[seed_idx]
+             if val_mode != "kpath"
+                 points_disjoint_from_mesh(vec(points), next_mesh) || return false
+@@ -5380,7 +5433,7 @@ function build(pre_in, out, cli, report, state)
+             push!(phases_run, ptag)
+             seed_idx in refine_seeds || push!(refine_seeds, seed_idx)
+             nw_cands_ref = Int[nw_ref]
+-            if auto_esc && nw_ref >= max(nf + 6, 16)
++            if auto_esc && nw_ref >= max(nf + 6, 16) && !metal_ref
+                 nw_d_raw = max(nf, round(Int, 0.8 * nw_ref))
+                 nw_down = is_soc_trs && isodd(nw_d_raw) ? (nw_d_raw + 1 <= nw_ref ? nw_d_raw + 1 : nw_d_raw - 1) : nw_d_raw
+                 raw_ref_cands = Int[nw_down, nw_ref]
+@@ -5445,7 +5498,7 @@ function build(pre_in, out, cli, report, state)
+         action_stall_counts = Dict{String,Int}()
+         exhausted_actions = Set{String}()
+         !can_auto_recover && push!(exhausted_actions, "disentangle")
+-        if !auto_esc || haskey(opts, "kmesh") ||
++        if !auto_esc || (haskey(opts, "kmesh") && !Bool(get(opts, "kmesh_refine_allowed", false))) ||
+            !(is_dense_cell || (count(p_axes_ref) == 3 ? lu_mem_gb <= 0.35 * ram_budget_gb : lu_mem_gb <= 0.65 * ram_budget_gb))
+             push!(exhausted_actions, "refine_kmesh")
+         end
+@@ -5458,6 +5511,8 @@ function build(pre_in, out, cli, report, state)
+         global_no_gain_streak = 0
+         tol_loop = Float64(params["tolerance_meV"])
+         max_ref_steps = (is_dense_cell || (count(p_axes_ref) <= 2 && lu_mem_gb <= min(1.0, 0.05 * ram_budget_gb))) ? 3 : 2
++        # Task 45: 3D metals refine the mesh at most once by default (6x6x6 and beyond only on request)
++        is_3d_entangled_metal && (max_ref_steps = min(max_ref_steps, Int(get(opts, "metal_max_mesh_refines", 1))))
+ 
+         if !passed && (can_auto_recover || auto_esc)
+             for router_iter in 1:12
+@@ -5473,7 +5528,10 @@ function build(pre_in, out, cli, report, state)
+                 n_span_cur = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), cur_data.E) - minimum(e -> count(<(win[1]), e), cur_data.E))
+                 ao_ok_cur = _ao_brackets_data(cur_data, cur_mesh)
+                 tested_mesh_nws = Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == cur_mesh]
+-                esc_probe = DiagnosticRouter.propose_nw_escalation(
++                rng_cur = _nw_range_for(cur_data, cur_cfg)
++                esc_probe = (!isnothing(rng_cur) && rng_cur.ok) ?
++                    NWFeasible.metal_escalation(tested_mesh_nws, rng_cur; nb=nb_cur_loop, spinful=is_soc_trs) :
++                    DiagnosticRouter.propose_nw_escalation(
+                     tested_mesh_nws, nf, n_span_cur, nb_cur_loop;
+                     is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
+                 )
+@@ -5486,6 +5544,8 @@ function build(pre_in, out, cli, report, state)
+                         diag_mesh, p_axes_ref, d.B, ed_cur, tol_loop;
+                         is_dense=is_dense_cell, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
+                         force_all_active=(maximum(ed_cur) <= 0.0),
++                        nk_fits=(m -> hasproperty(esc_probe, :range) &&
++                            NWFeasible.mesh_point_cap(m, d.n, nb_cur_loop, lu_mem_gb, ram_budget_gb; trs=nw_trs).fits),
+                     )
+                     if !isnothing(cand_nm) && (Tuple(Int.(cand_nm)) in tested_meshes ||
+                        (val_mode != "kpath" && !points_disjoint_from_mesh(vec(points), cand_nm)))
+@@ -5509,6 +5569,7 @@ function build(pre_in, out, cli, report, state)
+                     prev_rms=prev_best_rms, prev_missing=prev_best_ms, prev_ghosts=prev_best_gh,
+                     action_stall_counts=action_stall_counts, exhausted_actions=exhausted_actions,
+                     coarse_mesh=any(i -> p_axes_ref[i] && diag_mesh[i] <= 3, 1:3),
++                    metal_nw_step_weak=NWFeasible.nw_step_weak(results, cur_mesh, nb_cur_loop),
+                 )
+                 act = String(diag["recommended_action"])
+                 fam = String(get(diag, "action_family", "stop"))
+@@ -5536,6 +5597,9 @@ function build(pre_in, out, cli, report, state)
+                             nk=length(cur_data.E), is_dense=is_dense_cell,
+                             is_3d_periodic=(count(p_axes_ref) == 3),
+                         )
++                        if !isnothing(nb_new) && hasproperty(esc_probe, :range) && esc_probe.nb_needed > nb_cur_loop
++                            nb_new = min(esc_probe.nb_needed, d.n - 2)   # task 40/41: NB from the actual band deficit
++                        end
+                         if isnothing(nb_new) || nb_expand_count >= max_nb_exp
+                             push!(exhausted_actions, "expand_num_band")
+                             continue
+@@ -5544,7 +5608,10 @@ function build(pre_in, out, cli, report, state)
+                         @info "DiagnosticRouter expanding num_band $(nb_cur_loop) -> $(nb_new) (iter=$(router_iter))"
+                         _expand_ao_outer_nb!(nb_new, cur_mesh)
+                         n_span_nb = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), cur_data.E) - minimum(e -> count(<(win[1]), e), cur_data.E))
+-                        esc_nb = DiagnosticRouter.propose_nw_escalation(
++                        rng_nb = hasproperty(esc_probe, :range) ? _nw_range_for(cur_data, cur_cfg) : nothing
++                        esc_nb = (!isnothing(rng_nb) && rng_nb.ok) ?
++                            NWFeasible.metal_escalation(tested_mesh_nws, rng_nb; nb=cur_nb_keep, spinful=is_soc_trs) :
++                            DiagnosticRouter.propose_nw_escalation(
+                             tested_mesh_nws, nf, n_span_nb, cur_nb_keep;
+                             is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
+                         )

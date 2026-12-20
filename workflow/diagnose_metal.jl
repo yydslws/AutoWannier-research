@@ -3,25 +3,36 @@
 """
 Task 37/39 metal branch (target window contains E_F; edge-buffered metrics present). Counts are true
 in-window defects (window-edge crossings within the buffer are not defects). Order:
-complete & within tol -> stop; near-E_F clean and within tol -> one NW-only step, stop once it no
-longer helps; true missing -> NW, then k-mesh if NW stalls, NB only while near-E_F defects remain
+complete & within tol -> stop; near-E_F clean, within tol and <= 2 window defects -> stop with the
+residue listed (task 44); otherwise near-E_F clean -> one NW-only step; a weak NW step -> mesh (task 42); true missing -> NW, then k-mesh if NW stalls, NB only while near-E_F defects remain
 and NW is saturated; true spurious only -> change disentanglement; clean counts but RMS > tol ->
 polish, then strategy switch.
 """
 function _diagnose_metal(best_res, em; tol, nf, n_span, nw_saturated, next_mesh, can_expand_nb,
-                         converged_opt, avail, stall, max_edge, stalls_dict)
+                         converged_opt, avail, stall, max_edge, stalls_dict, nw_step_weak::Bool=false)
     rms = Float64(em["rms_meV"]); ms = Int(em["true_missing"]); gh = Int(em["true_spurious"])
     near = Int(em["near_ef_missing"]) + Int(em["near_ef_spurious"])
+    deep = Int(get(em, "deep_missing", 0)) + Int(get(em, "deep_spurious", 0))   # defects away from both window edges
     nw = Int(get(best_res, "num_wann", nf))
     nw_tried = get(stall, "escalate_nw", 0) >= 1
     diag, act, fam = if nw < max(nf, n_span) && avail("escalate_nw")
         ("capacity_insufficient", "escalate_nw", "escalate_nw")
     elseif ms == 0 && gh == 0 && rms <= tol
         ("metal_complete", "stop_report_boundary", "stop")
+    elseif gh == 0 && near == 0 && rms <= tol && ms <= 2 && deep == 0
+        # task 44: within tol, nothing near E_F, one or two window-EDGE states left -> return it, list residue
+        ("metal_near_ef_clean_residual_listed", "stop_report_boundary", "stop")
+    elseif gh == 0 && near == 0 && rms <= tol && deep > 0 && !isnothing(next_mesh) && avail("refine_kmesh")
+        # task 42: missing states deep inside the window are not edge spill-over -> one denser mesh first
+        ("metal_deep_window_missing_try_mesh", "refine_anisotropic_kmesh", "refine_kmesh")
     elseif gh == 0 && near == 0 && rms <= tol && (nw_tried || nw_saturated || !avail("escalate_nw"))
         ("metal_near_ef_clean_window_defects_only", "stop_report_boundary", "stop")
     elseif gh == 0 && near == 0 && rms <= tol
         ("metal_window_defects_try_nw_once", "escalate_nw", "escalate_nw")
+    elseif ms > 0 && nw_step_weak && !isnothing(next_mesh) && avail("refine_kmesh")
+        # task 42: the last same-mesh/same-NB NW step left near-E_F defects and removed < half of the
+        # window defects -> offer the denser mesh before more NW
+        ("metal_nw_step_weak_try_mesh", "refine_anisotropic_kmesh", "refine_kmesh")
     elseif ms > 0 && !nw_saturated && avail("escalate_nw")
         ("metal_true_missing", "escalate_nw", "escalate_nw")
     elseif ms > 0 && !isnothing(next_mesh) && avail("refine_kmesh")
