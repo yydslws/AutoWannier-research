@@ -15,6 +15,7 @@
 
 using LinearAlgebra, SparseArrays, Pardiso, Random
 isdefined(@__MODULE__, :AbstractFP32DirectSolver) || include(joinpath(@__DIR__, "fp32_direct_backend.jl"))
+isdefined(@__MODULE__, :StallRetry) || include(joinpath(@__DIR__, "stall_retry.jl"))
 
 """
 Evaluate exact generalized eigenpair residual `max_j ||H c_j - e_j S c_j|| / ||S c_j||`
@@ -643,6 +644,11 @@ function near_fermi_mixed_precision(
         info["fp64_fallback_lu_peak_bytes"] = Int(get(fp64_stats, "lu_peak_bytes", 0))
     elseif !isempty(fallback_reason)
         info["fallback_reason"] = fallback_reason
+        rt = shift_offset == :auto ? StallRetry.retry_after_stall(fallback_reason, shift_candidates) do delta
+            near_fermi_mixed_precision(h, s, ef, nb; mode, ir_tol, eig_tol, s_orth_tol, max_ir, max_gmres, V0, allow_fallback=false,
+                                       mkl_threads, shift_offset=delta, shift_candidates, probe_res_threshold, adaptive_tol, block_size, direct_solver, blr_tol)
+        end : nothing
+        isnothing(rt) || return rt
     end
 
     info["total_seconds"] = time() - t_total_start
