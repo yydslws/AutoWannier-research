@@ -6,6 +6,7 @@
 module DiagnosticRouter
 
 using LinearAlgebra
+include(joinpath(@__DIR__, "trial_compare.jl"))   # task 28: one source for "did this change help"
 
 export axis_hr_edge_meV,
        propose_anisotropic_kmesh,
@@ -222,7 +223,10 @@ end
 """
     action_made_progress(prev_rms, prev_missing, prev_ghosts, cur_rms, cur_missing, cur_ghosts, tol_meV) -> Bool
 
-Return `true` only if the action meaningfully reduced RMS or reduced missing/spurious bands.
+Return `true` only if the action meaningfully reduced missing or spurious bands without a
+material rise of the other class, or reduced RMS while neither count rose. A trade-off
+(e.g. Split 0/79 -> Joint 135/0) is NOT progress of the action: both results are kept and the
+route comparison decides (TrialCompare.compare_trials).
 """
 function action_made_progress(
     prev_rms::Float64,
@@ -236,9 +240,16 @@ function action_made_progress(
     isfinite(cur_rms) || return false
     isfinite(prev_rms) || return true
     rms_gain = (prev_rms - cur_rms) > max(0.05 * prev_rms, 0.25 * Float64(tol_meV))
-    missing_reduced = prev_missing < typemax(Int) && cur_missing < prev_missing
-    ghosts_reduced = prev_ghosts < typemax(Int) && cur_ghosts < prev_ghosts
-    return rms_gain || missing_reduced || ghosts_reduced
+    (prev_missing == typemax(Int) || prev_ghosts == typemax(Int)) &&
+        return rms_gain || cur_missing < prev_missing || cur_ghosts < prev_ghosts
+    v = TrialCompare.compare_trials(
+        Dict{String,Any}("rms" => prev_rms, "sp" => prev_ghosts, "ms" => prev_missing),
+        Dict{String,Any}("rms" => cur_rms, "sp" => cur_ghosts, "ms" => cur_missing);
+        tol_meV=tol_meV, count_abs=1, count_rel=0.0,
+    )
+    v === :tradeoff && return false
+    counts_not_worse = cur_missing <= prev_missing && cur_ghosts <= prev_ghosts
+    return v === :improved || (rms_gain && counts_not_worse)
 end
 
 """

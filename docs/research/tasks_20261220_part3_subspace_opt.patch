@@ -1,0 +1,283 @@
+diff --git a/subspace_opt.jl b/subspace_opt.jl
+index 7310553..adbefb4 100644
+--- a/subspace_opt.jl
++++ b/subspace_opt.jl
+@@ -33,7 +33,7 @@ function _decompose_frozen_checked(U_init::Vector{Matrix{ComplexF64}}, frozen_id
+         unfrozen_ids[k] = unfrz
+         if nr > 0
+             A_u = U_init[k][unfrz, :]
+-            f = svd(A_u)
++            f = _robust_svd(A_u)
+             length(f.S) >= nr || error("Insufficient unfrozen rank at k=$k")
+             Qk = Matrix{ComplexF64}(f.U[:, 1:nr])
+         else
+@@ -47,7 +47,7 @@ function _decompose_frozen_checked(U_init::Vector{Matrix{ComplexF64}}, frozen_id
+         if nr > 0
+             V[unfrz, nf+1:nw] = Qk
+         end
+-        fw = svd(V' * U_init[k])
++        fw = _robust_svd(V' * U_init[k])
+         Wk = fw.U * fw.Vt
+         err = norm(V * Wk - U_init[k])
+         err <= max_proj_err || error("Frozen decomposition Frobenius error $err exceeds max_proj_err=$max_proj_err at k=$k")
+@@ -102,7 +102,7 @@ function _retract_stiefel!(X::AbstractMatrix{ComplexF64})
+     if ok
+         rdiv!(X, UpperTriangular(F.U))
+     else
+-        f = svd(Matrix(X))
++        f = _robust_svd(Matrix(X))
+         mul!(X, f.U, f.Vt)
+     end
+     return X
+@@ -374,7 +374,7 @@ function trs_symmetrize_subspace!(U::Vector{Matrix{ComplexF64}},
+         B_bl = B_bloch[ik]
+         norm(B_bl' * B_bl - I) < 1e-4 || continue
+         if ik < ip
+-            f_p = svd(B_bl * conj(U[ik]) * JT)
++            f_p = _robust_svd(B_bl * conj(U[ik]) * JT)
+             U_pair = f_p.U * f_p.Vt
+             ok_froz = true
+             if has_frozen && !isempty(frozen_ids[ip])
+@@ -398,13 +398,13 @@ function trs_symmetrize_subspace!(U::Vector{Matrix{ComplexF64}},
+                     Fp = eigen(Hermitian(Q_perp' * P_sym * Q_perp))
+                     V_extra = Q_perp * Fp.vectors[:, (end - rem + 1):end]
+                     U_cand = hcat(F, V_extra)
+-                    fa = svd(U_cand' * U[ik])
++                    fa = _robust_svd(U_cand' * U[ik])
+                     U[ik] = U_cand * (fa.U * fa.Vt)
+                 end
+             else
+                 Fp = eigen(Hermitian(P_sym))
+                 U_cand = Fp.vectors[:, (end - nw + 1):end]
+-                fa = svd(U_cand' * U[ik])
++                fa = _robust_svd(U_cand' * U[ik])
+                 U[ik] = U_cand * (fa.U * fa.Vt)
+             end
+         end
+@@ -610,13 +610,13 @@ function smooth_outer_subspace_continuity!(
+             v_loc = Int[findfirst(==(b), uf) for b in v_ids[k]]
+             c_loc = Int[findfirst(==(b), uf) for b in c_ids[k]]
+             if nrv[k] > 0
+-                sv_v = svd(Q_full[k][v_loc, :])
++                sv_v = _robust_svd(Q_full[k][v_loc, :])
+                 Qv[k] = Matrix{ComplexF64}(sv_v.U[:, 1:nrv[k]])
+             else
+                 Qv[k] = zeros(ComplexF64, length(v_ids[k]), 0)
+             end
+             if nrc[k] > 0
+-                sv_c = svd(Q_full[k][c_loc, :])
++                sv_c = _robust_svd(Q_full[k][c_loc, :])
+                 Qc[k] = Matrix{ComplexF64}(sv_c.U[:, 1:nrc[k]])
+             else
+                 Qc[k] = zeros(ComplexF64, length(c_ids[k]), 0)
+@@ -658,22 +658,22 @@ function smooth_outer_subspace_continuity!(
+         for k in 1:nk
+             if use_split
+                 if nrv[k] > 0
+-                    fv = svd(V_tmp[k][v_ids[k], :])
++                    fv = _robust_svd(V_tmp[k][v_ids[k], :])
+                     Qn = fv.U[:, 1:nrv[k]]
+-                    fa = svd(Qn' * Qs[k])
++                    fa = _robust_svd(Qn' * Qs[k])
+                     Qs[k] .= Qn * (fa.U * fa.Vt)
+                 end
+                 if nrc[k] > 0
+-                    fc = svd(V_tmp[k][c_ids[k], :])
++                    fc = _robust_svd(V_tmp[k][c_ids[k], :])
+                     Qn = fc.U[:, 1:nrc[k]]
+-                    fa = svd(Qn' * Qs[nk + k])
++                    fa = _robust_svd(Qn' * Qs[nk + k])
+                     Qs[nk + k] .= Qn * (fa.U * fa.Vt)
+                 end
+             else
+                 if nr[k] > 0
+-                    fu = svd(V_tmp[k][unfrozen_ids[k], :])
++                    fu = _robust_svd(V_tmp[k][unfrozen_ids[k], :])
+                     Qn = fu.U[:, 1:nr[k]]
+-                    fa = svd(Qn' * Qs[k])
++                    fa = _robust_svd(Qn' * Qs[k])
+                     Qs[k] .= Qn * (fa.U * fa.Vt)
+                 end
+             end
+@@ -710,7 +710,7 @@ function smooth_outer_subspace_continuity!(
+                         mul!(GV[kp], M' * Vk, Mw, ComplexF64(c_oi), one(ComplexF64))
+                     end
+                 end
+-                F = svd(Mw)
++                F = _robust_svd(Mw)
+                 smin = F.S[end]
+                 smin < min_sv_loc && (min_sv_loc = smin)
+                 if smin < target_sv
+@@ -851,7 +851,7 @@ function smooth_outer_subspace_continuity!(
+     V_fin = build_V_all(Q_best)
+     U_cand = Vector{Matrix{ComplexF64}}(undef, nk)
+     for k in 1:nk
+-        fa = svd(V_fin[k]' * U_orig[k])
++        fa = _robust_svd(V_fin[k]' * U_orig[k])
+         U_cand[k] = V_fin[k] * (fa.U * fa.Vt)
+     end
+ 
+@@ -967,7 +967,7 @@ function contract_kpoints(K::KPoints, frozen_ids::Vector{Vector{Int}}, target_id
+             M_new = zeros(ComplexF64, size(M))
+             if !isempty(r_idx) && !isempty(c_idx)
+                 M_sub = M[r_idx, c_idx]
+-                F = svd(M_sub)
++                F = _robust_svd(M_sub)
+                 smax = maximum(F.S)
+                 max_sv_before = max(max_sv_before, smax)
+                 if smax > 1.0 + 1e-12
+@@ -1065,7 +1065,7 @@ function optimize_damped_smv(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+     for k in 1:nk
+         V = build_V(nb, nw, frozen_ids[k], unfrozen_ids[k], Q[k])
+         # Polar-align to U_init[k] for smooth warm-start into log-MLWF
+-        f = svd(V' * U_init[k])
++        f = _robust_svd(V' * U_init[k])
+         U_out[k] = V * (f.U * f.Vt)
+         drift_max = max(drift_max, norm(U_out[k] * U_out[k]' - U_init[k] * U_init[k]'))
+         ut = ut_local[k]
+@@ -1169,7 +1169,7 @@ function _retract_buf!(X::AbstractMatrix{ComplexF64}, A::Matrix{ComplexF64})
+     if ok
+         rdiv!(X, UpperTriangular(F.U))
+     else
+-        f = svd(Matrix(X))
++        f = _robust_svd(Matrix(X))
+         mul!(X, f.U, f.Vt)
+     end
+     return X
+@@ -1290,7 +1290,7 @@ function compress_active_problem(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+             M_new = zeros(ComplexF64, nb_c, nb_c)
+             if !isempty(r_old) && !isempty(c_old)
+                 M_sub = nei.overlap[r_old, c_old]
+-                F = svd(M_sub)
++                F = _robust_svd(M_sub)
+                 smax = maximum(F.S)
+                 lb = max(lb, smax)
+                 if smax > 1.0 + 1e-12
+@@ -1311,7 +1311,7 @@ function compress_active_problem(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+     foreach_k(nk) do k, _
+         Uk = U_init[k][act_union, :]
+         if nb_c < nb
+-            f = svd(Uk)
++            f = _robust_svd(Uk)
+             Uk = f.U * f.Vt
+         end
+         U_c[k] = Uk
+@@ -1344,6 +1344,17 @@ end
+ """Evaluate joint objective and Euclidean gradient for (Q, W) packed vector x.
+ Exported for direct finite-difference gradient verification in tests.
+ """
++# gesdd (divide & conquer, Julia's default) occasionally fails to converge on the Split pool
++# initial guesses (LAPACKException(1); Al5 5^3 and NB=320 at NW=208): retry with QR iteration.
++function _robust_svd(A; kw...)
++    try
++        return svd(A; kw...)
++    catch err
++        err isa LinearAlgebra.LAPACKException || rethrow()
++        return svd(A; kw..., alg=LinearAlgebra.QRIteration())
++    end
++end
++
+ function joint_fg!(F, G, x::AbstractVector{ComplexF64}, M::FrozenJointManifold, ws::SpreadWorkspace,
+                    U_buf::Array{ComplexF64, 3}, GU_buf::Array{ComplexF64, 3},
+                    frozen_ids::Vector{Vector{Int}}, unfrozen_ids::Vector{Vector{Int}},
+@@ -1511,9 +1522,12 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+                                  dos_tau_eV::Float64=0.03,
+                                  proj_miss_weight::Float64=0.0,
+                                  fermi_level_eV::Union{Nothing,Float64}=nothing,
+-                                 target_window_eV::Union{Nothing,Tuple{Float64,Float64}}=nothing)
++                                 target_window_eV::Union{Nothing,Tuple{Float64,Float64}}=nothing,
++                                 side_weight::Float64=0.0,
++                                 side_nlo::Union{Nothing,AbstractVector{<:Integer}}=nothing,
++                                 side_q_mode::String="given")
+     validate_spread_form(spread_form)
+-    lambda >= 0.0 && prox >= 0.0 && ghost_weight >= 0.0 && energy_weight >= 0.0 &&
++    lambda >= 0.0 && prox >= 0.0 && ghost_weight >= 0.0 && energy_weight >= 0.0 && side_weight >= 0.0 &&
+         coverage_miss_weight >= 0.0 && coverage_spur_weight >= 0.0 &&
+         dos_weight >= 0.0 && proj_miss_weight >= 0.0 ||
+         throw(ArgumentError("Invalid joint_manifold hyperparameters"))
+@@ -1564,6 +1578,12 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+     use_cov_pen = (coverage_miss_weight > 0.0 || coverage_spur_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
+     use_dos_pen = (dos_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
+     use_pmiss_pen = (proj_miss_weight > 0.0) && !isnothing(target_window_eV) && !isnothing(energies)
++    # Task 32 side constraint: only where every target state is frozen (no unfrozen target rows)
++    # side_q_mode = "given": q(k) = side_nlo (global split slice); "initial": keep the starting point's own
++    # lower/upper partition, q(k) = #extra levels of Q0'DQ0 below the window centre
++    use_side = side_weight > 0.0 && !isnothing(target_window_eV) && !isnothing(energies) &&
++               (side_q_mode == "initial" || (!isnothing(side_nlo) && length(side_nlo) == nk))
++    side_buf = zeros(Float64, nk)
+     ghost_buf = zeros(Float64, nk); eng_buf = zeros(Float64, nk); cov_buf = zeros(Float64, nk)
+     dos_buf = zeros(Float64, nk); pmiss_buf = zeros(Float64, nk)
+     cov_E = (use_cov_pen || use_dos_pen || use_pmiss_pen) ? [Float64[Float64(energies[k][i]) for i in act_union] for k in 1:nk] : Vector{Float64}[]
+@@ -1592,11 +1612,15 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+     else
+         Float64[]
+     end
+-    unfrz_E = if (use_spec_pen || !isnothing(fermi_level_eV)) && !isnothing(energies)
++    unfrz_E = if (use_spec_pen || use_side || !isnothing(fermi_level_eV)) && !isnothing(energies)
+         [Float64[Float64(energies[k][act_union[i]]) for i in unfrozen_ids[k]] for k in 1:nk]
+     else
+         Vector{Float64}[]
+     end
++    if use_side && side_q_mode == "initial"
++        c_mid = 0.5 * (target_window_eV[1] + target_window_eV[2])
++        side_nlo = Int[nr[k] == 0 ? 0 : count(<(c_mid), eigvals(Hermitian(Q0[k]' * (unfrz_E[k] .* Q0[k])))) for k in 1:nk]
++    end
+     ut_weights = if !isnothing(fermi_level_eV) && !isempty(unfrz_E)
+         [OuterBufferPolicy.fermi_target_weights(unfrz_E[k], ut_local[k], fermi_level_eV) for k in 1:nk]
+     else
+@@ -1655,6 +1679,10 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+                             mul!(ov_buf[k], Q0[k]', Qk)
+                             prox_buf[k] = prox * scale * (nrk - sum(abs2, ov_buf[k]))
+                         end
++                        if use_side && isempty(ut_local[k])
++                            side_buf[k] = SideGhost.side_ghost_penalty_and_grad!(
++                                nothing, Qk, unfrz_E[k], target_window_eV[1], target_window_eV[2], Int(side_nlo[k]), side_weight * scale_lam)
++                        end
+                         if use_spec_pen
+                             if energy_weight > 0.0
+                                 eng_buf[k] = OuterBufferPolicy.energy_penalty_and_grad!(nothing, Qk, unfrz_a[k], energy_weight * scale)
+@@ -1700,6 +1728,7 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+                 prox > 0.0 && (val += prox_buf[k])
+                 use_spec_pen && energy_weight > 0.0 && (val += eng_buf[k])
+                 use_spec_pen && ghost_weight > 0.0 && (val += ghost_buf[k])
++                use_side && (val += side_buf[k])
+             end
+         end
+         if extra_factor != 0
+@@ -1767,6 +1796,10 @@ function optimize_joint_manifold(K::KPoints, U_init::Vector{Matrix{ComplexF64}},
+                             mul!(ov_buf[k], Q0[k]', Qk)
+                             mul!(GQk, Q0[k], ov_buf[k], c_prox, 1.0)
+                         end
++                        if use_side && isempty(ut_local[k])
++                            SideGhost.side_ghost_penalty_and_grad!(
++                                GQk, Qk, unfrz_E[k], target_window_eV[1], target_window_eV[2], Int(side_nlo[k]), side_weight * scale_lam)
++                        end
+                         if use_spec_pen
+                             if energy_weight > 0.0
+                                 OuterBufferPolicy.energy_penalty_and_grad!(GQk, Qk, unfrz_a[k], energy_weight * scale)
+@@ -2219,7 +2252,7 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
+         function _init_pool_q(sub_U::AbstractMatrix{ComplexF64}, npool::Int, ntake::Int, side::Symbol)
+             Q0 = zeros(ComplexF64, npool, ntake)
+             ntake == 0 && return Q0
+-            f_sub = svd(Matrix{ComplexF64}(sub_U); full=true)
++            f_sub = _robust_svd(Matrix{ComplexF64}(sub_U); full=true)
+             thr = 1e-6 * max(1.0, isempty(f_sub.S) ? 0.0 : f_sub.S[1])
+             nkeep = min(ntake, count(>(thr), f_sub.S))
+             if nkeep > 0
+@@ -2254,7 +2287,7 @@ function optimize_split_joint_manifold(K::KPoints, U_init::Vector{Matrix{Complex
+         if nv > 0; V0[v_ids[k], nf+1:nf+nv] .= Qv0; end
+         if nc > 0; V0[c_ids[k], nf+nv+1:nw] .= Qc0; end
+         A_g = V0' * U_c[k]
+-        f_g = svd(A_g)
++        f_g = _robust_svd(A_g)
+         _view_Ws(M, x0, k) .= f_g.U * f_g.Vt
+     end
+     has_ut = any(k -> !isempty(ut_v_local[k]) || !isempty(ut_c_local[k]), 1:nk)
+@@ -2547,6 +2580,7 @@ end
+ include("tail_objective.jl")
+ include(joinpath(@__DIR__, "workflow", "outer_buffer_policy.jl"))
+ include(joinpath(@__DIR__, "workflow", "spectral_coverage.jl"))
++include(joinpath(@__DIR__, "workflow", "side_ghost.jl"))
+ using .OuterBufferPolicy
+ using .SpectralCoverage
+ 

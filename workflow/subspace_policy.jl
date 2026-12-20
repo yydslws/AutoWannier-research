@@ -130,6 +130,7 @@ function compute_index_consistent_split_pools(
     global_offsets::AbstractVector{<:Integer},
     nw::Int;
     gap_tol_eV::Float64=0.01,
+    b_min_shift_frac::Float64=0.0,
 )
     nk = length(E)
     (nk == 0 || length(frz_per_k) != nk || length(global_offsets) != nk || nw <= 0) && return nothing
@@ -183,14 +184,18 @@ function compute_index_consistent_split_pools(
         b_min_ideal = min_b_lo - (excess ÷ 2)
     end
 
-    B_min = clamp(b_min_ideal, b_min_lo, b_min_hi)
+    B0 = clamp(b_min_ideal, b_min_lo, b_min_hi)
+    # Task 31: move the global start by a fraction of the excess (NW - N_span); negative gives
+    # the LOWER side more dimensions, positive the upper side. Same global slice at every k.
+    shift = round(Int, b_min_shift_frac * (nw - n_span))
+    B_min = clamp(B0 + shift, b_min_lo, b_min_hi)
     B_max = B_min + nw - 1
     nrv = Int[b_lo[k] - B_min for k in 1:nk]
     nrc = Int[B_max - b_hi[k] for k in 1:nk]
     if !(any(>(0), nrv) || any(>(0), nrc))
         return nothing
     end
-    return (; B_min, B_max, n_span, nrv, nrc, policy)
+    return (; B_min, B_max, n_span, nrv, nrc, policy, B0, B_lo=b_min_lo, B_hi=b_min_hi)
 end
 
 """
@@ -217,6 +222,7 @@ function resolve_subspace_opt_mode(
     nw::Union{Nothing,Integer}=nothing,
     force_split::Bool=false,
     gap_tol_eV::Float64=0.01,
+    b_min_shift_frac::Float64=0.0,
 )
     mode_s = String(requested_mode)
     if mode_s != "split_joint_manifold" || force_split || isempty(E)
@@ -253,7 +259,7 @@ function resolve_subspace_opt_mode(
 
     if !isnothing(global_offsets) && !isnothing(nw)
         plan = compute_index_consistent_split_pools(
-            E, frz_per_k, global_offsets, Int(nw); gap_tol_eV=gap_tol_eV
+            E, frz_per_k, global_offsets, Int(nw); gap_tol_eV=gap_tol_eV, b_min_shift_frac=b_min_shift_frac
         )
         if !isnothing(plan)
             return "split_joint_manifold", "index_consistent_" * plan.policy, plan
