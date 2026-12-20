@@ -33,7 +33,8 @@ from plot_band_overlays import format_tick_label, interpolate_piecewise_kpath  #
 from physics.wannier_io import eval_hr_bloch, read_wannier_hr  # noqa: E402
 from offgrid_metrics import match_1to1_order_preserving  # noqa: E402
 
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
+SERIES = (BLUE, ORANGE, AQUA, YELLOW)          # validated categorical slots 1-4, fixed order, never cycled
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 SEQ = LinearSegmentedColormap.from_list("seq_blue", ["#cce3fd", "#84b9f3", "#257de0", "#1757ac", "#0e3d7e"])
 plt.rcParams.update({"font.size": 9, "axes.edgecolor": INK2, "axes.labelcolor": INK, "xtick.color": INK2,
@@ -143,13 +144,19 @@ def fig3(spec, out):
         a1.scatter([c["rank"] for c in cc], [off[c["label"]]["off_rms_mev"] for c in cc], color=col, marker=mk, s=40,
                    edgecolors="white", linewidths=1.0, label=name, zorder=3)
         a2.scatter([c["rank"] for c in cc], [c["interp_us"] for c in cc], color=col, marker=mk, s=40, edgecolors="white", linewidths=1.0, zorder=3)
-    for nq, lab in f.get("winners", []):
+    wq = d.get("winners_by_query") or {}
+    winners = f.get("winners") or [(float(q), w["label"]) for q, w in sorted(wq.items(), key=lambda kv: float(kv[0]))]
+    by_lab = {}
+    for nq, lab in winners:
+        by_lab.setdefault(lab, []).append(nq)
+    for lab, nqs in by_lab.items():
+        nq_txt = ", ".join(f"1e{int(round(np.log10(q)))}" for q in nqs)
         c = next((c for c in d["candidates"] if c["label"] == lab), None)
         if c is None or lab not in off:
             continue
         for ax, y in ((a1, off[lab]["off_rms_mev"]), (a2, c["interp_us"])):
             ax.scatter([c["rank"]], [y], s=150, facecolors="none", edgecolors=INK, linewidths=1.2, zorder=4)
-            ax.annotate(f"chosen @ {nq:.0e} k", (c["rank"], y), xytext=(6, 6), textcoords="offset points", fontsize=7, color=INK)
+            ax.annotate(f"chosen for {nq_txt} queries", (c["rank"], y), xytext=(8, 4), textcoords="offset points", fontsize=7, color=INK)
     a1.axhline(f.get("tol_meV", 2.0), color=INK2, lw=0.8, ls="--")
     a1.text(a1.get_xlim()[0], f.get("tol_meV", 2.0), "  tolerance", va="bottom", fontsize=7, color=INK2)
     a1.set_ylabel("off-grid RMS (meV)")
@@ -158,6 +165,8 @@ def fig3(spec, out):
         ax.set_yscale("log")
         ax.yaxis.set_major_formatter(ScalarFormatter())
         ax.yaxis.set_minor_formatter(plt.NullFormatter())
+    a1.set_yticks([0.5, 1, 2, 5, 10])
+    a1.set_ylim(min(a1.get_ylim()[0], 0.8), a1.get_ylim()[1])
     a2.set_ylabel("interpolation (µs / k)")
     a2.set_xlabel("model dimension")
     a1.legend(fontsize=7.5, frameon=False)
@@ -175,7 +184,7 @@ def fig4(spec, out):
         sm = json.load(open(s["summary"]))
         w = sm["per_query"][-1]
         tb = sm["t_build_wall_s"] + sm["t_downfold_search_s"]
-        col = [BLUE, ORANGE, AQUA][i % 3]
+        col = SERIES[i]
         if sm.get("ao_time_per_k_s"):
             a1.plot(nq, nq * sm["ao_time_per_k_s"], color=col, lw=1.2, ls=":")
         a1.plot(nq, tb + nq * w["interp_us"] * 1e-6, color=col, lw=2.0, label=s["name"])

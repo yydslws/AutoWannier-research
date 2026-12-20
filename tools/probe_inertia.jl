@@ -10,7 +10,7 @@
 #           shift-invert centre, converged pairs returned by the FP32-IR solver (several centres),
 #           how many survive the window filter; optional FP64 shift-invert.
 include(joinpath(@__DIR__, "..", "workflow", "fewband.jl"))     # defines everything; main() not run
-using Pardiso, SparseArrays, LinearAlgebra
+using Pardiso, SparseArrays, LinearAlgebra, Statistics
 
 function block2n(a::SparseMatrixCSC, ::Type{T}) where {T}
     r = SparseMatrixCSC{T,Int}(a.m, a.n, copy(a.colptr), copy(a.rowval), T.(real.(a.nzval)))
@@ -86,7 +86,7 @@ if mode == "inertia"
 elseif mode == "spectrum"
     wlo, whi = parse.(Float64, split(ARGS[4], ","))
     ef = parse(Float64, ARGS[5]); nb = parse(Int, ARGS[6])
-    do64 = length(ARGS) >= 7 && ARGS[7] == "fp64"
+    do64 = "fp64" in ARGS[7:end]
     println("1) E_F given=$ef  info.json=$(d.fermi_energy_eV)")
     for (name, kw) in (("fp32_default", (fp32=true,)), ("fp32_scale_match", (fp32=true, scale_match=true)))
         lo = try inertia2n(H - (wlo - 1e-4) * S; kw...) catch err; (neg=-1, pos=-1, npert=-1) end
@@ -94,7 +94,9 @@ elseif mode == "spectrum"
         println("2) states in window via $name: ", (hi.neg - lo.neg) / 2, "  (neg lo=$(lo.neg) hi=$(hi.neg), perturbed=$(lo.npert),$(hi.npert))")
     end
     mid = 0.5 * (wlo + whi)
-    for (lab, c) in (("window centre (code)", mid), ("E_F", ef), ("above window +0.05", whi + 0.05), ("below window -0.05", wlo - 0.05))
+    centres = (("window centre (code)", mid), ("E_F", ef), ("above window +0.05", whi + 0.05), ("below window -0.05", wlo - 0.05))
+    "centre_only" in ARGS && (centres = centres[1:1])          # validates the StallRetry fix at the failing centre
+    for (lab, c) in centres
         println("3) shift-invert centre = $c  [$lab]")
         t = @elapsed out = try
             job.near_fermi_mixed_precision(H, S, c, nb; mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=false)
@@ -103,6 +105,7 @@ elseif mode == "spectrum"
         end
         e = out[1]; info = out[3]
         println("4)   returned $(length(e)) pairs in $(round(t; digits=1)) s; info=", first(string(info), 400))
+        haskey(info, "stall_retry") && println("4b)  stall retry: ", info["stall_retry"], "  sigma_eff=", get(info, "sigma_eff", NaN))
         println("5)   in window [$wlo,$whi]: $(count(x -> wlo <= x <= whi, e))", isempty(e) ? "" : "  range=($(round(first(e); digits=4)), $(round(last(e); digits=4)))")
         flush(stdout)
     end
