@@ -3,7 +3,7 @@
 - **Evaluated**: **34/38** (`0/0` spurious/missing: **28/34**; off-grid RMS <= Exp-A: **21/34**)
 - **Total build time across 34 evaluated systems (Auto Exp-B vs Exp-A)**: **182001.7 s vs 119354.5 s** (**1.52x**)
 - **Off-grid pending**: 0
-- **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 1 running + `MoS2_58x58_VS` V6.1 solved 151k AO cleanly in 4,172 s / 8.68 GB LU before hitting FP32 2N inertia odd-parity guard `neg=87473` + `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary)
+- **Remaining**: 4 systems (`tMoS2_2p00, MoS2_58x58_VS, Cu_7x7x7_Ni, Si_11x11x11_VSi`; 0 running; `Cu_7x7x7_Ni_d1` hit 12h walltime at 3x3x3 lbfgs Iter 300, `MoS2_58x58_VS` V6.1 hit FP32 2N inertia odd-parity guard `neg=87473` after solving 151k AO cleanly, `Si_11x11x11_VSi` confirmed 88 GiB 3D complex-k OOM boundary)
 
 ## Notable Updates This Sync
 - `tMoS2_2p28` (V6 `2059075`): **`0.2489 meV (Max=1.6524, 0/3 besc=3, nw=14, 6x6x1, 20435.66 s, MaxRSS=35.69 GB, rc=0)`** — same **3.1x** better RMS vs Exp-A as V5, **`4,960 s` faster (`-19.5%`)**.
