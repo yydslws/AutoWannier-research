@@ -514,6 +514,16 @@ function run(config,args,H_R,S_R,B,pos,site_norbits,norbits,spinful;prepared=not
      U[k] = Matrix{ComplexF64}(@view(U_ws[:, :, k]))
     end
     audit["warm_started_U"] = true
+   elseif ndims(U_ws) == 3 && size(U_ws, 1) == size(U[1], 1) && size(U_ws, 2) < nw && size(U_ws, 3) == nk
+    # Task 44: warm start from a smaller NW on the same outer bands: keep the old columns, add the
+    # strongest directions of the fresh initial guess orthogonal to them (Split re-assigns sides).
+    nadd = nw - size(U_ws, 2)
+    for k in 1:nk
+     Q = Matrix{ComplexF64}(@view(U_ws[:, :, k]))
+     F = svd(U[k] - Q * (Q' * U[k]))
+     U[k] = hcat(Q, F.U[:, 1:nadd])
+    end
+    audit["warm_started_U"] = "extended_$(size(U_ws, 2))_to_$(nw)"
    end
   catch err
    @warn "warm_start_U_path skipped" path=warm_u_path exception=(err, catch_backtrace())
