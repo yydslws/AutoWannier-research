@@ -8,7 +8,7 @@ using Printf
 
 export BaseWannierModel, load_base_model, reconstruct_W_ao, read_hr_r_deg, hermitianize_d_map,
        build_paired_correction, load_d_file, compute_shift_axis, export_corrected_hr,
-       check_hr_hermiticity, eval_corrected_kpoints
+       check_hr_hermiticity, eval_corrected_kpoints, prepare_factored_operator, check_trs_compatibility, eval_corrected_kpoints
 
 include("shifted_correction_io.jl")
 
@@ -295,6 +295,176 @@ function compute_shift_axis(
             axis, L, string(trs_half), computed, m.nk, 1e3 * maximum(nrm), t_ao, t_tot, out_path)
     return (; axis, L, t_ao_s=t_ao, t_interp_s=t_interp, t_total_s=t_tot,
               n_samples_computed=computed, max_delta_eV=maximum(nrm))
+end
+
+
+"""Task 62: build lossless factored real-space operator on the base R grid:
+    H(k) = H0(k) + sum_a alpha_a * [1 - cos(2*pi*L_a*k_a)] * F_a(k),
+where H0 and each F_a share ONE single phase table over `m.Rs` (at most 4*nR_base blocks
+instead of ~725 expanded blocks). Supports pair-retention `keep_frac` and strength `alphas`."""
+function prepare_factored_operator(
+    m::BaseWannierModel,
+    D_items::AbstractVector;
+    keep_frac::Float64=1.0,
+    rank_mode::Symbol=:proj,
+    win::Union{Nothing,Tuple{Float64,Float64}}=nothing,
+    win_buf::Float64=0.10,
+)
+    base_hr = rebuild_base_hr(m; verify_path=nothing)
+    Rs_u = sort!(collect(keys(base_hr)))
+    nR = length(Rs_u)
+    r_idx = Dict{NTuple{3,Int},Int}(r => i for (i, r) in enumerate(Rs_u))
+    nw = m.nw
+    H0_flat = Matrix{ComplexF64}(undef, nw * nw, nR)
+    for (i, r) in enumerate(Rs_u)
+        H0_flat[:, i] = vec(base_hr[r])
+    end
+
+    # Collect & rank conjugate pairs identically to build_paired_correction
+    pairs = Any[]
+    for item in D_items
+        visited = Set{NTuple{3,Int}}()
+        for r in sort!(collect(keys(item.Dmap)))
+            r in visited && continue
+            nr = (-r[1], -r[2], -r[3])
+            push!(visited, r); push!(visited, nr)
+            push!(pairs, (; axis=item.axis, L=item.L, R=r, nr=nr, Dp=item.Dmap[r], is_zero=(r == nr)))
+        end
+    end
+    P_avg = nothing
+    if rank_mode == :proj && !isnothing(win)
+        P_sum = zeros(ComplexF64, nw, nw); n_used = 0
+        wlo, whi = win
+        for b in 1:m.nk
+            Mb = 0.5 .* (@view(m.Hb[:, :, b]) .+ @view(m.Hb[:, :, b])')
+            ev, X = eigen(Hermitian(Mb))
+            sel = findall(x -> (wlo - win_buf) <= x <= (whi + win_buf), ev)
+            if !isempty(sel)
+                Z = X[:, sel]; mul!(P_sum, Z, Z', 1.0, 1.0); n_used += 1
+            end
+        end
+        n_used > 0 && (P_avg = P_sum ./ n_used)
+    end
+    scored = map(pairs) do p
+        mult = p.is_zero ? 1.0 : sqrt(2.0)
+        sc = !isnothing(P_avg) ? sqrt(max(0.0, real(dot(P_avg * p.Dp, P_avg * p.Dp)))) * mult : norm(p.Dp) * mult
+        (sc, p)
+    end
+    sort!(scored; by=first, rev=true)
+    n_keep = isempty(scored) ? 0 : clamp(round(Int, keep_frac * length(scored)), 1, length(scored))
+
+    axis_L = Dict{Int,Int}(item.axis => item.L for item in D_items)
+    F_axes = Dict{Int,Matrix{ComplexF64}}(ax => zeros(ComplexF64, nw * nw, nR) for ax in keys(axis_L))
+    for (_, p) in scored[1:n_keep]
+        Fa = F_axes[p.axis]
+        haskey(r_idx, p.R) && (@views Fa[:, r_idx[p.R]] .+= vec(p.Dp))
+        if !p.is_zero && haskey(r_idx, p.nr)
+            @views Fa[:, r_idx[p.nr]] .+= vec(Matrix{ComplexF64}(p.Dp'))
+        end
+    end
+    R_mat = Matrix{Float64}(undef, nR, 3)
+    for (i, r) in enumerate(Rs_u)
+        R_mat[i, 1] = r[1]; R_mat[i, 2] = r[2]; R_mat[i, 3] = r[3]
+    end
+    return (; nw, nR, R_mat, H0_flat, F_axes, axis_L, pairs_kept=n_keep, pairs_total=length(scored))
+end
+
+"""Task 61 & 62: evaluate eigenvalues of H(alpha, k) = H0(k) + sum_a alpha_a [1 - cos(2pi L_a k_a)] F_a(k)
+directly in memory without writing wannier90_hr.dat, sharing a single phase table across H0 and all axes."""
+function eval_corrected_kpoints(
+    op::NamedTuple,
+    ks::AbstractVector{<:AbstractVector{<:Real}};
+    alphas::NTuple{3,Float64}=(1.0, 1.0, 1.0),
+)
+    nk = length(ks)
+    nk == 0 && return Vector{Vector{Float64}}()
+    nw = op.nw; nR = op.nR
+    K = Matrix{Float64}(undef, 3, nk)
+    @inbounds for ik in 1:nk
+        K[1, ik] = ks[ik][1]; K[2, ik] = ks[ik][2]; K[3, ik] = ks[ik][3]
+    end
+    RK = op.R_mat * K
+    phases = Matrix{ComplexF64}(undef, nR, nk)
+    twopi = 2.0 * Float64(pi)
+    @inbounds for ik in 1:nk, r in 1:nR
+        phases[r, ik] = cis(twopi * RK[r, ik])
+    end
+    Hk_all = op.H0_flat * phases
+    for (ax, Fa) in op.F_axes
+        a = alphas[ax]
+        a == 0.0 && continue
+        L = op.axis_L[ax]
+        w_phases = similar(phases)
+        @inbounds for ik in 1:nk
+            fac = a * (1.0 - cos(twopi * L * K[ax, ik]))
+            for r in 1:nR
+                w_phases[r, ik] = fac * phases[r, ik]
+            end
+        end
+        mul!(Hk_all, Fa, w_phases, 1.0, 1.0)
+    end
+    out = Vector{Vector{Float64}}(undef, nk)
+    @inbounds for ik in 1:nk
+        Hk = reshape(@view(Hk_all[:, ik]), nw, nw)
+        out[ik] = eigvals(Hermitian(0.5 .* (Hk .+ Hk')))
+    end
+    return out
+end
+
+function eval_corrected_kpoints(
+    m::BaseWannierModel,
+    D_items::AbstractVector,
+    ks::AbstractVector{<:AbstractVector{<:Real}};
+    alphas::NTuple{3,Float64}=(1.0, 1.0, 1.0),
+    keep_frac::Float64=1.0,
+    rank_mode::Symbol=:proj,
+    win::Union{Nothing,Tuple{Float64,Float64}}=nothing,
+)
+    op = prepare_factored_operator(m, D_items; keep_frac=keep_frac, rank_mode=rank_mode, win=win)
+    return eval_corrected_kpoints(op, ks; alphas=alphas)
+end
+
+"""Task 62: probe `n_pairs` (k_s, -k_s) pairs on a shifted axis to verify whether the current
+Wannier gauge supports complex-conjugate TRS reconstruction `Delta(-k_s) ≈ conj(Delta(k_s))`."""
+function check_trs_compatibility(
+    m::BaseWannierModel,
+    W::Array{ComplexF64,3},
+    d_solver,
+    bloch_sparse_fn,
+    axis::Int;
+    n_pairs::Int=3,
+    rel_tol::Float64=0.15,
+)
+    L = m.mesh_L[axis]
+    delta = zeros(Float64, 3); delta[axis] = 1.0 / (2.0 * L)
+    ks = [m.kb[b] .+ delta for b in 1:m.nk]
+    kkey(kv) = ntuple(i -> mod(round(Int, kv[i] * 2 * m.mesh_L[i]), 2 * m.mesh_L[i]), 3)
+    k2i = Dict{NTuple{3,Int},Int}(kkey(ks[b]) => b for b in 1:m.nk)
+    pairs = Tuple{Int,Int}[]
+    for b in 1:m.nk
+        j = get(k2i, kkey(-ks[b]), 0)
+        j > b && push!(pairs, (b, j))
+        length(pairs) >= n_pairs && break
+    end
+    function _calc_delta(k)
+        f = interp_weights(k, m)
+        Q = zeros(ComplexF64, m.n_ao, m.nw); HW = zeros(ComplexF64, m.nw, m.nw)
+        for c in 1:m.nk
+            abs(f[c]) < 1e-12 && continue
+            @views Q .+= f[c] .* W[:, :, c]; @views HW .+= f[c] .* m.Hb[:, :, c]
+        end
+        Sk = bloch_sparse_fn(d_solver.S, k); Hk = bloch_sparse_fn(d_solver.H, k)
+        G = Hermitian(Q' * (Sk * Q)); Qt = Q * Matrix(G^(-1 // 2))
+        P = Qt' * (Hk * Qt)
+        return 0.5 .* (P .+ P') .- 0.5 .* (HW .+ HW')
+    end
+    rels = Float64[]
+    for (i, j) in pairs
+        Di = _calc_delta(ks[i]); Dj = _calc_delta(ks[j])
+        push!(rels, norm(Dj .- conj.(Di)) / max(1e-12, norm(Di)))
+    end
+    max_rel = isempty(rels) ? Inf : maximum(rels)
+    return (; compatible=(max_rel <= rel_tol), max_rel_diff=max_rel, pair_diffs=rels)
 end
 
 end # module ShiftedCorrection

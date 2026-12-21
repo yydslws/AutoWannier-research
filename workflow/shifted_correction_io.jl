@@ -184,14 +184,20 @@ function export_corrected_hr(
     keep_frac::Float64=1.0,
     rank_mode::Symbol=:proj,
     win::Union{Nothing,Tuple{Float64,Float64}}=nothing,
+    alphas::NTuple{3,Float64}=(1.0, 1.0, 1.0),
     copy_meta::Bool=true,
+    updated_edge_match::Union{Nothing,AbstractDict}=nothing,
+    selection_summary::Union{Nothing,AbstractDict}=nothing,
 )
     t0 = time()
     mkpath(out_dir)
     base_hr = rebuild_base_hr(m; verify_path=joinpath(m.model_dir, "wannier90_hr.dat"))
-    corr_map, n_kept, n_total = build_paired_correction(
-        D_items; keep_frac=keep_frac, rank_mode=rank_mode, base_Hb=m.Hb, win=win,
-    )
+    scaled_items = [(; axis=d.axis, L=d.L, nw=d.nw,
+                     Dmap=Dict(r => alphas[d.axis] .* M for (r, M) in d.Dmap))
+                    for d in D_items if alphas[d.axis] != 0.0]
+    corr_map, n_kept, n_total = isempty(scaled_items) ?
+        (Dict{NTuple{3,Int},Matrix{ComplexF64}}(), 0, 0) :
+        build_paired_correction(scaled_items; keep_frac=keep_frac, rank_mode=rank_mode, base_Hb=m.Hb, win=win)
     # Check exact zero correction on the original construction mesh
     max_grid_err = 0.0
     corr_keys = collect(keys(corr_map))
@@ -242,9 +248,35 @@ function export_corrected_hr(
         end
     end
     if copy_meta
-        for fn in ("report.json", "scdm_config.json", "metrics.json", "wannier90_centres.xyz")
+        for fn in ("scdm_config.json", "wannier90_centres.xyz")
             src = joinpath(m.model_dir, fn)
             isfile(src) && cp(src, joinpath(out_dir, fn); force=true)
+        end
+        # Task 61: preserve original report/metrics separately; write updated scores when provided
+        for (src_fn, base_fn) in (("report.json", "base_report.json"), ("metrics.json", "base_metrics.json"))
+            src = joinpath(m.model_dir, src_fn)
+            isfile(src) || continue
+            cp(src, joinpath(out_dir, base_fn); force=true)
+            doc = JSON.parsefile(src)
+            if !isnothing(updated_edge_match)
+                doc["edge_match"] = deepcopy(updated_edge_match)
+                if haskey(updated_edge_match, "rms_meV")
+                    doc["target_rms_meV"] = updated_edge_match["rms_meV"]
+                end
+                if haskey(updated_edge_match, "max_meV")
+                    doc["target_max_meV"] = updated_edge_match["max_meV"]
+                end
+            end
+            doc["shifted_correction"] = Dict{String,Any}(
+                "applied" => !isempty(scaled_items),
+                "alphas" => collect(alphas),
+                "keep_frac" => keep_frac,
+                "exported_nR" => length(keys_s),
+                "selection_summary" => selection_summary,
+            )
+            open(joinpath(out_dir, src_fn), "w") do io
+                JSON.print(io, doc, 2)
+            end
         end
     end
     t_exp = time() - t0

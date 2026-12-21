@@ -9,6 +9,7 @@ const ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(ROOT, "scdm_utils.jl"))
 include(joinpath(ROOT, "workflow/solver_inputs.jl"))
 include(joinpath(ROOT, "jobs/near_fermi.jl"))
+include(joinpath(ROOT, "workflow/mixed_precision_solver.jl"))
 include(joinpath(ROOT, "workflow/physical_predicates.jl"))
 include(joinpath(ROOT, "workflow/solver_precision_policy.jl"))
 using .SolverPrecisionPolicy
