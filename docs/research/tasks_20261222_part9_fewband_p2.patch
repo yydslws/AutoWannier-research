@@ -1,0 +1,143 @@
+diff --git a/workflow/fewband.jl b/workflow/fewband.jl
+index c0f0e3d..8456c90 100644
+--- a/workflow/fewband.jl
++++ b/workflow/fewband.jl
+@@ -5719,6 +5828,21 @@ function build(pre_in, out, cli, report, state)
+                         passed = _run_phase!("refined_descend", cfg_dn, cur_data, Int[nw_dn], cur_mesh, points, ref;
+                                              auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source,
+                                              contracted=cur_contract)
++                        # Task 60: if both refined endpoints (e.g. 280 and 256) remain incomplete and gap >= 16, try ONE interior midpoint
++                        nw_prev_hi = Int(diag_res["num_wann"])
++                        if !passed && (nw_prev_hi - nw_dn >= 16)
++                            nw_mid_ref = 8 * round(Int, (nw_dn + (nw_prev_hi - nw_dn) / 3.0) / 8.0)
++                            if !(nw_dn < nw_mid_ref < nw_prev_hi)
++                                nw_mid_ref = 8 * round(Int, 0.5 * (nw_dn + nw_prev_hi) / 8.0)
++                            end
++                            if nw_dn < nw_mid_ref < nw_prev_hi
++                                push!(phases_run, "refined_midpoint")
++                                @info "Task 60: refined endpoints $(nw_prev_hi) and $(nw_dn) both incomplete; probing interior NW=$(nw_mid_ref)"
++                                passed = _run_phase!("refined_midpoint", cfg_dn, cur_data, Int[nw_mid_ref], cur_mesh, points, ref;
++                                                     auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source,
++                                                     contracted=cur_contract)
++                            end
++                        end
+                         ran_action = length(results) > n_res_before
+                     elseif act in ("escalate_nw", "expand_nw_and_outer_nb")
+                         ran_action = _step_nw_escalate!(esc_probe, can_exp_nb_cur)
+@@ -5869,8 +5993,36 @@ function build(pre_in, out, cli, report, state)
+             nw_floor = (is_soc_trs && isodd(nf)) ? nf + 1 : nf
+             nw_hi = Int(pre_compress_winner["num_wann"])
+             init_nw = nw_hi
+-            rms_hi = Float64(something(get(pre_compress_winner, "target_rms_meV", Inf), Inf))
+-            (nw_hi >= max(nw_floor + 6, 16) && isfinite(rms_hi) && rms_hi <= 0.75 * tol_loop) || return
++            em_hi = get(pre_compress_winner, "edge_match", nothing)
++            is_metal_comp = !isnothing(em_hi)
++            rms_hi = is_metal_comp ?
++                     Float64(something(get(em_hi, "rms_meV", nothing), get(pre_compress_winner, "target_rms_meV", Inf), Inf)) :
++                     Float64(something(get(pre_compress_winner, "target_rms_meV", Inf), Inf))
++            comp_purpose = lowercase(String(get(opts, "compress_purpose", is_metal_comp ? "path" : "always")))
++            if is_metal_comp && comp_purpose in ("path", "never", "off")
++                @info "Task 57: skipping metal NW compression for purpose=$(comp_purpose); delivering passing NW=$(nw_hi)"
++                report["nw_compression"] = Dict{String,Any}(
++                    "skipped" => true, "reason" => "purpose_$(comp_purpose)",
++                    "pre_compress_nw" => init_nw, "final_nw" => nw_hi,
++                )
++                return
++            end
++            exp_qk = Float64(get(opts, "expected_query_k", 0.0))
++            if is_metal_comp && comp_purpose == "auto" && exp_qk > 0.0
++                est_saved_per_k = Float64(get(opts, "query_saved_per_k_s", 0.0))
++                q_star = compression_breakeven(Float64(get(opts, "compress_est_seconds", 300.0)), est_saved_per_k)
++                if exp_qk < q_star
++                    @info "Task 57: skipping metal NW compression (expected_query_k=$(exp_qk) < Q*=$(q_star)); keeping NW=$(nw_hi)"
++                    report["nw_compression"] = Dict{String,Any}(
++                        "skipped" => true, "reason" => "below_breakeven",
++                        "expected_query_k" => exp_qk, "q_star" => isfinite(q_star) ? round(q_star; digits=1) : nothing,
++                        "pre_compress_nw" => init_nw, "final_nw" => nw_hi,
++                    )
++                    return
++                end
++            end
++            comp_ok_rms = is_metal_comp ? (rms_hi <= tol_loop) : (rms_hi <= 0.75 * tol_loop)
++            (nw_hi >= max(nw_floor + 6, 16) && isfinite(rms_hi) && comp_ok_rms) || return
+ 
+             win_idx = something(findfirst(r -> r === pre_compress_winner, results), 1)
+             comp_mesh = cand_meshes[win_idx]
+@@ -5904,7 +6056,9 @@ function build(pre_in, out, cli, report, state)
+             trials_log = Dict{String,Any}[]
+             t_comp0 = time()
+             while length(trials_log) < 4 && (time() - t_comp0 < 180.0) && nw_hi > nw_floor
+-                nw_try = _adj_nw(floor(Int, 0.75 * nw_hi), nw_hi)
++                nw_try = is_metal_comp ?
++                         metal_first_compress_nw(nw_hi, nw_floor; frac=isempty(trials_log) ? 0.93 : 0.94, q=8, spinful=is_soc_trs) :
++                         _adj_nw(floor(Int, 0.75 * nw_hi), nw_hi)
+                 (nw_try >= nw_hi || (nw_try in tried_nws)) && break
+                 push!(tried_nws, nw_try)
+                 n_prev = length(results)
+@@ -5923,6 +6077,11 @@ function build(pre_in, out, cli, report, state)
+                 if ok_t
+                     nw_hi = nw_try
+                 else
++                    tr_miss = is_metal_comp ? Int(get(get(tr, "edge_match", Dict()), "true_missing", 0)) : 0
++                    if is_metal_comp && tr_miss >= 5
++                        @info "Task 57: metal compression NW=$(nw_try) introduced $(tr_miss) true misses; stopping and keeping NW=$(nw_hi)"
++                        break
++                    end
+                     nw_lo = nw_try
+                     nw_mid_raw = div(nw_lo + nw_hi, 2)
+                     nw_mid = (is_soc_trs && isodd(nw_mid_raw)) ? (nw_mid_raw + 1 < nw_hi ? nw_mid_raw + 1 : nw_mid_raw - 1) : nw_mid_raw
+@@ -5959,7 +6118,12 @@ function build(pre_in, out, cli, report, state)
+             ))
+         end
+ 
+-        if passed && auto_esc && !haskey(opts, "num_wann") && !haskey(opts, "num_wann_candidates")
++        if is_3d_entangled_metal && passed && !did_shifted_correction && !haskey(report, "shifted_correction")
++            report["shifted_correction"] = Dict{String,Any}("triggered" => false, "applied" => false,
++                "d_computed" => false, "reason" => "internal_clean_within_tol", "elapsed_s" => 0.0)
++        end
++        if passed && auto_esc && !haskey(opts, "num_wann") && !haskey(opts, "num_wann_candidates") &&
++           !(shifted_winner_idx > 0 && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
+             _step_nw_compress!()
+         end
+ 
+@@ -6067,11 +6231,13 @@ function build(pre_in, out, cli, report, state)
+                 ref_j["tick_positions"] = kpath_meta.tick_positions
+                 ref_j["s_dist"] = kpath_meta.s_dist
+                 open(io -> JSON.print(io, ref_j), joinpath(out, "reference.json"), "w")
+-                try
+-                    _write_kpath_band_overlay!(out, kpath_meta, ref_full, ef, win)
+-                    report["bands_overlay_csv"] = "bands_overlay.csv"
+-                catch err
+-                    push!(get!(report, "warnings", String[]), "Failed to write bands_overlay.csv: $(sprint(showerror, err))")
++                if !(chosen_idx == shifted_winner_idx && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
++                    try
++                        _write_kpath_band_overlay!(out, kpath_meta, ref_full, ef, win)
++                        report["bands_overlay_csv"] = "bands_overlay.csv"
++                    catch err
++                        push!(get!(report, "warnings", String[]), "Failed to write bands_overlay.csv: $(sprint(showerror, err))")
++                    end
+                 end
+             end
+             report["holdout_validation"] = Dict{String,Any}("enabled" => false,
+@@ -6080,6 +6246,13 @@ function build(pre_in, out, cli, report, state)
+                     "Evaluated directly along standard high-symmetry k-path with original AO vs Wannier band overlay." :
+                     "holdout_validation = false")
+         end
++        use_shifted_winner = (chosen_idx == shifted_winner_idx && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
++        if use_shifted_winner
++            exp_corr_hr = Bool(get(opts, "export_corrected_hr", false)) || Bool(get(opts, "export_wannier90", false))
++            tail_timing["shifted_deliver_seconds"] = @elapsed ShiftedAutoHook.apply_shifted_final_deliverables!(
++                out, shifted_winner_res, kpath_meta, ref_full, ef, win, report; export_hr=exp_corr_hr,
++            )
++        end
+         final_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
+         for key in ("spread_mean", "spread_max", "spread_per_orbital")
+             haskey(report, key) && (final_metrics[key] = report[key])
+@@ -6091,6 +6264,7 @@ function build(pre_in, out, cli, report, state)
+         end
+         # Strictly fail-closed GatedMDR interpolation audit (writes wannier90_mdr_hr.dat only when all 4 gates pass)
+         if get(opts, "gated_mdr", true) != false &&
++           !(use_shifted_winner && !Bool(get(opts, "export_corrected_hr", false))) &&
+            isfile(joinpath(out, "wannier90_hr.dat")) &&
+            isfile(joinpath(out, "wannier90_centres.xyz")) &&
+            isfile(joinpath(out, "reference.json"))

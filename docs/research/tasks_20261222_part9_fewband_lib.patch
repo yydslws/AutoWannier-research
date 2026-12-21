@@ -1,6 +1,8 @@
---- a/workflow/fewband_lib.jl	2026-12-22 02:41:08.010695421 +0800
-+++ b/workflow/fewband_lib.jl	2026-12-22 02:41:08.014695452 +0800
-@@ -361,6 +361,12 @@
+diff --git a/workflow/fewband_lib.jl b/workflow/fewband_lib.jl
+index 01c4fdf..ba5f1ba 100644
+--- a/workflow/fewband_lib.jl
++++ b/workflow/fewband_lib.jl
+@@ -361,6 +361,12 @@ function parse_cli(args)
              th = parse(Float64, strip(split(a, "=", limit=2)[2]))
              th > 0.0 || throw(ArgumentError("--unfold-tol-H must be > 0"))
              unfold_tol_H = th; i += 1
@@ -13,3 +15,21 @@
          elseif startswith(a, "-")
              throw(ArgumentError("Unknown option(s): $a"))
          else
+@@ -1173,8 +1179,16 @@ function continuous_outer_rank(K; sv_min::Float64=0.5)
+     return isempty(ranks) ? nothing : minimum(ranks)
+ end
+ 
+-"""Unified acceptance check for downward N_W compression trials and final selector."""
++"""Unified acceptance check for downward N_W compression trials and final selector.
++Task 57: for metal candidates carrying `edge_match`, reuse the same target window and
++edge-buffered pairing as the main workflow (`EdgeMatch.metal_passed`). The continuity
++signal (`m_min_sv`) is kept as a diagnostic warning rather than overriding buffered metal
++acceptance on Split pools."""
+ function is_compression_feasible(r, tol_meV::Real; safety_margin::Float64=0.80, max_ratio::Float64=2.5)::Bool
++    em = get(r, "edge_match", nothing)
++    if !isnothing(em)
++        return EdgeMatch.metal_passed(r, Float64(tol_meV))
++    end
+     rms = get(r, "target_rms_meV", nothing)
+     isnothing(rms) && return false
+     rms_f = Float64(rms)
