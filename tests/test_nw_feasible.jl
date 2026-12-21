@@ -144,3 +144,19 @@ end
     @test o == offs
     @test calls[] == st["pivot"] == count(iseven, eachindex(E)) && st["center"] == count(isodd, eachindex(E))
 end
+
+@testset "NWFeasible Task 53 plan_refined_nb and allow_one_screen_descend" begin
+    r_old = (; ok=true, A=630, B=720, C=793, D=911, nw_lo=74, nw_hi=282)
+    # Al5 case: old_nb=304, nw_seed=280, s1_ref=296 -> raw need = 8*cld(296+22+8, 8) = 328 (no longer clamped to 304!)
+    @test NWFeasible.plan_refined_nb(304, r_old, 280, 296, 6485; margin=8, q=8, max_grow=32) == 328
+    # Prefers existing cached NB if it covers the need within max_grow
+    @test NWFeasible.plan_refined_nb(304, r_old, 280, 296, 6485; margin=8, q=8, max_grow=32, existing_nbs=[312, 328, 336]) == 328
+    # Crowded upper end (only 6 starts at NW280 with r_old) allows one downward probe
+    em_ms = Dict("true_spurious" => 0, "true_missing" => 3, "near_ef_spurious" => 0, "near_ef_missing" => 0)
+    @test NWFeasible.allow_one_screen_descend(em_ms, r_old, 280; min_starts=12) == true
+    # Both spurious & missing allows one downward probe even with roomy starts
+    em_both = Dict("true_spurious" => 2, "true_missing" => 3, "near_ef_spurious" => 0, "near_ef_missing" => 0)
+    @test NWFeasible.allow_one_screen_descend(em_both, r_old, 240; min_starts=12) == true
+    # Clean roomy missing-only does not trigger extra downward probe
+    @test NWFeasible.allow_one_screen_descend(em_ms, r_old, 240; min_starts=12) == false
+end

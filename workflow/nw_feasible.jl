@@ -297,4 +297,41 @@ function probe_nb_estimate(inertia_fn::Function, kpts, win, sigma::Real, nf_est:
     return (; p..., nw_target=target, nw_top=top, c, nlo, nhi)
 end
 
+
+"""Task 53: plan NB on a refined mesh without clamping back to `old_nb` when the
+estimated need exceeds `old_nb`. Allows growing up to `max_grow` (default 32) above
+`old_nb` (capped at `n_ao_cap`), and prefers the smallest already-cached NB in
+`existing_nbs` that covers `nb_need` within the cap."""
+function plan_refined_nb(
+    old_nb::Int,
+    r_old,
+    nw_seed::Int,
+    s1_ref::Int,
+    n_ao_cap::Int;
+    margin::Int=8,
+    q::Int=8,
+    max_grow::Int=32,
+    existing_nbs::AbstractVector{<:Integer}=Int[],
+)
+    raw = q * cld(s1_ref + (old_nb - r_old.nw_hi) + margin, q)
+    lo_nb = min(n_ao_cap, nw_seed + q)
+    hi_nb = min(n_ao_cap, max(old_nb, old_nb + max_grow))
+    nb_need = clamp(raw, lo_nb, hi_nb)
+    cands = sort!(filter(x -> nb_need <= x <= hi_nb, Int.(existing_nbs)))
+    return isempty(cands) ? nb_need : first(cands)
+end
+
+"""Task 53: decide whether the top-down metal screen may try one downward probe
+even after the upper candidate misses states (crowded upper end with few legal starts,
+simultaneous spurious+missing, or near-E_F defects)."""
+function allow_one_screen_descend(em::AbstractDict, r, nw_cur::Int; min_starts::Int=12)
+    sp = Int(get(em, "true_spurious", 0))
+    ms = Int(get(em, "true_missing", 0))
+    ms > 0 || return false
+    near = Int(get(em, "near_ef_spurious", 0)) + Int(get(em, "near_ef_missing", 0))
+    sr = (!isnothing(r) && r.ok) ? start_range(r, nw_cur) : (1, 0)
+    n_starts = max(0, sr[2] - sr[1] + 1)
+    return (n_starts < min_starts) || (sp > 0 && ms > 0) || (near > 0)
+end
+
 end # module NWFeasible
