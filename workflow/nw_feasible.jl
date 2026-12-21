@@ -13,9 +13,10 @@ This is the same condition as SubspacePolicy.compute_index_consistent_split_pool
 """
 module NWFeasible
 
-export frozen_sets, global_offsets, feasible_range, start_range, admissible,
+export frozen_sets, global_offsets, feasible_range, start_range, start_count, admissible,
        metal_initial_candidates, metal_escalation, nb_for_target, nb_from_probe, mesh_point_cap,
-       range_for_data, nw_step_weak, probe_nb_estimate, cached_offsets, store_offsets!, offset_from_center
+       range_for_data, nw_step_weak, probe_nb_estimate, cached_offsets, store_offsets!, offset_from_center,
+       cached_nb_feasible
 
 _ceil_q(x, q) = q * cld(Int(ceil(x)), q)
 _floor_q(x, q) = q * fld(Int(floor(x)), q)
@@ -110,6 +111,13 @@ end
 
 """Allowed start indices of the global slice for `nw` (empty when lo > hi)."""
 start_range(r, nw::Integer) = (max(r.A, r.C - nw + 1), min(r.B, r.D - nw + 1))
+
+"""Number of legal global slice starting points for `nw` (0 when `r` is invalid or infeasible)."""
+function start_count(r, nw::Integer)
+    (!isnothing(r) && r.ok) || return 0
+    lo, hi = start_range(r, nw)
+    return max(0, hi - lo + 1)
+end
 
 admissible(r, nw::Integer) = !isnothing(r) && r.ok && r.nw_lo <= nw <= r.nw_hi
 
@@ -298,10 +306,31 @@ function probe_nb_estimate(inertia_fn::Function, kpts, win, sigma::Real, nf_est:
 end
 
 
-"""Task 53: plan NB on a refined mesh without clamping back to `old_nb` when the
-estimated need exceeds `old_nb`. Allows growing up to `max_grow` (default 32) above
-`old_nb` (capped at `n_ao_cap`), and prefers the smallest already-cached NB in
-`existing_nbs` that covers `nb_need` within the cap."""
+"""Task 69.2: verify on the actual refined-mesh spectrum `r` whether a cached NB tier
+genuinely accommodates `nw_target` with at least `min_starts` legal Split starting points
+(and optionally keeps `s1_ref` admissible). Feasibility only allows reusing the cached AO
+tier; it does not certify model quality."""
+function cached_nb_feasible(
+    r,
+    nw_target::Int;
+    s1_ref::Int=nw_target,
+    min_starts::Int=12,
+    check_step_admissible::Bool=true,
+)
+    admissible(r, nw_target) || return false
+    start_count(r, nw_target) >= min_starts || return false
+    if check_step_admissible && s1_ref > nw_target
+        admissible(r, s1_ref) || return false
+    end
+    return true
+end
+
+"""Task 53 / Task 69.2: plan NB on a refined mesh without clamping back to `old_nb` when
+the estimated need exceeds `old_nb`. Prefers the smallest cached NB in `existing_nbs`
+covering `nb_need` within `[lo_nb, hi_nb]`. When none meets `nb_need` and `range_fn(nb)`
+is provided to evaluate the real refined-mesh spectrum, checks lower cached tiers in
+`[lo_nb, nb_need)` from largest to smallest and reuses the largest one that passes
+`cached_nb_feasible(r, nw_seed; s1_ref, min_starts, check_step_admissible)`."""
 function plan_refined_nb(
     old_nb::Int,
     r_old,
@@ -312,13 +341,27 @@ function plan_refined_nb(
     q::Int=8,
     max_grow::Int=32,
     existing_nbs::AbstractVector{<:Integer}=Int[],
+    range_fn=nothing,
+    min_starts::Int=12,
+    check_step_admissible::Bool=true,
 )
     raw = q * cld(s1_ref + (old_nb - r_old.nw_hi) + margin, q)
     lo_nb = min(n_ao_cap, nw_seed + q)
     hi_nb = min(n_ao_cap, max(old_nb, old_nb + max_grow))
     nb_need = clamp(raw, lo_nb, hi_nb)
     cands = sort!(filter(x -> nb_need <= x <= hi_nb, Int.(existing_nbs)))
-    return isempty(cands) ? nb_need : first(cands)
+    !isempty(cands) && return first(cands)
+    if !isnothing(range_fn)
+        lower = sort!(unique(filter(x -> lo_nb <= x < nb_need, Int.(existing_nbs))); rev=true)
+        for nb_c in lower
+            r_c = try range_fn(nb_c) catch; nothing end
+            if cached_nb_feasible(r_c, nw_seed; s1_ref=s1_ref, min_starts=min_starts,
+                                  check_step_admissible=check_step_admissible)
+                return nb_c
+            end
+        end
+    end
+    return nb_need
 end
 
 """Task 53: decide whether the top-down metal screen may try one downward probe
@@ -329,9 +372,7 @@ function allow_one_screen_descend(em::AbstractDict, r, nw_cur::Int; min_starts::
     ms = Int(get(em, "true_missing", 0))
     ms > 0 || return false
     near = Int(get(em, "near_ef_spurious", 0)) + Int(get(em, "near_ef_missing", 0))
-    sr = (!isnothing(r) && r.ok) ? start_range(r, nw_cur) : (1, 0)
-    n_starts = max(0, sr[2] - sr[1] + 1)
-    return (n_starts < min_starts) || (sp > 0 && ms > 0) || (near > 0)
+    return (start_count(r, nw_cur) < min_starts) || (sp > 0 && ms > 0) || (near > 0)
 end
 
 end # module NWFeasible

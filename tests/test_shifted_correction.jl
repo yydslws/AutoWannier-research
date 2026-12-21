@@ -4,17 +4,11 @@ using LinearAlgebra
 include(joinpath(@__DIR__, "..", "workflow", "shifted_correction.jl"))
 using .ShiftedCorrection
 
-@testset "ShiftedCorrection Hermiticity and synthetic 2x2 check" begin
-    # Task 52 synthetic 2x2 example: D(R) Hermitian, paired term (1 - exp(2pi i L k_a)) non-Hermitian
-    # Quarter-grid k_a = 1/(4L): (1 - exp(i pi/2)) = 1 - i.
-    # For D = [0 1; 1 0]:
-    #   non-Hermitian H_raw = (1-i) * D -> lower triangle = [0 1+i; 1-i 0], eigs = +-sqrt(2) = +-1.414
-    #   Hermitianized 0.5*(H_raw + H_raw') = D -> eigs = +-1.0
-    # Paired Hermitianized formula gives D * (1 - cos(pi/2)) = D -> BOTH readers give exact same eigs!
+@testset "ShiftedCorrection Hermiticity, compaction, precompute, and in-memory model" begin
     L = 4
     nw = 2
-    Rs = NTuple{3,Int}[(0, 0, 0), (1, 0, 0), (-1, 0, 0)]
-    degs = Float64[1.0, 1.0, 1.0]
+    Rs = NTuple{3,Int}[(0, 0, 0), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)]
+    degs = ones(Float64, length(Rs))
     D0 = ComplexF64[0.0 1.0; 1.0 0.0]
     D1 = ComplexF64[0.2 0.1im; -0.1im -0.2]
     D_arr = zeros(ComplexF64, nw, nw, 3)
@@ -22,10 +16,10 @@ using .ShiftedCorrection
     D_arr[:, :, 2] = D1
     D_arr[:, :, 3] = D1'
 
-    Dmap = hermitianize_d_map(D_arr, Rs, degs)
+    Dmap = hermitianize_d_map(D_arr, Rs[1:3], degs[1:3])
     @test maximum(abs, Dmap[(1, 0, 0)] .- Dmap[(-1, 0, 0)]') < 1e-14
 
-    # Test missing -R handled as zero
+    # Missing -R handled as zero
     Rs_asym = NTuple{3,Int}[(1, 0, 0)]
     D_asym = reshape(copy(D1), 2, 2, 1)
     Dm_a = hermitianize_d_map(D_asym, Rs_asym, [1.0])
@@ -33,7 +27,6 @@ using .ShiftedCorrection
     @test maximum(abs, Dm_a[(1, 0, 0)] .- 0.5 .* D1) < 1e-14
     @test maximum(abs, Dm_a[(-1, 0, 0)] .- 0.5 .* D1') < 1e-14
 
-    # Build paired Hermitianized correction for axes 1,2,3
     items = [(; axis=1, L=L, Dmap=Dmap, nw=nw), (; axis=2, L=L, Dmap=Dm_a, nw=nw)]
     corr, nk_kept, nk_tot = build_paired_correction(items; keep_frac=1.0, rank_mode=:frob)
     @test nk_kept == nk_tot
@@ -75,4 +68,48 @@ using .ShiftedCorrection
     @test n_kept < nk_tot
     @test check_hr_hermiticity(corr_half).max_err < 1e-14
     @test maximum(abs, eval_k(corr_half, [0.25, 0.5, 0.0])) < 1e-13
+
+    # Task 64: in-memory BaseWannierModel and W = C * U construction
+    mesh = [4, 1, 1]
+    nk = 4; nb = 3; n_ao = 5
+    ks_mat = zeros(Float64, 3, nk)
+    for b in 1:nk; ks_mat[1, b] = (b - 1) / 4.0; end
+    U = zeros(ComplexF64, nb, nw, nk)
+    E = [Float64[-1.0, 0.2 + 0.1*b, 1.5] for b in 1:nk]
+    C = [Matrix{ComplexF64}(I, n_ao, nb) for _ in 1:nk]
+    for b in 1:nk
+        U[1, 1, b] = 1.0; U[2, 2, b] = 1.0
+    end
+    m_mem = build_base_model_in_memory(U, E, ks_mat, mesh, n_ao, Rs, degs)
+    @test m_mem.nw == nw && m_mem.nb == nb && m_mem.nk == nk && m_mem.mesh_L == (4, 1, 1)
+    @test maximum(abs, m_mem.Hb[:, :, 1] .- Diagonal(ComplexF64[-1.0, 0.3])) < 1e-14
+    W_mem = build_W_in_memory(U, C)
+    @test size(W_mem) == (n_ao, nw, nk)
+    @test maximum(abs, W_mem[:, :, 1] .- C[1] * U[:, :, 1]) < 1e-14
+
+    # Task 68: compacted factored operator & precomputed H0/F_a exact equivalence
+    op_full = prepare_factored_operator(m_mem, items; keep_frac=0.5, rank_mode=:frob, compact=false)
+    op_cmp  = prepare_factored_operator(m_mem, items; keep_frac=0.5, rank_mode=:frob, compact=true)
+    @test size(op_cmp.F_axes[1], 2) <= op_cmp.nR
+    @test sum(length(v) for v in values(op_cmp.F_ridx)) < length(op_full.F_axes) * op_full.nR
+
+    test_ks = [[0.0625, 0.125, 0.0], [0.13, 0.27, 0.41], [0.125, 0.125, 0.125], [0.25, 0.0, 0.0]]
+    pre = precompute_kpoint_terms(op_cmp, test_ks)
+    for a in (0.0, 0.5, 0.75, 1.0)
+        ev_full = eval_corrected_kpoints(op_full, test_ks; alphas=(a, a, a))
+        ev_cmp  = eval_corrected_kpoints(op_cmp, test_ks; alphas=(a, a, a))
+        ev_pre  = eval_precomputed_kpoints(pre; alphas=(a, a, a))
+        for ik in eachindex(test_ks)
+            @test maximum(abs, ev_full[ik] .- ev_cmp[ik]) < 1e-13
+            @test maximum(abs, ev_full[ik] .- ev_pre[ik]) < 1e-13
+        end
+    end
+    # Position-dependent beta=0.5 damping equivalence & zero on construction grid
+    ev_b1 = eval_corrected_kpoints(op_cmp, test_ks; alphas=(1.0, 1.0, 1.0), beta=0.5)
+    ev_b2 = eval_precomputed_kpoints(pre; alphas=(1.0, 1.0, 1.0), beta=0.5)
+    ev_0  = eval_precomputed_kpoints(pre; alphas=(0.0, 0.0, 0.0))
+    for ik in eachindex(test_ks)
+        @test maximum(abs, ev_b1[ik] .- ev_b2[ik]) < 1e-13
+    end
+    @test maximum(abs, ev_b1[4] .- ev_0[4]) < 1e-13  # [0.25, 0.0, 0.0] is on construction mesh
 end

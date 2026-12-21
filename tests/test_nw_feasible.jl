@@ -160,3 +160,53 @@ end
     # Clean roomy missing-only does not trigger extra downward probe
     @test NWFeasible.allow_one_screen_descend(em_ms, r_old, 240; min_starts=12) == false
 end
+
+@testset "NWFeasible Task 69.2 real-spectrum cached NB reuse (Al5 5^3)" begin
+    # Measured real-spectrum ranges on Al5 (win=[7.913, 8.313], E_F=8.112767)
+    r444_304 = (; ok=true, A=630, B=720, C=793, D=911, nw_lo=74, nw_hi=282)
+    r555 = Dict(
+        296 => (; ok=true, A=633, B=728, C=790, D=907, nw_lo=63, nw_hi=275),
+        304 => (; ok=true, A=627, B=728, C=790, D=911, nw_lo=63, nw_hi=285),
+        312 => (; ok=true, A=621, B=728, C=790, D=919, nw_lo=63, nw_hi=299),
+        320 => (; ok=true, A=618, B=728, C=790, D=921, nw_lo=63, nw_hi=304),
+        328 => (; ok=true, A=612, B=728, C=790, D=922, nw_lo=63, nw_hi=311),
+    )
+    # Legal start counts match measured Al5 5^3 values
+    @test start_count(r555[320], 264) == 41
+    @test start_count(r555[320], 280) == 25
+    @test start_count(r555[320], 296) == 9
+    @test start_count(r555[328], 264) == 48
+    @test start_count(r555[304], 280) == 6
+    @test start_count(nothing, 264) == 0
+
+    # Cached NB=320 is feasible for NW=264 (41 starts) and NW=280 (+step 296 admissible)
+    @test cached_nb_feasible(r555[320], 264; s1_ref=280, min_starts=12)
+    @test cached_nb_feasible(r555[320], 280; s1_ref=296, min_starts=12)
+    # Cached NB=304 is NOT feasible for NW=280 (only 6 starts < 12, and 296 inadmissible)
+    @test !cached_nb_feasible(r555[304], 280; s1_ref=296, min_starts=12)
+    # Cached NB=296 is NOT feasible for NW=264 when requiring step 280 admissible
+    @test !cached_nb_feasible(r555[296], 264; s1_ref=280, min_starts=12)
+    @test cached_nb_feasible(r555[296], 264; s1_ref=280, min_starts=12, check_step_admissible=false)
+
+    # Without range_fn, plan_refined_nb preserves Task 53 behavior (skips 320 -> 328)
+    @test NWFeasible.plan_refined_nb(304, r444_304, 280, 296, 6485;
+                                     existing_nbs=[304, 312, 320]) == 328
+    # With real-spectrum range_fn, Al5 reuses cached 320 instead of solving 328
+    @test NWFeasible.plan_refined_nb(304, r444_304, 280, 296, 6485;
+                                     existing_nbs=[304, 312, 320],
+                                     range_fn=nb -> get(r555, nb, nothing)) == 320
+    # When only tight cached NB=304 exists, range_fn rejects it and falls back to 328
+    @test NWFeasible.plan_refined_nb(304, r444_304, 280, 296, 6485;
+                                     existing_nbs=[304],
+                                     range_fn=nb -> get(r555, nb, nothing)) == 328
+    # When cached NB >= nb_need already exists (e.g. 328), it is picked without falling back
+    called = Ref(false)
+    @test NWFeasible.plan_refined_nb(304, r444_304, 280, 296, 6485;
+                                     existing_nbs=[320, 328],
+                                     range_fn=nb -> (called[] = true; get(r555, nb, nothing))) == 328
+    @test !called[]
+    # Throwing or nothing range_fn degrades safely to nb_need
+    @test NWFeasible.plan_refined_nb(304, r444_304, 280, 296, 6485;
+                                     existing_nbs=[320],
+                                     range_fn=nb -> error("cache unreadable")) == 328
+end

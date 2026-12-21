@@ -1,17 +1,20 @@
 #!/usr/bin/env julia
-# Reusable CLI for task 52/55/56/61/62 shifted-mesh projection correction & auto-select winner export.
+# Reusable CLI for shifted-mesh projection correction & auto-select winner export.
 # Subcommands:
 #   shift       --model DIR --ao DIR --axis 1|2|3 --out D_axis.h5 [--trs-half] [--cheap-win lo,hi] [--cheap-buf 0.10] [--save-deltas]
 #   export      --model DIR --d-files f1[,f2,...] --out-dir DIR [--keep-frac 1.0] [--alpha 1.0] [--rank-mode proj|frob] [--win lo,hi]
-#   auto-select --model DIR --d-files f1[,f2,...] --ref-json PATH --out-dir DIR [--tol 10.0] [--expected-query-k 1000] [--alphas 0.5,1.0] [--keep-fracs 0.5,0.75,1.0]
+#   auto-select --model DIR --d-files f1[,f2,...] --ref-json PATH --out-dir DIR [--tol 10.0] [--expected-query-k 1000] [--alphas 0.5,0.75,1.0] [--keep-fracs 0.5,0.75,1.0] [--export-hr] [--dry-run]
 using LinearAlgebra, SparseArrays, JSON, HDF5, Printf
 const ROOT = normpath(joinpath(@__DIR__, ".."))
 include(joinpath(ROOT, "workflow/shifted_correction.jl"))
 include(joinpath(ROOT, "workflow/shifted_select.jl"))
 include(joinpath(ROOT, "workflow/edge_match.jl"))
+isfile(joinpath(ROOT, "workflow/shifted_probe.jl")) && include(joinpath(ROOT, "workflow/shifted_probe.jl"))
+include(joinpath(ROOT, "workflow/shifted_auto_hook.jl"))
 using .ShiftedCorrection
 using .ShiftedSelect
 using .EdgeMatch
+using .ShiftedAutoHook
 
 function parse_flags(args)
     d = Dict{String,Any}()
@@ -20,7 +23,7 @@ function parse_flags(args)
         a = args[i]
         if startswith(a, "--")
             k = a[3:end]
-            if k in ("trs-half", "save-deltas", "no-copy-meta", "dry-run")
+            if k in ("trs-half", "save-deltas", "no-copy-meta", "dry-run", "export-hr")
                 d[k] = true
                 i += 1
             else
@@ -81,75 +84,39 @@ elseif cmd == "auto-select"
     D_items = [load_d_file(p) for p in d_paths]
     ref = JSON.parsefile(fl["ref-json"])
     win = (Float64(ref["window"][1]), Float64(ref["window"][2]))
-    ks = [Float64.(k) for k in ref["points"]]
     tol_meV = parse(Float64, get(fl, "tol", "10.0"))
     exp_qk = parse(Float64, get(fl, "expected-query-k", "1000.0"))
     alphas_try = parse.(Float64, split(get(fl, "alphas", "0.5,0.75,1.0"), ","))
     kfs_try = parse.(Float64, split(get(fl, "keep-fracs", "0.5,0.75,1.0"), ","))
     out_dir = fl["out-dir"]
     dry_run = get(fl, "dry-run", false)
+    export_hr = get(fl, "export-hr", false) && !dry_run
 
-    # Evaluate base + all in-memory candidates via lossless factored eval_corrected_kpoints
-    op_full = prepare_factored_operator(m, D_items; keep_frac=1.0, rank_mode=:proj, win=win)
-    isempty(ks) || eval_corrected_kpoints(op_full, ks[1:1]; alphas=(0.0, 0.0, 0.0)) # JIT warmup
-    t_b = @elapsed ev_base = eval_corrected_kpoints(op_full, ks; alphas=(0.0, 0.0, 0.0))
-    em_base = EdgeMatch.score_reference(ref, ev_base)
-    cands = Any[Dict(
-        :id => "raw", :is_base => true, :alpha => 0.0, :keep_frac => 0.0,
-        :edge_match => em_base, :build_extra_s => 0.0, :export_s => 0.0,
-        :load_s => 0.0, :query_s_per_k => t_b / max(1, length(ks)),
-    )]
-    for kf in kfs_try
-        op = kf >= 0.9999 ? op_full : prepare_factored_operator(m, D_items; keep_frac=kf, rank_mode=:proj, win=win)
-        # Share identical query cost across alpha values of the same keep_frac to prevent timing jitter
-        est_exp = 200.0 * (0.25 + 0.75 * kf)
-        est_load = 45.0 * (0.25 + 0.75 * kf)
-        kf_tqs = Float64[]
-        kf_entries = Any[]
-        for a in alphas_try
-            tq = @elapsed ev = eval_corrected_kpoints(op, ks; alphas=(a, a, a))
-            push!(kf_tqs, tq)
-            em = EdgeMatch.score_reference(ref, ev)
-            cid = @sprintf("a%.2f_kf%d", a, round(Int, 100 * kf))
-            push!(kf_entries, (cid, a, em))
-        end
-        q_per_k = isempty(kf_tqs) ? 0.0 : (sum(kf_tqs) / length(kf_tqs)) / max(1, length(ks))
-        for (cid, a, em) in kf_entries
-            push!(cands, Dict(
-                :id => cid, :is_base => false, :alpha => a, :keep_frac => kf,
-                :edge_match => em, :build_extra_s => 0.0, :export_s => est_exp,
-                :load_s => est_load, :query_s_per_k => q_per_k,
-            ))
-        end
-    end
-    sel = select_corrected_candidate(em_base, cands; tol_meV=tol_meV, expected_query_k=exp_qk)
-    w = sel.winner
-    sel_summary = Dict{String,Any}(
-        "winner_id" => w[:id], "is_base" => w[:is_base], "status" => sel.status,
-        "alpha" => w[:alpha], "keep_frac" => w[:keep_frac],
-        "winner_edge_match" => w[:edge_match], "base_edge_match" => em_base,
-        "rejected" => sel.rejected,
-        "all_candidates" => [Dict("id" => c[:id], "alpha" => c[:alpha], "keep_frac" => c[:keep_frac],
-                                  "rms_meV" => c[:edge_match]["rms_meV"],
-                                  "sp" => c[:edge_match]["true_spurious"], "ms" => c[:edge_match]["true_missing"],
-                                  "near_sp" => c[:edge_match]["near_ef_spurious"], "near_ms" => c[:edge_match]["near_ef_missing"])
-                             for c in cands],
+    res = run_shifted_auto_select(
+        m, D_items, ref;
+        tol_meV=tol_meV, expected_query_k=exp_qk,
+        alphas=alphas_try, keep_fracs=kfs_try,
+        need_export_hr=export_hr, cold_load=export_hr,
+        need_build_d=false, build_d_s=0.0, rank_mode=:proj,
     )
+    w = res.winner
     mkpath(out_dir)
     open(joinpath(out_dir, "auto_select_summary.json"), "w") do io
-        JSON.print(io, sel_summary, 2)
+        JSON.print(io, res.summary, 2)
     end
     @printf("auto-select winner=%s status=%s rms=%.2f sp/ms=%d/%d near=%d/%d (rejected %d)\n",
-            w[:id], sel.status, w[:edge_match]["rms_meV"],
+            w[:id], res.sel.status, w[:edge_match]["rms_meV"],
             w[:edge_match]["true_spurious"], w[:edge_match]["true_missing"],
-            w[:edge_match]["near_ef_spurious"], w[:edge_match]["near_ef_missing"], length(sel.rejected))
-    if !dry_run && !w[:is_base]
+            w[:edge_match]["near_ef_spurious"], w[:edge_match]["near_ef_missing"], length(res.sel.rejected))
+    if export_hr && !w[:is_base]
         a = Float64(w[:alpha])
         export_corrected_hr(m, D_items, out_dir; keep_frac=Float64(w[:keep_frac]), rank_mode=:proj,
                             win=win, alphas=(a, a, a), copy_meta=true,
-                            updated_edge_match=w[:edge_match], selection_summary=sel_summary)
-    elseif !dry_run && w[:is_base]
-        println("winner is raw base model; skipping corrected wannier90_hr.dat export (delivering base model directly)")
+                            updated_edge_match=w[:edge_match], selection_summary=res.summary)
+    elseif !w[:is_base]
+        println("winner selected in memory via factored operator; skipping wannier90_hr.dat export (pass --export-hr to export)")
+    else
+        println("winner is raw base model; skipping corrected wannier90_hr.dat export")
     end
 else
     error("Unknown subcommand: $cmd")

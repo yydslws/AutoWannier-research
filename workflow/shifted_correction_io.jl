@@ -1,4 +1,4 @@
-# IO, model loading, and Hermitianized wannier90_hr.dat export for ShiftedCorrection.
+# IO, in-memory model construction, and Hermitianized wannier90_hr.dat export for ShiftedCorrection.
 
 struct BaseWannierModel
     model_dir::String
@@ -49,6 +49,50 @@ function infer_mesh_sizes(kb::AbstractVector{<:AbstractVector{<:Real}})
         isempty(vals) ? 1 : round(Int, 1.0 / minimum(vals))
     end
     return Ls
+end
+
+"""Task 64: construct `BaseWannierModel` directly in memory from `(U, E, ks, mesh, Rs, degs)`
+without reading `w_ao_reconstruction_manifest.json` or `H_k_wann.h5` from disk.
+Computes `Hb[:, :, ik] = U[:, :, ik]† * Diagonal(E[ik]) * U[:, :, ik]` matching `workflow/fewband.jl`."""
+function build_base_model_in_memory(
+    U::AbstractArray{<:Number,3},
+    E::AbstractVector{<:AbstractVector{<:Real}},
+    ks,
+    mesh::AbstractVector{<:Integer},
+    n_ao::Int,
+    Rs::AbstractVector{NTuple{3,Int}},
+    degs::AbstractVector{<:Real};
+    model_dir::AbstractString="",
+)
+    nb, nw, nk = size(U)
+    length(E) == nk || throw(ArgumentError("E length $(length(E)) != nk=$nk"))
+    kb = if ks isa AbstractMatrix
+        [Float64[ks[1, b], ks[2, b], ks[3, b]] for b in 1:nk]
+    else
+        [Float64.(k) for k in ks]
+    end
+    Hb = Array{ComplexF64,3}(undef, nw, nw, nk)
+    for ik in 1:nk
+        Uk = Matrix{ComplexF64}(@view(U[:, :, ik]))
+        Hb[:, :, ik] .= Uk' * Diagonal(Float64.(E[ik])) * Uk
+    end
+    Ls = (Int(mesh[1]), Int(mesh[2]), Int(mesh[3]))
+    man = Dict{String,Any}("source" => "in_memory", "n_ao" => n_ao)
+    return BaseWannierModel(String(model_dir), nw, nb, nk, n_ao, kb, Ls,
+                            NTuple{3,Int}[r for r in Rs], Float64.(degs), Hb, man)
+end
+
+"""Task 64: construct AO-basis Wannier gauge `W[:, :, ik] = C[ik] * U[:, :, ik]` on demand in memory.
+Call ONLY for a base model that actually triggers probing / shifted correction."""
+function build_W_in_memory(U::AbstractArray{<:Number,3}, C::AbstractVector)
+    nb, nw, nk = size(U)
+    length(C) == nk || throw(ArgumentError("C length $(length(C)) != nk=$nk"))
+    n_ao = size(C[1], 1)
+    W = Array{ComplexF64,3}(undef, n_ao, nw, nk)
+    for ik in 1:nk
+        mul!(@view(W[:, :, ik]), C[ik], @view(U[:, :, ik]))
+    end
+    return W
 end
 
 """Load a base Wannier model (without reconstructing the AO-basis wavefunctions `W`)."""
@@ -111,7 +155,7 @@ function load_d_file(path::AbstractString)
     end
 end
 
-"""Rebuild `H_W(R)` from `H_k_wann.h5` and verify orientation against the original `wannier90_hr.dat`."""
+"""Rebuild `H_W(R)` from `m.Hb` and optionally verify orientation against `wannier90_hr.dat`."""
 function rebuild_base_hr(m::BaseWannierModel; verify_path::Union{Nothing,AbstractString}=nothing)
     acc = Dict{NTuple{3,Int},Matrix{ComplexF64}}()
     H0 = Dict{NTuple{3,Int},Matrix{ComplexF64}}()
@@ -146,8 +190,7 @@ function rebuild_base_hr(m::BaseWannierModel; verify_path::Union{Nothing,Abstrac
                 r = (parse(Int, p[1]), parse(Int, p[2]), parse(Int, p[3]))
                 mm, nn = parse(Int, p[4]), parse(Int, p[5])
                 v = parse(Float64, p[6]) + im * parse(Float64, p[7])
-                d = abs(v - H0[r][mm, nn])
-                max_diff = max(max_diff, d)
+                max_diff = max(max_diff, abs(v - H0[r][mm, nn]))
             end
         end
         max_diff < 1e-5 || error("Base H_W(R) orientation check failed: max_diff=$max_diff")
@@ -157,9 +200,7 @@ end
 
 """Check real-space Hermiticity `max|H(R) - H(-R)†|` and missing `-R` count."""
 function check_hr_hermiticity(Hmap::AbstractDict{NTuple{3,Int},Matrix{ComplexF64}})
-    missing_neg = 0
-    max_err = 0.0
-    worst_r = (0, 0, 0)
+    missing_neg = 0; max_err = 0.0; worst_r = (0, 0, 0)
     for (r, M) in Hmap
         nr = (-r[1], -r[2], -r[3])
         if !haskey(Hmap, nr)
@@ -169,8 +210,7 @@ function check_hr_hermiticity(Hmap::AbstractDict{NTuple{3,Int},Matrix{ComplexF64
             e = maximum(abs, M .- Hmap[nr]')
         end
         if e > max_err
-            max_err = e
-            worst_r = r
+            max_err = e; worst_r = r
         end
     end
     return (; nR=length(Hmap), missing_neg, max_err, worst_r)
@@ -191,14 +231,14 @@ function export_corrected_hr(
 )
     t0 = time()
     mkpath(out_dir)
-    base_hr = rebuild_base_hr(m; verify_path=joinpath(m.model_dir, "wannier90_hr.dat"))
+    vpath = isempty(m.model_dir) ? nothing : joinpath(m.model_dir, "wannier90_hr.dat")
+    base_hr = rebuild_base_hr(m; verify_path=vpath)
     scaled_items = [(; axis=d.axis, L=d.L, nw=d.nw,
                      Dmap=Dict(r => alphas[d.axis] .* M for (r, M) in d.Dmap))
                     for d in D_items if alphas[d.axis] != 0.0]
     corr_map, n_kept, n_total = isempty(scaled_items) ?
         (Dict{NTuple{3,Int},Matrix{ComplexF64}}(), 0, 0) :
         build_paired_correction(scaled_items; keep_frac=keep_frac, rank_mode=rank_mode, base_Hb=m.Hb, win=win)
-    # Check exact zero correction on the original construction mesh
     max_grid_err = 0.0
     corr_keys = collect(keys(corr_map))
     for k in m.kb
@@ -247,12 +287,11 @@ function export_corrected_hr(
             write(io, take!(buf))
         end
     end
-    if copy_meta
+    if copy_meta && !isempty(m.model_dir)
         for fn in ("scdm_config.json", "wannier90_centres.xyz")
             src = joinpath(m.model_dir, fn)
-            isfile(src) && cp(src, joinpath(out_dir, fn); force=true)
+            isfile(src) && src != joinpath(out_dir, fn) && cp(src, joinpath(out_dir, fn); force=true)
         end
-        # Task 61: preserve original report/metrics separately; write updated scores when provided
         for (src_fn, base_fn) in (("report.json", "base_report.json"), ("metrics.json", "base_metrics.json"))
             src = joinpath(m.model_dir, src_fn)
             isfile(src) || continue
@@ -260,19 +299,13 @@ function export_corrected_hr(
             doc = JSON.parsefile(src)
             if !isnothing(updated_edge_match)
                 doc["edge_match"] = deepcopy(updated_edge_match)
-                if haskey(updated_edge_match, "rms_meV")
-                    doc["target_rms_meV"] = updated_edge_match["rms_meV"]
-                end
-                if haskey(updated_edge_match, "max_meV")
-                    doc["target_max_meV"] = updated_edge_match["max_meV"]
-                end
+                haskey(updated_edge_match, "rms_meV") && (doc["target_rms_meV"] = updated_edge_match["rms_meV"])
+                haskey(updated_edge_match, "max_meV") && (doc["target_max_meV"] = updated_edge_match["max_meV"])
             end
             doc["shifted_correction"] = Dict{String,Any}(
-                "applied" => !isempty(scaled_items),
-                "alphas" => collect(alphas),
-                "keep_frac" => keep_frac,
-                "exported_nR" => length(keys_s),
-                "selection_summary" => selection_summary,
+                "applied" => !isempty(scaled_items), "alphas" => collect(alphas),
+                "keep_frac" => keep_frac, "exported_nR" => length(keys_s),
+                "exported_hr" => true, "selection_summary" => selection_summary,
             )
             open(joinpath(out_dir, src_fn), "w") do io
                 JSON.print(io, doc, 2)
@@ -282,20 +315,12 @@ function export_corrected_hr(
     t_exp = time() - t0
     sz_mb = filesize(out_hr) / (1024.0^2)
     meta = Dict{String,Any}(
-        "model_dir" => m.model_dir,
-        "out_hr" => out_hr,
-        "nw" => m.nw,
-        "base_nR" => length(m.Rs),
-        "exported_nR" => length(keys_s),
-        "pairs_kept" => n_kept,
-        "pairs_total" => n_total,
-        "keep_frac" => keep_frac,
-        "rank_mode" => String(rank_mode),
-        "axes" => [d.axis for d in D_items],
-        "max_grid_zero_err" => max_grid_err,
-        "max_r_herm_err" => hchk.max_err,
-        "missing_neg_R" => hchk.missing_neg,
-        "hr_size_mb" => round(sz_mb; digits=2),
+        "model_dir" => m.model_dir, "out_hr" => out_hr, "nw" => m.nw,
+        "base_nR" => length(m.Rs), "exported_nR" => length(keys_s),
+        "pairs_kept" => n_kept, "pairs_total" => n_total, "keep_frac" => keep_frac,
+        "rank_mode" => String(rank_mode), "axes" => [d.axis for d in D_items],
+        "max_grid_zero_err" => max_grid_err, "max_r_herm_err" => hchk.max_err,
+        "missing_neg_R" => hchk.missing_neg, "hr_size_mb" => round(sz_mb; digits=2),
         "export_seconds" => round(t_exp; digits=2),
     )
     open(joinpath(out_dir, "shifted_correction_meta.json"), "w") do io
@@ -306,3 +331,66 @@ function export_corrected_hr(
     return meta
 end
 
+"""Task 62/68: probe `n_pairs` (k_s, -k_s) pairs on a shifted axis to verify TRS conjugation
+`Delta(-k_s) ≈ conj(Delta(k_s))`. Returns computed `deltas` dict so `compute_shift_axis` reuses them."""
+function check_trs_compatibility(
+    m::BaseWannierModel,
+    W::Array{ComplexF64,3},
+    d_solver,
+    bloch_sparse_fn,
+    axis::Int;
+    n_pairs::Int=3,
+    rel_tol::Float64=0.05,
+)
+    L = m.mesh_L[axis]
+    delta = zeros(Float64, 3); delta[axis] = 1.0 / (2.0 * L)
+    ks = [m.kb[b] .+ delta for b in 1:m.nk]
+    kkey(kv) = ntuple(i -> mod(round(Int, kv[i] * 2 * m.mesh_L[i]), 2 * m.mesh_L[i]), 3)
+    k2i = Dict{NTuple{3,Int},Int}(kkey(ks[b]) => b for b in 1:m.nk)
+    pairs = Tuple{Int,Int}[]
+    for b in 1:m.nk
+        j = get(k2i, kkey(-ks[b]), 0)
+        j > b && push!(pairs, (b, j))
+        length(pairs) >= n_pairs && break
+    end
+    rels = Float64[]
+    deltas = Dict{Int,Matrix{ComplexF64}}()
+    for (i, j) in pairs
+        Di, _, _ = _eval_delta_at_k(ks[i], m, W, d_solver, bloch_sparse_fn)
+        Dj, _, _ = _eval_delta_at_k(ks[j], m, W, d_solver, bloch_sparse_fn)
+        deltas[i] = Di; deltas[j] = Dj
+        push!(rels, norm(Dj .- conj.(Di)) / max(1e-12, norm(Di)))
+    end
+    max_rel = isempty(rels) ? Inf : maximum(rels)
+    return (; compatible=(max_rel <= rel_tol), max_rel_diff=max_rel, pair_diffs=rels, deltas=deltas)
+end
+
+"""Write `bands_overlay.csv` + `bands_overlay_ticks.json` directly from the factored operator."""
+function write_shifted_kpath_band_overlay!(out::AbstractString, op::NamedTuple,
+                                           alphas::NTuple{3,Float64}, beta::Float64,
+                                           kpath_meta, ref_full, ef::Float64, win)
+    kpts = kpath_meta.kpoints; sdist = kpath_meta.s_dist
+    n_ao_b = isempty(ref_full) ? 0 : minimum(length, ref_full)
+    nw = op.nw
+    evs = eval_corrected_kpoints(op, kpts; alphas=alphas, beta=beta)
+    open(joinpath(out, "bands_overlay.csv"), "w") do io
+        println(io, join(vcat(["k_idx", "s_dist", "kx", "ky", "kz"],
+                              ["ao_b$(b)" for b in 0:(n_ao_b - 1)],
+                              ["wann_b$(b)" for b in 0:(nw - 1)]), ","))
+        for i in eachindex(kpts)
+            k = kpts[i]; ew = evs[i]; ea = ref_full[i]
+            println(io, join(vcat([string(i - 1), string(round(sdist[i]; digits=6)),
+                                   string(round(k[1]; digits=6)), string(round(k[2]; digits=6)), string(round(k[3]; digits=6))],
+                                  [string(round(ea[b]; digits=6)) for b in 1:n_ao_b],
+                                  [string(round(ew[b]; digits=6)) for b in 1:nw]), ","))
+        end
+    end
+    meta = Dict{String,Any}(
+        "path_name" => kpath_meta.path_name, "tick_labels" => kpath_meta.tick_labels,
+        "tick_positions" => kpath_meta.tick_positions, "fermi_energy_eV" => ef,
+        "target_window_eV" => isnothing(win) ? nothing : [win[1], win[2]],
+        "n_kpts" => length(kpts), "n_ao_bands" => n_ao_b, "n_wann_bands" => nw,
+        "operator_mode" => "shifted_factored_in_memory",
+    )
+    open(io -> JSON.print(io, meta, 2), joinpath(out, "bands_overlay_ticks.json"), "w")
+end
