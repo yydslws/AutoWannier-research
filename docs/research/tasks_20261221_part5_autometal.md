@@ -132,7 +132,7 @@ NW240（4³、NB281）的离网真漏带共 7 个，其中两个在费米附近�
 
 ## 复现
 
-- 代码：`workflow/nw_feasible.jl`（新）、`workflow/diagnose_metal.jl`、`workflow/diagnostic_router.jl`、`workflow/edge_match.jl`；`workflow/fewband.jl` 与 `jobs/job_scdm_entanglement.jl` 的改动见同目录下的 `tasks_20261221_part5_fewband.patch`、`tasks_20261221_part5_job_scdm.patch`。测试：`tests/test_nw_feasible.jl`、`tests/test_edge_match.jl`。
+- 代码：`workflow/nw_feasible.jl`（新）、`workflow/diagnose_metal.jl`、`workflow/diagnostic_router.jl`、`workflow/edge_match.jl`；`workflow/fewband.jl` 与 `jobs/job_scdm_entanglement.jl`（超过 20 KB，经批准按例外提交）。测试：`tests/test_nw_feasible.jl`、`tests/test_edge_match.jl`。
 - 作业与诊断脚本（运行目录，含写死的路径）：`runs/tools/batch19–22.py`（作业），`t43_dirs.py`（选方向、生成追踪点）、`t43_dn.py`（累计态数差）、`t43_hrR.py` + `t43_project.jl`（子空间投影）、`t43_summary.py`（投影汇总）、`plot_t43_local.py`（物理图）、`t45_timing.py`（墙钟拆分）。
 - 结果：`runs/t45_auto/`、`runs/t45_table/`（统一口径表的 JSON）、`runs/t43_cu6/`（追踪点、投影、5³ 对照）、`runs/t44_warm/`、`runs/t42_mesh/`。
 - 新配置项：`kmesh_refine_allowed`（命令行网格只作起点）、`num_band_start`（起始 NB，不禁止扩 NB）、`nw_feasible`、`metal_nb_probe`（默认开启，可关闭）、`metal_max_mesh_refines`（默认 1）。
