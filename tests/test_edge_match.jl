@@ -56,8 +56,24 @@ using .DiagnosticRouter
     @test act(M(ms=10, near=3); action_stall_counts=Dict("escalate_nw" => 2)) == "refine_anisotropic_kmesh"
     @test act(M(ms=10, near=3); nw_saturated=true, next_mesh=nothing) == "expand_num_band"
     @test act(M(sp=50)) == "switch_disentanglement_or_smooth_freeze"
+    @test act(M(ms=2, sp=1, deep=1); nw_saturated=true, next_mesh=nothing) == "stop_report_boundary"   # task 50
+    @test act(M(ms=2, sp=1, near=1); nw_saturated=true, next_mesh=nothing) != "stop_report_boundary"   # not clean near E_F
     @test act(M(rms=12.0)) == "switch_disentanglement_or_smooth_freeze"
     @test act(M(nw=30)) == "escalate_nw"                                       # below the NW floor
+    # task 46: refined mesh -- one step down first, then one step up only if it is warranted
+    S(; dt=false, dh=false, ut=false, uh=false, sg=false) = (down_tried=dt, down_helped=dh, up_tried=ut, up_helped=uh, sp_grew=sg)
+    rf = (metal_on_refined=true, next_mesh=nothing)
+    @test act(M(ms=3, deep=2); rf..., metal_search=S()) == "descend_nw"
+    @test act(M(ms=0, sp=1, deep=1); rf..., metal_search=S()) == "descend_nw"      # deep spurious state
+    @test act(M(ms=4); rf..., metal_search=S(sg=true)) == "descend_nw"             # last step up added spurious
+    @test act(M(ms=4, near=2); rf..., metal_search=S(sg=true)) == "descend_nw"     # near-E_F missing: down first too
+    @test act(M(ms=5, near=3); rf..., metal_search=S()) == "descend_nw"
+    @test act(M(ms=2); rf..., metal_search=S()) == "stop_report_boundary"           # only edge states: residue listed
+    @test act(M(ms=3); rf..., metal_search=S(dt=true, uh=true)) == "escalate_nw"
+    @test act(M(ms=3); rf..., metal_search=S(dt=true, uh=true, ut=true)) == "stop_report_boundary"
+    @test act(M(ms=3); rf..., metal_search=S(dt=true, dh=true, uh=true)) == "stop_report_boundary"
+    @test act(M(ms=3, deep=2); rf..., metal_search=S(), action_stall_counts=Dict("descend_nw" => 2),
+              exhausted_actions=Set(["descend_nw"])) != "descend_nw"
 end
 
 @testset "general internal points" begin

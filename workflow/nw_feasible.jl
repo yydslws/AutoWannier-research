@@ -15,7 +15,7 @@ module NWFeasible
 
 export frozen_sets, global_offsets, feasible_range, start_range, admissible,
        metal_initial_candidates, metal_escalation, nb_for_target, nb_from_probe, mesh_point_cap,
-       range_for_data, nw_step_weak, probe_nb_estimate, cached_offsets, store_offsets!
+       range_for_data, nw_step_weak, probe_nb_estimate, cached_offsets, store_offsets!, offset_from_center
 
 _ceil_q(x, q) = q * cld(Int(ceil(x)), q)
 _floor_q(x, q) = q * fld(Int(floor(x)), q)
@@ -29,6 +29,24 @@ const OFFSETS_LOCK = ReentrantLock()   # candidates of dense cells are built on 
 cached_offsets(E, ef) = lock(() -> get(OFFSETS, _offkey(E, ef), nothing), OFFSETS_LOCK)
 store_offsets!(E, ef, offs) = lock(() -> (OFFSETS[_offkey(E, ef)] = Vector{Int}(offs); offs), OFFSETS_LOCK)
 
+const _CENTER_EPS = 1e-6   # same guard as WindowBracket._PIVOT_GAP_EPS
+
+"""
+    offset_from_center(ek, c, n_c) -> Int or nothing
+
+Task 49. `n_c` = number of states below the AO solve centre `c` (the FP64 solve stores it in the eigen
+cache for free). The solved spectrum `ek` holds the bands nearest `c` and is complete over its span, so
+the offset of local band 1 is `n_c - #(ek < c)` whatever pivot a fresh count would use. Valid only when
+`c` lies strictly inside the span and away from every level; `nothing` otherwise (or when `n_c` is missing).
+"""
+function offset_from_center(ek, c::Real, n_c)
+    (isnothing(n_c) || isempty(ek)) && return nothing
+    cf = Float64(c)
+    lo, hi = Float64(minimum(ek)), Float64(maximum(ek))
+    (lo + _CENTER_EPS < cf < hi - _CENTER_EPS && minimum(x -> abs(Float64(x) - cf), ek) > _CENTER_EPS) || return nothing
+    return Int(n_c) - count(<(cf), ek)
+end
+
 """Frozen set per k: local indices of `E[k]` inside the closed energy interval [lo, hi]."""
 frozen_sets(E, lo::Real, hi::Real) = [findall(x -> lo <= x <= hi, e) for e in E]
 
@@ -39,10 +57,21 @@ Global index offset of local band 1 at every k: `inertia_fn(kvec, pivot, ik)` re
 states below `pivot = pivot_fn(E[k], ef)` (Sylvester inertia, normally served from the eigen cache).
 Same rule as the per-candidate code in fewband.jl `construct`. Throws if any inertia is unavailable.
 """
-function global_offsets(inertia_fn::Function, E, ks::AbstractMatrix, ef::Real; pivot_fn::Function)
+function global_offsets(inertia_fn::Function, E, ks::AbstractMatrix, ef::Real; pivot_fn::Function,
+                        center_fn=nothing, stats=nothing)
     offs = Vector{Int}(undef, length(E))
     for ik in eachindex(E)
         ek = E[ik]
+        if !isnothing(center_fn)   # task 49: a stored count at the solve centre needs no new factorisation
+            cc = center_fn(ks[:, ik], ik)
+            o = isnothing(cc) ? nothing : offset_from_center(ek, cc[1], cc[2])
+            if !isnothing(o)
+                offs[ik] = o
+                isnothing(stats) || (stats["center"] = get(stats, "center", 0) + 1)
+                continue
+            end
+        end
+        isnothing(stats) || (stats["pivot"] = get(stats, "pivot", 0) + 1)
         piv = pivot_fn(ek, ef)
         p = isnothing(piv) ? Float64(ef) : Float64(piv)
         offs[ik] = Int(inertia_fn(ks[:, ik], p, ik)) - count(<(p), ek)
@@ -202,14 +231,17 @@ end
 Feasible range of one prepared AO data set, computed once and memoised on the data object (and NB).
 `inertia_fn(kvec, pivot, ik)` must return the cached Sylvester count used by the Split pools.
 """
-function range_for_data(memo::AbstractDict, data, win, ef; active::Bool, pivot_fn::Function, inertia_fn::Function)
+function range_for_data(memo::AbstractDict, data, win, ef; active::Bool, pivot_fn::Function, inertia_fn::Function,
+                        center_fn=nothing)
     (active && !isnothing(win)) || return nothing
     key = (objectid(data), length(data.E[1]))
     haskey(memo, key) && return memo[key]
     t0 = time()
+    st = Dict{String,Int}()
     r = try
         offs = cached_offsets(data.E, ef)    # not `something(a, b)`: that evaluates b (the inertias) eagerly
-        isnothing(offs) && (offs = store_offsets!(data.E, ef, global_offsets(inertia_fn, data.E, data.ks, ef; pivot_fn=pivot_fn)))
+        isnothing(offs) && (offs = store_offsets!(data.E, ef, global_offsets(inertia_fn, data.E, data.ks, ef; pivot_fn=pivot_fn,
+                                                                                center_fn=center_fn, stats=st)))
         feasible_range(data.E, frozen_sets(data.E, win[1], win[2]), offs)
     catch err
         @info "NWFeasible range unavailable: $(first(sprint(showerror, err), 160))"
@@ -217,7 +249,8 @@ function range_for_data(memo::AbstractDict, data, win, ef; active::Bool, pivot_f
     end
     if !isnothing(r)
         @info "NWFeasible range (nb=$(length(data.E[1])), $(round(time() - t0; digits=1)) s): NW in [$(r.nw_lo)..$(r.nw_hi)], " *
-              "A=$(r.A) B=$(r.B) C=$(r.C) D=$(r.D) ok=$(r.ok) lo_short=$(length(r.lo_short)) hi_short=$(length(r.hi_short))"
+              "A=$(r.A) B=$(r.B) C=$(r.C) D=$(r.D) ok=$(r.ok) lo_short=$(length(r.lo_short)) hi_short=$(length(r.hi_short)) " *
+              "offsets: centre=$(get(st, "center", 0)) pivot=$(get(st, "pivot", 0))"
     end
     memo[key] = r
     return r

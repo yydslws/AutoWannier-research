@@ -122,3 +122,25 @@ end
     E2 = deepcopy(E); E2[3][5] += 1e-9
     @test isnothing(cached_offsets(E2, 1.38))                   # any change of the spectrum invalidates
 end
+
+@testset "offset from the solve-centre count (task 49)" begin
+    full = sort(rand(MersenneTwister(5), 400) .* 4.0)          # complete spectrum of one k
+    ek = full[101:180]                                            # bands nearest the solve centre
+    c = 0.5 * (ek[40] + ek[41])
+    n_c = count(<(c), full)
+    @test offset_from_center(ek, c, n_c) == 100
+    piv = 0.5 * (ek[60] + ek[61])                                 # a fresh count at another pivot agrees
+    @test count(<(piv), full) - count(<(piv), ek) == offset_from_center(ek, c, n_c)
+    @test isnothing(offset_from_center(ek, c, nothing))           # nothing stored
+    @test isnothing(offset_from_center(ek, ek[1] - 0.01, 100))    # centre outside the solved span
+    @test isnothing(offset_from_center(ek, ek[30] + 1e-9, 129))   # centre on a level: count ambiguous
+    # mixed: centre stored at some k only, pivot path for the rest; same offsets, fewer fresh counts
+    E, offs = synth(seed=21)
+    ks = zeros(3, length(E)); calls = Ref(0)
+    inert = (kv, piv, ik) -> (calls[] += 1; offs[ik] + count(<(piv), E[ik]))
+    st = Dict{String,Int}()
+    ctr = (kv, ik) -> isodd(ik) ? (1.38, offs[ik] + count(<(1.38), E[ik])) : nothing
+    o = global_offsets(inert, E, ks, 1.38; pivot_fn=(e, ef) -> ef, center_fn=ctr, stats=st)
+    @test o == offs
+    @test calls[] == st["pivot"] == count(iseven, eachindex(E)) && st["center"] == count(isodd, eachindex(E))
+end

@@ -143,7 +143,10 @@ function choose_metal(results, tol::Real)
     nw(r) = Int(get(r, "num_wann", 0))
     clean = [r for r in ok if metal_passed(r, tol)]
     isempty(clean) || return argmin(r -> (nw(r), _e(r)["rms_meV"]), clean)
-    dkey(r) = (_e(r)["near_ef_missing"] + _e(r)["near_ef_spurious"], _e(r)["true_missing"] + _e(r)["true_spurious"])
+    # task 47: near-E_F, then deep-window, then all window defects (spurious and missing alike)
+    dkey(r) = (_e(r)["near_ef_missing"] + _e(r)["near_ef_spurious"],
+               get(_e(r), "deep_missing", 0) + get(_e(r), "deep_spurious", 0),
+               _e(r)["true_missing"] + _e(r)["true_spurious"])
     best = minimum(dkey, ok)
     tied = [r for r in ok if dkey(r) == best]
     within = [r for r in tied if _e(r)["rms_meV"] <= tol]

@@ -7,9 +7,13 @@ complete & within tol -> stop; near-E_F clean, within tol and <= 2 window defect
 residue listed (task 44); otherwise near-E_F clean -> one NW-only step; a weak NW step -> mesh (task 42); true missing -> NW, then k-mesh if NW stalls, NB only while near-E_F defects remain
 and NW is saturated; true spurious only -> change disentanglement; clean counts but RMS > tol ->
 polish, then strategy switch.
+Task 46, on a refined mesh (`search` = MetalSearch.search_state): any defect beyond one or two edge states
+first tries one NW step DOWN; after that, one step up only if missing states remain, going down did not
+help and the last step up did; otherwise the best candidate is returned with its residue.
 """
 function _diagnose_metal(best_res, em; tol, nf, n_span, nw_saturated, next_mesh, can_expand_nb,
-                         converged_opt, avail, stall, max_edge, stalls_dict, nw_step_weak::Bool=false)
+                         converged_opt, avail, stall, max_edge, stalls_dict, nw_step_weak::Bool=false,
+                         on_refined::Bool=false, search=nothing)
     rms = Float64(em["rms_meV"]); ms = Int(em["true_missing"]); gh = Int(em["true_spurious"])
     near = Int(em["near_ef_missing"]) + Int(em["near_ef_spurious"])
     deep = Int(get(em, "deep_missing", 0)) + Int(get(em, "deep_spurious", 0))   # defects away from both window edges
@@ -22,6 +26,15 @@ function _diagnose_metal(best_res, em; tol, nf, n_span, nw_saturated, next_mesh,
     elseif gh == 0 && near == 0 && rms <= tol && ms <= 2 && deep == 0
         # task 44: within tol, nothing near E_F, one or two window-EDGE states left -> return it, list residue
         ("metal_near_ef_clean_residual_listed", "stop_report_boundary", "stop")
+    elseif on_refined && !isnothing(search) && !search.down_tried && ms + gh > 0 && avail("descend_nw")
+        # task 46: on the denser mesh the first move is one NW step DOWN (interpolation no longer needs the
+        # extra dimensions; Al5 5x5x5: 296 -> 264 removed the near-E_F defects)
+        ("metal_refined_try_lower_nw", "descend_nw", "descend_nw")
+    elseif on_refined && !isnothing(search) && search.down_tried && ms > 0 && !search.down_helped &&
+           search.up_helped && !search.up_tried && !nw_saturated && avail("escalate_nw")
+        ("metal_refined_one_step_up", "escalate_nw", "escalate_nw")
+    elseif on_refined && !isnothing(search) && search.down_tried
+        ("metal_refined_search_done", "stop_report_boundary", "stop")
     elseif gh == 0 && near == 0 && rms <= tol && deep > 0 && !isnothing(next_mesh) && avail("refine_kmesh")
         # task 42: missing states deep inside the window are not edge spill-over -> one denser mesh first
         ("metal_deep_window_missing_try_mesh", "refine_anisotropic_kmesh", "refine_kmesh")
@@ -39,6 +52,11 @@ function _diagnose_metal(best_res, em; tol, nf, n_span, nw_saturated, next_mesh,
         ("metal_true_missing_nw_stalled", "refine_anisotropic_kmesh", "refine_kmesh")
     elseif ms > 0 && nw_saturated && near > 0 && can_expand_nb && avail("expand_num_band")
         ("metal_true_missing_nw_saturated", "expand_num_band", "expand_num_band")
+    elseif near == 0 && rms <= tol && (nw_tried || nw_saturated || !avail("escalate_nw")) &&
+           (isnothing(next_mesh) || !avail("refine_kmesh"))
+        # task 50: clean near E_F within tol, NW and mesh exhausted -> return it with the residue listed
+        # (switching the disentanglement did not help metals, task 38; the run still reports quality_failed)
+        ("metal_near_ef_clean_search_exhausted", "stop_report_boundary", "stop")
     elseif gh > 0 && avail("disentangle")
         ("metal_true_spurious", "switch_disentanglement_or_smooth_freeze", "disentangle")
     elseif rms > tol && !converged_opt && avail("polish_opt")

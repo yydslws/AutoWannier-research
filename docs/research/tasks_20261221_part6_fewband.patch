@@ -1,0 +1,226 @@
+diff --git a/workflow/fewband.jl b/workflow/fewband.jl
+index 5531026..c0f0e3d 100644
+--- a/workflow/fewband.jl
++++ b/workflow/fewband.jl
+@@ -13,6 +13,7 @@ include(joinpath(@__DIR__, "outer_buffer_policy.jl"))
+ include(joinpath(@__DIR__, "ao_window_budget.jl"))
+ include(joinpath(@__DIR__, "diagnostic_router.jl"))
+ include(joinpath(@__DIR__, "nw_feasible.jl"))   # tasks 40-42: feasible NW range, NB need, mesh cap
++include(joinpath(@__DIR__, "metal_search.jl"))  # tasks 46-47: one metal comparison; NW search on a refined mesh
+ include("fewband_lib.jl")
+ include(joinpath(@__DIR__, "fewband_score.jl"))
+ include(joinpath(@__DIR__, "fermi_level.jl"))
+@@ -1555,15 +1556,22 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
+                 target_local_ids=get(c, "target_local_ids", nothing),
+             )
+             if pre_reason != "isolated_constant_nf"
+-                cache_sp = get(c, "eigen_cache_dir", nothing)
++                cache_sp = get(c, "inertia_cache_dir", get(c, "eigen_cache_dir", nothing))
+                 trs_sp = !isspinful && job.is_real_hs(d.H, d.S)
+                 ram_lim_auto = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
+                 allow_fresh_inertia = (String(get(c, "solver_precision", "fp64")) == "fp64") && (PhysicalPredicates.estimate_lu_memory_gb(d.n, PhysicalPredicates.bloch_union_nnz(d.H, d.n)) <= 0.35 * ram_lim_auto)
+                 offs_memo = NWFeasible.cached_offsets(use_data.E, ef)   # task 44: once per AO data set
+                 offs = isnothing(offs_memo) ? Vector{Int}(undef, length(use_data.E)) : copy(offs_memo)
+                 ok_off = true
++                c_sp = Float64(get(c, "fermi_level", ef))   # task 49: AO solve centre of this data set
+                 isnothing(offs_memo) && for ik in eachindex(use_data.E)
+                     ek = use_data.E[ik]
++                    n_c = try job.cached_inertia(() -> error("miss"), cache_sp, use_data.ks[:, ik], c_sp; trs=trs_sp) catch; nothing end
++                    o_c = NWFeasible.offset_from_center(ek, c_sp, n_c)
++                    if !isnothing(o_c)
++                        offs[ik] = o_c
++                        continue
++                    end
+                     piv = WindowBracket.interior_inertia_pivot(ek, ef)
+                     piv_use = isnothing(piv) ? Float64(ef) : Float64(piv)
+                     k_vec = use_data.ks[:, ik]
+@@ -3554,6 +3562,10 @@ function build(pre_in, out, cli, report, state)
+         report["cache"] = isnothing(ephemeral_cache_dir) ? directory : nothing
+         report["intra_run_cache"] = !isnothing(ephemeral_cache_dir)
+         state[:external_cache_dir] = directory
++        # Task 49: inertia counts are cached in the resolved per-input directory. "eigen_cache_dir" is a
++        # cache ROOT for job.prepare and is unset when the root comes from AW_EIGEN_CACHE, so the offset
++        # paths read this key instead (it was nothing there: every run recomputed and never stored them).
++        cfg["inertia_cache_dir"] = directory
+         # Exact finite-b overlaps from the OpenMX PAOs when the run that produced the input is at hand.
+         # The midpoint approximation leaves M(k,b) far from unitary for high AO states (Fe: max singular
+         # value 2.6 at the 18 bands an spd model needs, CaO: 157 at +36 eV), which forces tight outer
+@@ -4066,10 +4078,15 @@ function build(pre_in, out, cli, report, state)
+         _nw_range_for(data_p, cfg_p) = NWFeasible.range_for_data(nw_range_memo, data_p, win, eff_ef;
+             active=is_3d_entangled_metal && Bool(get(opts, "nw_feasible", true)),
+             pivot_fn=WindowBracket.interior_inertia_pivot,
+-            inertia_fn=(kv, piv, ik) -> job.cached_inertia(get(cfg_p, "eigen_cache_dir", nothing), kv, piv; trs=nw_trs) do
++            inertia_fn=(kv, piv, ik) -> job.cached_inertia(get(cfg_p, "inertia_cache_dir", directory), kv, piv; trs=nw_trs) do
+                 nw_fresh_ok || error("no cached inertia at k=$(kv)")
+                 occupied_below(job.bloch_sparse(d.H, kv), data_p.S[ik], piv)
++            end,
++            center_fn=(kv, ik) -> begin   # task 49: stored count at the AO solve centre, no factorisation
++                c_ctr = Float64(get(cfg_p, "fermi_level", eff_ef))
++                (c_ctr, try job.cached_inertia(() -> error("miss"), get(cfg_p, "inertia_cache_dir", directory), kv, c_ctr; trs=nw_trs) catch; nothing end)
+             end)
++        metal_desc_screen = Ref(false)
+         if auto_esc && is_3d_entangled_metal && d.n > 512 && isempty(isolated_nws) && !isnothing(win)
+             rng0 = _nw_range_for(data, cfg)
+             if !isnothing(rng0) && rng0.ok
+@@ -4077,6 +4094,16 @@ function build(pre_in, out, cli, report, state)
+                 report["nw_feasible_initial"] = Dict{String,Any}("nb" => length(data.E[1]), "nw_lo" => rng0.nw_lo,
+                     "nw_hi" => rng0.nw_hi, "A" => rng0.A, "B" => rng0.B, "C" => rng0.C, "D" => rng0.D, "candidates" => candidates)
+                 @info "NWFeasible initial candidates $(candidates) (range [$(rng0.nw_lo)..$(rng0.nw_hi)] at nb=$(length(data.E[1])))"
++                if Bool(get(opts, "metal_screen_top_down", true))   # task 50
++                    candidates = MetalSearch.screen_order(candidates; lo=Int(rng0.nw_lo))
++                    metal_desc_screen[] = true
++                    report["nw_feasible_initial"]["screen_order"] = candidates
++                    @info "MetalSearch screen order $(candidates)"
++                end
++            end
++            if Bool(get(opts, "stop_after_nw_range", false))   # task 49 timing probe: AO load, offsets and range only
++                report["stopped_after"] = "nw_range"
++                return report
+             end
+         end
+         nb_cfg = cfg["num_band"]
+@@ -4531,10 +4558,22 @@ function build(pre_in, out, cli, report, state)
+                     _is_cont = !(something(get(metrics, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
+                     _ref_margin_ok = !startswith(phase_tag, "refined_kmesh") ||
+                                      Float64(something(get(metrics, "target_rms_meV", Inf), Inf)) <= 0.85 * Float64(params["tolerance_meV"])
+-                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont && _ref_margin_ok
++                    # task 47: metals stop on the user's tol with the edge-buffered counts (no 0.85 margin)
++                    _pass_now = haskey(metrics, "edge_match") ? FewbandLib.EdgeMatch.metal_passed(metrics, Float64(params["tolerance_meV"])) :
++                                (judge_quality(metrics, params)[1] == "passed" && _ref_margin_ok)
++                    # task 50: metal Split pools have near-zero cross-k singular values by construction; for them
++                    # the edge-buffered internal points decide and the continuity warning stays in the report
++                    _metal_c = haskey(metrics, "edge_match")
++                    if auto_esc && _pass_now && (_is_cont || _metal_c)
+                         passed_any = true
+                         par || break
+                     end
++                    # task 50: the metal screen runs top-down; a lower NW cannot add the states a larger one misses
++                    if _metal_c && !par && phase_tag == "default" && metal_desc_screen[] &&
++                       Int(metrics["edge_match"]["true_missing"]) > 0
++                        @info "MetalSearch screen: NW $(get(metrics, "num_wann", "?")) misses states, lower candidates skipped"
++                        break
++                    end
+                 catch err
+                     last_err = err
+                     err_msg = sprint(showerror, err)
+@@ -4625,10 +4664,22 @@ function build(pre_in, out, cli, report, state)
+                     _is_cont = !(something(get(metrics, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
+                     _ref_margin_ok = !startswith(phase_tag, "refined_kmesh") ||
+                                      Float64(something(get(metrics, "target_rms_meV", Inf), Inf)) <= 0.85 * Float64(params["tolerance_meV"])
+-                    if auto_esc && judge_quality(metrics, params)[1] == "passed" && _is_cont && _ref_margin_ok
++                    # task 47: metals stop on the user's tol with the edge-buffered counts (no 0.85 margin)
++                    _pass_now = haskey(metrics, "edge_match") ? FewbandLib.EdgeMatch.metal_passed(metrics, Float64(params["tolerance_meV"])) :
++                                (judge_quality(metrics, params)[1] == "passed" && _ref_margin_ok)
++                    # task 50: metal Split pools have near-zero cross-k singular values by construction; for them
++                    # the edge-buffered internal points decide and the continuity warning stays in the report
++                    _metal_c = haskey(metrics, "edge_match")
++                    if auto_esc && _pass_now && (_is_cont || _metal_c)
+                         passed_any = true
+                         par || break
+                     end
++                    # task 50: the metal screen runs top-down; a lower NW cannot add the states a larger one misses
++                    if _metal_c && !par && phase_tag == "default" && metal_desc_screen[] &&
++                       Int(metrics["edge_match"]["true_missing"]) > 0
++                        @info "MetalSearch screen: NW $(get(metrics, "num_wann", "?")) misses states, lower candidates skipped"
++                        break
++                    end
+                 catch err
+                     last_err = err
+                     err_msg = sprint(showerror, err)
+@@ -5373,16 +5424,22 @@ function build(pre_in, out, cli, report, state)
+         end
+ 
+         kmesh_refine_count = 0
++        refined_first_nw = Ref(0)        # task 46: first NW built on the refined mesh
++        refine_prev = Ref{Any}(nothing)  # (mesh, NB) the refinement started from
+         tested_meshes = Set{Tuple{Int,Int,Int}}([Tuple(Int.(mesh))])
+         function _step_kmesh_refine!(seed_idx::Int, next_mesh::Vector{Int})
+             n_res0 = length(results)
+             seed_ref = results[seed_idx]
+             best_nb_keep = cand_nb_keep[seed_idx]
+             metal_ref = haskey(seed_ref, "edge_match") && is_3d_entangled_metal
++            # task 46: carry the smallest old-mesh NW that is clean near E_F within tol, not the old winner
++            nw_seed_m = metal_ref ? something(MetalSearch.refine_seed_nw(results, cand_meshes[seed_idx], Float64(params["tolerance_meV"])),
++                                              Int(seed_ref["num_wann"])) : Int(seed_ref["num_wann"])
++            refine_prev[] = (copy(cand_meshes[seed_idx]), cand_nb_keep[seed_idx])
+             if metal_ref   # task 42: plan NB for the new mesh together with the NW (seed + one step)
+                 r_old = _nw_range_for(cand_datas[seed_idx], cand_cfgs[seed_idx])
+                 if !isnothing(r_old) && r_old.ok
+-                    nw_seed = Int(seed_ref["num_wann"])
++                    nw_seed = nw_seed_m
+                     s1_ref = NWFeasible.metal_escalation(Int[nw_seed], r_old).desired_nw
+                     best_nb_keep = clamp(8 * cld(s1_ref + (best_nb_keep - r_old.nw_hi) + 8, 8), nw_seed + 8, best_nb_keep)
+                     @info "NWFeasible mesh refine: NB planned $(cand_nb_keep[seed_idx]) -> $(best_nb_keep) for NW $(nw_seed) (+step $(s1_ref))"
+@@ -5417,7 +5474,13 @@ function build(pre_in, out, cli, report, state)
+             end
+             cfg_ref["num_band"] = length(data_ref.E[1])
+             _recompute_target_ids!(cfg_ref, data_ref)
+-            nw_ref = clamp(Int(seed_ref["num_wann"]), nf, cfg_ref["num_band"])
++            nw_ref = clamp(nw_seed_m, nf, cfg_ref["num_band"])
++            if metal_ref   # task 46: move the seed into the range of the NEW mesh's own data
++                r_new = _nw_range_for(data_ref, cfg_ref)
++                !isnothing(r_new) && r_new.ok && (nw_ref = clamp(nw_ref, r_new.nw_lo, r_new.nw_hi))
++                refined_first_nw[] = nw_ref
++                @info "MetalSearch refined-mesh seed NW $(nw_ref) (old winner $(seed_ref["num_wann"]))"
++            end
+             if get(cfg_ref, "init_method", "scdm") in ("pdwf", "pdwf_seed")
+                 n_below_ref = isnothing(win) ? nf : maximum(e -> count(<=(win[2]), e), data_ref.E)
+                 has_below_ref = !isnothing(win) && (minimum(first.(data_ref.E)) < win[1] - 0.5)
+@@ -5492,6 +5555,7 @@ function build(pre_in, out, cli, report, state)
+         did_smv_joint = false
+         did_smooth_freeze = false
+         did_multicut = false
++        did_descend = false
+         did_tail_ao = false
+         did_polish = false
+         nb_expand_count = 0
+@@ -5569,7 +5633,12 @@ function build(pre_in, out, cli, report, state)
+                     prev_rms=prev_best_rms, prev_missing=prev_best_ms, prev_ghosts=prev_best_gh,
+                     action_stall_counts=action_stall_counts, exhausted_actions=exhausted_actions,
+                     coarse_mesh=any(i -> p_axes_ref[i] && diag_mesh[i] <= 3, 1:3),
+-                    metal_nw_step_weak=NWFeasible.nw_step_weak(results, cur_mesh, nb_cur_loop),
++                    metal_nw_step_weak=MetalSearch.nw_step_weak(results, cur_mesh, nb_cur_loop),
++                    metal_on_refined=(kmesh_refine_count > 0 && refined_first_nw[] > 0 && diag_mesh == cur_mesh),
++                    metal_search=(kmesh_refine_count > 0 && refined_first_nw[] > 0) ?
++                        MetalSearch.search_state(results, cur_mesh, nb_cur_loop, tol_loop; first_nw=refined_first_nw[],
++                            prev_mesh=isnothing(refine_prev[]) ? nothing : refine_prev[][1],
++                            prev_nb=isnothing(refine_prev[]) ? nothing : refine_prev[][2]) : nothing,
+                 )
+                 act = String(diag["recommended_action"])
+                 fam = String(get(diag, "action_family", "stop"))
+@@ -5638,6 +5707,19 @@ function build(pre_in, out, cli, report, state)
+                             action_stall_counts["escalate_nw"] = 0
+                         end
+                         ran_action = length(results) > n_res_before
++                    elseif act == "descend_nw"   # task 46: one NW step down on the refined mesh, full budget
++                        nw_dn = (isnothing(diag_res) || isnothing(rng_cur) || !rng_cur.ok) ? nothing :
++                            MetalSearch.descend_nw(Int(diag_res["num_wann"]), Int(rng_cur.nw_lo))
++                        did_descend = true
++                        push!(exhausted_actions, "descend_nw")
++                        isnothing(nw_dn) && continue
++                        cfg_dn = _restore_full_budget!(deepcopy(cand_cfgs[diag_idx]), opts)
++                        push!(phases_run, "refined_descend")
++                        @info "MetalSearch NW step down $(diag_res["num_wann"]) -> $(nw_dn) on $(cur_mesh)"
++                        passed = _run_phase!("refined_descend", cfg_dn, cur_data, Int[nw_dn], cur_mesh, points, ref;
++                                             auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source,
++                                             contracted=cur_contract)
++                        ran_action = length(results) > n_res_before
+                     elseif act in ("escalate_nw", "expand_nw_and_outer_nb")
+                         ran_action = _step_nw_escalate!(esc_probe, can_exp_nb_cur)
+                         if !ran_action
+@@ -5724,8 +5806,13 @@ function build(pre_in, out, cli, report, state)
+                 rms_s1 = isnothing(step_best) ? Inf : Float64(something(get(step_best, "target_rms_meV", Inf), Inf))
+                 ms_s1 = _metric_missing(step_best)
+                 gh_s1 = _metric_ghosts(step_best)
+-                improved = DiagnosticRouter.action_made_progress(rms_g0, ms_g0, gh_g0, rms_g1, ms_g1, gh_g1, tol_loop) ||
+-                           (ran_action && DiagnosticRouter.action_made_progress(rms_d0, ms_d0, gh_d0, rms_s1, ms_s1, gh_s1, tol_loop))
++                improved = if haskey(something(diag_res, Dict()), "edge_match")   # task 47: same quantities as the choice
++                    MetalSearch.step_better(cur_best_all, cur_best_after, tol_loop) ||
++                        (ran_action && MetalSearch.step_better(diag_res, step_best, tol_loop))
++                else
++                    DiagnosticRouter.action_made_progress(rms_g0, ms_g0, gh_g0, rms_g1, ms_g1, gh_g1, tol_loop) ||
++                        (ran_action && DiagnosticRouter.action_made_progress(rms_d0, ms_d0, gh_d0, rms_s1, ms_s1, gh_s1, tol_loop))
++                end
+                 if improved
+                     action_stall_counts[fam] = 0
+                 else

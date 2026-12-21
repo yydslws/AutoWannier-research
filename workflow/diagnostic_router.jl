@@ -329,6 +329,8 @@ function diagnose_failure(
     exhausted_actions::AbstractSet{String}=Set{String}(),
     coarse_mesh::Bool=false,
     metal_nw_step_weak::Bool=false,
+    metal_on_refined::Bool=false,
+    metal_search=nothing,
 )::Dict{String,Any}
     avail(fam::String) = !(fam in exhausted_actions) && get(action_stall_counts, fam, 0) < 2
     stalled_any = any(v -> v >= 2, values(action_stall_counts))
@@ -361,7 +363,7 @@ function diagnose_failure(
         return _diagnose_metal(best_res, em; tol=tol, nf=nf, n_span=n_span, nw_saturated=nw_saturated,
                                next_mesh=next_mesh, can_expand_nb=can_expand_nb, converged_opt=converged_opt,
                                avail=avail, stall=action_stall_counts, max_edge=max_edge, stalls_dict=stalls_dict,
-                               nw_step_weak=metal_nw_step_weak)
+                               nw_step_weak=metal_nw_step_weak, on_refined=metal_on_refined, search=metal_search)
     end
     rms = Float64(something(get(best_res, "target_rms_meV", Inf), Inf))
     gh = Int(something(get(best_res, "spurious_count", get(best_res, "ghost_states", 0)), 0))
