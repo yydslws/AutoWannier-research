@@ -147,3 +147,59 @@ using .ShiftedAutoHook
     @test sel_res.winner[:export_s] == 0.0 && sel_res.winner[:load_s] == 0.0
     @test sel_res.winner[:edge_match]["rms_meV"] < 1e-6
 end
+
+include(joinpath(@__DIR__, "..", "workflow", "shifted_delivery_io.jl"))
+using .ShiftedDeliveryIO
+
+@testset "Tasks 70/74/75 cost model, alpha order, complementary 0.60 & unified delivery IO" begin
+    # 1. Task 74 pre-D cost model: fresh D vs cached D load-only
+    c_fresh = estimate_d_vs_refine_cost(; t_single_k_s=10.0, n_remaining_d_pts=186, d_concurrency=8,
+                                        d_already_cached=false, n_uncached_555_pts=63)
+    c_cache = estimate_d_vs_refine_cost(; t_single_k_s=10.0, n_remaining_d_pts=186, d_concurrency=8,
+                                        d_already_cached=true, d_load_s=1.5, n_uncached_555_pts=0)
+    @test c_fresh.corr_cost_s > 200.0 && c_fresh.corr_cost_s < c_fresh.refine_cost_s
+    @test c_cache.corr_cost_s == 1.5 && c_cache.cheaper
+
+    # 2. Task 74 complementary midpoint alpha=0.60 trigger
+    em_50_ms = Dict("rms_meV" => 6.0, "true_spurious" => 0, "true_missing" => 1,
+                    "near_ef_spurious" => 0, "near_ef_missing" => 0, "deep_spurious" => 0, "deep_missing" => 1)
+    em_75_sp = Dict("rms_meV" => 6.0, "true_spurious" => 1, "true_missing" => 0,
+                    "near_ef_spurious" => 0, "near_ef_missing" => 0, "deep_spurious" => 1, "deep_missing" => 0)
+    em_clean = Dict("rms_meV" => 5.0, "true_spurious" => 0, "true_missing" => 0,
+                    "near_ef_spurious" => 0, "near_ef_missing" => 0, "deep_spurious" => 0, "deep_missing" => 0)
+    @test complementary_midpoint_alpha(em_50_ms, em_75_sp) == 0.60
+    @test isnothing(complementary_midpoint_alpha(em_clean, em_75_sp))
+    @test isnothing(complementary_midpoint_alpha(em_50_ms, em_50_ms))
+
+    # 3. Task 74 preserve suggested_alphas order & early-stop at fuller kf on short path
+    Rs = NTuple{3,Int}[(0, 0, 0), (1, 0, 0), (-1, 0, 0)]
+    degs = ones(Float64, 3)
+    ks_mat = zeros(Float64, 3, 4)
+    for b in 1:4; ks_mat[1, b] = (b - 1) / 4.0; end
+    U = zeros(ComplexF64, 2, 2, 4)
+    for b in 1:4; U[1, 1, b] = 1.0; U[2, 2, b] = 1.0; end
+    E = [Float64[0.0, 0.5] for _ in 1:4]
+    m_mem = build_base_model_in_memory(U, E, ks_mat, [4, 1, 1], 4, Rs, degs)
+    D_arr = zeros(ComplexF64, 2, 2, 3); D_arr[:, :, 1] = ComplexF64[0.02 0.0; 0.0 -0.02]
+    D_items = [(; axis=1, L=4, Dmap=hermitianize_d_map(D_arr, Rs, degs), nw=2)]
+    ref = Dict("window" => [-0.2, 0.7], "ef" => 0.25, "true_ef" => 0.25,
+               "points" => [[0.125, 0.0, 0.0]], "ref_full" => [[-1.0, 0.04, 0.46, 2.0]])
+    sel_ord = run_shifted_auto_select(m_mem, D_items, ref; tol_meV=10.0, purpose="path",
+        alphas=[1.0, 0.75, 0.5], keep_fracs=[0.5, 0.75, 1.0])
+    @test sel_ord.summary["alphas_order_used"] == [1.0, 0.75, 0.5]
+    @test sel_ord.summary["early_stopped_fuller_kf"] == true
+    @test sel_ord.winner[:id] == "a1.00_kf100"
+
+    # 4. Task 75 external cache path preservation (NEVER rewrite external path to nonexistent local path)
+    mktempdir() do td
+        ext_dir = joinpath(td, "ext_cache"); out_dir = joinpath(td, "model_out")
+        mkpath(ext_dir); mkpath(joinpath(out_dir, "shifted_correction"))
+        p_ext = joinpath(ext_dir, "D_axis1.h5"); write(p_ext, "dummy")
+        p_loc = joinpath(out_dir, "shifted_correction", "D_axis2.h5"); write(p_loc, "dummy")
+        canon = canonicalize_delivery_d_paths(out_dir, [p_ext, p_loc])
+        @test canon[1] == abspath(p_ext)
+        @test canon[2] == joinpath("shifted_correction", "D_axis2.h5")
+        @test resolve_d_file_path(out_dir, canon[1]) == abspath(p_ext)
+        @test resolve_d_file_path(out_dir, canon[2]) == abspath(p_loc)
+    end
+end

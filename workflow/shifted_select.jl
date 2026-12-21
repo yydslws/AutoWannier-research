@@ -1,7 +1,8 @@
 module ShiftedSelect
 
 export decide_correction_trigger, select_corrected_candidate, total_delivery_time,
-       defect_tuple, estimate_remaining_costs
+       defect_tuple, estimate_remaining_costs, estimate_d_vs_refine_cost,
+       complementary_midpoint_alpha
 
 _gi(d::AbstractDict, k::AbstractString, def::Int=0) = Int(something(get(d, k, def), def))
 _gf(d::AbstractDict, k::AbstractString, def::Float64=Inf) = Float64(something(get(d, k, def), def))
@@ -34,10 +35,7 @@ function total_delivery_time(
 end
 
 """Task 68 remaining-cost accounting:
-Only charges costs that have NOT yet been paid and WILL actually occur on this delivery route:
-  - `build_extra_s`: D build cost ONLY when D has not yet been built (`need_build_d=true`).
-  - `export_s`: 0 when using the factored operator directly; real ~272s (Al5 full) when exporting `hr.dat`.
-  - `load_s`: 0 in-memory; real ~60.3s (Al5 full) when cold-reading an exported `hr.dat`."""
+Only charges costs that have NOT yet been paid and WILL actually occur on this delivery route."""
 function estimate_remaining_costs(;
     need_build_d::Bool=false,
     build_d_s::Float64=600.0,
@@ -55,14 +53,46 @@ function estimate_remaining_costs(;
     )
 end
 
-"""Task 61/66 automatic action table on internal validation points.
+"""Task 74 pre-D cost model: compares real measured shifted-D remaining wall cost (from TRS-check
+single-k time, actual concurrency, and remaining independent shifted points — or load-only if D
+already exists) against 5^3 refinement cost (uncached 5^3 independent k-points + optimization)."""
+function estimate_d_vs_refine_cost(;
+    t_single_k_s::Float64,
+    n_remaining_d_pts::Int,
+    d_concurrency::Int,
+    d_already_cached::Bool=false,
+    d_load_s::Float64=1.5,
+    n_uncached_555_pts::Int=0,
+    t_ao_solve_per_k_s::Float64=25.0,
+    t_555_opt_s::Float64=1200.0,
+    efficiency::Float64=0.75,
+)
+    eff_conc = max(1.0, Float64(max(1, d_concurrency)) * efficiency)
+    corr_cost_s = d_already_cached ? Float64(d_load_s) :
+                  (Float64(t_single_k_s) * Float64(max(0, n_remaining_d_pts))) / eff_conc
+    refine_cost_s = Float64(max(0, n_uncached_555_pts)) * Float64(t_ao_solve_per_k_s) + Float64(t_555_opt_s)
+    return (; corr_cost_s, refine_cost_s, d_already_cached, t_single_k_s,
+              n_remaining_d_pts, d_concurrency, n_uncached_555_pts,
+              cheaper=(corr_cost_s <= refine_cost_s))
+end
 
-Returns `(; action::Symbol, reason::String)` where `action` is one of:
-  - `:deliver_base`       -- RMS <= tol and zero window defects (Cu4, Cu7)
-  - `:keep_edge_residual` -- 1-2 edge-only defects, E_F clean, no deep defects, RMS <= tol
-  - `:probe_projection`   -- defects or RMS > tol present; run Task 66 local H0/(H0+P)/2/P probe first
-  - `:run_correction`     -- probe indicates projection/half-strength recovers and cost <= refine cost
-  - `:adjust_nw_nb_mesh`  -- neither P nor (H0+P)/2 helps, or mesh refine is cheaper"""
+"""Task 74 complementary-alpha check: returns `a_mid` (default 0.60) ONLY when `a_lo` (0.50) and
+`a_hi` (0.75) were both evaluated, neither is 0/0, and they exhibit complementary spur/miss."""
+function complementary_midpoint_alpha(
+    em_lo::AbstractDict,
+    em_hi::AbstractDict;
+    a_mid::Float64=0.60,
+)
+    dlo = defect_tuple(em_lo)
+    dhi = defect_tuple(em_hi)
+    (dlo.total == 0 || dhi.total == 0) && return nothing
+    # Classic under/over-correction complementarity: lo has more miss, hi has more spur (or vice versa)
+    comp1 = (dlo.ms > dhi.ms) && (dhi.sp > dlo.sp)
+    comp2 = (dhi.ms > dlo.ms) && (dlo.sp > dhi.sp)
+    return (comp1 || comp2) ? a_mid : nothing
+end
+
+"""Task 61/66/74 automatic action table on internal validation points."""
 function decide_correction_trigger(
     base_em::AbstractDict;
     tol_meV::Float64=10.0,
@@ -97,9 +127,7 @@ function decide_correction_trigger(
     function _helps(em)
         isnothing(em) && return false
         p = defect_tuple(em)
-        # Task 66.3: handle zero-defect but RMS > tol case separately
         rms_rec = (b.total == 0 && b.rms > tol_meV && p.total == 0 && p.rms <= tol_meV)
-        # Task 66.4: separate near-E_F spur & miss checks (never cancel miss against spur)
         def_rec = (p.near_sp <= b.near_sp) && (p.near_ms <= b.near_ms) &&
                   ((p.ms < b.ms) || (p.total < b.total) || (p.deep < b.deep)) &&
                   (p.rms <= tol_meV)
@@ -115,12 +143,7 @@ function decide_correction_trigger(
 end
 
 """Task 61/66/68 candidate selector comparing the base model against in-memory shifted-correction
-variants BEFORE writing `wannier90_hr.dat`.
-
-Hard guards:
-  1. Never allow lower RMS to offset newly introduced spurious bands or near-E_F defects.
-  2. Near-E_F spurious and missing are guarded & ranked SEPARATELY (preventing miss/spur cancellation).
-  3. Passing zero-defect candidates are ranked by remaining delivery time, then RMS."""
+variants BEFORE writing `wannier90_hr.dat`."""
 function select_corrected_candidate(
     base_em::AbstractDict,
     candidates::AbstractVector;
@@ -163,7 +186,6 @@ function select_corrected_candidate(
             get(c, :build_extra_s, 0.0), get(c, :export_s, 0.0),
             get(c, :load_s, 0.0), get(c, :query_s_per_k, 0.0), expected_query_k,
         )
-        # Rank near-E_F (spur & miss separately), deep, total, RMS pass flag, remaining delivery time, RMS
         key = (d.near_sp + d.near_ms, d.near_sp, d.near_ms, d.deep, d.total,
                d.rms > tol_meV ? 1 : 0, round(t_tot; digits=3), round(d.rms; digits=3))
         push!(scored, (key, t_tot, d, c))

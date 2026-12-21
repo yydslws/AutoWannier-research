@@ -1,0 +1,224 @@
+diff --git a/workflow/fewband.jl b/workflow/fewband.jl
+index c0f0e3d..3adc4ad 100644
+--- a/workflow/fewband.jl
++++ b/workflow/fewband.jl
+@@ -13,7 +13,15 @@ include(joinpath(@__DIR__, "outer_buffer_policy.jl"))
+ include(joinpath(@__DIR__, "ao_window_budget.jl"))
+ include(joinpath(@__DIR__, "diagnostic_router.jl"))
+ include(joinpath(@__DIR__, "nw_feasible.jl"))   # tasks 40-42: feasible NW range, NB need, mesh cap
++include(joinpath(@__DIR__, "nb_cache_range.jl"))  # task 71: cached-spectrum NB planner
+ include(joinpath(@__DIR__, "metal_search.jl"))  # tasks 46-47: one metal comparison; NW search on a refined mesh
++include(joinpath(@__DIR__, "solver_precision_policy.jl"))  # task 54/57: unified precision & compression helpers
++include(joinpath(@__DIR__, "shifted_correction.jl"))
++include(joinpath(@__DIR__, "shifted_delivery_io.jl"))
++include(joinpath(@__DIR__, "shifted_select.jl"))
++isfile(joinpath(@__DIR__, "shifted_probe.jl")) && include(joinpath(@__DIR__, "shifted_probe.jl"))
++include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
++using .SolverPrecisionPolicy
+ include("fewband_lib.jl")
+ include(joinpath(@__DIR__, "fewband_score.jl"))
+ include(joinpath(@__DIR__, "fermi_level.jl"))
+@@ -2507,40 +2515,27 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
+ end
+ 
+ function _resolve_solver_precision(cli, opts::AbstractDict, backend::AbstractString,
+-                                   lu_mem_gb::Float64, ram_budget_gb::Float64)
++                                   lu_mem_gb::Float64, ram_budget_gb::Float64;
++                                   quota_source::AbstractString="opts_or_job_quota",
++                                   n_ao::Int=0, nb::Int=0,
++                                   decision_cache::Union{Nothing,Base.RefValue{Any}}=nothing)
++    if !isnothing(decision_cache) && !isnothing(decision_cache[])
++        eff_c, info_c = decision_cache[]
++        return eff_c, info_c
++    end
+     req = something(
+         hasproperty(cli, :solver_precision) ? cli.solver_precision : nothing,
+         String(get(opts, "solver_precision", DEFAULT_SOLVER_PRECISION)),
+     )
+-    avail_gb = max(1.0, Float64(Sys.free_memory()) / (1024.0^3))
+     thr_env = strip(get(ENV, "AW_AUTO_RAM_RELIEF_THRESHOLD_GB", ""))
+-    thr_gb = !isempty(thr_env) ? something(tryparse(Float64, thr_env), 0.15 * avail_gb) : 0.15 * min(ram_budget_gb, avail_gb)
+-
+-    eff = if backend != "sparse_interior"
+-        :fp64
+-    elseif req == "fp64"
+-        :fp64
+-    elseif req == "fp32-ir"
+-        :fp32_ir
+-    elseif req == "fp32-ir-gmres"
+-        :fp32_ir_gmres
+-    elseif req == "auto-ram-relief"
+-        lu_mem_gb >= thr_gb ? :fp32_ir_gmres : :fp64
+-    else
+-        :fp64
+-    end
+-
+-    info = Dict{String,Any}(
+-        "requested" => req,
+-        "effective" => String(eff),
+-        "backend" => backend,
+-        "lu_mem_est_gb" => round(lu_mem_gb; digits=4),
+-        "avail_ram_gb" => round(avail_gb; digits=2),
+-        "auto_threshold_gb" => round(thr_gb; digits=2),
+-        "kpoints_solved" => 0,
+-        "fallbacks_triggered" => 0,
+-        "fallback_reasons" => String[],
++    override_thr = !isempty(thr_env) ? tryparse(Float64, thr_env) : nothing
++    eff, info = decide_solver_precision(
++        req, backend, lu_mem_gb, ram_budget_gb;
++        quota_source=quota_source, n_ao=n_ao, nb=nb, nthreads=Threads.nthreads(),
++        override_thr_gb=override_thr,
+     )
++    info["avail_ram_gb"] = round(max(1.0, Float64(Sys.free_memory()) / (1024.0^3)); digits=2)
++    !isnothing(decision_cache) && (decision_cache[] = (eff, info))
+     return eff, info
+ end
+ 
+@@ -3181,8 +3176,11 @@ function build(pre_in, out, cli, report, state)
+         nnz_H_pre = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
+         p_axes_pre = PhysicalPredicates.detect_periodic_axes(lat_pre, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
+         lu_mem_pre = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_pre; is_real=false, dim=count(p_axes_pre))
+-        ram_budget_pre = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
+-        eff_prec_pre, _ = _resolve_solver_precision(cli, opts, resolve_eigensolver_backend(opts, d.n; H_R=d.H), lu_mem_pre, ram_budget_pre)
++        ram_budget_pre, ram_qsrc_pre = detect_ram_quota_gb(opts)
++        sp_decision_ref = Ref{Any}(nothing)
++        eff_prec_pre, _ = _resolve_solver_precision(cli, opts, resolve_eigensolver_backend(opts, d.n; H_R=d.H), lu_mem_pre, ram_budget_pre;
++                                                    quota_source=ram_qsrc_pre, n_ao=d.n, nb=Int(get(opts, "num_band", 0)),
++                                                    decision_cache=sp_decision_ref)
+         use_fp32_pre = (eff_prec_pre in (:fp32_ir, :fp32_ir_gmres))
+ 
+         if spin != "collinear" && AtomicValence.should_verify_placeholder_ef(pre, d.fermi_energy_eV, opts)
+@@ -3317,11 +3315,14 @@ function build(pre_in, out, cli, report, state)
+         end
+         is_dense_cell = PhysicalPredicates.use_dense_eigensolver(d.n, nnz_H_bloch; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
+         lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_bloch; is_real=false, dim=count(p_axes_phys))
+-        ram_budget_gb = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
+-        k_worker_cap = PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads())
++        ram_budget_gb, ram_qsrc_g = detect_ram_quota_gb(opts)
++        eff_prec_g, sp_info_g = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb;
++                                                          quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)),
++                                                          decision_cache=sp_decision_ref)
++        k_worker_cap = max(1, Int(get(sp_info_g, "recommended_k_workers",
++                                      PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads()))))
+         pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
+         gamma_disp_meV = nothing
+-        eff_prec_g, _ = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb)
+         use_fp32_g = !is_dense_cell && (eff_prec_g in (:fp32_ir, :fp32_ir_gmres))
+         if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= (use_fp32_g ? 0.70 : 0.35) * ram_budget_gb
+             try
+@@ -3610,7 +3611,22 @@ function build(pre_in, out, cli, report, state)
+         end
+         Random.seed!(1206)
+         # Rank 8 Mixed-Precision Sparse Solver (--solver-precision fp64|fp32-ir|fp32-ir-gmres|auto-ram-relief)
+-        eff_prec, sp_info = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb)
++        eff_prec, sp_info = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb;
++                                                      quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)),
++                                                      decision_cache=sp_decision_ref)
++        # Task 58: recompute allowed k-point concurrency once actual NB is known and pass into solver cfg
++        _, sp_nb_check = decide_solver_precision(
++            String(get(sp_info, "requested", DEFAULT_SOLVER_PRECISION)), backend, lu_mem_gb, ram_budget_gb;
++            quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)), nthreads=Threads.nthreads(),
++        )
++        k_worker_cap = max(1, Int(get(sp_nb_check, "recommended_k_workers", k_worker_cap)))
++        sp_info["nb_for_concurrency"] = Int(get(params, "num_band", 0))
++        sp_info["recommended_k_workers"] = k_worker_cap
++        sp_info["resident_est_gb"] = sp_nb_check["resident_est_gb"]
++        sp_info["usable_ram_gb"] = sp_nb_check["usable_ram_gb"]
++        if !haskey(opts, "max_k_workers")
++            cfg["max_k_workers"] = k_worker_cap
++        end
+         report["solver_precision"] = sp_info
+ 
+         if Bool(get(opts, "outer_buffer_enabled", false)) ||
+@@ -4505,6 +4521,7 @@ function build(pre_in, out, cli, report, state)
+             par = (length(nws) > 1 && !single_direct && is_dense_cell && k_worker_cap > 1 &&
+                    get(opts, "parallel_candidates", true) != false)
+             built = Dict{Int,Any}()
++            screen_desc_used = false
+             if par
+                 prev_blas_threads = BLAS.get_num_threads()
+                 BLAS.set_num_threads(1)
+@@ -4568,11 +4585,19 @@ function build(pre_in, out, cli, report, state)
+                         passed_any = true
+                         par || break
+                     end
+-                    # task 50: the metal screen runs top-down; a lower NW cannot add the states a larger one misses
++                    # task 50 + task 53: top-down metal screen; allow one downward probe when upper end is crowded,
++                    # both spurious and missing occur, or near-E_F defects appear (non-monotonicity observed on Al5)
+                     if _metal_c && !par && phase_tag == "default" && metal_desc_screen[] &&
+                        Int(metrics["edge_match"]["true_missing"]) > 0
+-                        @info "MetalSearch screen: NW $(get(metrics, "num_wann", "?")) misses states, lower candidates skipped"
+-                        break
++                        nw_cur_s = Int(get(metrics, "num_wann", 0))
++                        r_cur_s = try _nw_range_for(data_p, cfg_p) catch; nothing end
++                        if !screen_desc_used && NWFeasible.allow_one_screen_descend(metrics["edge_match"], r_cur_s, nw_cur_s)
++                            screen_desc_used = true
++                            @info "MetalSearch screen: NW $(nw_cur_s) misses states under crowded/mixed regime, allowing one downward probe"
++                        else
++                            @info "MetalSearch screen: NW $(nw_cur_s) misses states, lower candidates skipped"
++                            break
++                        end
+                     end
+                 catch err
+                     last_err = err
+@@ -4612,6 +4637,7 @@ function build(pre_in, out, cli, report, state)
+             par = (length(cfg_nws) > 1 && is_dense_cell && k_worker_cap > 1 &&
+                    get(opts, "parallel_candidates", true) != false)
+             built = Vector{Any}(undef, length(cfg_nws))
++            screen_desc_used = false
+             dirs = [joinpath(out, "candidates", "$(phase_tag)-s$(idx)-nw-$(nw_i)") for (idx, (_, nw_i)) in enumerate(cfg_nws)]
+             if par
+                 prev_blas_threads = BLAS.get_num_threads()
+@@ -4674,11 +4700,19 @@ function build(pre_in, out, cli, report, state)
+                         passed_any = true
+                         par || break
+                     end
+-                    # task 50: the metal screen runs top-down; a lower NW cannot add the states a larger one misses
++                    # task 50 + task 53: top-down metal screen; allow one downward probe when upper end is crowded,
++                    # both spurious and missing occur, or near-E_F defects appear (non-monotonicity observed on Al5)
+                     if _metal_c && !par && phase_tag == "default" && metal_desc_screen[] &&
+                        Int(metrics["edge_match"]["true_missing"]) > 0
+-                        @info "MetalSearch screen: NW $(get(metrics, "num_wann", "?")) misses states, lower candidates skipped"
+-                        break
++                        nw_cur_s = Int(get(metrics, "num_wann", 0))
++                        r_cur_s = try _nw_range_for(data_p, cfg_i) catch; nothing end
++                        if !screen_desc_used && NWFeasible.allow_one_screen_descend(metrics["edge_match"], r_cur_s, nw_cur_s)
++                            screen_desc_used = true
++                            @info "MetalSearch screen: NW $(nw_cur_s) misses states under crowded/mixed regime, allowing one downward probe"
++                        else
++                            @info "MetalSearch screen: NW $(nw_cur_s) misses states, lower candidates skipped"
++                            break
++                        end
+                     end
+                 catch err
+                     last_err = err
+@@ -5441,8 +5475,17 @@ function build(pre_in, out, cli, report, state)
+                 if !isnothing(r_old) && r_old.ok
+                     nw_seed = nw_seed_m
+                     s1_ref = NWFeasible.metal_escalation(Int[nw_seed], r_old).desired_nw
+-                    best_nb_keep = clamp(8 * cld(s1_ref + (best_nb_keep - r_old.nw_hi) + 8, 8), nw_seed + 8, best_nb_keep)
+-                    @info "NWFeasible mesh refine: NB planned $(cand_nb_keep[seed_idx]) -> $(best_nb_keep) for NW $(nw_seed) (+step $(s1_ref))"
++                    n_ao_cap_ref = is_dense_cell ? d.n : d.n - 2
++                    old_nb_ref = cand_nb_keep[seed_idx]
++                    nb_plan = NBCacheRange.plan_refined_nb_from_cache(
++                        old_nb_ref, r_old, nw_seed, s1_ref, n_ao_cap_ref, directory, next_mesh, win, eff_ef;
++                        trs=trs, semicore_dropped=semicore_dropped,
++                        inertia_dir=get(cand_cfgs[seed_idx], "inertia_cache_dir", directory),
++                        ks_next=kmesh.constructmeshkpts(next_mesh),
++                        pivot_fn=WindowBracket.interior_inertia_pivot,
++                    )
++                    best_nb_keep = nb_plan.nb
++                    @info "NWFeasible mesh refine: NB planned $(old_nb_ref) -> $(best_nb_keep) for NW $(nw_seed) (+step $(s1_ref), cached=$(nb_plan.fully_cached_nbs), miss_irr=$(nb_plan.chosen_missing_irr)/$(nb_plan.nb_need_missing_irr), $(nb_plan.elapsed_s)s)"
+                 end
+             end
+             best_contract_ref = cand_contract[seed_idx]
+@@ -5558,6 +5601,9 @@ function build(pre_in, out, cli, report, state)
+         did_descend = false
+         did_tail_ao = false
+         did_polish = false
++        did_shifted_correction = false
++        shifted_winner_res = nothing
++        shifted_winner_idx = 0
+         nb_expand_count = 0
+         action_stall_counts = Dict{String,Int}()
+         exhausted_actions = Set{String}()

@@ -210,3 +210,117 @@ end
                                      existing_nbs=[320],
                                      range_fn=nb -> error("cache unreadable")) == 328
 end
+
+include(joinpath(@__DIR__, "..", "workflow", "nb_cache_range.jl"))
+using .NBCacheRange
+
+@testset "NBCacheRange Task 71 lightweight cache-spectrum NB planner" begin
+    # 1. Irreducible TRS k-point grouping: 5x5x5 (125) -> 63 independent points (Gamma + 62 pairs)
+    ks5 = NBCacheRange._construct_mesh_kpts([5, 5, 5])
+    @test size(ks5) == (3, 125)
+    grps_trs = irreducible_k_groups(ks5; trs=true)
+    grps_no = irreducible_k_groups(ks5; trs=false)
+    @test length(grps_trs) == 63
+    @test length(grps_no) == 125
+    @test sum(length, grps_trs) == 125
+
+    # 2. Synthetic 2x2x2 (8 pts -> 8 TRIM points) + 3x3x3 (27 pts -> 14 TRS groups) HDF5 energy-only tests
+    using HDF5, JSON
+    mktempdir() do tmp
+        ks3 = NBCacheRange._construct_mesh_kpts([3, 3, 3])
+        grps3 = irreducible_k_groups(ks3; trs=true)
+        @test length(grps3) == 14
+        ef = 8.112766613229775
+        win = (7.913, 8.313)
+
+        # Build synthetic Al5-like spectra matching NB=304 (A=627,D=911), NB=312 (A=621,D=919),
+        # NB=320 (A=618,D=921), NB=328 (A=612,D=922), all with frozen B=728..C=790.
+        function make_spec(nb, gidx)
+            # Match endpoints (A,D) across k-groups while placing 63 bands inside [7.913, 8.313]
+            a_map = Dict(304 => (627, 608), 312 => (621, 608), 320 => (618, 602), 328 => (612, 595))
+            d_map = Dict(304 => (911, 930), 312 => (919, 932), 320 => (921, 937), 328 => (922, 939))
+            a_lo = gidx == 1 ? a_map[nb][1] : a_map[nb][2]
+            d_hi = gidx == 2 ? d_map[nb][1] : d_map[nb][2]
+            # Adjust a_lo so exact band count = nb: [a0 .. a0+nb-1]
+            off = gidx == 1 ? (a_map[nb][1] - 1) : (gidx == 2 ? (d_map[nb][1] - nb) : (a_map[nb][2] - 1))
+            e = Float64[]
+            for g in (off + 1):(off + nb)
+                if g < 728
+                    push!(e, 7.913 - 0.01 * (728 - g))
+                elseif g <= 790
+                    push!(e, 7.920 + 0.386 * (g - 728) / 62.0)
+                else
+                    push!(e, 8.313 + 0.01 * (g - 790))
+                end
+            end
+            return e, off
+        end
+
+        function write_tier!(dir, nb; only_first_n_groups=length(grps3))
+            for (gi, g) in enumerate(grps3)
+                gi > only_first_n_groups && break
+                kv = vec(ks3[:, first(g)])
+                kn = NBCacheRange._normalize_k(kv)
+                e, off = make_spec(nb, gi)
+                p = NBCacheRange._tagged_eigen_path(dir, kn, ef, nb, false)
+                h5open(p, "w") do f
+                    # Intentionally write ONLY energy (no vectors dataset!) to prove zero vector I/O
+                    f["energy"] = e
+                    f["ef"] = ef
+                    f["nb"] = nb
+                    f["dense"] = false
+                end
+                ip = NBCacheRange._inertia_path(dir, kn, ef)
+                if !isfile(ip)
+                    below = off + count(<(ef), e)
+                    open(io -> JSON.print(io, Dict("k" => kn, "ef" => ef, "below" => below)), ip, "w")
+                end
+            end
+        end
+
+        r_old = (; ok=true, A=630, B=720, C=793, D=911, nw_lo=74, nw_hi=282)
+
+        # Case A: {304, 312, 320} fully cached -> picks 320 (25 starts at NW=280, NW=296 admissible)
+        dA = mkpath(joinpath(tmp, "caseA"))
+        for nb in (304, 312, 320); write_tier!(dA, nb); end
+        pA = plan_refined_nb_from_cache(304, r_old, 280, 296, 6485, dA, [3, 3, 3], win, ef;
+                                        trs=true, per_k_solve_s=25.0)
+        @test pA.nb == 320
+        @test pA.nb_need == 328
+        @test pA.chosen_missing_irr == 0 && pA.nb_need_missing_irr == 14
+        @test pA.avoided_solve_irr == 14 && pA.saved_solve_cost_s == 350.0
+        @test !isnothing(pA.chosen_range) && start_count(pA.chosen_range, 280) == 25
+
+        # Case B: partial 328 (first 8 points cached, remaining groups missing) + full 320
+        # 8-point prescreen sees 328, but full independent-kpoint audit catches missing cost & picks 320!
+        dB = mkpath(joinpath(tmp, "caseB"))
+        for nb in (304, 312, 320); write_tier!(dB, nb); end
+        write_tier!(dB, 328; only_first_n_groups=8)
+        pB = plan_refined_nb_from_cache(304, r_old, 280, 296, 6485, dB, [3, 3, 3], win, ef;
+                                        trs=true, n_prescreen=8, per_k_solve_s=25.0)
+        @test 328 in pB.prescreened_nbs
+        @test !(328 in pB.fully_cached_nbs)
+        @test pB.nb == 320
+        @test pB.chosen_missing_irr == 0 && pB.nb_need_missing_irr == 6
+        @test pB.avoided_solve_irr == 6 && pB.saved_solve_cost_s == 150.0
+
+        # Case C: without 320, {304, 312} fully cached -> picks 312 (20 starts at NW=280, NW=296 admissible)
+        dC = mkpath(joinpath(tmp, "caseC"))
+        for nb in (304, 312); write_tier!(dC, nb); end
+        pC = plan_refined_nb_from_cache(304, r_old, 280, 296, 6485, dC, [3, 3, 3], win, ef; trs=true)
+        @test pC.nb == 312 && pC.chosen_missing_irr == 0
+        @test start_count(pC.chosen_range, 280) == 20
+
+        # Case D: only 304 fully cached -> rejected (6 starts < 12, NW=296 inadmissible), returns 328
+        dD = mkpath(joinpath(tmp, "caseD"))
+        write_tier!(dD, 304)
+        pD = plan_refined_nb_from_cache(304, r_old, 280, 296, 6485, dD, [3, 3, 3], win, ef; trs=true)
+        @test pD.nb == 328 && pD.chosen_missing_irr == 14
+
+        # Case E: 328 fully cached -> keeps 328 directly
+        dE = mkpath(joinpath(tmp, "caseE"))
+        for nb in (304, 312, 320, 328); write_tier!(dE, nb); end
+        pE = plan_refined_nb_from_cache(304, r_old, 280, 296, 6485, dE, [3, 3, 3], win, ef; trs=true)
+        @test pE.nb == 328 && pE.chosen_missing_irr == 0
+    end
+end
