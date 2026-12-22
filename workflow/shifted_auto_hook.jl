@@ -44,8 +44,11 @@ function maybe_run_shifted_correction!(;
     betas::Vector{Float64}=Float64[0.0],
     n_uncached_555_pts::Int=0, has_next_mesh::Bool=false,
     t_ao_miss_s_per_k::Float64=25.0, t_same_mesh_cand_s::Float64=360.0,
-    d_axis_mode::Symbol=:sequential, d_max_threads::Int=8,
+    d_axis_mode::Symbol=:sequential, d_max_threads::Int=min(12, max(1, Threads.nthreads())),
     ao_ref_fn=nothing,
+    probe_ks::Vector{Vector{Float64}}=Vector{Float64}[],
+    probe_P_mats::Vector{Matrix{ComplexF64}}=Matrix{ComplexF64}[],
+    B_recip=nothing, periodic_axes=(true, true, true),
 )
     SC = _get_sc(); SS = _get_ss(); SP = _get_probe()
     t_hook0 = time()
@@ -185,6 +188,46 @@ function maybe_run_shifted_correction!(;
     end
     W = nothing
 
+    alpha_ls_info = nothing
+    AAF = _pmod(:AdaptiveAlphaFit)
+    if !isnothing(AAF) && !isempty(probe_ks) && length(probe_ks) == length(probe_P_mats) && haskey(ref, "window")
+        try
+            win_fit = (Float64(ref["window"][1]), Float64(ref["window"][2]))
+            op_fit = SC.prepare_factored_operator(m, D_items; keep_frac=1.0, win=win_fit, compact=true)
+            pre_fit = SC.precompute_kpoint_terms(op_fit, probe_ks)
+            sym_g = isnothing(B_recip) ? [[1, 2, 3]] : AAF.reciprocal_axis_symmetry_groups(B_recip, periodic_axes)
+            items_fit = NamedTuple[]
+            for ik in eachindex(probe_ks)
+                P_k = probe_P_mats[ik]
+                ep_k, vp_k = eigen(Hermitian(P_k))
+                inw = findall(x -> win_fit[1] - 0.05 <= x <= win_fit[2] + 0.05, ep_k)
+                isempty(inw) && continue
+                Z_k = Matrix{ComplexF64}(vp_k[:, inw])
+                H0_ik = reshape(view(pre_fit.H0_k, :, ik), pre_fit.nw, pre_fit.nw)
+                R_k = P_k - H0_ik
+                A_k = ntuple(ax -> haskey(pre_fit.F_k, ax) ? ((2.0 * pre_fit.s_axes[ax, ik]) .* reshape(view(pre_fit.F_k[ax], :, ik), pre_fit.nw, pre_fit.nw)) : zeros(ComplexF64, pre_fit.nw, pre_fit.nw), 3)
+                push!(items_fit, (; R=R_k, Z=Z_k, A=A_k, weight=1.0))
+            end
+            if !isempty(items_fit)
+                afit = AAF.fit_alpha_from_projection(items_fit; sym_groups=sym_g)
+                if afit.ok
+                    a_ls = round(Float64(afit.alpha_scalar_box); digits=2)
+                    added = (0.35 <= a_ls <= 1.05 && all(x -> abs(x - a_ls) > 0.02, alphas_try))
+                    added && push!(alphas_try, a_ls)
+                    alpha_ls_info = Dict{String,Any}(
+                        "ok" => true, "alpha_scalar_unconstrained" => round(afit.alpha_scalar; digits=4),
+                        "alpha_scalar_box" => a_ls, "alpha_vec_box" => round.(afit.alpha_vec_box; digits=4),
+                        "rel_res_scalar" => round(afit.rel_res_scalar; digits=4),
+                        "added_to_grid" => added, "n_probe_k" => length(items_fit),
+                    )
+                    @info "ShiftedAutoHook: Task 91.3 data-driven alpha_ls=$(a_ls) (unconstrained=$(round(afit.alpha_scalar; digits=3)), added=$(added))"
+                end
+            end
+        catch err
+            @warn "ShiftedAutoHook: alpha_ls fit skipped: $(sprint(showerror, err))"
+        end
+    end
+
     sel_res = run_shifted_auto_select(
         m, D_items, ref; tol_meV=tol_meV, expected_query_k=expected_query_k, purpose=purpose,
         alphas=alphas_try, keep_fracs=keep_fracs, betas=betas,
@@ -205,7 +248,7 @@ function maybe_run_shifted_correction!(;
         "keep_frac" => Float64(w[:keep_frac]), "d_computed" => d_computed,
         "d_files" => d_paths, "d_axis_mode" => String(d_axis_mode),
         "trs_check" => trs_info, "cost_comparison" => cost_summary,
-        "probe" => probe_summary, "selection" => sel_res.summary,
+        "probe" => probe_summary, "alpha_ls_fit" => alpha_ls_info, "selection" => sel_res.summary,
         "exported_hr" => false, "operator_mode" => applied ? "factored_in_memory" : "base",
         "timing" => Dict{String,Any}(
             "mem_build_s" => round(t_mem; digits=2), "probe_s" => round(t_probe; digits=2),

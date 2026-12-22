@@ -23,6 +23,11 @@ isfile(joinpath(@__DIR__, "shifted_probe.jl")) && include(joinpath(@__DIR__, "sh
 include(joinpath(@__DIR__, "screening_hr_mem.jl"))
 include(joinpath(@__DIR__, "metal_startup_policy.jl"))
 include(joinpath(@__DIR__, "defect_guided_select.jl"))
+include(joinpath(@__DIR__, "adaptive_nb_coverage.jl"))
+include(joinpath(@__DIR__, "adaptive_nw_svd.jl"))
+include(joinpath(@__DIR__, "adaptive_alpha_fit.jl"))
+include(joinpath(@__DIR__, "adaptive_selector.jl"))
+include(joinpath(@__DIR__, "adaptive_pred_select.jl"))
 include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
 using .SolverPrecisionPolicy
 include("fewband_lib.jl")
@@ -4533,6 +4538,14 @@ function build(pre_in, out, cli, report, state)
         cand_auto_erfc = Bool[]
         cand_nb_keep = Int[]
         cand_contract = Bool[]
+        adaptive_trajectory = Dict{String,Any}[]
+        try
+            _gm = AdaptiveAlphaFit.propose_initial_mesh_from_geometry(d.B, report["input_validation"]["periodic_axes"])
+            report["adaptive_geometry_mesh"] = Dict{String,Any}(
+                "proposed_mesh" => _gm.mesh, "coarse_mesh" => _gm.coarse,
+                "fine_mesh" => _gm.fine, "sym_groups" => _gm.sym_groups,
+            )
+        catch; end
         phases_run = String["default"]
         can_auto_recover = auto_esc && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
 
@@ -4615,6 +4628,19 @@ function build(pre_in, out, cli, report, state)
                     push!(cand_auto_erfc, auto_erfc)
                     push!(cand_nb_keep, length(data_p.E[1]))
                     push!(cand_contract, contracted)
+                    let _em_t = get(metrics, "edge_match", nothing)
+                        push!(adaptive_trajectory, Dict{String,Any}(
+                            "t_elapsed_s" => round(time() - start; digits=1),
+                            "stage" => phase_tag, "candidate_id" => metrics["candidate_id"],
+                            "nw" => nw_try, "nb" => length(data_p.E[1]), "mesh" => copy(mesh_p),
+                            "mode" => String(get(metrics, "subspace_opt_mode_effective", get(cfg_p, "subspace_opt_mode", "none"))),
+                            "rms_meV" => isnothing(_em_t) ? get(metrics, "target_rms_meV", nothing) : _em_t["rms_meV"],
+                            "sp" => isnothing(_em_t) ? nothing : Int(_em_t["true_spurious"]),
+                            "ms" => isnothing(_em_t) ? nothing : Int(_em_t["true_missing"]),
+                            "near_sp" => isnothing(_em_t) ? nothing : Int(_em_t["near_ef_spurious"]),
+                            "near_ms" => isnothing(_em_t) ? nothing : Int(_em_t["near_ef_missing"]),
+                        ))
+                    end
                     _is_cont = !(something(get(metrics, "m_min_sv", 1.0), 1.0) < SUBSPACE_DISCONTINUITY_SV_MIN)
                     _ref_margin_ok = !startswith(phase_tag, "refined_kmesh") ||
                                      Float64(something(get(metrics, "target_rms_meV", Inf), Inf)) <= 0.85 * Float64(params["tolerance_meV"])
@@ -5754,7 +5780,6 @@ function build(pre_in, out, cli, report, state)
                            "expand_outer_buffer_and_reinit", "switch_disentanglement_or_smooth_freeze")
                     did_shifted_correction = true
                     try
-                        U_sh = h5read(joinpath(cand_dirs[diag_idx], "U_optimized.h5"), "U_optimized")
                         lat_sh = Matrix{Float64}(2π * inv(d.B)')
                         Rws_sh = redirect_stdout(devnull) do
                             Wannier.get_Rvectors_ws(Wannier.Mat3(lat_sh), Int.(diag_mesh))
@@ -5762,6 +5787,46 @@ function build(pre_in, out, cli, report, state)
                         Rs_sh = NTuple{3,Int}[(Int(Rws_sh.R[1, r]), Int(Rws_sh.R[2, r]), Int(Rws_sh.R[3, r])) for r in 1:size(Rws_sh.R, 2)]
                         degs_sh = Float64.(Rws_sh.N)
                         ref_sh = JSON.parsefile(joinpath(cand_dirs[diag_idx], "reference.json"))
+                        pred_probe_ks = Vector{Float64}[]
+                        pred_P_mats = Matrix{ComplexF64}[]
+                        if !isnothing(win) && get(opts, "adaptive_pre_d_select", true) != false
+                            try
+                                _nb_p = min(d.n - 2, max(160, 2 * n_span_cur + 60))
+                                _solve_ao_v = (kv, Hk, Sk) -> job.near_fermi(Hk, Sk, eff_ef, _nb_p; dense=dense_backend)
+                                _rng_pd = _nw_range_for(cand_datas[diag_idx], cand_cfgs[diag_idx])
+                                _trim_fn = (nw_tr::Int, bshift::Float64) -> begin
+                                    cfg_tr = deepcopy(cand_cfgs[diag_idx])
+                                    cfg_tr["subspace_opt_mode"] = "split_joint_manifold"
+                                    cfg_tr["subspace_opt_split_bmin_shift_frac"] = bshift
+                                    delete!(cfg_tr, "subspace_opt_split_plan")
+                                    delete!(cfg_tr, "subspace_opt_split_nrv")
+                                    delete!(cfg_tr, "subspace_opt_split_nrc")
+                                    n_b = length(results)
+                                    _run_phase!("adaptive_upper_trim", cfg_tr, cand_datas[diag_idx], Int[nw_tr],
+                                                diag_mesh, points, ref; auto_erfc=cand_auto_erfc[diag_idx],
+                                                val_source=init_val_source, contracted=cand_contract[diag_idx])
+                                    return length(results) > n_b ? length(results) : nothing
+                                end
+                                _pre_d = AdaptivePreDSelect.select_base_before_d!(;
+                                    results=results, cand_dirs=cand_dirs, cand_datas=cand_datas, cand_meshes=cand_meshes,
+                                    diag_idx=diag_idx, diag_mesh=diag_mesh, d_solver=d, bloch_sparse_fn=job.bloch_sparse,
+                                    solve_ao_vecs_fn=_solve_ao_v, load_u_fn=(fp -> h5read(fp, "U_optimized")),
+                                    ref=ref_sh, Rs=Rs_sh, degs=degs_sh, win=win, ef=ef, tol_meV=tol_loop,
+                                    nw_range=_rng_pd, construct_trim_fn=_trim_fn,
+                                )
+                                report["adaptive_pre_d_select"] = _pre_d.summary
+                                pred_probe_ks = _pre_d.probe_ks
+                                pred_P_mats = _pre_d.winner_P_mats
+                                if _pre_d.switched
+                                    diag_idx = _pre_d.winner_idx
+                                    diag_res = results[diag_idx]
+                                    ref_sh = JSON.parsefile(joinpath(cand_dirs[diag_idx], "reference.json"))
+                                end
+                            catch _pd_err
+                                push!(get!(report, "warnings", String[]), "AdaptivePreDSelect skipped: $(sprint(showerror, _pd_err))")
+                            end
+                        end
+                        U_sh = h5read(joinpath(cand_dirs[diag_idx], "U_optimized.h5"), "U_optimized")
                         ao_div_fn = div_pts -> begin
                             _, _, div_full = reference_spectra(d, div_pts, eff_ef, hw, cfg, nothing;
                                                                trs=trs, dense=dense_backend, win=win, true_ef=ef,
@@ -5818,6 +5883,8 @@ function build(pre_in, out, cli, report, state)
                             export_corrected_hr=Bool(get(opts, "export_corrected_hr", false)),
                             shifted_d_dir=get(opts, "shifted_d_dir", nothing),
                             ao_ref_fn=ao_div_fn,
+                            probe_ks=pred_probe_ks, probe_P_mats=pred_P_mats,
+                            B_recip=d.B, periodic_axes=p_axes_ref,
                         )
                         report["shifted_correction"] = sh_res.summary
                         if sh_res.applied && (sh_res.passed || (sh_res.deliver_residual && allow_edge_stop))
@@ -5832,6 +5899,15 @@ function build(pre_in, out, cli, report, state)
                             diag["router_iter"] = router_iter
                             diag["intercepted_by_shifted_correction"] = true
                             diag["shifted_winner"] = sh_res.summary["winner_id"]
+                            push!(adaptive_trajectory, Dict{String,Any}(
+                                "t_elapsed_s" => round(time() - start; digits=1),
+                                "stage" => "shifted_correction", "candidate_id" => sh_res.summary["winner_id"],
+                                "nw" => Int(results[diag_idx]["num_wann"]), "nb" => cand_nb_keep[diag_idx], "mesh" => copy(diag_mesh),
+                                "mode" => "shifted_correction",
+                                "rms_meV" => sh_res.winner_em["rms_meV"],
+                                "sp" => Int(sh_res.winner_em["true_spurious"]), "ms" => Int(sh_res.winner_em["true_missing"]),
+                                "near_sp" => Int(sh_res.winner_em["near_ef_spurious"]), "near_ms" => Int(sh_res.winner_em["near_ef_missing"]),
+                            ))
                             push!(diagnostic_trace, diag)
                             break
                         elseif !sh_res.applied && sh_res.deliver_residual && allow_edge_stop
@@ -6071,6 +6147,7 @@ function build(pre_in, out, cli, report, state)
         report["refine_seeds"] = [Dict("phase" => results[i]["phase"], "num_wann" => results[i]["num_wann"],
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
         report["diagnostic_trace"] = diagnostic_trace
+        report["adaptive_trajectory"] = adaptive_trajectory
 
         # V5/V6 precision-constrained downward N_W compression (reuses winner's AO & overlap data; zero AO re-solve)
         function _step_nw_compress!()

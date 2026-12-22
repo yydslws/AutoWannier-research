@@ -173,9 +173,12 @@ function _eval_delta_at_k(k::AbstractVector{<:Real}, m::BaseWannierModel, W::Arr
         Sk = bloch_sparse_fn(d_solver.S, k)
         Hk = bloch_sparse_fn(d_solver.H, k)
         if isnothing(cheap_win)
-            G = Hermitian(Q' * (Sk * Q))
-            Qt = Q * Matrix(G^(-1 // 2))
-            P = Qt' * (Hk * Qt)
+            buf = Matrix{ComplexF64}(undef, m.n_ao, m.nw)
+            mul!(buf, Sk, Q); G = Hermitian(Q' * buf)
+            mul!(buf, Hk, Q); B = Hermitian(Q' * buf)
+            eg = eigen(G); isq = 1.0 ./ sqrt.(max.(eg.values, 1e-14))
+            Gih = (eg.vectors .* isq') * eg.vectors'
+            P = Gih * (Matrix(B) * Gih)
             Dk = 0.5 .* (P .+ P') .- HW_h
         else
             eW, XW = eigen(Hermitian(HW_h))
@@ -280,21 +283,25 @@ function compute_shift_axis(
     end
 
     nr = length(m.Rs)
-    D = zeros(ComplexF64, m.nw, m.nw, nr)
+    Dk_flat = Matrix{ComplexF64}(undef, m.nw * m.nw, m.nk)
     nrm = zeros(Float64, m.nk)
     saved_deltas = save_deltas ? Array{ComplexF64,3}(undef, m.nw, m.nw, m.nk) : nothing
     inv_2nk = 1.0 / (2.0 * m.nk)
     for b in 1:m.nk
-        k = ks[b]
         Dk = haskey(computed_Dk, b) ? computed_Dk[b] : conj.(computed_Dk[partner[b]])
         save_deltas && (saved_deltas[:, :, b] = Dk)
-        nrm[b] = opnorm(Dk)
-        for i in 1:nr
-            r = m.Rs[i]
-            ph = cis(-2π * (k[1] * r[1] + k[2] * r[2] + k[3] * r[3])) * inv_2nk
-            @views D[:, :, i] .+= Dk .* ph
+        nrm[b] = norm(Dk) / sqrt(Float64(m.nw))
+        Dk_flat[:, b] .= vec(Dk)
+    end
+    Ph = Matrix{ComplexF64}(undef, m.nk, nr)
+    @inbounds for i in 1:nr
+        r1, r2, r3 = m.Rs[i]
+        for b in 1:m.nk
+            k = ks[b]
+            Ph[b, i] = cis(-2π * (k[1] * r1 + k[2] * r2 + k[3] * r3)) * inv_2nk
         end
     end
+    D = reshape(Dk_flat * Ph, m.nw, m.nw, nr)
     t_tot = time() - t_tot0
     R_mat = Matrix{Float64}(undef, 3, nr)
     for i in 1:nr
