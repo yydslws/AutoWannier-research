@@ -91,6 +91,13 @@ function maybe_run_shifted_correction!(;
                       ))
         end
         !isempty(probe_res.suggested_alphas) && (alphas_try = _ordered_unique_floats(vcat(probe_res.suggested_alphas, alphas_default)))
+        if !isnothing(_get_dgs()) && isdefined(_get_dgs(), :classify_defect_next_action)
+            p_em_d = hasproperty(probe_res, :em_P) ? probe_res.em_P : nothing
+            d_dec = _get_dgs().classify_defect_next_action(base_em; tol_meV=tol_meV, proj_em=p_em_d,
+                                                           purpose=purpose, already_corrected=false)
+            probe_summary["defect_next_action"] = String(d_dec.action)
+            probe_summary["defect_next_reason"] = d_dec.reason
+        end
     end
 
     D_items = Any[]; d_paths = String[]; d_computed = false
@@ -126,6 +133,7 @@ function maybe_run_shifted_correction!(;
         n_trs_pts = max(1, length(trs_chk.deltas))
         n_rem_pts = max(0, n_tot_pts - n_trs_pts)
         d_rate = t_trs / n_trs_pts
+        t_ao_est = max(t_ao_est, 1.5 * d_rate)
         conc = hasproperty(trs_chk, :concurrent_workers) ? trs_chk.concurrent_workers : clamp(d_max_threads, 1, max(1, Threads.nthreads()))
         cost_est = !isnothing(DGS) ?
             DGS.estimate_separated_costs(; d_already_cached=false, trs_batch_wall_s=t_trs,
@@ -255,7 +263,7 @@ function apply_shifted_final_deliverables!(out::AbstractString, sh_res, kpath_me
         report["required_files"] = ["H_k_wann.h5", "shifted_delivery_manifest.json", "wannier90_centres.xyz", "reference.json", "metrics.json"]
     end
     if !isnothing(SDIO)
-        sh_res.summary["d_files"] = SDIO.canonicalize_delivery_d_paths(out, get(sh_res.summary, "d_files", String[]))
+        sh_res.summary["d_files"] = SDIO.canonicalize_delivery_d_paths(out, String[string(x) for x in get(sh_res.summary, "d_files", String[])])
         SDIO.write_delivery_manifest(out, sh_res.summary, win, ef)
     end
     report["shifted_correction"] = sh_res.summary

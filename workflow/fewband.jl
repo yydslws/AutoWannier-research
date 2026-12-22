@@ -20,6 +20,7 @@ include(joinpath(@__DIR__, "shifted_correction.jl"))
 include(joinpath(@__DIR__, "shifted_delivery_io.jl"))
 include(joinpath(@__DIR__, "shifted_select.jl"))
 isfile(joinpath(@__DIR__, "shifted_probe.jl")) && include(joinpath(@__DIR__, "shifted_probe.jl"))
+include(joinpath(@__DIR__, "screening_hr_mem.jl"))
 include(joinpath(@__DIR__, "metal_startup_policy.jl"))
 include(joinpath(@__DIR__, "defect_guided_select.jl"))
 include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
@@ -1297,14 +1298,19 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
         end
     end
 
-    if need_hk
+    if need_hk || (!skip_heavy_hr_text && !isfile(joinpath(out, "wannier90_hr.dat")))
         H_w = Array{ComplexF64,3}(undef, nw, nw, nk)
         for ik in 1:nk
             Uk = @view U[:, :, ik]
             H_w[:, :, ik] .= Uk' * Diagonal(chosen_data.E[ik]) * Uk
         end
-        h5open(joinpath(out, "H_k_wann.h5"), "w") do f
-            f["H_k_wann"] = H_w
+        if need_hk
+            h5open(joinpath(out, "H_k_wann.h5"), "w") do f
+                f["H_k_wann"] = H_w
+            end
+        end
+        if !skip_heavy_hr_text && !isfile(joinpath(out, "wannier90_hr.dat"))
+            job.write_wannier_hr(joinpath(out, "wannier90_hr.dat"), H_w, chosen_data.ks, chosen_mesh; lattice=lat_mat)
         end
     end
     if need_wao
@@ -1670,31 +1676,45 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     else
         apply_deterministic_budget!(c, opts, d.n, length(use_data.E), use_data.K[1].n_neighbors, length(use_data.E[1]), nw)
     end
+    t_cand_start = time()
+    # Task 85 Step 2: Skip 700-900 MB ASCII wannier_hr.dat write/read during screening; score in memory via BLAS FT
+    use_mem_screen = screening && Bool(get(opts, "in_memory_screening_hr", true))
+    use_mem_screen && (c["write_hr"] = false)
     args = Dict("deeph_dir" => pre, "scdm_dir" => dir)
     stats = job.run(c, args, d.H, d.S, d.B, d.pos, d.counts, d.n, isspinful; prepared=use_data)
-    mv(joinpath(dir, "wannier_hr.dat"), joinpath(dir, "wannier90_hr.dat"))
+    isfile(joinpath(dir, "wannier_hr.dat")) && mv(joinpath(dir, "wannier_hr.dat"), joinpath(dir, "wannier90_hr.dat"); force=true)
     U = h5read(joinpath(dir, "U_optimized.h5"), "U_optimized")
     hr_rt_diff = nothing
+    lat_cand = Matrix{Float64}(2π * inv(d.B)')
     if !screening
         R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
         ov_mode = String(get(c, "overlap_mode", "midpoint"))
-        write_tb(dir, 2π * inv(d.B)', use_data, U, mesh; R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
+        write_tb(dir, lat_cand, use_data, U, mesh; R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
         write_centres_xyz(joinpath(dir, "wannier90_centres.xyz"), use_data, U, d.pos)
         hr_rt_diff = verify_hr_roundtrip(joinpath(dir, "wannier90_hr.dat"), use_data, U)
     end
     win_json = isnothing(win) ? nothing : [win[1], win[2]]
     open(io -> JSON.print(io, (; points=vec(points), ref, ef, true_ef, hw, window=win_json, ref_ef2, ref_full,
                                 evaluation_set="selection", evaluation=get(opts, "evaluation", Dict()))), joinpath(dir, "reference.json"), "w")
-    metrics = FewbandScore.score_directory(dir, "wannier90_hr.dat"; write_metrics=true)
-    if FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, true_ef)
-        ref_em = JSON.parsefile(joinpath(dir, "reference.json"))
-        hr_em = FewbandScore.read_hr_dat(joinpath(dir, "wannier90_hr.dat"))
-        em = FewbandLib.EdgeMatch.score_reference(ref_em, FewbandScore.eval_hr_energies(hr_em.cells, hr_em.weights, hr_em.H_R, ref_em["points"]))
-        if !isnothing(em)
-            haskey(opts, "tolerance_meV") && (em["tol_meV"] = Float64(opts["tolerance_meV"]))
-            metrics["edge_match"] = em
-        end
+    ref_once = JSON.parsefile(joinpath(dir, "reference.json"))
+    need_em = FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, true_ef)
+    tol_em = haskey(opts, "tolerance_meV") ? Float64(opts["tolerance_meV"]) : nothing
+    if use_mem_screen && !isfile(joinpath(dir, "wannier90_hr.dat"))
+        p_ax_c = Tuple(Bool[Int(mesh[a]) > 1 for a in 1:3])
+        metrics = ScreeningHRMem.score_candidate_in_memory(
+            FewbandScore, FewbandLib.EdgeMatch, U, use_data.E, use_data.ks, mesh, ref_once;
+            lattice=lat_cand, periodic_axes=p_ax_c, compute_edge_match=need_em, tol_meV=tol_em,
+        )
+    else
+        # Task 85 Step 1: Read HR once and evaluate wann_all ONCE for both FewbandScore and EdgeMatch
+        hr_once = FewbandScore.read_hr_dat(joinpath(dir, "wannier90_hr.dat"))
+        metrics, _ = ScreeningHRMem.score_candidate_once_from_hr(
+            FewbandScore, FewbandLib.EdgeMatch, hr_once.cells, hr_once.weights, hr_once.H_R, ref_once;
+            compute_edge_match=need_em, tol_meV=tol_em,
+        )
     end
+    metrics["candidate_seconds"] = round(time() - t_cand_start; digits=2)
+    open(io -> JSON.print(io, metrics), joinpath(dir, "metrics.json"), "w")
     metrics["num_wann"] = nw
     metrics["subspace_opt_mode_effective"] = String(get(c, "subspace_opt_mode", "none"))
     haskey(c, "subspace_opt_split_plan") && (metrics["split_plan"] = c["subspace_opt_split_plan"])
@@ -4908,6 +4928,10 @@ function build(pre_in, out, cli, report, state)
         refine_seeds = Int[]
         diagnostic_trace = Dict{String,Any}[]
         function _cand_hr_edges(idx::Int, m_cur::Vector{Int})
+            if 1 <= idx <= length(results) && haskey(results[idx], "hr_edge_meV")
+                ev = results[idx]["hr_edge_meV"]
+                ev isa AbstractVector && length(ev) == 3 && return Float64.(ev)
+            end
             cdir = cand_dirs[idx]
             hp = isfile(joinpath(cdir, "wannier90_hr.dat")) ? joinpath(cdir, "wannier90_hr.dat") : joinpath(cdir, "wannier_hr.dat")
             return isfile(hp) ? DiagnosticRouter.axis_hr_edge_meV(hp, nothing, m_cur, p_axes_ref) : zeros(Float64, 3)
@@ -5662,8 +5686,12 @@ function build(pre_in, out, cli, report, state)
                 ao_ok_cur = _ao_brackets_data(cur_data, cur_mesh)
                 tested_mesh_nws = Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == cur_mesh]
                 rng_cur = _nw_range_for(cur_data, cur_cfg)
+                skip_s1_cur = !isnothing(diag_res) && haskey(diag_res, "edge_match") &&
+                              Int(get(diag_res["edge_match"], "true_spurious", 0)) == 0 &&
+                              Int(get(diag_res["edge_match"], "true_missing", 0)) >= 10
                 esc_probe = (!isnothing(rng_cur) && rng_cur.ok) ?
-                    NWFeasible.metal_escalation(tested_mesh_nws, rng_cur; nb=nb_cur_loop, spinful=is_soc_trs) :
+                    NWFeasible.metal_escalation(tested_mesh_nws, rng_cur; nb=nb_cur_loop, spinful=is_soc_trs,
+                                                skip_small_step=skip_s1_cur) :
                     DiagnosticRouter.propose_nw_escalation(
                     tested_mesh_nws, nf, n_span_cur, nb_cur_loop;
                     is_metal=is_3d_entangled_metal, spinful=is_soc_trs, max_steps=2,
@@ -5766,8 +5794,20 @@ function build(pre_in, out, cli, report, state)
                         else
                             0
                         end
-                        t_ao_miss_est = max(5.0, Float64(get(report, "reference_seconds", 300.0)) / max(1, length(get(ref_sh, "points", Any[1]))))
-                        t_adj_est = max(60.0, Float64(get(diag_res, "elapsed_seconds", 360.0)))
+                        # Task 86: Use real uncached AO solve time (never cache-hit time) & just-finished candidate time
+                        n_ref_pts_sh = max(1, length(get(ref_sh, "points", Any[1])))
+                        ref_per_pt = (@isdefined(reference_seconds) && reference_seconds > 0.0) ? (reference_seconds / n_ref_pts_sh) : 0.0
+                        cand_solve_per_pt = hasproperty(cand_datas[diag_idx], :solve_seconds) ?
+                            (Float64(cand_datas[diag_idx].solve_seconds) / max(1, div(length(cand_datas[diag_idx].E), 2))) : 0.0
+                        # Only treat as uncached AO solve if per-point wall time >= 8.0 s (cache reads are ~0.5-2 s/pt)
+                        t_ao_miss_est = if ref_per_pt >= 8.0
+                            ref_per_pt
+                        elseif cand_solve_per_pt >= 8.0
+                            cand_solve_per_pt
+                        else
+                            max(20.0, d.n / 200.0)
+                        end
+                        t_adj_est = max(60.0, Float64(something(get(diag_res, "candidate_seconds", get(diag_res, "elapsed_seconds", nothing)), 360.0)))
                         sh_res = ShiftedAutoHook.maybe_run_shifted_correction!(;
                             base_res=diag_res, U=U_sh, cand_data=cand_datas[diag_idx], cand_mesh=diag_mesh,
                             d_solver=d, bloch_sparse_fn=job.bloch_sparse, Rs=Rs_sh, degs=degs_sh,

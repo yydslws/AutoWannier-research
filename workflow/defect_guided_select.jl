@@ -3,7 +3,9 @@ module DefectGuidedSelect
 using LinearAlgebra
 
 export classify_defect_next_action, estimate_separated_costs,
-       local_split_nw_candidates, compare_two_operators_staged
+       local_split_nw_candidates, compare_two_operators_staged,
+       diagnose_projection_intruder, select_best_base_for_d,
+       should_try_local_upper_trim
 
 _gi(d::AbstractDict, k::AbstractString, def::Int=0) = Int(something(get(d, k, def), def))
 _gf(d::AbstractDict, k::AbstractString, def::Float64=Inf) = Float64(something(get(d, k, def), def))
@@ -29,7 +31,10 @@ function classify_defect_next_action(
     proj_em::Union{Nothing,AbstractDict}=nothing,
     min_sigma_inwin::Float64=1.0,
     max_wout_upper::Float64=0.0,
+    max_wout_lower::Float64=0.0,
     upper_spurious::Int=0,
+    lower_spurious::Int=0,
+    already_corrected::Bool=false,
     purpose::AbstractString="path",
     sigma_loss_thr::Float64=0.85,
     wout_intruder_thr::Float64=0.25,
@@ -51,15 +56,20 @@ function classify_defect_next_action(
         p_near = _gi(proj_em, "near_ef_spurious") + _gi(proj_em, "near_ef_missing")
         p_deep_ms = _gi(proj_em, "deep_missing")
         p_rms = _gf(proj_em, "rms_meV")
-        if p_sp == 0 && p_ms == 0 && p_rms <= tol_meV && (b_ms > 0 || b_rms > tol_meV)
+        if !already_corrected && p_sp == 0 && p_ms == 0 && p_rms <= tol_meV && (b_ms > 0 || b_rms > tol_meV)
             return (; action=:run_shifted_correction, reason="P_complete_H0_misses_prefer_shift")
         end
-        if (upper_spurious > 0 || p_sp > 0 || max_wout_upper >= wout_intruder_thr) &&
-           min_sigma_inwin >= sigma_loss_thr && p_deep_ms == 0 && p_near == 0
+        # Task 83.3: upper-edge trim requires explicit upper-side evidence (not mere P extra state or lower intruder)
+        has_upper_evidence = (upper_spurious > 0 || (max_wout_upper >= wout_intruder_thr && max_wout_upper > max_wout_lower)) &&
+                             lower_spurious == 0
+        if has_upper_evidence && min_sigma_inwin >= sigma_loss_thr && p_deep_ms == 0 && p_near == 0
             return (; action=:trim_upper_split_keep_bmin, reason="upper_intruder_with_deep_coverage_trim_upper")
         end
         if min_sigma_inwin < sigma_loss_thr || p_deep_ms > 0
             return (; action=:recover_lost_direction_adjacent, reason="deep_cluster_sigma_drop_or_P_missing")
+        end
+        if already_corrected && b_tot > 0
+            return (; action=:post_correction_residual_subspace, reason="already_corrected_avoid_rebuild_d")
         end
     end
     if b_near == 0 && b_deep == 0 && b_tot > 0 && b_rms <= tol_meV
@@ -170,6 +180,93 @@ function compare_two_operators_staged(
     )
     return (; action=tb.action, n_ao_solved=tb.n_ao_solved, stages_run=tb.stages_run,
               picked_kpoints=tb.picked_kpoints, reason=tb.reason, div_res, tb)
+end
+
+
+"""
+    diagnose_projection_intruder(ep, vp, Qt, Sk, e_ao, c_ao, win; wout_thr=0.25)
+
+Task 83.3/83.4: Pure linear-algebra check on direct projection P = Qt' H Qt at a problem k-point.
+Separates upper-window intruders (w_hi >= wout_thr && w_hi > w_lo) from lower-window intruders
+and reports the weakest target-window singular value min_sigma_inwin.
+"""
+function diagnose_projection_intruder(
+    ep::AbstractVector{<:Real}, vp::AbstractMatrix,
+    Qt::AbstractMatrix, Sk, e_ao::AbstractVector{<:Real}, c_ao::AbstractMatrix,
+    win::Tuple{Real,Real}; wout_thr::Float64=0.25,
+)
+    wlo, whi = Float64(win[1]), Float64(win[2])
+    O = Qt' * (Sk * c_ao)
+    in_ao = findall(x -> wlo <= x <= whi, e_ao)
+    lo_ao = findall(x -> x < wlo, e_ao)
+    hi_ao = findall(x -> x > whi, e_ao)
+    min_sigma_inwin = isempty(in_ao) ? 1.0 : Float64(minimum(svdvals(O[:, in_ao])))
+    max_wout_upper = 0.0; max_wout_lower = 0.0
+    upper_spurious = 0; lower_spurious = 0
+    for j in eachindex(ep)
+        (wlo <= ep[j] <= whi) || continue
+        cp = O' * view(vp, :, j)
+        w_hi = isempty(hi_ao) ? 0.0 : Float64(sum(abs2, view(cp, hi_ao)))
+        w_lo = isempty(lo_ao) ? 0.0 : Float64(sum(abs2, view(cp, lo_ao)))
+        w_hi > max_wout_upper && (max_wout_upper = w_hi)
+        w_lo > max_wout_lower && (max_wout_lower = w_lo)
+        if w_hi >= wout_thr && w_hi > w_lo
+            upper_spurious += 1
+        elseif w_lo >= wout_thr && w_lo > w_hi
+            lower_spurious += 1
+        end
+    end
+    return (; min_sigma_inwin, max_wout_upper, max_wout_lower, upper_spurious, lower_spurious)
+end
+
+"""
+    select_best_base_for_d(cand_summaries; tol_meV=10.0, wout_thr=0.25)
+
+Task 83.4: Rank already-built base candidates by direct-projection P quality on problem points
+BEFORE spending compute to build shifted D (pure physical metrics; zero hardcoded NW/materials).
+"""
+function select_best_base_for_d(cand_summaries::AbstractVector; tol_meV::Float64=10.0, wout_thr::Float64=0.25)
+    isempty(cand_summaries) && return nothing
+    function _key(c)
+        em = c.proj_em
+        p_near = _gi(em, "near_ef_spurious") + _gi(em, "near_ef_missing")
+        p_deep = _gi(em, "deep_spurious") + _gi(em, "deep_missing")
+        p_tot = _gi(em, "true_spurious") + _gi(em, "true_missing")
+        p_rms = _gf(em, "rms_meV")
+        has_up = (get(c, :upper_spurious, 0) > 0 || Float64(get(c, :max_wout_upper, 0.0)) >= wout_thr) ? 1 : 0
+        has_lo = (get(c, :lower_spurious, 0) > 0 || Float64(get(c, :max_wout_lower, 0.0)) >= wout_thr) ? 1 : 0
+        smin_pen = Float64(get(c, :min_sigma_inwin, 1.0)) < 0.85 ? 1 : 0
+        return (p_near, p_deep, p_tot, has_up + has_lo, smin_pen, p_rms > tol_meV ? 1 : 0, round(p_rms; digits=2), Int(c.nw))
+    end
+    idx = argmin([_key(c) for c in cand_summaries])
+    return (; index=idx, winner=cand_summaries[idx], rank_keys=[_key(c) for c in cand_summaries])
+end
+
+"""
+    should_try_local_upper_trim(base_em, proj_em, diag, nw_cur, nw_lo, nw_hi; ...)
+
+Task 83.3/83.4: Decide from explicit upper-window P evidence whether to generate a local
+-8/-4 Split upper-edge trim candidate (keeping B_min fixed) before building D.
+"""
+function should_try_local_upper_trim(
+    base_em::AbstractDict, proj_em::AbstractDict, diag,
+    nw_cur::Int, nw_lo::Int, nw_hi::Int;
+    tol_meV::Float64=10.0, step::Int=8, max_steps::Int=1,
+)
+    dec = classify_defect_next_action(
+        base_em; tol_meV=tol_meV, proj_em=proj_em,
+        min_sigma_inwin=Float64(diag.min_sigma_inwin),
+        max_wout_upper=Float64(diag.max_wout_upper),
+        max_wout_lower=Float64(diag.max_wout_lower),
+        upper_spurious=Int(diag.upper_spurious),
+        lower_spurious=Int(diag.lower_spurious),
+        already_corrected=false,
+    )
+    if dec.action == :trim_upper_split_keep_bmin
+        cands = local_split_nw_candidates(nw_cur, nw_lo, nw_hi; direction=:trim_upper, step=step, max_steps=max_steps)
+        return (; trigger=!isempty(cands), candidates=cands, decision=dec)
+    end
+    return (; trigger=false, candidates=Int[], decision=dec)
 end
 
 end # module DefectGuidedSelect

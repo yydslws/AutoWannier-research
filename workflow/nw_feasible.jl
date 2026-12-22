@@ -153,7 +153,8 @@ one by the caller (stop at the first good model). When even the first step does 
 DiagnosticRouter.propose_nw_escalation plus `nb_needed`, `range`).
 """
 function metal_escalation(tested::AbstractVector{<:Integer}, r; nb::Int=0, frac::Float64=0.05,
-                          quantum::Int=8, spinful::Bool=false, max_steps::Int=2, margin::Int=8)
+                          quantum::Int=8, spinful::Bool=false, max_steps::Int=2, margin::Int=8,
+                          skip_small_step::Bool=false)
     hi = _upper(r; spinful)
     cur = isempty(tested) ? r.nw_lo : maximum(Int, tested)
     s1 = max(cur + quantum, _ceil_q(cur * (1 + frac), quantum))
@@ -161,7 +162,8 @@ function metal_escalation(tested::AbstractVector{<:Integer}, r; nb::Int=0, frac:
     top = _floor_q(hi, quantum) > s1 ? _floor_q(hi, quantum) : hi
     spinful && isodd(top) && (top -= 1)
     cands = Int[]
-    for w in (s1, top)
+    order = (skip_small_step && cur < top <= hi && !(top in tested)) ? (top,) : (s1, top)
+    for w in order
         cur < w <= hi && !(w in tested) && !(w in cands) && push!(cands, w)
     end
     if isempty(cands) && cur < hi && !(hi in tested)
@@ -371,8 +373,10 @@ function allow_one_screen_descend(em::AbstractDict, r, nw_cur::Int; min_starts::
     sp = Int(get(em, "true_spurious", 0))
     ms = Int(get(em, "true_missing", 0))
     ms > 0 || return false
-    near = Int(get(em, "near_ef_spurious", 0)) + Int(get(em, "near_ef_missing", 0))
-    return (start_count(r, nw_cur) < min_starts) || (sp > 0 && ms > 0) || (near > 0)
+    # Task 86: pure missing states (even near E_F) with sp==0 and ample legal starts cannot be fixed
+    # by shrinking NW; only allow a downward probe when crowded, mixed (sp>0 & ms>0), or near-E_F spurious.
+    near_sp = Int(get(em, "near_ef_spurious", 0))
+    return (start_count(r, nw_cur) < min_starts) || (sp > 0 && ms > 0) || (near_sp > 0)
 end
 
 end # module NWFeasible

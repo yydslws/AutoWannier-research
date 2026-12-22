@@ -83,16 +83,15 @@ function run_shifted_auto_select(
                 b == 0.0 && (kf_ems[a] = em)
                 if em["true_spurious"] == 0 && em["true_missing"] == 0 && em["rms_meV"] <= tol_meV
                     kf_clean_found = true
-                    if is_short_path && kf_i == 1
-                        early_stopped_kf = true
-                        break
-                    end
+                    # Task 83.1: on kf_i == 1 (full retention), finish evaluating all alphas_ord on pre
+                    # before early-stopping compressed keep_frac tiers.
                 end
             end
-            early_stopped_kf && break
         end
-        if !kf_clean_found && haskey(kf_ems, 0.5) && haskey(kf_ems, 0.75) && !haskey(kf_ems, 0.6)
-            a_mid = SS.complementary_midpoint_alpha(kf_ems[0.5], kf_ems[0.75]; a_mid=0.60)
+        if haskey(kf_ems, 0.5) && haskey(kf_ems, 0.75) && !haskey(kf_ems, 0.6)
+            d50 = SS.defect_tuple(kf_ems[0.5]); d75 = SS.defect_tuple(kf_ems[0.75])
+            a_mid = !kf_clean_found ? SS.complementary_midpoint_alpha(kf_ems[0.5], kf_ems[0.75]; a_mid=0.60) :
+                    (((d50.total == 0 && d75.sp > 0) || (d75.total == 0 && d50.ms > 0)) ? 0.60 : nothing)
             if !isnothing(a_mid)
                 tried_midpoint = true
                 ev_m = SC.eval_precomputed_kpoints(pre; alphas=(a_mid, a_mid, a_mid), beta=0.0)
@@ -104,12 +103,16 @@ function run_shifted_auto_select(
                     :export_s => costs.export_s, :load_s => costs.load_s,
                     :query_s_per_k => q_per_k, :precompute_s => t_pre, :op => op,
                 ))
-                if em_m["true_spurious"] == 0 && em_m["true_missing"] == 0 && em_m["rms_meV"] <= tol_meV && is_short_path
-                    early_stopped_kf = true
+                kf_ems[a_mid] = em_m
+                if em_m["true_spurious"] == 0 && em_m["true_missing"] == 0 && em_m["rms_meV"] <= tol_meV
+                    kf_clean_found = true
                 end
             end
         end
-        early_stopped_kf && break
+        if kf_clean_found && is_short_path && kf_i == 1
+            early_stopped_kf = true
+            break
+        end
     end
 
     sel = SS.select_corrected_candidate(em_base, cands; tol_meV=tol_meV, expected_query_k=expected_query_k)
@@ -169,6 +172,74 @@ function run_shifted_auto_select(
                     "n_scanned" => div_res.n_scanned, "n_picked" => tb.n_ao_solved,
                     "stages_run" => tb.stages_run, "picked_kpoints" => tb.picked_kpoints,
                     "ao_seconds" => round(tb.ao_seconds; digits=2),
+                    "winner_before" => w0[:id], "winner_after" => sel.winner[:id],
+                )
+            end
+        end
+    elseif !w0[:is_base] && sel.status == "passed" && w0[:keep_frac] >= 0.74 &&
+           !isnothing(SP) && isdefined(SP, :find_divergent_kpoints)
+        # Task 83.2: same-keep_frac multi-alpha divergence tie-break on 128 ordinary k-points (0 -> 2 -> max 4 AO pts)
+        alts = filter(c -> !c[:is_base] && abs(Float64(c[:keep_frac]) - Float64(w0[:keep_frac])) < 1e-6 &&
+                           abs(Float64(c[:beta]) - Float64(w0[:beta])) < 1e-6 &&
+                           abs(Float64(c[:alpha]) - Float64(w0[:alpha])) > 1e-6 &&
+                           c[:edge_match]["true_missing"] == 0 && c[:edge_match]["true_spurious"] == 0 &&
+                           c[:edge_match]["rms_meV"] <= tol_meV, cands)
+        if !isempty(alts)
+            sort!(alts; by=c -> (Float64(c[:edge_match]["rms_meV"]), -Float64(c[:alpha])))
+            c_alt = first(alts)
+            wa0 = (Float64(w0[:alpha]), Float64(w0[:alpha]), Float64(w0[:alpha]))
+            wa1 = (Float64(c_alt[:alpha]), Float64(c_alt[:alpha]), Float64(c_alt[:alpha]))
+            wb0 = Float64(w0[:beta])
+            excl = isnothing(exclude_ks_div) ? ks : vcat(ks, exclude_ks_div)
+            div_res = SP.find_divergent_kpoints(
+                klist -> SC.eval_corrected_kpoints(w0[:op], klist; alphas=wa0, beta=wb0),
+                klist -> SC.eval_corrected_kpoints(c_alt[:op], klist; alphas=wa1, beta=wb0),
+                collect(m.mesh_L), excl, win, ef; n_scan=128, n_pick=4,
+            )
+            has_prio = div_res.has_unmatched || div_res.has_cluster_diff || div_res.has_real_near_ef
+            if !has_prio || isnothing(ao_ref_fn) || !isdefined(SP, :run_staged_divergence_tiebreak)
+                extra_ao_info = Dict{String,Any}(
+                    "mode" => "same_kf_alpha_tiebreak",
+                    "light_id" => w0[:id], "heavy_id" => c_alt[:id],
+                    "action" => has_prio ? "no_ao_fn_keep_winner" : "no_priority_divergence_zero_ao",
+                    "reason" => has_prio ? "ao_ref_fn_not_provided" : "zero_priority_divergence",
+                    "n_scanned" => div_res.n_scanned, "n_divergent" => div_res.n_divergent,
+                    "n_picked" => 0, "stages_run" => 0, "picked_kpoints" => Vector{Float64}[],
+                    "ao_seconds" => 0.0, "winner_before" => w0[:id], "winner_after" => w0[:id],
+                )
+            else
+                rescore_fn = r_a -> begin
+                    ksa = [Float64.(k) for k in r_a["points"]]
+                    emb = EM.score_reference(r_a, SC.eval_corrected_kpoints(op_top, ksa; alphas=(0.0, 0.0, 0.0)))
+                    ca = Any[]
+                    for c in cands
+                        if c[:is_base]
+                            c2 = copy(c); c2[:edge_match] = emb; push!(ca, c2)
+                        else
+                            aa = (Float64(c[:alpha]), Float64(c[:alpha]), Float64(c[:alpha]))
+                            ev_a = SC.eval_corrected_kpoints(c[:op], ksa; alphas=aa, beta=Float64(c[:beta]))
+                            c2 = copy(c); c2[:edge_match] = EM.score_reference(r_a, ev_a); push!(ca, c2)
+                        end
+                    end
+                    return emb, ca
+                end
+                select_fn = (emb, ca) -> SS.select_corrected_candidate(emb, ca; tol_meV=tol_meV, expected_query_k=expected_query_k)
+                tb = SP.run_staged_divergence_tiebreak(
+                    div_res, ref, ks, ao_ref_fn, rescore_fn, select_fn;
+                    light_id=w0[:id], full_id=c_alt[:id],
+                    expected_query_k=expected_query_k, query_save_s_per_k=0.0,
+                    ao_cost_per_pt_s=t_ao_per_k_s, both_pass=true,
+                )
+                if !isnothing(tb.cands_aug)
+                    cands = tb.cands_aug; em_base = tb.em_base_aug; sel = tb.sel_aug
+                end
+                extra_ao_info = Dict{String,Any}(
+                    "mode" => "same_kf_alpha_tiebreak",
+                    "light_id" => w0[:id], "heavy_id" => c_alt[:id],
+                    "action" => String(tb.action), "reason" => tb.reason,
+                    "n_scanned" => div_res.n_scanned, "n_divergent" => div_res.n_divergent,
+                    "n_picked" => tb.n_ao_solved, "stages_run" => tb.stages_run,
+                    "picked_kpoints" => tb.picked_kpoints, "ao_seconds" => round(tb.ao_seconds; digits=2),
                     "winner_before" => w0[:id], "winner_after" => sel.winner[:id],
                 )
             end
