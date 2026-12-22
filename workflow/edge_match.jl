@@ -1,26 +1,18 @@
-# Tasks 35/36/39: edge-buffered matching and the metal selection rule inside the pipeline.
-#
-# Julia port of tools/edge_match.py + tools/select10.py (same rules, same defaults), applied to the
-# selection points of reference.json. Per k: AO and Wannier levels in [wlo - edge, whi + edge] are
-# matched order-preservingly with skips on both sides; skipping an in-window level costs `skip_in`,
-# a pair is allowed if both are inside and |dE| <= max_in, or it straddles ONE edge with |dE| <= edge
-# (a crossing), or both are in the buffer (never scored). Unmatched in-window AO levels are true
-# missing, unmatched in-window Wannier levels true spurious; crossings are reported, not penalised.
-#
-# Selection (`choose_metal`): RMS <= tol and no true in-window defect -> smallest NW (then RMS);
-# otherwise fewest near-E_F defects, then fewest window defects, then smallest NW among those within
-# tol (else lowest RMS). Acceptance (`metal_passed`): RMS <= tol and no true in-window defect.
+# Tasks 35/36/39/101/104: edge-buffered matching with full-spectrum index tracking,
+# decoupled E_F-crossing vs entangled-band predicates, and metal selection rule.
 
 module EdgeMatch
 
-export match_with_edge, score_reference, metal_select_active, choose_metal, metal_passed, general_points
+export match_with_edge, match_with_edge_indexed, score_reference,
+       metal_select_active, window_crosses_ef, target_bands_entangled, is_window_entangled_in_E,
+       choose_metal, metal_passed, general_points
 
 using Random
 
 """
     general_points(mesh, n; seed=20261221, periodic=[true,true,true], min_frac=0.15) -> Vector{Vector{Float64}}
 
-`n` scattered internal selection points (task 36/39): uniform random fractional k on the periodic axes,
+`n` scattered internal selection points: uniform random fractional k on the periodic axes,
 rejected when within `min_frac` of a build-mesh spacing of a mesh point on every periodic axis, or
 when it or its time-reversal partner is within 1e-3 of an accepted point. Deterministic for a seed.
 """
@@ -42,11 +34,26 @@ function general_points(mesh, n::Int; seed::Int=20261221, periodic=[true, true, 
     return pts
 end
 
-function match_with_edge(a::Vector{Float64}, w::Vector{Float64}, wlo::Float64, whi::Float64;
-                         edge::Float64=0.015, max_in::Float64=0.050, skip_in::Float64=10.0)
-    a = sort(filter(x -> wlo - edge <= x <= whi + edge, a))
-    w = sort(filter(x -> wlo - edge <= x <= whi + edge, w))
-    ain = [wlo <= x <= whi for x in a]; win = [wlo <= x <= whi for x in w]
+"""
+    match_with_edge_indexed(a, w, wlo, whi; edge=0.015, max_in=0.050, skip_in=10.0)
+
+Task 101: Preserves original full-spectrum column indices on BOTH AO (`a`) and Ritz/Wannier (`w`)
+sides before window filtering and sorting (tie-breaking by original column index so degenerate
+multiplicities are preserved without reverse energy lookup). Returns local AND full-spectrum indices.
+"""
+function match_with_edge_indexed(
+    a_in::AbstractVector{<:Real}, w_in::AbstractVector{<:Real},
+    wlo::Float64, whi::Float64;
+    edge::Float64=0.015, max_in::Float64=0.050, skip_in::Float64=10.0,
+)
+    a_orig = Int[i for i in eachindex(a_in) if (wlo - edge <= Float64(a_in[i]) <= whi + edge)]
+    sort!(a_orig; by=i -> (Float64(a_in[i]), i))
+    w_orig = Int[j for j in eachindex(w_in) if (wlo - edge <= Float64(w_in[j]) <= whi + edge)]
+    sort!(w_orig; by=j -> (Float64(w_in[j]), j))
+    a = Float64[Float64(a_in[i]) for i in a_orig]
+    w = Float64[Float64(w_in[j]) for j in w_orig]
+    ain = Bool[wlo <= x <= whi for x in a]
+    win = Bool[wlo <= x <= whi for x in w]
     side(x) = x < wlo ? -1 : (x > whi ? 1 : 0)
     m, n = length(a), length(w)
     dp = fill(Inf, m + 1, n + 1); dp[1, 1] = 0.0
@@ -55,11 +62,11 @@ function match_with_edge(a::Vector{Float64}, w::Vector{Float64}, wlo::Float64, w
         (i == 0 && j == 0) && continue
         best, how = Inf, Int8(0)
         if i > 0
-            c = dp[i, j+1] + (ain[i] ? skip_in : 0.0)
+            c = dp[i, j + 1] + (ain[i] ? skip_in : 0.0)
             c < best && ((best, how) = (c, Int8(1)))
         end
         if j > 0
-            c = dp[i+1, j] + (win[j] ? skip_in : 0.0)
+            c = dp[i + 1, j] + (win[j] ? skip_in : 0.0)
             c < best && ((best, how) = (c, Int8(2)))
         end
         if i > 0 && j > 0
@@ -71,12 +78,12 @@ function match_with_edge(a::Vector{Float64}, w::Vector{Float64}, wlo::Float64, w
                 c < best && ((best, how) = (c, Int8(3)))
             end
         end
-        dp[i+1, j+1] = best; mv[i+1, j+1] = how
+        dp[i + 1, j + 1] = best; mv[i + 1, j + 1] = how
     end
     pairs = Tuple{Int,Int}[]
     i, j = m, n
     while i > 0 || j > 0
-        h = mv[i+1, j+1]
+        h = mv[i + 1, j + 1]
         if h == 3
             push!(pairs, (i, j)); i -= 1; j -= 1
         elseif h == 1
@@ -85,10 +92,26 @@ function match_with_edge(a::Vector{Float64}, w::Vector{Float64}, wlo::Float64, w
             j -= 1
         end
     end
-    return reverse!(pairs), a, w, ain, win
+    reverse!(pairs)
+    pa = Set(p[1] for p in pairs); pw = Set(p[2] for p in pairs)
+    miss_local = Int[ii for ii in eachindex(a) if ain[ii] && !(ii in pa)]
+    spur_local = Int[jj for jj in eachindex(w) if win[jj] && !(jj in pw)]
+    miss_full = Int[a_orig[ii] for ii in miss_local]
+    spur_full = Int[w_orig[jj] for jj in spur_local]
+    pairs_full = Tuple{Int,Int}[(a_orig[p[1]], w_orig[p[2]]) for p in pairs]
+    return (; pairs, a, w, ain, win, a_orig_idx=a_orig, w_orig_idx=w_orig,
+              pairs_full, miss_local, spur_local, miss_full, spur_full)
 end
 
-"""Edge-buffered metrics over the selection points of a reference.json dict and the model levels."""
+function match_with_edge(a::Vector{Float64}, w::Vector{Float64}, wlo::Float64, whi::Float64;
+                         edge::Float64=0.015, max_in::Float64=0.050, skip_in::Float64=10.0)
+    r = match_with_edge_indexed(a, w, wlo, whi; edge=edge, max_in=max_in, skip_in=skip_in)
+    return r.pairs, r.a, r.w, r.ain, r.win
+end
+
+"""Edge-buffered metrics over the selection points of a reference.json dict and the model levels.
+When `return_per_k=true`, `miss_ao_indices` and `spur_wann_indices` are mapped back to original
+full-spectrum column indices on BOTH AO and Wannier sides (Task 101)."""
 function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Float64=0.015,
                          max_in::Float64=0.050, local_half::Float64=0.05, return_per_k::Bool=false)
     win = data["window"]
@@ -99,21 +122,26 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
     per_k = return_per_k ? Dict{String,Any}[] : nothing
     tot = Dict{String,Int}(k => 0 for k in ("true_missing", "true_spurious", "near_ef_missing", "near_ef_spurious",
                                              "cross_lo", "cross_hi", "suspect", "n_target", "deep_missing", "deep_spurious"))
-    deep(x) = min(x - wlo, whi - x) > 2 * edge    # task 44: farther than twice the edge buffer from both edges
+    deep(x) = min(x - wlo, whi - x) > 2 * edge
     for (ik, aoraw) in enumerate(data["ref_full"])
-        ao = Float64[Float64(x) for x in aoraw]
-        known = !isempty(ao) && minimum(ao) < wlo && maximum(ao) > whi
-        known || (ao = filter(x -> wlo <= x <= whi, ao))
-        pairs, a, w, ain, winm = match_with_edge(ao, Float64.(wann_all[ik]), wlo, whi; edge, max_in)
-        pa = Set(p[1] for p in pairs); pw = Set(p[2] for p in pairs)
+        ao_raw_f = Float64[Float64(x) for x in aoraw]
+        known = !isempty(ao_raw_f) && minimum(ao_raw_f) < wlo && maximum(ao_raw_f) > whi
+        # Keep original AO indices even if `known` restricts AO to in-window only
+        ao_keep = known ? collect(eachindex(ao_raw_f)) : Int[i for i in eachindex(ao_raw_f) if wlo <= ao_raw_f[i] <= whi]
+        ao_sub = Float64[ao_raw_f[i] for i in ao_keep]
+        w_raw_f = Float64.(wann_all[ik])
+        res = match_with_edge_indexed(ao_sub, w_raw_f, wlo, whi; edge=edge, max_in=max_in)
+        pairs, a, w, ain, winm = res.pairs, res.a, res.w, res.ain, res.win
         for (i, j) in pairs
             (ain[i] || winm[j]) && push!(errs, (w[j] - a[i]) * 1000.0)
             if ain[i] != winm[j]
                 min(a[i], w[j]) < wlo ? (tot["cross_lo"] += 1) : (tot["cross_hi"] += 1)
             end
         end
-        miss = [i for i in eachindex(a) if ain[i] && !(i in pa)]
-        spur = [j for j in eachindex(w) if winm[j] && !(j in pw)]
+        miss = res.miss_local; spur = res.spur_local
+        miss_full_ao = Int[ao_keep[i] for i in res.miss_full]
+        spur_full_w = res.spur_full
+        pairs_full_mapped = Tuple{Int,Int}[(ao_keep[p[1]], p[2]) for p in res.pairs_full]
         tot["n_target"] += count(ain)
         tot["true_missing"] += length(miss); tot["true_spurious"] += length(spur)
         tot["suspect"] += min(length(miss), length(spur))
@@ -126,8 +154,14 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
                 "k_index" => ik, "true_missing" => length(miss), "true_spurious" => length(spur),
                 "near_ef_missing" => count(i -> abs(a[i] - ef) <= local_half, miss),
                 "near_ef_spurious" => count(j -> abs(w[j] - ef) <= local_half, spur),
+                "deep_missing" => count(i -> deep(a[i]), miss),
+                "deep_spurious" => count(j -> deep(w[j]), spur),
                 "rms_meV" => isempty(ek_p) ? 0.0 : sqrt(sum(abs2, ek_p) / length(ek_p)),
-                "miss_ao_indices" => miss, "spur_wann_indices" => spur,
+                "miss_ao_indices" => miss_full_ao,
+                "spur_wann_indices" => spur_full_w,
+                "miss_ao_local_indices" => miss,
+                "spur_wann_local_indices" => spur,
+                "matched_pairs_full" => pairs_full_mapped,
             ))
         end
     end
@@ -139,11 +173,41 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
     return out
 end
 
-"""Metal rule active: `metal_select` true, or `auto` (default) when the target window contains E_F."""
-function metal_select_active(opt, win, ef)
+"""Task 104: Separate predicate for whether the target energy window strictly crosses E_F."""
+function window_crosses_ef(win, ef)
+    return !isnothing(win) && !isnothing(ef) && Float64(win[1]) < Float64(ef) < Float64(win[2])
+end
+
+"""Task 104: Separate physical predicate for whether target bands are entangled / cut window edges
+and require subspace disentanglement search, independent of whether `win` crosses `E_F`."""
+function target_bands_entangled(
+    nf_min::Int, nf_max::Int, n_span::Int;
+    lo_gap::Bool=false, hi_gap::Bool=false,
+)
+    nf_max <= 0 && return false
+    return (nf_min != nf_max) || (n_span > nf_max) || (!lo_gap && !hi_gap)
+end
+
+"""Task 104: Detect directly from computed `E` whether bands inside `win` are entangled
+(varying band count across k, or no gap isolating the window on either side)."""
+function is_window_entangled_in_E(E::AbstractVector, win; gap_tol_eV::Float64=0.05)
+    (isnothing(win) || isempty(E)) && return false
+    wlo, whi = Float64(win[1]), Float64(win[2])
+    nfk = Int[count(x -> wlo <= Float64(x) <= whi, e) for e in E]
+    nf_max = maximum(nfk); nf_min = minimum(nfk)
+    nf_max <= 0 && return false
+    nf_min != nf_max && return true
+    has_near_lo = any(e -> any(x -> (wlo - gap_tol_eV) <= Float64(x) < wlo, e), E)
+    has_near_hi = any(e -> any(x -> whi < Float64(x) <= (whi + gap_tol_eV), e), E)
+    return has_near_lo && has_near_hi
+end
+
+"""Metal/entangled-window selection rule active: `metal_select` true, or `auto` when the window
+crosses E_F OR target bands are explicitly detected as entangled (Task 104)."""
+function metal_select_active(opt, win, ef; entangled::Bool=false)
     (opt === true || opt == "true") && return true
     (opt === false || opt == "false") && return false
-    return !isnothing(win) && !isnothing(ef) && Float64(win[1]) < Float64(ef) < Float64(win[2])
+    return window_crosses_ef(win, ef) || entangled
 end
 
 _e(r) = get(r, "edge_match", nothing)
@@ -155,7 +219,6 @@ function choose_metal(results, tol::Real)
     nw(r) = Int(get(r, "num_wann", 0))
     clean = [r for r in ok if metal_passed(r, tol)]
     isempty(clean) || return argmin(r -> (nw(r), _e(r)["rms_meV"]), clean)
-    # task 47: near-E_F, then deep-window, then all window defects (spurious and missing alike)
     dkey(r) = (_e(r)["near_ef_missing"] + _e(r)["near_ef_spurious"],
                get(_e(r), "deep_missing", 0) + get(_e(r), "deep_spurious", 0),
                _e(r)["true_missing"] + _e(r)["true_spurious"])

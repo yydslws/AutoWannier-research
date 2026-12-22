@@ -38,109 +38,7 @@ function candidate_identity(res::AbstractDict, mesh::AbstractVector{<:Integer}, 
   return (Tuple(Int.(mesh)), nb, nw, mode, bmin, bmax, init_m)
 end
 
-function _eval_p_on_cached_probes(SC, DGS, EM, m, W, probe_cache, win::Tuple{Float64,Float64}, ef::Float64;
-                  wout_thr::Float64=0.25)
-  n_p = length(probe_cache)
-  eps = Vector{Vector{Float64}}(undef, n_p)
-  P_mats = Vector{Matrix{ComplexF64}}(undef, n_p)
-  clean_flags = falses(n_p)
-  max_whi = 0.0; max_wlo = 0.0; max_wunk = 0.0; min_smin = 1.0; up_sp = 0; lo_sp = 0
-  buf = Matrix{ComplexF64}(undef, m.n_ao, m.nw)
-  wlo, whi = win
-  for (i, pc) in enumerate(probe_cache)
-    f = SC.interp_weights(pc.k, m)
-    Q = zeros(ComplexF64, m.n_ao, m.nw)
-    for b in 1:m.nk
-      abs(f[b]) < 1e-12 && continue
-      @views Q .+= f[b] .* W[:, :, b]
-    end
-    mul!(buf, pc.Sk, Q)
-    G = Hermitian(Q' * buf)
-    eg = eigen(G)
-    inv_s = 1.0 ./ sqrt.(max.(eg.values, 1e-14))
-    Gih = (eg.vectors .* inv_s') * eg.vectors'
-    Qt = Q * Gih
-    mul!(buf, pc.Hk, Q)
-    B = Hermitian(Q' * buf)
-    P = Hermitian(Gih * B * Gih)
-    P_mats[i] = Matrix{ComplexF64}(P)
-    ep, vp = eigen(P)
-    ep_f = Float64.(ep)
-    eps[i] = ep_f
-    pairs, a_s, w_s, ain, winm = EM.match_with_edge(pc.e_ao, ep_f, wlo, whi; edge=0.015, max_in=0.050)
-    pa = Set(p[1] for p in pairs); pw = Set(p[2] for p in pairs)
-    miss_k = [j for j in eachindex(a_s) if ain[j] && !(j in pa)]
-    spur_k = [j for j in eachindex(w_s) if winm[j] && !(j in pw)]
-    clean_flags[i] = isempty(miss_k) && isempty(spur_k)
-    dg_unm = DGS.diagnose_projection_intruder(ep_f, vp, Qt, pc.Sk, pc.e_ao, pc.c_ao, win;
-                          wout_thr=wout_thr, unmatched_p_idxs=spur_k)
-    dg_all = DGS.diagnose_projection_intruder(ep_f, vp, Qt, pc.Sk, pc.e_ao, pc.c_ao, win;
-                          wout_thr=wout_thr, unmatched_p_idxs=nothing)
-    max_whi = max(max_whi, dg_unm.max_wout_upper, dg_all.max_wout_upper)
-    max_wlo = max(max_wlo, dg_unm.max_wout_lower, dg_all.max_wout_lower)
-    max_wunk = max(max_wunk, dg_unm.max_wout_unknown, dg_all.max_wout_unknown)
-    min_smin = min(min_smin, dg_all.min_sigma_inwin)
-    up_sp += dg_unm.upper_spurious + (isempty(spur_k) && dg_all.max_wout_upper >= 0.35 && dg_all.max_wout_upper > dg_all.max_wout_lower ? 1 : 0)
-    lo_sp += dg_unm.lower_spurious
-  end
-  return (; eps, P_mats, clean_flags, min_sigma_inwin=min_smin, max_wout_upper=max_whi,
-        max_wout_lower=max_wlo, max_wout_unknown=max_wunk,
-        upper_spurious=up_sp, lower_spurious=lo_sp)
-end
-
-function _pick_probe_kpoints(SP, SC, m_list, diag_mesh::Vector{Int}, ref::AbstractDict,
-               win::Tuple{Float64,Float64}, ef::Float64;
-               max_int_pts::Int=1, max_div_pts::Int=2, n_indep_ord::Int=1)
-  ks_ref = [Float64.(k) for k in ref["points"]]
-  ks_out = Vector{Vector{Float64}}()
-  seen_key(kv) = (round(Int, mod(kv[1], 1.0)*1e4), round(Int, mod(kv[2], 1.0)*1e4), round(Int, mod(kv[3], 1.0)*1e4))
-  seen = Set{NTuple{3,Int}}()
-  function _add_k!(kv)
-    kk = seen_key(kv)
-    kk in seen && return false
-    push!(seen, kk); push!(ks_out, Float64.(kv)); return true
-  end
-
-  op1 = SC.prepare_factored_operator(m_list[1], Any[]; keep_frac=1.0, win=win, compact=true)
-  ev1_ref = SC.eval_corrected_kpoints(op1, ks_ref; alphas=(0.0, 0.0, 0.0))
-  int_picked = Int[]
-  if !isnothing(SP) && isdefined(SP, :select_probe_indices)
-    spi = SP.select_probe_indices(ref, ev1_ref; mesh=diag_mesh, n_normal=1)
-    int_picked = !isempty(spi.defect_idxs) ? spi.defect_idxs[1:min(max_int_pts, length(spi.defect_idxs))] :
-                         spi.normal_idxs[1:min(1, length(spi.normal_idxs))]
-  end
-  for ik in int_picked; (1 <= ik <= length(ks_ref)) && _add_k!(ks_ref[ik]); end
-
-  div_info = Dict{String,Any}("ran" => false, "n_divergent" => 0)
-  if length(m_list) >= 2 && !isnothing(SP) && isdefined(SP, :find_divergent_kpoints)
-    op2 = SC.prepare_factored_operator(m_list[2], Any[]; keep_frac=1.0, win=win, compact=true)
-    dv = SP.find_divergent_kpoints(
-      kl -> SC.eval_corrected_kpoints(op1, kl; alphas=(0.0, 0.0, 0.0)),
-      kl -> SC.eval_corrected_kpoints(op2, kl; alphas=(0.0, 0.0, 0.0)),
-      diag_mesh, ks_ref, win, ef; n_scan=64, n_pick=max_div_pts,
-    )
-    has_prio = dv.has_unmatched || dv.has_cluster_diff || dv.has_real_near_ef
-    div_info = Dict{String,Any}(
-      "ran" => true, "n_scanned" => dv.n_scanned, "n_divergent" => dv.n_divergent,
-      "has_unmatched" => dv.has_unmatched, "has_cluster_diff" => dv.has_cluster_diff,
-      "has_real_near_ef" => dv.has_real_near_ef, "used" => has_prio,
-    )
-    if has_prio
-      for kv in dv.kpoints[1:min(max_div_pts, length(dv.kpoints))]; _add_k!(kv); end
-    end
-  end
-
-  if !isnothing(SP) && isdefined(SP, :sample_ordinary_kpoints)
-    n_need_ord = length(m_list) >= 2 ? n_indep_ord : max(2, n_indep_ord)
-    ord_pts = SP.sample_ordinary_kpoints(diag_mesh, n_need_ord + 4, vcat(ks_ref, ks_out); seed=20261222, min_frac=0.15, min_sep=0.05)
-    added = 0
-    for kv in ord_pts
-      added >= n_need_ord && break
-      _add_k!(kv) && (added += 1)
-    end
-  end
-  return ks_out, div_info
-end
+include("adaptive_pred_probes.jl")
 
 function select_base_before_d!(;
   results::AbstractVector, cand_dirs::AbstractVector, cand_datas::AbstractVector,
@@ -162,8 +60,8 @@ function select_base_before_d!(;
   end
   empty_ret(reason) = (; winner_idx=diag_idx, switched=false, triggered_trim=false,
     probe_ks=Vector{Float64}[], probe_ao_eigs=Vector{Float64}[],
-    winner_P_mats=Matrix{ComplexF64}[], winner_P_clean_flags=Bool[],
-    winner_U_aligned=nothing, winner_trs_chk=nothing, elapsed_s=time() - t0,
+    winner_P_mats=Matrix{ComplexF64}[], winner_P_clean_flags=Bool[], winner_P_em=nothing,
+    winner_U_aligned=nothing, winner_trs_chk=nothing, winner_trs_meta=nothing, elapsed_s=time() - t0,
     summary=Dict{String,Any}("ran" => false, "reason" => reason))
   any(isnothing, (SC, DGS, EM)) && return empty_ret("missing_modules")
 
@@ -254,7 +152,8 @@ function select_base_before_d!(;
       :min_sigma_inwin => rp.min_sigma_inwin, :max_wout_upper => rp.max_wout_upper,
       :max_wout_lower => rp.max_wout_lower, :max_wout_unknown => rp.max_wout_unknown,
       :upper_spurious => rp.upper_spurious, :lower_spurious => rp.lower_spurious,
-      :est_d_cost_s => 0.0, :query_s_per_k => q_spk, :trs_compatible => nothing,
+      :est_d_cost_s => nothing, :cost_status => :pending, :cost_lo_s => 0.0, :cost_hi_s => Inf,
+      :d_cached => false, :query_s_per_k => q_spk, :trs_compatible => nothing,
     ))
     push!(cand_logs, Dict{String,Any}(
       "idx" => idx, "nw" => nw_i, "identity" => string(candidate_identity(results[idx], cand_meshes[idx], cand_cfgs[idx])),
@@ -291,14 +190,24 @@ function select_base_before_d!(;
       spi = get(results[i], "split_plan", get(cand_cfgs[i], "subspace_opt_split_plan", nothing))
       push!(tested_nb, (Int(results[i]["num_wann"]), isnothing(spi) ? nw_range.A : Int(get(spi, "B_min", nw_range.A))))
     end
+    # Task 103.3: Compute true adjacent complete-cluster step from E at upper/lower boundary (not fixed 8!)
+    step_cl = 8
+    if !isnothing(NWSVD) && isdefined(NWSVD, :adjacent_cluster_step)
+      edge_g = has_up ? (bmin_cur + w0.nw - 1) : bmin_cur
+      offs_w = fill(nw_range.A - 1, length(cand_datas[w0.idx].E))
+      if hasproperty(nw_range, :offsets) && !isnothing(nw_range.offsets) && length(nw_range.offsets) == length(cand_datas[w0.idx].E)
+        offs_w = Int.(nw_range.offsets)
+      end
+      step_cl = max(4, NWSVD.adjacent_cluster_step(cand_datas[w0.idx].E, offs_w, edge_g; side=(has_up ? :upper : :lower)))
+    end
     props = !isnothing(NWSVD) ? NWSVD.propose_subspace_refinement(
       w0.nw, bmin_cur, nw_range; upper_intruder=has_up, lower_intruder=has_lo,
-      step_cluster=8, tested_identities=tested_nb) : NamedTuple[]
-    if !isempty(props)
-      pr = first(props)
+      step_cluster=step_cl, tested_identities=tested_nb) : NamedTuple[]
+    # Allow up to 2 distinct cluster-aware proposals if first does not clear P intruders
+    for pr in props[1:min(2, length(props))]
       triggered_trim = true; trim_nw = pr.nw
-      @info "AdaptivePreDSelect: $(pr.action) proposed from nw=$(w0.nw) B_min=$(bmin_cur) -> nw=$(pr.nw) explicit_B_min=$(pr.bmin)"
-      t_trim = @elapsed new_idx = construct_trim_fn(pr.nw, pr.bmin)
+      @info "AdaptivePreDSelect (Task 103): $(pr.action) from nw=$(w0.nw) B_min=$(bmin_cur) (cluster_step=$(step_cl)) -> nw=$(pr.nw) explicit_B_min=$(pr.bmin)"
+      t_trim += @elapsed new_idx = construct_trim_fn(pr.nw, pr.bmin)
       if !isnothing(new_idx) && isfile(joinpath(cand_dirs[new_idx], "U_optimized.h5"))
         U_n = Array{ComplexF64,3}(load_u_fn(joinpath(cand_dirs[new_idx], "U_optimized.h5")))
         m_n = SC.build_base_model_in_memory(U_n, cand_datas[new_idx].E, cand_datas[new_idx].ks, diag_mesh,
@@ -306,40 +215,65 @@ function select_base_before_d!(;
         W_n = SC.build_W_in_memory(U_n, cand_datas[new_idx].C)
         Us[new_idx] = U_n; models[new_idx] = (m_n, W_n)
         _eval_and_record!(new_idx)
+        last_s = last(summaries)
+        if last_s[:upper_spurious] == 0 && last_s[:lower_spurious] == 0 &&
+           last_s[:max_wout_upper] < wout_thr && last_s[:max_wout_lower] < wout_thr &&
+           Int(last_s[:proj_em]["true_spurious"]) + Int(last_s[:proj_em]["true_missing"]) == 0
+          break
+        end
       end
     end
   end
 
-  rk_pre = DGS.select_best_base_for_d([_nt(s) for s in summaries]; tol_meV=tol_meV, wout_thr=wout_thr, Q=Q_query)
-  ord_s = sortperm(rk_pre.rank_keys)
-  n_trs_chk = min(2, length(ord_s))
-  for k_i in 1:n_trs_chk
-    s = summaries[ord_s[k_i]]
-    if k_i > 1 && (s[:proj_em]["true_spurious"] + s[:proj_em]["true_missing"] > 0)
-      continue
-    end
+  function _probe_trs!(s)
     idx = s[:idx]
-    t_tc = @elapsed trs_res = !isnothing(TGA) ? TGA.align_trs_gauge_if_compatible(
+    haskey(trs_by_idx, idx) && return
+    trs_res = !isnothing(TGA) ? TGA.align_trs_gauge_if_compatible(
       SC, Us[idx], cand_datas[idx].E, cand_datas[idx].C, cand_datas[idx].ks, diag_mesh,
       d_solver, bloch_sparse_fn, Rs, degs; model_dir=cand_dirs[idx], spinful=spinful,
       n_pairs=3, max_threads=d_max_threads,
     ) : nothing
-    if !isnothing(trs_res)
-      trs_by_idx[idx] = trs_res
-      n_pts_rem = trs_res.compatible ? (3 * div(length(cand_datas[idx].E), 2) - 6) : (3 * length(cand_datas[idx].E) - 6)
-      est_d_s = (t_tc / 6.0) * Float64(max(0, n_pts_rem))
-      s[:est_d_cost_s] = est_d_s
-      s[:trs_compatible] = trs_res.compatible
-      if trs_res.aligned
-        Us[idx] = trs_res.U_out
-        models[idx] = (trs_res.m_out, trs_res.W_out)
-      end
-      for cl in cand_logs
-        cl["idx"] == idx && (cl["trs_compatible"] = trs_res.compatible; cl["trs_aligned"] = trs_res.aligned; cl["est_d_cost_s"] = round(est_d_s; digits=1))
-      end
-      @info @sprintf("AdaptivePreDSelect (Task 98 TRS): nw=%d compat=%s aligned=%s reason=%s est_D=%.0fs (chk=%.1fs)",
-               s[:nw], string(trs_res.compatible), string(trs_res.aligned), trs_res.reason, est_d_s, t_tc)
+    isnothing(trs_res) && return
+    trs_by_idx[idx] = trs_res
+    n_pts_chk = max(1, Int(get(trs_res, :n_trs_pts, 6)))
+    t_chk_only = Float64(get(trs_res, :trs_check_s, 0.0))
+    n_pts_rem = trs_res.compatible ? (3 * div(length(cand_datas[idx].E), 2) - n_pts_chk) : (3 * length(cand_datas[idx].E) - n_pts_chk)
+    est_d_s = (t_chk_only / Float64(n_pts_chk)) * Float64(max(0, n_pts_rem))
+    s[:est_d_cost_s] = est_d_s; s[:cost_status] = :measured
+    s[:cost_lo_s] = est_d_s; s[:cost_hi_s] = est_d_s; s[:trs_compatible] = trs_res.compatible
+    if trs_res.aligned
+      Us[idx] = trs_res.U_out; models[idx] = (trs_res.m_out, trs_res.W_out)
+      # Task 105.3: Recompute P & projections in the aligned basis (never mix old P!)
+      rp2 = _eval_p_on_cached_probes(SC, DGS, EM, trs_res.m_out, trs_res.W_out, probe_cache, win, ef; wout_thr=wout_thr)
+      p_mats_by_idx[idx] = rp2.P_mats; p_clean_by_idx[idx] = collect(Bool, rp2.clean_flags)
+      s[:proj_em] = EM.score_reference(ref_probe, rp2.eps)
+      s[:min_sigma_inwin] = rp2.min_sigma_inwin; s[:max_wout_upper] = rp2.max_wout_upper
+      s[:max_wout_lower] = rp2.max_wout_lower; s[:upper_spurious] = rp2.upper_spurious; s[:lower_spurious] = rp2.lower_spurious
     end
+    for cl in cand_logs
+      cl["idx"] == idx && (cl["trs_compatible"] = trs_res.compatible; cl["trs_aligned"] = trs_res.aligned;
+        cl["est_d_cost_s"] = round(est_d_s; digits=1); cl["trs_check_s"] = round(t_chk_only; digits=2);
+        cl["trs_diag_s"] = round(Float64(get(trs_res, :diag_s, 0.0)); digits=2);
+        cl["trs_align_s"] = round(Float64(get(trs_res, :align_s, 0.0)); digits=2))
+    end
+    @info @sprintf("AdaptivePreDSelect (Task 105 TRS): nw=%d compat=%s aligned=%s reason=%s est_D=%.0fs (chk=%.1fs diag=%.1fs al=%.1fs)",
+             s[:nw], string(trs_res.compatible), string(trs_res.aligned), trs_res.reason, est_d_s,
+             t_chk_only, Float64(get(trs_res, :diag_s, 0.0)), Float64(get(trs_res, :align_s, 0.0)))
+  end
+  _is_clean_s(s) = (Int(s[:proj_em]["true_spurious"]) + Int(s[:proj_em]["true_missing"]) == 0 &&
+    s[:upper_spurious] == 0 && s[:lower_spurious] == 0 &&
+    s[:max_wout_upper] < wout_thr && s[:max_wout_lower] < wout_thr &&
+    s[:min_sigma_inwin] >= 0.85 && Float64(s[:proj_em]["rms_meV"]) <= tol_meV)
+  rk_pre = DGS.select_best_base_for_d([_nt(s) for s in summaries]; tol_meV=tol_meV, wout_thr=wout_thr, Q=Q_query)
+  ord_s = sortperm(rk_pre.rank_keys)
+  # Always probe top-1; probe additional candidates ONLY if clean (fixes wasted TRS on dirty nw=280!)
+  # and continue if any clean :pending candidate could still flip the winner (Task 105.1).
+  !isempty(ord_s) && _probe_trs!(summaries[ord_s[1]])
+  for k_i in 2:length(ord_s)
+    s = summaries[ord_s[k_i]]
+    _is_clean_s(s) || continue
+    rk_mid = DGS.select_best_base_for_d([_nt(x) for x in summaries]; tol_meV=tol_meV, wout_thr=wout_thr, Q=Q_query)
+    (k_i <= 2 || (ord_s[k_i] in rk_mid.pending_can_flip)) && _probe_trs!(s)
   end
 
   rk_fin = DGS.select_best_base_for_d([_nt(s) for s in summaries]; tol_meV=tol_meV, wout_thr=wout_thr, Q=Q_query)
@@ -359,13 +293,17 @@ function select_base_before_d!(;
     "total_seconds" => round(t_tot; digits=2),
   )
   @info "AdaptivePreDSelect: selected base nw=$(wf.nw) (before=$(results[diag_idx]["num_wann"]), switched=$(switched), trim=$(triggered_trim)) in $(round(t_tot; digits=1))s"
+  win_trs_meta = isnothing(win_trs) ? nothing : (; trs_check_s=Float64(get(win_trs, :trs_check_s, 0.0)),
+        diag_s=Float64(get(win_trs, :diag_s, 0.0)), align_s=Float64(get(win_trs, :align_s, 0.0)),
+        n_trs_pts=Int(get(win_trs, :n_trs_pts, 6)), concurrent_workers=Int(get(win_trs, :concurrent_workers, d_max_threads)))
   return (; winner_idx=wf.idx, switched, triggered_trim, trim_nw,
         probe_ks=ks_probe, probe_ao_eigs=[pc.e_ao for pc in probe_cache],
         winner_P_mats=get(p_mats_by_idx, wf.idx, Matrix{ComplexF64}[]),
         winner_P_clean_flags=get(p_clean_by_idx, wf.idx, Bool[]),
+        winner_P_em=wf.proj_em,
         winner_U_aligned=(!isnothing(win_trs) && win_trs.aligned) ? win_trs.U_out : nothing,
         winner_trs_chk=isnothing(win_trs) ? nothing : win_trs.trs_chk,
-        elapsed_s=t_tot, summary)
+        winner_trs_meta=win_trs_meta, elapsed_s=t_tot, summary)
 end
 
 end # module AdaptivePreDSelect

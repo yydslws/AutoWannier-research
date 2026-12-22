@@ -19,7 +19,8 @@ using LinearAlgebra
 export compute_neighbor_target_svds, score_split_and_joint_candidates,
        select_pareto_candidates, overlap_with_missing_directions,
        screen_small_matrix_ritz, propose_initial_svd_candidates,
-       propose_subspace_refinement, compute_two_hop_residual
+       propose_subspace_refinement, compute_two_hop_residual,
+       adjacent_cluster_step, propose_active_subspace_candidates
 
 """Build `X_k` for every k-point using cross-k overlap matrices `M(k, q)` and neighbor weights
 `w_kq`, returning squared singular values (and optionally left singular vectors `U_joint/U_lo/U_hi`
@@ -125,23 +126,26 @@ function screen_small_matrix_ritz(
     n_in_exact = count(x -> wlo <= x <= whi, evals)
     spurious_est = max(0, n_in_exact - nf)
     # Energy variance of each extra column (high variance = strong upper+lower mixing!)
-    vars = Float64[]
+    vars = Float64[]; cmix = Float64[]
     for j in 1:ne
         col = view(V, :, nf + j)
         w2 = abs2.(col)
         mu = sum(w2 .* Float64.(ek))
-        v = sum(w2 .* (Float64.(ek) .- mu) .^ 2)
-        push!(vars, v)
+        push!(vars, sum(w2 .* (Float64.(ek) .- mu) .^ 2))
+        wl = sum(i -> ek[i] < wlo ? w2[i] : 0.0, 1:nb)
+        wh = sum(i -> ek[i] > whi ? w2[i] : 0.0, 1:nb)
+        push!(cmix, min(wl, wh))
     end
     return (; evals, n_frozen=nf, n_in_exact, n_in_ritz, spurious_est,
-              max_extra_var=(isempty(vars) ? 0.0 : maximum(vars)), extra_vars=vars)
+              max_extra_var=(isempty(vars) ? 0.0 : maximum(vars)), extra_vars=vars,
+              max_cross_mix=(isempty(cmix) ? 0.0 : maximum(cmix)))
 end
 
 """Evaluate Joint `r` and Split `(r, l)` allocations in SEPARATE frontiers (Task 96.2), handling
 empty frozen sets safely and optionally returning multiple distinct legal Split starts `l`."""
 function score_split_and_joint_candidates(
     svds, r_range, offs::AbstractVector{<:Integer}, frz::AbstractVector{<:AbstractVector{<:Integer}};
-    step::Int=4, spinful::Bool=false,
+    step::Int=4, spinful::Bool=false, include_alt_bounds::Bool=false,
 )
     nk = svds.nk
     has_empty_frz = any(isempty, frz)
@@ -150,7 +154,8 @@ function score_split_and_joint_candidates(
     nb_min = minimum(k -> svds.fk_cnt[k] + length(svds.lo_idxs[k]) + length(svds.hi_idxs[k]), 1:nk)
     # Joint bounds never blocked by Split feasibility!
     j_lo = max(1, maximum(svds.fk_cnt))
-    j_hi = isnothing(r_range) ? nb_min : min(nb_min, max(j_lo, Int(r_range.nw_hi)))
+    # Task 103.1: Joint upper bound depends ONLY on per-k available space, NEVER blocked by Split r_range!
+    j_hi = max(j_lo, nb_min)
     spinful && isodd(j_lo) && (j_lo += 1)
     spinful && isodd(j_hi) && (j_hi -= 1)
     j_grid = sort!(unique(filter(x -> j_lo <= x <= j_hi, vcat(collect(j_lo:step:j_hi), [j_lo, j_hi]))))
@@ -325,5 +330,7 @@ function overlap_with_missing_directions(v_miss::AbstractVector, lo_idx::Abstrac
     side = w_lo > w_hi ? :lower : (w_hi > w_lo ? :upper : :balanced)
     return (; w_lo, w_hi, side)
 end
+
+include("adaptive_nw_candidates.jl")
 
 end # module AdaptiveNWSVD

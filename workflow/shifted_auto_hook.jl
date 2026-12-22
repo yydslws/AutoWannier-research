@@ -27,6 +27,7 @@ function _get_em()
 end
 
 include("shifted_auto_select.jl")
+include("shifted_hook_helpers.jl")
 
 """Task 64/70/74: Entry hook called from `workflow/fewband.jl` right after 4^3 metal base selection
 and BEFORE `_step_kmesh_refine!`. Clean base returns immediately; edge-only base sets
@@ -50,7 +51,9 @@ function maybe_run_shifted_correction!(;
     probe_ao_eigs::Vector{Vector{Float64}}=Vector{Float64}[],
     probe_P_mats::Vector{Matrix{ComplexF64}}=Matrix{ComplexF64}[],
     probe_P_clean_flags::Vector{Bool}=Bool[],
+    probe_P_em=nothing,
     precomputed_trs_chk=nothing,
+    precomputed_trs_meta=nothing,
     B_recip=nothing, periodic_axes=(true, true, true),
 )
     SC = _get_sc(); SS = _get_ss(); SP = _get_probe()
@@ -80,7 +83,10 @@ function maybe_run_shifted_correction!(;
 
     probe_res = nothing; probe_summary = Dict{String,Any}("skipped" => true)
     alphas_try = copy(alphas_default); t_probe = 0.0
-    if !isnothing(SP) && isdefined(SP, :probe_local_projection)
+    if !isnothing(probe_P_em) && !isempty(probe_P_mats)
+    probe_res, probe_summary, alphas_try = _reuse_pred_probe_result(probe_P_em, probe_P_clean_flags, alphas_default; tol_meV=tol_meV)
+    @info "ShiftedAutoHook: reused pre-D P probe ($(probe_summary["reason"]), rms=$(probe_summary["p_rms_meV"]) meV, 0.0s)"
+    elseif !isnothing(SP) && isdefined(SP, :probe_local_projection)
     t_probe = @elapsed probe_res = SP.probe_local_projection(
         m, W, d_solver, bloch_sparse_fn, ref, base_em; tol_meV=tol_meV,
     )
@@ -132,16 +138,18 @@ function maybe_run_shifted_correction!(;
     t_d_total = t_d_load
     @info "ShiftedAutoHook: loaded cached D_axis{1,2,3}.h5 from $(shifted_d_dir) in $(round(t_d_load; digits=2))s"
     else
-    t_trs = @elapsed trs_chk = isnothing(precomputed_trs_chk) ?
+    t_trs_call = @elapsed trs_chk = isnothing(precomputed_trs_chk) ?
         SC.check_trs_compatibility(m, W, d_solver, bloch_sparse_fn, 1; n_pairs=3, max_threads=d_max_threads) :
         precomputed_trs_chk
+    tm_trs = _resolve_trs_timing(trs_chk, t_trs_call, precomputed_trs_meta, d_max_threads)
+    t_trs = tm_trs.t_trs_real
     use_trs = trs_chk.compatible
     n_tot_pts = use_trs ? div(3 * m.nk, 2) : 3 * m.nk
-    n_trs_pts = max(1, length(trs_chk.deltas))
+    n_trs_pts = tm_trs.n_trs_pts
     n_rem_pts = max(0, n_tot_pts - n_trs_pts)
     d_rate = t_trs / n_trs_pts
     t_ao_est = max(t_ao_est, 1.5 * d_rate)
-    conc = hasproperty(trs_chk, :concurrent_workers) ? trs_chk.concurrent_workers : clamp(d_max_threads, 1, max(1, Threads.nthreads()))
+    conc = tm_trs.conc
     cost_est = !isnothing(DGS) ?
         DGS.estimate_separated_costs(; d_already_cached=false, trs_batch_wall_s=t_trs,
                      n_trs_batch_pts=n_trs_pts, n_remaining_d_pts=n_rem_pts,

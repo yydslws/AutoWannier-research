@@ -246,18 +246,18 @@ function diagnose_projection_intruder(
               upper_spurious, lower_spurious, n_checked=length(check_idxs))
 end
 
-"""
-    select_best_base_for_d(cand_summaries; tol_meV=10.0, wout_thr=0.25)
-
-Task 83.4: Rank already-built base candidates by direct-projection P quality on problem points
-BEFORE spending compute to build shifted D (pure physical metrics; zero hardcoded NW/materials).
-"""
+"""Task 105.1: Candidate quality-first / workload-cost-second ranking with explicit unknown-cost
+representation (`cost_status in (:cached_d, :measured, :pending)` and `[cost_lo_s, cost_hi_s]`).
+- Unmeasured `:pending` candidates NEVER win with a fake `0.0` cost: their ranking cost uses
+  `cost_hi_s` (or `Inf`), and `pending_can_flip` lists every clean `:pending` candidate whose
+  lower bound `cost_lo_s` could beat the current best measured/cached total cost so the caller
+  knows to probe them before committing."""
 function select_best_base_for_d(
     cand_summaries::AbstractVector;
     tol_meV::Float64=10.0, wout_thr::Float64=0.25, Q::Union{Nothing,Float64}=nothing,
 )
     isempty(cand_summaries) && return nothing
-    function _key(c)
+    function _clean_and_cost(c)
         em = c.proj_em
         p_near = _gi(em, "near_ef_spurious") + _gi(em, "near_ef_missing")
         p_deep = _gi(em, "deep_spurious") + _gi(em, "deep_missing")
@@ -267,15 +267,52 @@ function select_best_base_for_d(
         has_lo = (get(c, :lower_spurious, 0) > 0 || Float64(get(c, :max_wout_lower, 0.0)) >= wout_thr) ? 1 : 0
         smin_pen = Float64(get(c, :min_sigma_inwin, 1.0)) < 0.85 ? 1 : 0
         over_tol = p_rms > tol_meV ? 1 : 0
-        rem_d_s = Float64(get(c, :est_d_cost_s, 0.0))
-        q_spk = Float64(get(c, :query_s_per_k, 0.0))
-        tot_cost = isnothing(Q) ? rem_d_s : (rem_d_s + Q * q_spk)
         is_clean = (p_near == 0 && p_deep == 0 && p_tot == 0 && has_up == 0 && has_lo == 0 && smin_pen == 0 && over_tol == 0)
-        cost_tier = is_clean ? round(tot_cost; digits=1) : 0.0
-        return (p_near, p_deep, p_tot, has_up + has_lo, smin_pen, over_tol, cost_tier, round(p_rms; digits=2), Int(c.nw))
+
+        # Resolve cost status safely: backwards-compatible with legacy callers that only pass est_d_cost_s
+        raw_status = get(c, :cost_status, nothing)
+        raw_d = get(c, :est_d_cost_s, nothing)
+        d_cached = Bool(get(c, :d_cached, false))
+        status = if !isnothing(raw_status)
+            Symbol(raw_status)
+        elseif d_cached
+            :cached_d
+        elseif !isnothing(raw_d) && isfinite(Float64(raw_d))
+            :measured
+        else
+            :pending
+        end
+        q_spk = Float64(get(c, :query_s_per_k, 0.0))
+        q_term = isnothing(Q) ? 0.0 : Float64(Q) * q_spk
+        if status == :cached_d
+            c_lo = Float64(get(c, :cost_lo_s, 0.0)) + q_term
+            c_hi = Float64(get(c, :cost_hi_s, 0.0)) + q_term
+            c_rank = c_hi
+        elseif status == :measured
+            rem_d = Float64(raw_d)
+            c_lo = rem_d + q_term
+            c_hi = rem_d + q_term
+            c_rank = rem_d + q_term
+        else # :pending (never fake 0.0!)
+            c_lo = Float64(get(c, :cost_lo_s, 0.0)) + q_term
+            c_hi = Float64(get(c, :cost_hi_s, Inf)) + q_term
+            c_rank = c_hi
+        end
+        cost_tier = is_clean ? (isfinite(c_rank) ? round(c_rank; digits=1) : Inf) : 0.0
+        pending_flag = (is_clean && status == :pending) ? 1 : 0
+        key = (p_near, p_deep, p_tot, has_up + has_lo, smin_pen, over_tol,
+               pending_flag, cost_tier, round(p_rms; digits=2), Int(c.nw))
+        return (; key, is_clean, status, c_lo, c_hi, c_rank)
     end
-    idx = argmin([_key(c) for c in cand_summaries])
-    return (; index=idx, winner=cand_summaries[idx], rank_keys=[_key(c) for c in cand_summaries])
+    info = [_clean_and_cost(c) for c in cand_summaries]
+    keys = [x.key for x in info]
+    idx = argmin(keys)
+    # Identify any clean :pending candidate whose lower bound could flip the winner
+    best_clean_cost = minimum([x.c_rank for x in info if x.is_clean && x.status != :pending]; init=Inf)
+    pending_can_flip = Int[i for i in eachindex(info) if info[i].is_clean && info[i].status == :pending && info[i].c_lo < best_clean_cost]
+    return (; index=idx, winner=cand_summaries[idx], rank_keys=keys,
+              pending_can_flip=pending_can_flip, winner_is_clean=info[idx].is_clean,
+              winner_cost_status=info[idx].status)
 end
 
 """

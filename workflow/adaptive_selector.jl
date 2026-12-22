@@ -1,48 +1,61 @@
 """
     AdaptiveSelector
 
-Tasks 90 & 92: Interpretable constrained adaptive selection loop without arbitrary defect-to-meV
-weights. Compares models on identical reference points via:
-    v = (n_near, n_deep, n_all, max(0, RMS - tol_meV))
-with separate spurious/missing bookkeeping, exact workload cost `T_build + Q * t_query` (and
-break-even `Q` when `Q` is unspecified), and marginal defect-drop per second action ranking.
+Tasks 92, 99 & 100: Hierarchical defect-first / cost-second decision controller and unified
+main-loop action executor.
+- Never assigns arbitrary scalar weights between defects and meV.
+- Compares full-model proposals on the same internal off-grid points (`delta_v[k*] / est_cost_s`)
+  with zero degradation on higher-priority components; keeps SVD/local-P-only cues as exploratory
+  (`trial_v = nothing`) rather than disguising them as measured full-model gains.
+- Computes real cost estimates from missing independent D points / uncached irreducible mesh points
+  and measured concurrency (no hardcoded 1800 s / n/8 placeholders).
+- Executes the winning proposal (`stop_feasible`, `shifted_correction`, `refine_anisotropic_kmesh`,
+  etc.) through a single unified dispatch entry where `act`, `family`, `params`, and exhaustion state
+  all originate from the selected proposal.
 """
 module AdaptiveSelector
 
-export defect_vector, is_feasible_model, total_workload_cost, breakeven_Q,
-       select_best_model, rank_adaptive_actions, choose_next_loop_action
+export defect_vector, is_feasible_model, total_workload_cost, breakeven_query_count, breakeven_Q,
+       select_best_model, rank_adaptive_actions, choose_next_loop_action,
+       estimate_shifted_correction_cost_s, estimate_mesh_refine_cost_s,
+       execute_loop_action!
 
-_gi(d::AbstractDict, k::AbstractString) = Int(something(get(d, k, 0), 0))
-_gf(d::AbstractDict, k::AbstractString) = Float64(something(get(d, k, Inf), Inf))
+_gi(d, k, def=0) = d isa AbstractDict ? Int(get(d, k, def)) : Int(getproperty(d, Symbol(k)))
+_gf(d, k, def=Inf) = d isa AbstractDict ? Float64(something(get(d, k, def), def)) : Float64(getproperty(d, Symbol(k)))
 
-"""Task 92 lexicographic defect vector `v = (n_near, n_deep, n_all, max(0, rms - tol))`
-preserving separate `sp` and `ms` counts."""
-function defect_vector(em::AbstractDict; tol_meV::Float64=10.0)
-    near_sp = _gi(em, "near_ef_spurious"); near_ms = _gi(em, "near_ef_missing")
-    deep_sp = _gi(em, "deep_spurious");    deep_ms = _gi(em, "deep_missing")
-    sp = _gi(em, "true_spurious");         ms = _gi(em, "true_missing")
+"""Hierarchical defect vector `v = (near_def, deep_def, edge_def, max(0, rms - tol))`."""
+function defect_vector(em; tol_meV::Float64=10.0)
+    near_def = _gi(em, "near_ef_spurious") + _gi(em, "near_ef_missing")
+    deep_def = _gi(em, "deep_spurious") + _gi(em, "deep_missing")
+    tot_def = _gi(em, "true_spurious") + _gi(em, "true_missing")
+    edge_def = max(0, tot_def - near_def - deep_def)
     rms = _gf(em, "rms_meV")
-    v = (near_sp + near_ms, deep_sp + deep_ms, sp + ms, max(0.0, rms - tol_meV))
-    return (; v, near_sp, near_ms, deep_sp, deep_ms, sp, ms, rms)
+    rms_exc = max(0.0, rms - tol_meV)
+    return (; v=(near_def, deep_def, edge_def, rms_exc),
+              near_def, deep_def, edge_def, tot_def, rms, rms_exc)
 end
 
-is_feasible_model(em::AbstractDict; tol_meV::Float64=10.0) =
-    all(==(0), defect_vector(em; tol_meV).v[1:3]) && _gf(em, "rms_meV") <= tol_meV
+function is_feasible_model(em; tol_meV::Float64=10.0)
+    dv = defect_vector(em; tol_meV)
+    return dv.near_def == 0 && dv.deep_def == 0 && dv.edge_def == 0 && dv.rms <= tol_meV
+end
 
 total_workload_cost(rem_build_s::Real, query_s_per_k::Real, Q::Real) =
     Float64(rem_build_s) + Float64(Q) * Float64(query_s_per_k)
 
-"""Exact query count Q* where two models have equal total cost (`nothing` if no positive crossing)."""
-function breakeven_Q(build_a::Real, query_a::Real, build_b::Real, query_b::Real)
+"""Return break-even query count `Q* = (build_b - build_a) / (query_a - query_b)` when positive,
+else `nothing` (meaning one model dominates for every `Q >= 0`)."""
+function breakeven_query_count(build_a::Real, query_a::Real, build_b::Real, query_b::Real)
     dq = Float64(query_a) - Float64(query_b)
     abs(dq) <= 1e-15 && return nothing
     q_star = (Float64(build_b) - Float64(build_a)) / dq
     return q_star > 0.0 ? q_star : nothing
 end
+const breakeven_Q = breakeven_query_count
 
 """Select winning model on shared evaluation points:
 - If >= 1 model is feasible (`v == (0,0,0,0.0)`), pick minimum remaining delivery + query cost
-  (at given `Q`, or minimum remaining build time when `Q === nothing`, reporting break-even `Q*`).
+  (at given `Q`, or minimum remaining build time when `Q === nothing`).
 - Otherwise pick lexicographically smallest `v` (tie-breaking on RMS then build time)."""
 function select_best_model(models::AbstractVector; tol_meV::Float64=10.0, Q::Union{Nothing,Float64}=nothing)
     isempty(models) && return nothing
@@ -58,28 +71,71 @@ function select_best_model(models::AbstractVector; tol_meV::Float64=10.0, Q::Uni
     return (; winner=best.m, feasible=false, dv=best.dv, n_feasible=0)
 end
 
-"""Task 92 action ranking without arbitrary defect-to-meV weights:
-Finds highest-priority unsatisfied component `k_star` of `cur_v`, filters out actions that degrade
-any component `j < k_star`, ranks actions with measured improvement by `delta_v[k_star] / est_cost_s`,
-and keeps actions with unknown (`nothing`) gain as exploratory cheapest-first trials."""
+"""Task 100.2: Estimate remaining shifted-correction wall time from actual missing independent D
+points and measured batch concurrency rate (never hardcoded `max(120, n/8)`)."""
+function estimate_shifted_correction_cost_s(;
+    d_cached::Bool=false, n_missing_d_pts::Int=0,
+    t_batch_wall_s::Float64=0.0, n_batch_pts::Int=0,
+    t_ao_per_k_s::Float64=0.0, d_concurrency::Int=1,
+    d_load_s::Float64=2.0, n_probe_pts::Int=0,
+)
+    d_cached && return max(0.1, d_load_s)
+    rate_per_pt = if t_batch_wall_s > 0.0 && n_batch_pts > 0
+        t_batch_wall_s / Float64(n_batch_pts)
+    elseif t_ao_per_k_s > 0.0
+        # Shifted D projection per point is cheaper than full AO eigensolve; conservative rate
+        t_ao_per_k_s / Float64(max(1, d_concurrency))
+    else
+        NaN
+    end
+    if !isfinite(rate_per_pt)
+        return NaN
+    end
+    probe_s = n_probe_pts > 0 && t_ao_per_k_s > 0.0 ? Float64(n_probe_pts) * t_ao_per_k_s : 0.0
+    return max(0.1, rate_per_pt * Float64(max(0, n_missing_d_pts)) + probe_s)
+end
+
+"""Task 100.2: Estimate mesh refinement wall time from uncached irreducible k-points, overlap
+update cost, and measured candidate optimization time (never hardcoded `1800 s`)."""
+function estimate_mesh_refine_cost_s(;
+    n_uncached_irr_pts::Int=0, t_ao_per_k_s::Float64=0.0,
+    t_overlap_est_s::Float64=0.0, t_opt_est_s::Float64=0.0,
+    k_workers::Int=1,
+)
+    if n_uncached_irr_pts > 0 && t_ao_per_k_s <= 0.0 && t_overlap_est_s <= 0.0 && t_opt_est_s <= 0.0
+        return NaN
+    end
+    solve_s = (Float64(max(0, n_uncached_irr_pts)) * max(0.0, t_ao_per_k_s)) / Float64(max(1, k_workers))
+    return max(0.1, solve_s + max(0.0, t_overlap_est_s) + max(0.0, t_opt_est_s))
+end
+
+"""Task 92/100 action ranking without arbitrary defect-to-meV weights:
+Finds highest-priority unsatisfied component `k_star` of `cur_v`, filters out exhausted actions
+and actions that degrade any component `j < k_star`, ranks actions with measured full-model
+improvement by `delta_v[k_star] / est_cost_s`, and keeps unknown-gain (`trial_v === nothing`)
+actions as exploratory cheapest-first trials."""
 function rank_adaptive_actions(cur_v::Tuple{Int,Int,Int,Float64}, actions::AbstractVector)
     k_star = findfirst(i -> cur_v[i] > 0, 1:4)
     isnothing(k_star) && return (; active_component=0, ranked=Any[], exploratory=Any[])
     measured = Any[]
     exploratory = Any[]
     for act in actions
-        c_s = max(1e-3, Float64(act.est_cost_s))
-        if isnothing(act.trial_v)
-            push!(exploratory, (; act, cost_s=c_s, reason="unknown_gain_exploratory"))
+        Bool(get(act, :exhausted, false)) && continue
+        raw_c = Float64(get(act, :est_cost_s, NaN))
+        c_s = isfinite(raw_c) ? max(1e-3, raw_c) : Inf
+        tv = get(act, :trial_v, nothing)
+        is_full = Bool(get(act, :is_full_model_trial, true))
+        if isnothing(tv) || !is_full
+            push!(exploratory, (; act, cost_s=c_s, reason=(isnothing(tv) ? "unknown_gain_exploratory" : "cue_only_not_full_model")))
             continue
         end
-        tv = act.trial_v
         degraded_higher = any(j -> tv[j] > cur_v[j], 1:(k_star - 1))
         degraded_higher && continue
         gain = Float64(cur_v[k_star]) - Float64(tv[k_star])
         if gain > 0.0
-            push!(measured, (; act, gain, cost_s=c_s, gain_per_s=gain / c_s))
-        elseif gain == 0.0 && get(act, :cluster_improve, 0.0) > 0.0
+            gps = isfinite(c_s) ? (gain / c_s) : 0.0
+            push!(measured, (; act, gain, cost_s=c_s, gain_per_s=gps))
+        elseif gain == 0.0 && Float64(get(act, :cluster_improve, 0.0)) > 0.0
             push!(exploratory, (; act, cost_s=c_s, reason="cluster_coverage_improve_tie"))
         end
     end
@@ -88,33 +144,84 @@ function rank_adaptive_actions(cur_v::Tuple{Int,Int,Int,Float64}, actions::Abstr
     return (; active_component=k_star, ranked=measured, exploratory)
 end
 
+function _default_family(action::AbstractString)
+    action == "shifted_correction" && return "shifted_correction"
+    action == "refine_anisotropic_kmesh" && return "refine_kmesh"
+    action in ("expand_num_band", "expand_outer_buffer_and_reinit") && return "expand_num_band"
+    action in ("escalate_nw", "expand_nw_and_outer_nb") && return "escalate_nw"
+    action == "switch_disentanglement_or_smooth_freeze" && return "disentangle"
+    action == "descend_nw" && return "descend_nw"
+    action == "polish_optimizer_budget" && return "polish_opt"
+    return "stop"
+end
 
-"""Task 99: Main-loop adaptive action controller replacing hardcoded router order when candidate
-action proposals with real measured/estimated costs are available."""
+"""Task 99/100: Main-loop adaptive action controller returning the winning proposal (action,
+family, concrete params, cost, gain_per_s). Old `fallback_action` is used ONLY when no live
+executable proposal exists."""
 function choose_next_loop_action(
     cur_em::AbstractDict, fallback_action::AbstractString, proposals::AbstractVector;
-    tol_meV::Float64=10.0,
+    tol_meV::Float64=10.0, fallback_family::AbstractString=_default_family(fallback_action),
 )
     dv = defect_vector(cur_em; tol_meV=tol_meV)
     if is_feasible_model(cur_em; tol_meV=tol_meV)
-        return (; action="stop_feasible", source="adaptive_selector", active_component=0,
-                  dv=dv.v, reason="feasible_within_tolerance")
+        return (; action="stop_feasible", family="stop", source="adaptive_selector",
+                  active_component=0, dv=dv.v, est_cost_s=0.0, gain_per_s=0.0,
+                  params=Dict{String,Any}(), proposal=nothing, reason="feasible_within_tolerance")
     end
     rk = rank_adaptive_actions(dv.v, proposals)
     if !isempty(rk.ranked)
         top = first(rk.ranked)
-        return (; action=String(top.act.action), source="adaptive_selector_measured",
+        act_s = String(top.act.action)
+        fam_s = String(get(top.act, :family, _default_family(act_s)))
+        prms = get(top.act, :params, Dict{String,Any}())
+        return (; action=act_s, family=fam_s, source="adaptive_selector_measured",
                   active_component=rk.active_component, dv=dv.v,
-                  est_cost_s=top.cost_s, gain_per_s=top.gain_per_s, reason="highest_gain_per_sec")
+                  est_cost_s=top.cost_s, gain_per_s=top.gain_per_s,
+                  params=prms, proposal=top.act, reason="highest_gain_per_sec")
     elseif !isempty(rk.exploratory)
         top = first(rk.exploratory)
-        return (; action=String(top.act.action), source="adaptive_selector_exploratory",
+        act_s = String(top.act.action)
+        fam_s = String(get(top.act, :family, _default_family(act_s)))
+        prms = get(top.act, :params, Dict{String,Any}())
+        return (; action=act_s, family=fam_s, source="adaptive_selector_exploratory",
                   active_component=rk.active_component, dv=dv.v,
-                  est_cost_s=top.cost_s, gain_per_s=0.0, reason=top.reason)
+                  est_cost_s=top.cost_s, gain_per_s=0.0,
+                  params=prms, proposal=top.act, reason=top.reason)
     end
-    return (; action=String(fallback_action), source="router_fallback",
-              active_component=rk.active_component, dv=dv.v,
-              est_cost_s=0.0, gain_per_s=0.0, reason="no_scored_proposals")
+    return (; action=String(fallback_action), family=String(fallback_family),
+              source="router_fallback", active_component=rk.active_component, dv=dv.v,
+              est_cost_s=0.0, gain_per_s=0.0, params=Dict{String,Any}(),
+              proposal=nothing, reason="no_executable_proposals")
+end
+
+"""Task 100: Unified execution entry point for `choose_next_loop_action`.
+Dispatches `decision.action` directly to `handlers[decision.action](decision.params)` so `act`,
+`family`, concrete parameters, and `exhausted_actions` updates all come from the same proposal."""
+function execute_loop_action!(
+    decision, handlers::AbstractDict{String,<:Function};
+    exhausted_actions::AbstractSet{String}=Set{String}(),
+)
+    act = String(decision.action)
+    fam = String(get(decision, :family, _default_family(act)))
+    prms = get(decision, :params, Dict{String,Any}())
+    if act == "stop_feasible" || act == "stop_report_boundary"
+        return (; executed=act, family=fam, ran=false,
+                  passed=(act == "stop_feasible"), stop=true,
+                  exhausted=false, result=nothing)
+    end
+    if !haskey(handlers, act)
+        push!(exhausted_actions, fam)
+        return (; executed=act, family=fam, ran=false, passed=false,
+                  stop=false, exhausted=true, result=nothing)
+    end
+    res = handlers[act](prms)
+    ran = Bool(get(res, :ran, false))
+    passed = Bool(get(res, :passed, false))
+    stop = Bool(get(res, :stop, false))
+    exh = Bool(get(res, :exhausted, !ran))
+    exh && push!(exhausted_actions, fam)
+    return (; executed=act, family=fam, ran, passed, stop, exhausted=exh,
+              result=get(res, :result, res))
 end
 
 end # module AdaptiveSelector

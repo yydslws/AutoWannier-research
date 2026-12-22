@@ -24,9 +24,11 @@ include(joinpath(@__DIR__, "screening_hr_mem.jl"))
 include(joinpath(@__DIR__, "metal_startup_policy.jl"))
 include(joinpath(@__DIR__, "defect_guided_select.jl"))
 include(joinpath(@__DIR__, "adaptive_nb_coverage.jl"))
+include(joinpath(@__DIR__, "incremental_overlap.jl"))
 include(joinpath(@__DIR__, "adaptive_nw_svd.jl"))
 include(joinpath(@__DIR__, "adaptive_alpha_fit.jl"))
 include(joinpath(@__DIR__, "adaptive_selector.jl"))
+include(joinpath(@__DIR__, "adaptive_loop_bridge.jl"))
 include(joinpath(@__DIR__, "trs_gauge_align.jl"))
 include(joinpath(@__DIR__, "adaptive_pred_select.jl"))
 include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
@@ -1704,7 +1706,8 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
     open(io -> JSON.print(io, (; points=vec(points), ref, ef, true_ef, hw, window=win_json, ref_ef2, ref_full,
                                 evaluation_set="selection", evaluation=get(opts, "evaluation", Dict()))), joinpath(dir, "reference.json"), "w")
     ref_once = JSON.parsefile(joinpath(dir, "reference.json"))
-    need_em = FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, true_ef)
+    _ent_em = FewbandLib.EdgeMatch.is_window_entangled_in_E(use_data.E, win)
+    need_em = FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, true_ef; entangled=_ent_em)
     tol_em = haskey(opts, "tolerance_meV") ? Float64(opts["tolerance_meV"]) : nothing
     if use_mem_screen && !isfile(joinpath(dir, "wannier90_hr.dat"))
         p_ax_c = Tuple(Bool[Int(mesh[a]) > 1 for a in 1:3])
@@ -3436,7 +3439,7 @@ function build(pre_in, out, cli, report, state)
         )
         nk_plan = max(1, prod(Int.(params["kmesh"])))
         ao_budget_info = Dict{String,Any}("probed" => false, "bracket_expansions" => 0)
-        nf_probe, n_span_probe = 0, 0
+        nf_probe, n_span_probe, nf_min_probe = 0, 0, 0; entangled_probe = false
         probe_memo = Dict{Tuple{NTuple{3,Float64},Float64},Int}()
         trs_probe = !isspinful && job.is_real_hs(d.H, d.S)
         inertia_pr = (kv, sh) -> get!(probe_memo, (Tuple(Float64.(kv)), Float64(sh))) do
@@ -3452,8 +3455,11 @@ function build(pre_in, out, cli, report, state)
                 nf_probe = pr_res.nf_est
                 n_span_probe = pr_res.n_span_est
                 ao_budget_info["probed"] = true
-                ao_budget_info["nf_est"] = nf_probe
-                ao_budget_info["n_span_est"] = n_span_probe
+                nf_min_probe = hasproperty(pr_res, :nf_min) ? Int(pr_res.nf_min) : (n_span_probe > nf_probe ? max(0, nf_probe - 1) : nf_probe)
+                entangled_probe = FewbandLib.EdgeMatch.target_bands_entangled(nf_min_probe, nf_probe, n_span_probe)
+                ao_budget_info["nf_est"] = nf_probe; ao_budget_info["n_span_est"] = n_span_probe
+                ao_budget_info["target_entangled_probe"] = entangled_probe
+                ao_budget_info["window_crosses_ef"] = FewbandLib.EdgeMatch.window_crosses_ef(win, ef)
                 ao_budget_info["probe_kpts"] = pr_res.probe_kpts
             catch err
                 ao_budget_info["probe_warning"] = first(sprint(showerror, err), 160)
@@ -3476,7 +3482,7 @@ function build(pre_in, out, cli, report, state)
                 params["num_band"] = Int(opts["num_band_start"])
                 sources["num_band"] = "config_start"
             elseif ao_budget_info["probed"] && count(p_axes_phys) == 3 && Bool(get(opts, "metal_nb_probe", true)) &&
-                   FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef)
+                   FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef; entangled=entangled_probe)
                 try   # task 41: one NB that holds the heuristic top NW plus one small step
                     est = NWFeasible.probe_nb_estimate(inertia_pr, ao_budget_info["probe_kpts"], win, eff_ef, nf_probe, n_span_probe)
                     ao_budget_info["metal_nb_probe"] = Dict{String,Any}(string(k) => v for (k, v) in pairs(est))
@@ -3492,34 +3498,36 @@ function build(pre_in, out, cli, report, state)
         end
         ao_budget_info["initial_num_band"] = Int(params["num_band"])
         report["ao_window_budget"] = ao_budget_info
-        # Task 97.1: Pre-prepare geometry mesh proposal (available before first job.prepare)
-        try
-            _gm_pre = AdaptiveAlphaFit.propose_initial_mesh_from_geometry(d.B, p_axes_phys)
-            report["adaptive_geometry_mesh"] = Dict{String,Any}(
-                "proposed_mesh" => _gm_pre.mesh, "coarse_mesh" => _gm_pre.coarse,
-                "fine_mesh" => _gm_pre.fine, "sym_groups" => _gm_pre.sym_groups,
-                "stage" => "pre_prepare",
-            )
-        catch; end
-        # Task 78: Pre-prepare 3D metal startup kmesh decision (Route B direct 4^3 default; skips wasted 2^3/3^3)
-        ms_route = Symbol(replace(lowercase(strip(String(get(opts, "metal_startup_route", "direct_444")))), "-" => "_"))
-        ms_active = !isnothing(win) && FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef)
-        ms_dec = MetalStartupPolicy.decide_startup_kmesh(
-            Int.(params["kmesh"]); periodic_axes=collect(Bool, p_axes_phys),
-            user_specified_kmesh=haskey(opts, "kmesh"), is_dense_cell=is_dense_cell,
-            metal_active=ms_active, n_ao=d.n, nf_probe=nf_probe, n_span_probe=n_span_probe,
-            lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb, route=ms_route,
-        )
-        report["metal_startup_policy"] = Dict{String,Any}(
-            "route" => String(ms_dec.route), "promoted" => ms_dec.promoted,
-            "mesh_before" => Int.(params["kmesh"]), "mesh_after" => ms_dec.mesh,
-            "reason" => ms_dec.reason, "lu_mem_gb" => round(lu_mem_gb; digits=3),
-        )
-        if ms_dec.promoted
-            @info "MetalStartupPolicy ($(ms_dec.route)): pre-prepare kmesh $(params["kmesh"]) -> $(ms_dec.mesh) ($(ms_dec.reason), lu_mem_gb=$(round(lu_mem_gb; digits=2)))"
-            params["kmesh"] = copy(ms_dec.mesh)
-            @isdefined(mesh) && (mesh = copy(ms_dec.mesh))
-            sources["kmesh"] = "metal_startup_policy"
+        # Task 104.1: Geometry + entanglement/dispersion startup mesh decision before first job.prepare
+        ms_active = !isnothing(win) && FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef; entangled=entangled_probe)
+        if haskey(opts, "metal_startup_route")
+            ms_route = Symbol(replace(lowercase(strip(String(opts["metal_startup_route"]))), "-" => "_"))
+            ms_dec = MetalStartupPolicy.decide_startup_kmesh(Int.(params["kmesh"]); periodic_axes=collect(Bool, p_axes_phys),
+                user_specified_kmesh=haskey(opts, "kmesh"), is_dense_cell=is_dense_cell, metal_active=ms_active,
+                n_ao=d.n, nf_probe=nf_probe, n_span_probe=n_span_probe, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb, route=ms_route)
+            report["metal_startup_policy"] = Dict{String,Any}("route"=>String(ms_dec.route), "promoted"=>ms_dec.promoted, "mesh_before"=>Int.(params["kmesh"]), "mesh_after"=>ms_dec.mesh, "reason"=>ms_dec.reason)
+            ms_dec.promoted && (params["kmesh"] = copy(ms_dec.mesh); @isdefined(mesh) && (mesh = copy(ms_dec.mesh)); sources["kmesh"] = "metal_startup_policy")
+        else
+            _gm_hits = Dict{NTuple{3,Int},Int}()
+            _dir_gm = try job.eigen_cache_directory(cache_root, pre; channel) catch; nothing end
+            if !isnothing(_dir_gm) && isdir(_dir_gm)
+                _gm0 = AdaptiveAlphaFit.propose_initial_mesh_from_geometry(d.B, p_axes_phys)
+                _nb_pr = Int(params["num_band"])
+                for _cm in unique(Vector{Int}[_gm0.coarse, _gm0.mesh])
+                    _ks_c = kmesh.constructmeshkpts(Int64.(_cm))
+                    _gm_hits[Tuple(_cm)] = count(ik -> job.probe_eigenpair(_dir_gm, _ks_c[:, ik], eff_ef, _nb_pr, (backend == "dense_interior"); trs=trs_probe) in (:exact, :trs, :superset, :superset_trs), 1:size(_ks_c, 2))
+                end
+            end
+            _gm_dec = AdaptiveAlphaFit.choose_startup_mesh_adaptive(d.B, p_axes_phys, Int.(params["kmesh"]);
+                user_specified_kmesh=haskey(opts, "kmesh"), is_dense_cell=is_dense_cell, target_entangled=ms_active,
+                nf_min=nf_min_probe, nf_max=nf_probe, n_span=n_span_probe, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
+                cached_hits_by_mesh=_gm_hits)
+            report["adaptive_geometry_mesh"] = Dict{String,Any}("proposed_mesh"=>_gm_dec.geometry.mesh, "coarse_mesh"=>_gm_dec.geometry.coarse,
+                "fine_mesh"=>_gm_dec.geometry.fine, "sym_groups"=>_gm_dec.geometry.sym_groups, "chosen_mesh"=>_gm_dec.mesh, "promoted"=>_gm_dec.promoted, "reason"=>_gm_dec.reason, "stage"=>"pre_prepare")
+            if _gm_dec.promoted
+                @info "AdaptiveGeometryMesh: pre-prepare kmesh $(params["kmesh"]) -> $(_gm_dec.mesh) ($(_gm_dec.reason))"
+                params["kmesh"] = copy(_gm_dec.mesh); @isdefined(mesh) && (mesh = copy(_gm_dec.mesh)); sources["kmesh"] = "adaptive_geometry_mesh"
+            end
         end
         recommend_large_supercell_defaults!(params, sources, opts, d.n)
         val_mode_pre = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
@@ -4161,32 +4169,29 @@ function build(pre_in, out, cli, report, state)
                 c_ctr = Float64(get(cfg_p, "fermi_level", eff_ef))
                 (c_ctr, try job.cached_inertia(() -> error("miss"), get(cfg_p, "inertia_cache_dir", directory), kv, c_ctr; trs=nw_trs) catch; nothing end)
             end)
-        metal_desc_screen = Ref(false)
+        metal_desc_screen = Ref(false); svd_active_bmins = Dict{Int,Int}(); svd_active_modes = Dict{Int,Symbol}()
         if auto_esc && is_3d_entangled_metal && d.n > 512 && isempty(isolated_nws) && !isnothing(win)
-            rng0 = _nw_range_for(data, cfg)
-            if !isnothing(rng0) && rng0.ok
-                candidates = NWFeasible.metal_initial_candidates(nf, Int(min_nw_auto), rng0; spinful=is_soc_trs)
-                report["nw_feasible_initial"] = Dict{String,Any}("nb" => length(data.E[1]), "nw_lo" => rng0.nw_lo,
-                    "nw_hi" => rng0.nw_hi, "A" => rng0.A, "B" => rng0.B, "C" => rng0.C, "D" => rng0.D, "candidates" => candidates)
-                @info "NWFeasible initial candidates $(candidates) (range [$(rng0.nw_lo)..$(rng0.nw_hi)] at nb=$(length(data.E[1])))"
-                try
-                    _frz0 = NWFeasible.frozen_sets(data.E, win[1], win[2])
-                    _offs0 = NWFeasible.cached_offsets(data.E, eff_ef)
-                    if !isnothing(_offs0) && length(_offs0) == length(data.E)
-                        _svd0 = AdaptiveNWSVD.propose_initial_svd_candidates(data, _frz0, rng0, _offs0, win; spinful=is_soc_trs)
-                        report["adaptive_nw_svd"] = Dict{String,Any}(
-                            "svd_nws" => _svd0.nws,
-                            "svd_bmins" => Dict(string(k) => v for (k, v) in _svd0.bmins),
-                            "split_pareto_size" => length(_svd0.split_pareto.pareto),
-                            "joint_pareto_size" => length(_svd0.joint_pareto.pareto),
-                        )
+            rng0 = _nw_range_for(data, cfg); svd_used = false
+            try
+                _frz0 = NWFeasible.frozen_sets(data.E, win[1], win[2])
+                _offs0 = (!isnothing(rng0) && hasproperty(rng0, :offsets) && !isnothing(rng0.offsets)) ? Int.(rng0.offsets) : NWFeasible.cached_offsets(data.E, eff_ef)
+                if !isnothing(_offs0) && length(_offs0) == length(data.E)
+                    _svd0 = AdaptiveNWSVD.propose_active_subspace_candidates(data, _frz0, rng0, _offs0, win; spinful=is_soc_trs, step=4, max_cands=3)
+                    report["adaptive_nw_svd"] = Dict{String,Any}("active_used"=>Bool(get(opts, "adaptive_svd_candidates", true)) && !isempty(_svd0.nws),
+                        "svd_nws"=>_svd0.nws, "svd_bmins"=>Dict(string(k)=>v for (k,v) in _svd0.bmins), "svd_modes"=>Dict(string(k)=>String(v) for (k,v) in _svd0.modes),
+                        "split_feasible"=>_svd0.split_feasible, "joint_feasible"=>_svd0.joint_feasible)
+                    if Bool(get(opts, "adaptive_svd_candidates", true)) && !isempty(_svd0.nws)
+                        candidates = copy(_svd0.nws); merge!(svd_active_bmins, _svd0.bmins); merge!(svd_active_modes, _svd0.modes)
+                        svd_used = true; metal_desc_screen[] = true
+                        @info "AdaptiveNWSVD (Task 103) active candidates=$(candidates) modes=$(svd_active_modes) bmins=$(svd_active_bmins)"
                     end
-                catch; end
-                if Bool(get(opts, "metal_screen_top_down", true))   # task 50
-                    candidates = MetalSearch.screen_order(candidates; lo=Int(rng0.nw_lo))
-                    metal_desc_screen[] = true
-                    report["nw_feasible_initial"]["screen_order"] = candidates
-                    @info "MetalSearch screen order $(candidates)"
+                end
+            catch _sv_err; @warn "AdaptiveNWSVD skipped: $(sprint(showerror, _sv_err))"; end
+            if !isnothing(rng0) && rng0.ok
+                leg_c = NWFeasible.metal_initial_candidates(nf, Int(min_nw_auto), rng0; spinful=is_soc_trs)
+                report["nw_feasible_initial"] = Dict{String,Any}("nb"=>length(data.E[1]), "nw_lo"=>rng0.nw_lo, "nw_hi"=>rng0.nw_hi, "A"=>rng0.A, "B"=>rng0.B, "C"=>rng0.C, "D"=>rng0.D, "candidates"=>(svd_used ? candidates : leg_c), "legacy_candidates"=>leg_c)
+                if !svd_used
+                    candidates = Bool(get(opts, "metal_screen_top_down", true)) ? (metal_desc_screen[] = true; MetalSearch.screen_order(leg_c; lo=Int(rng0.nw_lo))) : leg_c
                 end
             end
             if Bool(get(opts, "stop_after_nw_range", false))   # task 49 timing probe: AO load, offsets and range only
@@ -4275,8 +4280,9 @@ function build(pre_in, out, cli, report, state)
                 init_val_source = "fixed_irrational_offset"
             end
         end
+        _ent_data = FewbandLib.EdgeMatch.is_window_entangled_in_E(data.E, win)
         if val_mode == "kpath" && !haskey(opts, "validation_points_file") &&
-           FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef)
+           FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef; entangled=_ent_data)
             # Tasks 36/39: the high-symmetry path alone misses true defects in metals; add scattered internal points
             n_gen = Int(get(opts, "metal_general_points", 8))
             if n_gen > 0
@@ -4629,7 +4635,12 @@ function build(pre_in, out, cli, report, state)
                         isnothing(err_p) || throw(err_p)
                         res
                     else
-                        construct(dir_try, pre, d, cfg_p, data_p, nw_try, mesh_p, pts_ev, ref_ev, eff_ef, hw;
+                        cfg_run = (phase_tag == "default" && (haskey(svd_active_bmins, nw_try) || haskey(svd_active_modes, nw_try))) ? deepcopy(cfg_p) : cfg_p
+                        if cfg_run !== cfg_p
+                            get(svd_active_modes, nw_try, :split) == :joint && !haskey(opts, "subspace_opt_mode") && (cfg_run["subspace_opt_mode"] = "joint_manifold")
+                            haskey(svd_active_bmins, nw_try) && !haskey(cfg_run, "subspace_opt_split_explicit_bmin") && (cfg_run["subspace_opt_split_explicit_bmin"] = svd_active_bmins[nw_try])
+                        end
+                        construct(dir_try, pre, d, cfg_run, data_p, nw_try, mesh_p, pts_ev, ref_ev, eff_ef, hw;
                                   win, isspinful, opts, auto_erfc_mu=auto_erfc,
                                   true_ef=ef, ref_ef2=ref_ef2_ev, ref_full=ref_full_ev,
                                   screening=!single_direct)
@@ -5787,20 +5798,23 @@ function build(pre_in, out, cli, report, state)
                             prev_mesh=isnothing(refine_prev[]) ? nothing : refine_prev[][1],
                             prev_nb=isnothing(refine_prev[]) ? nothing : refine_prev[][2]) : nothing,
                 )
-                act = String(diag["recommended_action"])
-                fam = String(get(diag, "action_family", "stop"))
-                if !isnothing(diag_res) && haskey(diag_res, "edge_match") && isdefined(@__MODULE__, :AdaptiveSelector)
-                    _as_props = NamedTuple[]
-                    if !did_shifted_correction && is_3d_entangled_metal && minimum(diag_mesh) >= (Bool(get(opts, "allow_coarse_shifted_correction", false)) ? 3 : 4)
-                        push!(_as_props, (; action="shifted_correction", trial_v=nothing, est_cost_s=max(120.0, d.n / 8.0)))
-                    end
-                    !isnothing(nm_cur) && push!(_as_props, (; action="refine_anisotropic_kmesh", trial_v=nothing, est_cost_s=1800.0))
-                    _as_dec = AdaptiveSelector.choose_next_loop_action(diag_res["edge_match"], act, _as_props; tol_meV=tol_loop)
-                    diag["adaptive_selector_decision"] = Dict{String,Any}(
-                        "action" => _as_dec.action, "source" => _as_dec.source,
-                        "active_component" => _as_dec.active_component, "reason" => _as_dec.reason,
-                    )
-                end
+                act_r = String(diag["recommended_action"]); fam_r = String(get(diag, "action_family", "stop"))
+                _tm_l = AdaptiveLoopBridge.estimate_real_loop_timings(; diag_res=diag_res,
+                    cand_data=(isnothing(diag_res) ? nothing : cand_datas[diag_idx]),
+                    n_ref_pts=length(vec(points)), reference_seconds=(@isdefined(reference_seconds) ? reference_seconds : 0.0))
+                _sh_dir_l = get(opts, "shifted_d_dir", nothing)
+                _d_cached_l = !isnothing(_sh_dir_l) && all(ax -> isfile(joinpath(String(_sh_dir_l), "D_axis$(ax).h5")), 1:3)
+                _can_sh_l = (!did_shifted_correction && is_3d_entangled_metal &&
+                    minimum(diag_mesh) >= (Bool(get(opts, "allow_coarse_shifted_correction", false)) ? 3 : 4) &&
+                    get(opts, "shifted_correction", true) != false && !isnothing(diag_res) && haskey(diag_res, "edge_match"))
+                _n_unc_l = (!isnothing(nm_cur) && nm_cur != diag_mesh) ? length(NBCacheRange.irreducible_k_groups(kmesh.constructmeshkpts(nm_cur); trs=trs)) : 0
+                _as_dec, _as_diag = AdaptiveLoopBridge.build_loop_proposals_and_decide(
+                    AdaptiveSelector, diag_res, act_r, fam_r; tol_meV=tol_loop, diag_idx=diag_idx, diag_mesh=diag_mesh,
+                    can_shifted=_can_sh_l, d_cached=_d_cached_l, nk_cur=(isnothing(diag_res) ? 64 : length(cand_datas[diag_idx].E)),
+                    nw_trs=nw_trs, d_concurrency=min(12, max(1, Threads.nthreads())), nm_cur=nm_cur, n_unc_ref=_n_unc_l,
+                    k_workers=max(1, k_worker_cap), t_ao=_tm_l.t_ao, t_ov=_tm_l.t_ov, t_opt=_tm_l.t_opt, exhausted_actions=exhausted_actions)
+                act = _as_dec.action; fam = _as_dec.family
+                diag["adaptive_selector_decision"] = _as_diag
 
                 rms_g0 = isnothing(cur_best_all) ? Inf : Float64(something(get(cur_best_all, "target_rms_meV", Inf), Inf))
                 ms_g0 = _metric_missing(cur_best_all)
@@ -5809,11 +5823,10 @@ function build(pre_in, out, cli, report, state)
                 ms_d0 = _metric_missing(diag_res)
                 gh_d0 = _metric_ghosts(diag_res)
 
-                if !did_shifted_correction && is_3d_entangled_metal && minimum(diag_mesh) >= (Bool(get(opts, "allow_coarse_shifted_correction", false)) ? 3 : 4) &&
-                   get(opts, "shifted_correction", true) != false && !isnothing(diag_res) &&
-                   haskey(diag_res, "edge_match") &&
-                   act in ("refine_anisotropic_kmesh", "stop_report_boundary", "expand_num_band",
-                           "expand_outer_buffer_and_reinit", "switch_disentanglement_or_smooth_freeze")
+                if act == "stop_feasible"
+                    diag["router_iter"] = router_iter; push!(diagnostic_trace, diag); break
+                end
+                if act == "shifted_correction" && _can_sh_l
                     did_shifted_correction = true
                     try
                         lat_sh = Matrix{Float64}(2π * inv(d.B)')
@@ -5827,8 +5840,7 @@ function build(pre_in, out, cli, report, state)
                         pred_probe_ao = Vector{Float64}[]
                         pred_P_mats = Matrix{ComplexF64}[]
                         pred_P_clean = Bool[]
-                        pred_trs_chk = nothing
-                        pred_U_aligned = nothing
+                        pred_P_em = nothing; pred_trs_chk = nothing; pred_trs_meta = nothing; pred_U_aligned = nothing
                         if !isnothing(win) && get(opts, "adaptive_pre_d_select", true) != false
                             try
                                 _nb_p = min(d.n - 2, max(160, 2 * n_span_cur + 60))
@@ -5861,8 +5873,8 @@ function build(pre_in, out, cli, report, state)
                                 pred_probe_ao = _pre_d.probe_ao_eigs
                                 pred_P_mats = _pre_d.winner_P_mats
                                 pred_P_clean = _pre_d.winner_P_clean_flags
-                                pred_trs_chk = _pre_d.winner_trs_chk
-                                pred_U_aligned = _pre_d.winner_U_aligned
+                                pred_P_em = _pre_d.winner_P_em; pred_trs_chk = _pre_d.winner_trs_chk
+                                pred_trs_meta = _pre_d.winner_trs_meta; pred_U_aligned = _pre_d.winner_U_aligned
                                 if _pre_d.switched
                                     diag_idx = _pre_d.winner_idx
                                     diag_res = results[diag_idx]
@@ -5931,7 +5943,7 @@ function build(pre_in, out, cli, report, state)
                             ao_ref_fn=ao_div_fn,
                             probe_ks=pred_probe_ks, probe_ao_eigs=pred_probe_ao,
                             probe_P_mats=pred_P_mats, probe_P_clean_flags=pred_P_clean,
-                            precomputed_trs_chk=pred_trs_chk,
+                            probe_P_em=pred_P_em, precomputed_trs_chk=pred_trs_chk, precomputed_trs_meta=pred_trs_meta,
                             B_recip=d.B, periodic_axes=p_axes_ref,
                         )
                         report["shifted_correction"] = sh_res.summary
@@ -5961,13 +5973,14 @@ function build(pre_in, out, cli, report, state)
                         elseif !sh_res.applied && sh_res.deliver_residual && allow_edge_stop
                             report["shifted_correction"]["delivery_decision"] = "stop_base_edge_residual_for_$(purpose_sh)"
                             diag["router_iter"] = router_iter
-                            diag["intercepted_by_base_edge_residual"] = true
                             push!(diagnostic_trace, diag)
                             break
                         end
                     catch err
                         push!(get!(report, "warnings", String[]), "ShiftedAutoHook skipped due to error: $(sprint(showerror, err))")
                     end
+                    push!(exhausted_actions, "shifted_correction")
+                    continue
                 end
                 if act == "stop_report_boundary"
                     diag["router_iter"] = router_iter
@@ -6108,6 +6121,7 @@ function build(pre_in, out, cli, report, state)
                             continue
                         end
                         ran_action = _step_kmesh_refine!(diag_idx, nm_cur)
+                        ran_action && (did_shifted_correction = false; delete!(exhausted_actions, "shifted_correction"))
                         if !ran_action
                             push!(exhausted_actions, "refine_kmesh")
                             continue

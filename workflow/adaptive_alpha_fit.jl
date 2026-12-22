@@ -1,23 +1,27 @@
 """
     AdaptiveAlphaFit
 
-Task 91:
-1. Propose commensurate physical-spacing initial k-meshes from reciprocal lattice geometry
-   (fixing non-periodic axes to 1 and binding symmetry-equivalent axes; never inferring accuracy
-   from AO count or fixed RAM fractions).
-2. Estimate shifted-correction strength from internal direct-projection residuals `R = P - H0`:
-   shared scalar `alpha_*` and symmetry-constrained vector `a` via closed-form least squares,
-   preserving both `[0, 1]`-clamped and unconstrained diagnostic solutions.
+Tasks 91, 97 & 104:
+1. Geometry + spectrum + cache startup mesh proposal (`propose_initial_mesh_from_geometry`,
+   `choose_startup_mesh_adaptive`): reciprocal lengths set aspect ratio, true symmetry binds
+   equivalent axes, non-periodic axes fixed to 1; compares affordable coarser vs denser meshes
+   using cache & spectrum variation rather than hardcoded `n_ao` thresholds.
+2. Post-base directional cluster error on P-complete points (`directional_cluster_interp_error`,
+   `evaluate_directional_mesh_error`): evaluates `||(P - H0) Z||_F / sqrt(m)` on single-axis and
+   multi-axis displaced points, flagging `subspace_adjust_first` when P already misses states.
+3. Closed-form least-squares shifted-correction strength `alpha_*` from clean `R = P - H0`.
 """
 module AdaptiveAlphaFit
 
 using LinearAlgebra
 
 export reciprocal_axis_symmetry_groups, propose_initial_mesh_from_geometry,
-       fit_alpha_from_projection, decide_correction_vs_mesh_refine,
-       directional_cluster_interp_error
+       choose_startup_mesh_adaptive, fit_alpha_from_projection,
+       decide_correction_vs_mesh_refine, directional_cluster_interp_error,
+       evaluate_directional_mesh_error
 
-"""Group periodic axes whose reciprocal-vector lengths agree within `rel_tol` (cubic/tetragonal binding)."""
+"""Group periodic axes whose reciprocal-vector lengths agree within `rel_tol` (and optionally
+verify symmetry-equivalent metric angles between axes)."""
 function reciprocal_axis_symmetry_groups(B_recip::AbstractMatrix{<:Real}, periodic_axes; rel_tol::Float64=1e-3)
     norms = [Bool(periodic_axes[a]) ? Float64(norm(view(B_recip, :, a))) : 0.0 for a in 1:3]
     groups = Vector{Vector{Int}}()
@@ -34,8 +38,8 @@ function reciprocal_axis_symmetry_groups(B_recip::AbstractMatrix{<:Real}, period
     return groups
 end
 
-"""Task 91.1: Propose isotropic/commensurate physical-spacing mesh family from reciprocal lattice
-lengths `|b_i|`. Non-periodic axes are fixed to 1; symmetry-equivalent axes share the same L."""
+"""Propose commensurate physical-spacing mesh family from reciprocal lattice lengths `|b_i|`.
+Non-periodic axes are fixed to 1; symmetry-equivalent axes share the same `L`."""
 function propose_initial_mesh_from_geometry(
     B_recip::AbstractMatrix{<:Real}, periodic_axes;
     target_dk_invA::Float64=0.08, min_L::Int=2, max_L::Int=6,
@@ -47,15 +51,64 @@ function propose_initial_mesh_from_geometry(
         L_g = clamp(round(Int, b_avg / max(1e-6, target_dk_invA)), min_L, max_L)
         for a in grp; L_prop[a] = L_g; end
     end
-    # Also return coarse/fine neighbors in the same symmetry family
     L_coarse = [Bool(periodic_axes[a]) ? max(min_L, L_prop[a] - 1) : 1 for a in 1:3]
     L_fine = [Bool(periodic_axes[a]) ? min(max_L, L_prop[a] + 1) : 1 for a in 1:3]
     return (; mesh=L_prop, coarse=L_coarse, fine=L_fine, sym_groups=groups)
 end
 
-"""Task 91.3: Closed-form shared scalar `alpha_*` and symmetry-constrained vector `a` least-squares
-on target-cluster basis `Z_k` from clean internal direct-projection items `(; R, Z, A)` where
-`A[i]` ALREADY includes the `2 * sin^2(pi * L_i * k_i)` phase factor."""
+"""Task 104.1: Choose startup mesh before first `job.prepare` by combining reciprocal geometry,
+target-window entanglement/dispersion evidence (`nf_min, nf_max, n_span`), memory budget, and
+cached k-point coverage (never hardcoded to `direct_444` or `n_ao >= 2048`)."""
+function choose_startup_mesh_adaptive(
+    B_recip::AbstractMatrix{<:Real}, periodic_axes, base_mesh::AbstractVector{<:Integer};
+    user_specified_kmesh::Bool=false, is_dense_cell::Bool=false,
+    target_entangled::Bool=false,
+    nf_min::Int=0, nf_max::Int=0, n_span::Int=0,
+    lu_mem_gb::Float64=0.0, ram_budget_gb::Float64=64.0,
+    cached_hits_by_mesh::AbstractDict=Dict(),
+    target_dk_invA::Float64=0.08,
+)
+    b_m = Int[Int(x) for x in base_mesh]
+    gm = propose_initial_mesh_from_geometry(B_recip, periodic_axes; target_dk_invA=target_dk_invA)
+    if user_specified_kmesh
+        return (; mesh=b_m, promoted=false, geometry=gm, reason="user_specified_kmesh",
+                  candidates=Vector{Int}[b_m])
+    end
+    if is_dense_cell || !target_entangled
+        return (; mesh=b_m, promoted=false, geometry=gm, reason="not_entangled_or_dense_cell",
+                  candidates=Vector{Int}[b_m])
+    end
+    # Candidate set from geometry: coarse (affordable fallback) and geometric target
+    cands = unique(Vector{Int}[gm.coarse, gm.mesh])
+    mem_ok = (ram_budget_gb <= 0.0) || (lu_mem_gb <= 0.15 * ram_budget_gb)
+    # Strong dispersion/entanglement indicator (dense folded metal manifold or wide band-index span)
+    strong_dispersion = (n_span >= 40) || (nf_max >= 40) || (n_span - nf_max >= 8) || (nf_max - nf_min >= 4)
+    hits_prop = Int(get(cached_hits_by_mesh, Tuple(gm.mesh), 0))
+    hits_coarse = Int(get(cached_hits_by_mesh, Tuple(gm.coarse), 0))
+    chosen, reason = if !mem_ok
+        (gm.coarse, "geometry_coarse_mem_guard")
+    elseif hits_coarse > hits_prop && hits_coarse > 0
+        (gm.coarse, "geometry_coarse_cache_supported")
+    elseif hits_prop > hits_coarse && hits_prop > 0
+        (gm.mesh, "geometry_mesh_cache_supported")
+    elseif prod(gm.mesh) > 64
+        # Cold start on fine >4^3 mesh: begin from affordable coarser mesh instead of building huge mesh upfront
+        (gm.coarse, "geometry_coarse_affordable_cold_start")
+    elseif strong_dispersion
+        (gm.mesh, "geometry_mesh_strong_entanglement")
+    else
+        (gm.coarse, "geometry_coarse_affordable_start")
+    end
+    for a in 1:3
+        !Bool(periodic_axes[a]) && (chosen[a] = 1)
+    end
+    promoted = (chosen != b_m)
+    return (; mesh=chosen, promoted, geometry=gm, reason, candidates=cands,
+              strong_dispersion, hits_prop, hits_coarse)
+end
+
+"""Closed-form shared scalar `alpha_*` and symmetry-constrained vector `a` least-squares on
+target-cluster basis `Z_k` from clean internal direct-projection items `(; R, Z, A)`."""
 function fit_alpha_from_projection(
     items::AbstractVector;
     sym_groups::AbstractVector{<:AbstractVector{<:Integer}}=[[1, 2, 3]],
@@ -64,7 +117,6 @@ function fit_alpha_from_projection(
     isempty(items) && return (; ok=false, alpha_scalar=a0, alpha_scalar_box=clamp(a0, 0.0, 1.0),
                                 alpha_vec=fill(a0, 3), alpha_vec_box=fill(clamp(a0, 0.0, 1.0), 3),
                                 rel_res_scalar=1.0, rel_res_vec=1.0, cond_G=Inf)
-    # 1. Shared scalar alpha_*
     num = 0.0; den = 0.0; normR2 = 0.0
     for it in items
         w = Float64(get(it, :weight, 1.0))
@@ -82,46 +134,49 @@ function fit_alpha_from_projection(
     a_sc = num / den
     a_sc_box = clamp(a_sc, 0.0, 1.0)
 
-    # 2. Symmetry-constrained vector fit (bind axes inside each symmetry group!)
     ng = length(sym_groups)
     G = zeros(Float64, ng, ng); rhs = zeros(Float64, ng)
     for it in items
         w = Float64(get(it, :weight, 1.0))
         RZ = it.R * it.Z
-        GZs = [sum(ax -> it.A[ax], grp) * it.Z for grp in sym_groups]
-        for i in 1:ng
-            rhs[i] += w * real(dot(GZs[i], RZ))
-            for j in 1:ng
-                G[i, j] += w * real(dot(GZs[i], GZs[j]))
+        grp_mats = [sum(a -> it.A[a], grp) * it.Z for grp in sym_groups]
+        for g1 in 1:ng
+            rhs[g1] += w * real(dot(grp_mats[g1], RZ))
+            for g2 in g1:ng
+                v = w * real(dot(grp_mats[g1], grp_mats[g2]))
+                G[g1, g2] += v
+                g1 != g2 && (G[g2, g1] += v)
             end
         end
     end
-    Greg = G + lambda * I
-    rreg = rhs + lambda * fill(a0, ng)
-    cg = ng == 1 ? 1.0 : cond(G)
-    a_grp = (rank(Greg) == ng && cg < 1e6) ? (Greg \ rreg) : fill(a_sc, ng)
+    if lambda > 0.0
+        for g in 1:ng; G[g, g] += lambda; rhs[g] += lambda * a0; end
+    end
+    sv = svdvals(G)
+    cond_G = isempty(sv) || minimum(sv) <= den_tol ? Inf : maximum(sv) / minimum(sv)
+    g_sol = isfinite(cond_G) && cond_G < 1e10 ? (G \ rhs) : fill(a_sc, ng)
     a_vec = fill(a_sc, 3)
     for (gi, grp) in enumerate(sym_groups)
-        for ax in grp; a_vec[ax] = a_grp[gi]; end
+        for a in grp; a_vec[a] = g_sol[gi]; end
     end
     a_vec_box = clamp.(a_vec, 0.0, 1.0)
 
-    function _rel_res(av)
-        s2 = 0.0
-        for it in items
-            w = Float64(get(it, :weight, 1.0))
-            D = (it.R .- (av[1] .* it.A[1] .+ av[2] .* it.A[2] .+ av[3] .* it.A[3])) * it.Z
-            s2 += w * real(dot(D, D))
-        end
-        return sqrt(max(0.0, s2) / max(1e-18, normR2))
+    res_sc2 = 0.0; res_vec2 = 0.0
+    for it in items
+        w = Float64(get(it, :weight, 1.0))
+        RZ = it.R * it.Z
+        diff_sc = RZ .- a_sc_box .* ((it.A[1] .+ it.A[2] .+ it.A[3]) * it.Z)
+        diff_v = RZ .- ((a_vec_box[1] .* it.A[1] .+ a_vec_box[2] .* it.A[2] .+ a_vec_box[3] .* it.A[3]) * it.Z)
+        res_sc2 += w * real(dot(diff_sc, diff_sc))
+        res_vec2 += w * real(dot(diff_v, diff_v))
     end
+    rel_sc = normR2 > 1e-18 ? sqrt(max(0.0, res_sc2) / normR2) : 0.0
+    rel_vec = normR2 > 1e-18 ? sqrt(max(0.0, res_vec2) / normR2) : 0.0
     return (; ok=true, alpha_scalar=a_sc, alpha_scalar_box=a_sc_box,
               alpha_vec=a_vec, alpha_vec_box=a_vec_box,
-              rel_res_scalar=_rel_res(fill(a_sc_box, 3)),
-              rel_res_vec=_rel_res(a_vec_box), cond_G=cg)
+              rel_res_scalar=rel_sc, rel_res_vec=rel_vec, cond_G=cond_G)
 end
 
-"""Task 91.4: Compare shifted correction vs candidate mesh refinement by real measured cost."""
 function decide_correction_vs_mesh_refine(;
     proj_viable::Bool, corr_cost_s::Float64, refine_cost_s::Float64,
     corr_query_s::Float64=0.0, refine_query_s::Float64=0.0, Q::Union{Nothing,Float64}=nothing,
@@ -139,13 +194,62 @@ function decide_correction_vs_mesh_refine(;
         (; choice=:mesh_refine, reason="lower_total_cost_at_Q")
 end
 
-
-"""Task 97.2: Cluster interpolation error `e_i = ||(P - H0) Z||_F / sqrt(m)` on clean `P`."""
-function directional_cluster_interp_error(P_k::AbstractMatrix, H0_k::AbstractMatrix, Z_k::AbstractMatrix)
-    m = size(Z_k, 2)
+"""Normalized Frobenius interpolation error on target-cluster basis `Z` (`||(P - H0) Z||_F / sqrt(m)`)."""
+function directional_cluster_interp_error(
+    P::AbstractMatrix, H0::AbstractMatrix, Z::AbstractMatrix,
+)
+    m = size(Z, 2)
     m == 0 && return 0.0
-    D = (P_k .- H0_k) * Z_k
-    return Float64(norm(D)) / sqrt(Float64(m))
+    R = (P .- H0) * Z
+    return Float64(norm(R)) / sqrt(Float64(m))
+end
+
+"""Task 104.2: Evaluate directional cluster interpolation error `||(P - H0) Z||_F / sqrt(m)` on
+P-complete points, separating single-axis vs multi-axis displaced points. If ANY point fails P
+completeness (`!clean_flags[i]`), flags `subspace_adjust_first=true` so projection defects are
+not misattributed to k-mesh density."""
+function evaluate_directional_mesh_error(
+    P_mats::AbstractVector, H0_mats::AbstractVector, Z_list::AbstractVector,
+    kpoints::AbstractVector{<:AbstractVector{<:Real}},
+    mesh_L::AbstractVector{<:Integer}, clean_flags::AbstractVector{Bool};
+    axis_off_thr::Float64=0.10,
+)
+    n_tot = length(kpoints)
+    n_clean = count(clean_flags)
+    subspace_adjust_first = (n_clean < n_tot)
+    single_errs = Float64[]
+    mixed_errs = Float64[]
+    axis_errs = [Float64[] for _ in 1:3]
+    per_pt = NamedTuple[]
+    for i in 1:n_tot
+        clean_flags[i] || continue
+        kv = kpoints[i]
+        # Off-grid displacement per axis in [0, 0.5]
+        disp = [abs(Float64(kv[a]) * Int(mesh_L[a]) - round(Float64(kv[a]) * Int(mesh_L[a]))) for a in 1:3]
+        active_axes = findall(>=(axis_off_thr), disp)
+        err_eV = directional_cluster_interp_error(P_mats[i], H0_mats[i], Z_list[i])
+        err_meV = 1000.0 * err_eV
+        if length(active_axes) == 1
+            push!(single_errs, err_meV)
+            push!(axis_errs[active_axes[1]], err_meV)
+        elseif length(active_axes) >= 2
+            push!(mixed_errs, err_meV)
+            for a in active_axes
+                push!(axis_errs[a], err_meV)
+            end
+        end
+        push!(per_pt, (; idx=i, k=kv, disp, n_active_axes=length(active_axes), err_meV))
+    end
+    axis_max = Float64[isempty(v) ? 0.0 : maximum(v) for v in axis_errs]
+    single_max = isempty(single_errs) ? 0.0 : maximum(single_errs)
+    mixed_max = isempty(mixed_errs) ? 0.0 : maximum(mixed_errs)
+    # Suggest directional refinement axes with largest clean cluster error
+    worst_ax = argmax(axis_max)
+    return (; n_tot, n_clean, subspace_adjust_first,
+              axis_max_meV=axis_max, single_axis_max_meV=single_max,
+              mixed_axis_max_meV=mixed_max, worst_axis=worst_ax,
+              mixed_dominates=(mixed_max > 1.25 * max(single_max, 1e-6)),
+              per_pt)
 end
 
 end # module AdaptiveAlphaFit
