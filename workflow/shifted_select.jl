@@ -101,12 +101,14 @@ function decide_correction_trigger(
     probe_result=nothing,
     corr_cost_s::Float64=NaN,
     refine_cost_s::Float64=NaN,
+    purpose::AbstractString="path",
 )
     b = defect_tuple(base_em)
     if b.rms <= tol_meV && b.total == 0
         return (; action=:deliver_base, reason="internal_clean_within_tol")
     end
-    if b.near == 0 && b.deep == 0 && b.total <= 2 && b.rms <= tol_meV
+    allow_edge_early = !(lowercase(String(purpose)) in ("full_window", "strict"))
+    if allow_edge_early && b.near == 0 && b.deep == 0 && b.total <= 2 && b.rms <= tol_meV
         return (; action=:keep_edge_residual, reason="edge_only_residual_ef_clean")
     end
     if !isnothing(probe_result)

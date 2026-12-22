@@ -23,21 +23,30 @@ export defect_vector, is_feasible_model, total_workload_cost, breakeven_query_co
 _gi(d, k, def=0) = d isa AbstractDict ? Int(get(d, k, def)) : Int(getproperty(d, Symbol(k)))
 _gf(d, k, def=Inf) = d isa AbstractDict ? Float64(something(get(d, k, def), def)) : Float64(getproperty(d, Symbol(k)))
 
-"""Hierarchical defect vector `v = (near_def, deep_def, edge_def, max(0, rms - tol))`."""
-function defect_vector(em; tol_meV::Float64=10.0)
+"""Task 106.5: Mutually exclusive hierarchical defect vector without `total - near - deep`
+undercounting (since near-E_F and deep regions can overlap!). Uses per-state exclusive counts
+`(near_def, deep_only_def, edge_only_def)` when present, otherwise compares `(near_def, deep_def,
+tot_def, rms_exc)` lexicographically."""
+function defect_vector(em; tol_meV::Float64=10.0, purpose::AbstractString="full_window")
     near_def = _gi(em, "near_ef_spurious") + _gi(em, "near_ef_missing")
-    deep_def = _gi(em, "deep_spurious") + _gi(em, "deep_missing")
+    deep_raw = _gi(em, "deep_spurious") + _gi(em, "deep_missing")
     tot_def = _gi(em, "true_spurious") + _gi(em, "true_missing")
-    edge_def = max(0, tot_def - near_def - deep_def)
+    has_excl = (em isa AbstractDict) ? (haskey(em, "edge_only_missing") || haskey(em, "deep_only_missing")) :
+               (hasproperty(em, :edge_only_missing) || hasproperty(em, :deep_only_missing))
+    deep_only = has_excl ? (_gi(em, "deep_only_spurious") + _gi(em, "deep_only_missing")) : deep_raw
+    edge_only = has_excl ? (_gi(em, "edge_only_spurious") + _gi(em, "edge_only_missing")) : max(0, tot_def - max(near_def, deep_raw))
     rms = _gf(em, "rms_meV")
     rms_exc = max(0.0, rms - tol_meV)
-    return (; v=(near_def, deep_def, edge_def, rms_exc),
-              near_def, deep_def, edge_def, tot_def, rms, rms_exc)
+    p_low = lowercase(String(purpose))
+    c3 = (p_low in ("full_window", "strict")) ? (has_excl ? edge_only : tot_def) : max(0, edge_only - 2)
+    return (; v=(near_def, deep_only, c3, rms_exc),
+              near_def, deep_def=deep_raw, deep_only_def=deep_only, edge_def=edge_only,
+              tot_def, rms, rms_exc)
 end
 
-function is_feasible_model(em; tol_meV::Float64=10.0)
-    dv = defect_vector(em; tol_meV)
-    return dv.near_def == 0 && dv.deep_def == 0 && dv.edge_def == 0 && dv.rms <= tol_meV
+function is_feasible_model(em; tol_meV::Float64=10.0, purpose::AbstractString="full_window")
+    dv = defect_vector(em; tol_meV=tol_meV, purpose=purpose)
+    return dv.v[1] == 0 && dv.v[2] == 0 && dv.v[3] == 0 && dv.rms <= tol_meV
 end
 
 total_workload_cost(rem_build_s::Real, query_s_per_k::Real, Q::Real) =
@@ -140,7 +149,7 @@ function rank_adaptive_actions(cur_v::Tuple{Int,Int,Int,Float64}, actions::Abstr
         end
     end
     sort!(measured; by=x -> (-x.gain_per_s, x.cost_s))
-    sort!(exploratory; by=x -> x.cost_s)
+    sort!(exploratory; by=x -> (Int(get(x.act, :diag_priority, 1)), x.cost_s))
     return (; active_component=k_star, ranked=measured, exploratory)
 end
 
@@ -161,9 +170,10 @@ executable proposal exists."""
 function choose_next_loop_action(
     cur_em::AbstractDict, fallback_action::AbstractString, proposals::AbstractVector;
     tol_meV::Float64=10.0, fallback_family::AbstractString=_default_family(fallback_action),
+    purpose::AbstractString="full_window",
 )
-    dv = defect_vector(cur_em; tol_meV=tol_meV)
-    if is_feasible_model(cur_em; tol_meV=tol_meV)
+    dv = defect_vector(cur_em; tol_meV=tol_meV, purpose=purpose)
+    if is_feasible_model(cur_em; tol_meV=tol_meV, purpose=purpose)
         return (; action="stop_feasible", family="stop", source="adaptive_selector",
                   active_component=0, dv=dv.v, est_cost_s=0.0, gain_per_s=0.0,
                   params=Dict{String,Any}(), proposal=nothing, reason="feasible_within_tolerance")
@@ -200,6 +210,7 @@ Dispatches `decision.action` directly to `handlers[decision.action](decision.par
 function execute_loop_action!(
     decision, handlers::AbstractDict{String,<:Function};
     exhausted_actions::AbstractSet{String}=Set{String}(),
+    exhausted_keys::AbstractSet{String}=Set{String}(),
 )
     act = String(decision.action)
     fam = String(get(decision, :family, _default_family(act)))
@@ -219,7 +230,10 @@ function execute_loop_action!(
     passed = Bool(get(res, :passed, false))
     stop = Bool(get(res, :stop, false))
     exh = Bool(get(res, :exhausted, !ran))
-    exh && push!(exhausted_actions, fam)
+    ek = String(get(prms, "exhaust_key", ""))
+    if exh
+        isempty(ek) ? push!(exhausted_actions, fam) : push!(exhausted_keys, ek)
+    end
     return (; executed=act, family=fam, ran, passed, stop, exhausted=exh,
               result=get(res, :result, res))
 end

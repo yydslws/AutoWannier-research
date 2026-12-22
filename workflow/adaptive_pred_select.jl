@@ -190,24 +190,14 @@ function select_base_before_d!(;
       spi = get(results[i], "split_plan", get(cand_cfgs[i], "subspace_opt_split_plan", nothing))
       push!(tested_nb, (Int(results[i]["num_wann"]), isnothing(spi) ? nw_range.A : Int(get(spi, "B_min", nw_range.A))))
     end
-    # Task 103.3: Compute true adjacent complete-cluster step from E at upper/lower boundary (not fixed 8!)
-    step_cl = 8
-    if !isnothing(NWSVD) && isdefined(NWSVD, :adjacent_cluster_step)
-      edge_g = has_up ? (bmin_cur + w0.nw - 1) : bmin_cur
-      offs_w = fill(nw_range.A - 1, length(cand_datas[w0.idx].E))
-      if hasproperty(nw_range, :offsets) && !isnothing(nw_range.offsets) && length(nw_range.offsets) == length(cand_datas[w0.idx].E)
-        offs_w = Int.(nw_range.offsets)
-      end
-      step_cl = max(4, NWSVD.adjacent_cluster_step(cand_datas[w0.idx].E, offs_w, edge_g; side=(has_up ? :upper : :lower)))
-    end
-    props = !isnothing(NWSVD) ? NWSVD.propose_subspace_refinement(
-      w0.nw, bmin_cur, nw_range; upper_intruder=has_up, lower_intruder=has_lo,
-      step_cluster=step_cl, tested_identities=tested_nb) : NamedTuple[]
+    _cr = _propose_cluster_refinements(NWSVD, cand_datas[w0.idx].E, w0.nw, bmin_cur, nw_range, ef;
+                                       has_up=has_up, has_lo=has_lo, tested_nb=tested_nb)
+    step_cl = _cr.step_cl; props = _cr.props
     # Allow up to 2 distinct cluster-aware proposals if first does not clear P intruders
     for pr in props[1:min(2, length(props))]
       triggered_trim = true; trim_nw = pr.nw
       @info "AdaptivePreDSelect (Task 103): $(pr.action) from nw=$(w0.nw) B_min=$(bmin_cur) (cluster_step=$(step_cl)) -> nw=$(pr.nw) explicit_B_min=$(pr.bmin)"
-      t_trim += @elapsed new_idx = construct_trim_fn(pr.nw, pr.bmin)
+      t_trim += @elapsed new_idx = (applicable(construct_trim_fn, pr.nw, pr.bmin, w0.idx) ? construct_trim_fn(pr.nw, pr.bmin, w0.idx) : construct_trim_fn(pr.nw, pr.bmin))
       if !isnothing(new_idx) && isfile(joinpath(cand_dirs[new_idx], "U_optimized.h5"))
         U_n = Array{ComplexF64,3}(load_u_fn(joinpath(cand_dirs[new_idx], "U_optimized.h5")))
         m_n = SC.build_base_model_in_memory(U_n, cand_datas[new_idx].E, cand_datas[new_idx].ks, diag_mesh,
@@ -237,7 +227,12 @@ function select_base_before_d!(;
     trs_by_idx[idx] = trs_res
     n_pts_chk = max(1, Int(get(trs_res, :n_trs_pts, 6)))
     t_chk_only = Float64(get(trs_res, :trs_check_s, 0.0))
-    n_pts_rem = trs_res.compatible ? (3 * div(length(cand_datas[idx].E), 2) - n_pts_chk) : (3 * length(cand_datas[idx].E) - n_pts_chk)
+    # Task 111.3: Deduct exact independent representative count (3 +-k pairs = 3 reps under TRS, not 6!)
+    n_pts_rem = if isdefined(Main, :ShiftedAutoHook) && isdefined(Main.ShiftedAutoHook, :count_remaining_shifted_reps)
+      Main.ShiftedAutoHook.count_remaining_shifted_reps(diag_mesh, cand_datas[idx].ks, trs_res.trs_chk.deltas; trs_half=trs_res.compatible).remaining_reps
+    else
+      trs_res.compatible ? (3 * div(length(cand_datas[idx].E), 2) - div(n_pts_chk, 2)) : (3 * length(cand_datas[idx].E) - n_pts_chk)
+    end
     est_d_s = (t_chk_only / Float64(n_pts_chk)) * Float64(max(0, n_pts_rem))
     s[:est_d_cost_s] = est_d_s; s[:cost_status] = :measured
     s[:cost_lo_s] = est_d_s; s[:cost_hi_s] = est_d_s; s[:trs_compatible] = trs_res.compatible

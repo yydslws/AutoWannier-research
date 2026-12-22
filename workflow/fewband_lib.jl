@@ -173,6 +173,22 @@ function parse_cli(args)
             overrides["tolerance_meV"] = parse(Float64, args[i + 1]); i += 2
         elseif startswith(a, "--tolerance-meV=")
             overrides["tolerance_meV"] = parse(Float64, split(a, "=", limit=2)[2]); i += 1
+        elseif a == "--purpose"
+            i < n || throw(ArgumentError("Missing value for --purpose"))
+            pv = lowercase(strip(args[i + 1]))
+            pv in ("path", "full_window", "full-window", "strict") || throw(ArgumentError("Invalid --purpose '$pv'; expected path or full_window"))
+            pv == "full-window" && (pv = "full_window")
+            overrides["purpose"] = pv; overrides["compress_purpose"] = pv; i += 2
+        elseif startswith(a, "--purpose=")
+            pv = lowercase(strip(split(a, "=", limit=2)[2]))
+            pv in ("path", "full_window", "full-window", "strict") || throw(ArgumentError("Invalid --purpose '$pv'; expected path or full_window"))
+            pv == "full-window" && (pv = "full_window")
+            overrides["purpose"] = pv; overrides["compress_purpose"] = pv; i += 1
+        elseif a == "--expected-query-k" || a == "--query-count"
+            i < n || throw(ArgumentError("Missing value for $a"))
+            overrides["expected_query_k"] = parse(Float64, args[i + 1]); i += 2
+        elseif startswith(a, "--expected-query-k=") || startswith(a, "--query-count=")
+            overrides["expected_query_k"] = parse(Float64, split(a, "=", limit=2)[2]); i += 1
         elseif a == "--kmesh"
             i < n || throw(ArgumentError("Missing value for --kmesh"))
             parts = split(args[i + 1], ",")
@@ -1212,15 +1228,16 @@ end
 (zero ghost/unmatched states, continuous subspace, RMS <= tol_meV), minimize `num_wann`
 (breaking ties by lowest RMS). Rejected compression trials are never re-selected.
 Otherwise rank by fewest defects, subspace continuity, lowest RMS, then smaller `num_wann`."""
-function choose_candidate(results; tol_meV=nothing)
+function choose_candidate(results; tol_meV=nothing, purpose::AbstractString="full_window",
+                          Q_query::Union{Nothing,Real}=nothing, preferred_winner=nothing)
     ok = filter(r -> !isnothing(get(r, "target_rms_meV", nothing)) &&
                      !(get(r, "compression_trial", false) == true && get(r, "compression_accepted", false) != true),
                 results)
     isempty(ok) && return nothing
-    # Metal windows (E_F inside, edge-buffered metrics present on every candidate): task-36 rule
+    # Metal windows (E_F inside, edge-buffered metrics present on every candidate): task-36/111 rule
     if all(r -> !isnothing(get(r, "edge_match", nothing)), ok)
         tol_m = something(tol_meV, get(first(ok)["edge_match"], "tol_meV", nothing), 10.0)
-        return EdgeMatch.choose_metal(ok, Float64(tol_m))
+        return EdgeMatch.choose_metal(ok, Float64(tol_m); purpose=purpose, Q_query=Q_query, preferred_winner=preferred_winner)
     end
     function discont(r)
         sv = get(r, "m_min_sv", nothing)

@@ -106,7 +106,7 @@ function feasible_range(E, frz, offs)
     A, D, B, C = maximum(a), minimum(d), minimum(b), maximum(c)
     lo_short = [(k, a[k] - B) for k in 1:nk if a[k] > B]
     hi_short = [(k, C - d[k]) for k in 1:nk if d[k] < C]
-    return (; ok=(A <= B && C <= D), A, B, C, D, nw_lo=C - B + 1, nw_hi=D - A + 1, lo_short, hi_short, nk)
+    return (; ok=(A <= B && C <= D), A, B, C, D, nw_lo=C - B + 1, nw_hi=D - A + 1, lo_short, hi_short, nk, offsets=Int.(offs))
 end
 
 """Allowed start indices of the global slice for `nw` (empty when lo > hi)."""

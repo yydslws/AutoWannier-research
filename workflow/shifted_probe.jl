@@ -1,4 +1,3 @@
-# Tasks 65, 66 & 73: Divergence k-point finder, cost-aware staged tie-break, and gauge-consistent local probe.
 module ShiftedProbe
 
 using LinearAlgebra
@@ -140,7 +139,7 @@ end
 
 """Task 66 trigger & alpha hint from gauge-consistent `H0`, `(H0+P)/2`, `P` metrics."""
 function evaluate_probe_trigger(base_em_full::AbstractDict, em_H0::AbstractDict, em_half::AbstractDict, em_P::AbstractDict;
-                                tol_meV=10.0, cl_H0=0, cl_half=0, cl_P=0, corr_cost_s=NaN, refine_cost_s=NaN)
+                                tol_meV=10.0, cl_H0=0, cl_half=0, cl_P=0, corr_cost_s=NaN, refine_cost_s=NaN, purpose="path")
   bf, b = separate_defect_counts(base_em_full), separate_defect_counts(em_H0)
   h, p = separate_defect_counts(em_half), separate_defect_counts(em_P)
   _d(x, cl=nothing) = isnothing(cl) ?
@@ -150,7 +149,7 @@ function evaluate_probe_trigger(base_em_full::AbstractDict, em_H0::AbstractDict,
     summary=Dict{String,Any}("action"=>String(a),"viable"=>(a == :run_correction),"reason"=>r,"suggested_alphas"=>al,
       "base_full"=>_d(bf),"probe_H0"=>_d(b,cl_H0),"probe_half"=>_d(h,cl_half),"probe_P"=>_d(p,cl_P)))
   (bf.rms <= tol_meV && bf.total == 0) && return _ret(:deliver_base, "internal_clean_within_tol", Float64[])
-  (bf.near_clean && bf.deep_tot == 0 && bf.total <= 2 && bf.rms <= tol_meV) &&
+  (!(lowercase(purpose) in ("full_window","strict")) && bf.near_clean && bf.deep_tot == 0 && bf.total <= 2 && bf.rms <= tol_meV) &&
     return _ret(:keep_edge_residual, "edge_only_residual_ef_clean", Float64[])
   cbad = isfinite(corr_cost_s) && isfinite(refine_cost_s) && corr_cost_s > refine_cost_s
   if bf.total == 0 && bf.rms > tol_meV

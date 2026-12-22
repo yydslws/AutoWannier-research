@@ -20,7 +20,7 @@ export compute_neighbor_target_svds, score_split_and_joint_candidates,
        select_pareto_candidates, overlap_with_missing_directions,
        screen_small_matrix_ritz, propose_initial_svd_candidates,
        propose_subspace_refinement, compute_two_hop_residual,
-       adjacent_cluster_step, propose_active_subspace_candidates
+       adjacent_cluster_step, adjacent_cluster_info, propose_active_subspace_candidates
 
 """Build `X_k` for every k-point using cross-k overlap matrices `M(k, q)` and neighbor weights
 `w_kq`, returning squared singular values (and optionally left singular vectors `U_joint/U_lo/U_hi`
@@ -125,20 +125,34 @@ function screen_small_matrix_ritz(
     n_in_ritz = count(x -> (wlo - edge) <= x <= (whi + edge), evals)
     n_in_exact = count(x -> wlo <= x <= whi, evals)
     spurious_est = max(0, n_in_exact - nf)
-    # Energy variance of each extra column (high variance = strong upper+lower mixing!)
-    vars = Float64[]; cmix = Float64[]
+    # Task 108: Basis-invariant cross-window subspace coupling:
+    # Let V_lo = V_ext[ek < wlo, :], V_hi = V_ext[ek > whi, :].
+    # ||V_lo * V_hi^dagger||_F^2 = tr((V_lo^dagger V_lo)(V_hi^dagger V_hi)) is strictly invariant
+    # under any right-unitary rotation V_ext -> V_ext * U (fixes 4-level basis-rotation counterexample).
+    V_ext_orth = ne > 0 ? view(V, :, (nf + 1):(nf + ne)) : zeros(ComplexF64, nb, 0)
+    lo_rows = findall(x -> Float64(x) < wlo, ek)
+    hi_rows = findall(x -> Float64(x) > whi, ek)
+    cross_coupling = 0.0
+    max_cross_mix = 0.0
+    if ne > 0 && !isempty(lo_rows) && !isempty(hi_rows)
+        V_lo = @view V_ext_orth[lo_rows, :]
+        V_hi = @view V_ext_orth[hi_rows, :]
+        M_lh = V_lo * V_hi'
+        sv_lh = svdvals(M_lh)
+        cross_coupling = sum(abs2, sv_lh)
+        max_cross_mix = isempty(sv_lh) ? 0.0 : Float64(first(sv_lh)^2)
+    end
+    # Basis-invariant trace energy variance of extra subspace (diagnostic only)
+    vars = Float64[]
     for j in 1:ne
         col = view(V, :, nf + j)
         w2 = abs2.(col)
         mu = sum(w2 .* Float64.(ek))
         push!(vars, sum(w2 .* (Float64.(ek) .- mu) .^ 2))
-        wl = sum(i -> ek[i] < wlo ? w2[i] : 0.0, 1:nb)
-        wh = sum(i -> ek[i] > whi ? w2[i] : 0.0, 1:nb)
-        push!(cmix, min(wl, wh))
     end
     return (; evals, n_frozen=nf, n_in_exact, n_in_ritz, spurious_est,
               max_extra_var=(isempty(vars) ? 0.0 : maximum(vars)), extra_vars=vars,
-              max_cross_mix=(isempty(cmix) ? 0.0 : maximum(cmix)))
+              cross_coupling, max_cross_mix)
 end
 
 """Evaluate Joint `r` and Split `(r, l)` allocations in SEPARATE frontiers (Task 96.2), handling
@@ -183,7 +197,7 @@ function score_split_and_joint_candidates(
             l_lo = max(r_range.A, r_range.C - nw + 1)
             l_hi = min(r_range.B, r_range.D - nw + 1)
             l_lo > l_hi && continue
-            best_l = l_lo; bmax = Inf; bmean = Inf; blo = 0.0; bhi = 0.0
+            cand_ls = NamedTuple[]
             for l in l_lo:l_hi
                 rmax = 0.0; rmean = 0.0; mlo = 0.0; mhi = 0.0
                 for ik in 1:nk
@@ -194,12 +208,29 @@ function score_split_and_joint_candidates(
                     rmean += rt; mlo += rl; mhi += rh
                 end
                 rmean /= nk; mlo /= nk; mhi /= nk
-                if (rmax < bmax - 1e-12) || (abs(rmax - bmax) <= 1e-12 && rmean < bmean)
-                    best_l = l; bmax = rmax; bmean = rmean; blo = mlo; bhi = mhi
+                push!(cand_ls, (; l, rmax, rmean, mlo, mhi))
+            end
+            sort!(cand_ls; by=x -> (round(x.rmax; digits=12), x.rmean))
+            b0 = first(cand_ls)
+            push!(split_rows, (; mode=:split, nw, start_l=b0.l, l_lo, l_hi,
+                                 mean_res=b0.rmean, max_res=b0.rmax, lo_res=b0.mlo, hi_res=b0.mhi, cost=Float64(nw)^2))
+            if include_alt_bounds && length(cand_ls) > 1
+                # Task 108: Keep up to 2 distinct alternative legal starts with comparable coverage
+                # residual (within 1.25x + 1e-3 of best) and distinct upper/lower balance.
+                near_opt = filter(x -> x.l != b0.l && abs(x.l - b0.l) >= 2 && x.rmax <= max(1.25 * b0.rmax, b0.rmax + 1e-3), cand_ls)
+                if !isempty(near_opt)
+                    # Prefer one lower-shifted (less upper contamination) and one upper-shifted (less lower)
+                    alts = NamedTuple[]
+                    low_sh = filter(x -> x.l < b0.l, near_opt)
+                    hi_sh = filter(x -> x.l > b0.l, near_opt)
+                    !isempty(low_sh) && push!(alts, argmin(x -> (x.mhi, x.rmax), low_sh))
+                    !isempty(hi_sh) && push!(alts, argmin(x -> (x.mlo, x.rmax), hi_sh))
+                    for a_l in alts
+                        push!(split_rows, (; mode=:split, nw, start_l=a_l.l, l_lo, l_hi,
+                                             mean_res=a_l.rmean, max_res=a_l.rmax, lo_res=a_l.mlo, hi_res=a_l.mhi, cost=Float64(nw)^2))
+                    end
                 end
             end
-            push!(split_rows, (; mode=:split, nw, start_l=best_l, l_lo, l_hi,
-                                 mean_res=bmean, max_res=bmax, lo_res=blo, hi_res=bhi, cost=Float64(nw)^2))
         end
     end
     return (; split_rows, joint_rows)

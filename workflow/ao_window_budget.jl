@@ -41,6 +41,8 @@ function probe_window_state_counts(
     periodic_axes,
     inertia_fn::Function;
     hex_plane::Bool=false,
+    gap_tol_eV::Float64=0.05,
+    probe_gaps::Bool=true,
 )
     wlo = Float64(win[1]) - 1e-4
     whi = Float64(win[2]) + 1e-4
@@ -75,8 +77,19 @@ function probe_window_state_counts(
         push!(counts, max(0, nh - nl))
     end
     nf_est = isempty(counts) ? 0 : maximum(counts)
+    nf_min = isempty(counts) ? 0 : minimum(counts)
     n_span_est = isempty(n_his) ? 0 : max(nf_est, maximum(n_his) - minimum(n_los))
-    return (; nf_est, n_span_est, n_lo_min=minimum(n_los), n_hi_max=maximum(n_his), probe_kpts=kpts)
+    lo_gap = nothing; hi_gap = nothing
+    if probe_gaps && !isempty(kpts) && gap_tol_eV > 0.0
+        lo_ok = true; hi_ok = true
+        for (i, kv) in enumerate(kpts)
+            Int(inertia_fn(kv, wlo - gap_tol_eV)) != n_los[i] && (lo_ok = false)
+            Int(inertia_fn(kv, whi + gap_tol_eV)) != n_his[i] && (hi_ok = false)
+        end
+        lo_gap = lo_ok; hi_gap = hi_ok
+    end
+    return (; nf_est, nf_min, counts, n_span_est, n_lo_min=minimum(n_los), n_hi_max=maximum(n_his),
+              lo_gap, hi_gap, probe_kpts=kpts)
 end
 
 """

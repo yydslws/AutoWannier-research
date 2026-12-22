@@ -101,3 +101,48 @@ function _pick_probe_kpoints(SP, SC, m_list, diag_mesh::Vector{Int}, ref::Abstra
   return ks_out, div_info
 end
 
+
+"""Task 107.1-107.3: Compute true-offset cluster-aware refinement proposals around `(nw_cur, bmin_cur)`."""
+function _propose_cluster_refinements(
+  NWSVD, E_vec, nw_cur::Int, bmin_cur::Int, nw_range, ef::Float64;
+  has_up::Bool, has_lo::Bool, tested_nb::Set{Tuple{Int,Int}},
+)
+  step_cl = 8; cl_info = nothing; offs_w = nothing
+  if !isnothing(NWSVD) && isdefined(NWSVD, :adjacent_cluster_info)
+    edge_g = has_up ? (bmin_cur + nw_cur - 1) : bmin_cur
+    if hasproperty(nw_range, :offsets) && !isnothing(nw_range.offsets) && length(nw_range.offsets) == length(E_vec)
+      offs_w = Int.(nw_range.offsets)
+    elseif isdefined(Main, :NWFeasible) && isdefined(Main.NWFeasible, :cached_offsets)
+      offs_w = try Main.NWFeasible.cached_offsets(E_vec, ef) catch; nothing end
+    end
+    if !isnothing(offs_w) && length(offs_w) == length(E_vec)
+      cl_info = NWSVD.adjacent_cluster_info(E_vec, offs_w, edge_g; side=(has_up ? :upper : :lower))
+      step_cl = max(4, cl_info.step)
+      @info @sprintf("AdaptivePreDSelect (Task 107 cluster): edge=%d side=%s step=%d (raw=%d trunc=%s exact_splits=%d clean_cuts=%d)",
+                     edge_g, string(has_up ? :upper : :lower), step_cl, cl_info.raw_step, string(cl_info.truncated),
+                     length(cl_info.exact_split_ks), length(cl_info.clean_cuts))
+    end
+  end
+  props = !isnothing(NWSVD) ? collect(NamedTuple, NWSVD.propose_subspace_refinement(
+    nw_cur, bmin_cur, nw_range; upper_intruder=has_up, lower_intruder=has_lo,
+    step_cluster=step_cl, tested_identities=tested_nb)) : NamedTuple[]
+  if has_up && !isnothing(cl_info) && !isempty(props) && bmin_cur > nw_range.A && !isnothing(offs_w) &&
+     !isnothing(NWSVD) && isdefined(NWSVD, :adjacent_cluster_info)
+    lo_cur = NWSVD.adjacent_cluster_info(E_vec, offs_w, bmin_cur; side=:lower, max_step=4)
+    best_b = bmin_cur; best_ex = length(lo_cur.exact_split_ks)
+    for b_try in max(nw_range.A, bmin_cur - 4):(bmin_cur - 1)
+      li = NWSVD.adjacent_cluster_info(E_vec, offs_w, b_try; side=:lower, max_step=2)
+      if length(li.exact_split_ks) < best_ex
+        best_ex = length(li.exact_split_ks); best_b = b_try
+      end
+    end
+    if best_b < bmin_cur && best_ex <= div(length(lo_cur.exact_split_ks), 2)
+      hi_trim = first(props).bmin + first(props).nw - 1
+      nw_alt = hi_trim - best_b + 1
+      if nw_range.nw_lo <= nw_alt <= nw_range.nw_hi && !((nw_alt, best_b) in tested_nb)
+        insert!(props, 1, (; action=:trim_upper_clean_lower, nw=nw_alt, bmin=best_b))
+      end
+    end
+  end
+  return (; props, step_cl, cl_info)
+end

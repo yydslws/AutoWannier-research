@@ -57,3 +57,55 @@ function _resolve_trs_timing(
     align_s = (!isnothing(precomputed_trs_meta) && hasproperty(precomputed_trs_meta, :align_s)) ? Float64(precomputed_trs_meta.align_s) : 0.0
     return (; t_trs_real=t_real, n_trs_pts=n_pts, conc=conc, diag_s=diag_s, align_s=align_s)
 end
+
+
+"""Task 111.3: Compute exact remaining independent shifted-grid representative points across all
+3 axes using the exact same `kkey(-ks[b])` pairing as `ShiftedCorrection.compute_shifted_axis_delta`.
+When `precomputed_axis1` contains 3 `±k` pairs (6 deltas), under `trs_half=true` it deducts 3
+independent representatives rather than double-deducting 6."""
+function count_remaining_shifted_reps(
+    mesh_L,
+    kb_in,
+    precomputed_axis1=nothing;
+    trs_half::Bool=true,
+)
+    kb = kb_in isa AbstractMatrix ? [Float64.(vec(kb_in[:, i])) for i in 1:size(kb_in, 2)] : [Float64.(k) for k in kb_in]
+    nk = length(kb)
+    kkey(kv) = ntuple(i -> mod(round(Int, Float64(kv[i]) * 2 * Int(mesh_L[i])), 2 * Int(mesh_L[i])), 3)
+    total_reps = 0
+    remaining_reps = 0
+    reused_reps = 0
+    for ax in 1:3
+        L = Int(mesh_L[ax])
+        delta = zeros(Float64, 3); delta[ax] = 1.0 / (2.0 * L)
+        ks = [Float64.(kb[b]) .+ delta for b in 1:nk]
+        key_to_idx = Dict{NTuple{3,Int},Int}(kkey(ks[b]) => b for b in 1:nk)
+        partner = zeros(Int, nk)
+        if trs_half
+            for b in 1:nk
+                partner[b] = get(key_to_idx, kkey(-ks[b]), 0)
+            end
+        end
+        pre_set = Set{Int}()
+        if ax == 1 && !isnothing(precomputed_axis1)
+            for (idx, _) in precomputed_axis1
+                push!(pre_set, Int(idx))
+            end
+        end
+        for b in 1:nk
+            # Canonical representative: skip partner > 0 && partner < b under TRS
+            if trs_half && partner[b] > 0 && partner[b] < b
+                continue
+            end
+            total_reps += 1
+            pb = partner[b]
+            covered = (b in pre_set) || (trs_half && pb > 0 && (pb in pre_set))
+            if covered
+                reused_reps += 1
+            else
+                remaining_reps += 1
+            end
+        end
+    end
+    return (; total_reps, remaining_reps, reused_reps)
+end

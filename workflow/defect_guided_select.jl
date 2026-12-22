@@ -300,8 +300,10 @@ function select_best_base_for_d(
         end
         cost_tier = is_clean ? (isfinite(c_rank) ? round(c_rank; digits=1) : Inf) : 0.0
         pending_flag = (is_clean && status == :pending) ? 1 : 0
-        key = (p_near, p_deep, p_tot, has_up + has_lo, smin_pen, over_tol,
-               pending_flag, cost_tier, round(p_rms; digits=2), Int(c.nw))
+        n_intr = Int(get(c, :upper_spurious, 0)) + Int(get(c, :lower_spurious, 0))
+        w_out_pen = (has_up + has_lo > 0) ? round(max(Float64(get(c, :max_wout_upper, 0.0)), Float64(get(c, :max_wout_lower, 0.0))); digits=2) : 0.0
+        key = (p_near, p_deep, p_tot, n_intr, has_up + has_lo, smin_pen, over_tol,
+               pending_flag, cost_tier, w_out_pen, round(p_rms; digits=2), Int(c.nw))
         return (; key, is_clean, status, c_lo, c_hi, c_rank)
     end
     info = [_clean_and_cost(c) for c in cand_summaries]

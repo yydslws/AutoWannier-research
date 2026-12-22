@@ -66,33 +66,40 @@ function choose_startup_mesh_adaptive(
     nf_min::Int=0, nf_max::Int=0, n_span::Int=0,
     lu_mem_gb::Float64=0.0, ram_budget_gb::Float64=64.0,
     cached_hits_by_mesh::AbstractDict=Dict(),
+    n_irr_by_mesh::AbstractDict=Dict(),
     target_dk_invA::Float64=0.08,
 )
     b_m = Int[Int(x) for x in base_mesh]
     gm = propose_initial_mesh_from_geometry(B_recip, periodic_axes; target_dk_invA=target_dk_invA)
     if user_specified_kmesh
         return (; mesh=b_m, promoted=false, geometry=gm, reason="user_specified_kmesh",
-                  candidates=Vector{Int}[b_m])
+                  candidates=Vector{Int}[b_m], geom_length_groups=gm.sym_groups,
+                  miss_prop=0, miss_coarse=0)
     end
     if is_dense_cell || !target_entangled
         return (; mesh=b_m, promoted=false, geometry=gm, reason="not_entangled_or_dense_cell",
-                  candidates=Vector{Int}[b_m])
+                  candidates=Vector{Int}[b_m], geom_length_groups=gm.sym_groups,
+                  miss_prop=0, miss_coarse=0)
     end
-    # Candidate set from geometry: coarse (affordable fallback) and geometric target
     cands = unique(Vector{Int}[gm.coarse, gm.mesh])
     mem_ok = (ram_budget_gb <= 0.0) || (lu_mem_gb <= 0.15 * ram_budget_gb)
-    # Strong dispersion/entanglement indicator (dense folded metal manifold or wide band-index span)
-    strong_dispersion = (n_span >= 40) || (nf_max >= 40) || (n_span - nf_max >= 8) || (nf_max - nf_min >= 4)
+    strong_dispersion = (n_span > nf_max) || (nf_max > nf_min) || (nf_max >= 32)
+    _est_irr(m) = Int(get(n_irr_by_mesh, Tuple(m), cld(prod(m), 2) + 1))
+    irr_prop = _est_irr(gm.mesh); irr_coarse = _est_irr(gm.coarse)
     hits_prop = Int(get(cached_hits_by_mesh, Tuple(gm.mesh), 0))
     hits_coarse = Int(get(cached_hits_by_mesh, Tuple(gm.coarse), 0))
+    miss_prop = max(0, irr_prop - hits_prop)
+    miss_coarse = max(0, irr_coarse - hits_coarse)
+    has_any_cache = (hits_prop > 0 || hits_coarse > 0)
     chosen, reason = if !mem_ok
         (gm.coarse, "geometry_coarse_mem_guard")
-    elseif hits_coarse > hits_prop && hits_coarse > 0
-        (gm.coarse, "geometry_coarse_cache_supported")
-    elseif hits_prop > hits_coarse && hits_prop > 0
-        (gm.mesh, "geometry_mesh_cache_supported")
+    elseif has_any_cache && miss_coarse < miss_prop
+        (gm.coarse, "geometry_coarse_fewer_missing_irr")
+    elseif has_any_cache && miss_prop < miss_coarse
+        (gm.mesh, "geometry_mesh_fewer_missing_irr")
+    elseif has_any_cache && miss_prop == 0 && miss_coarse == 0
+        (gm.mesh, "geometry_mesh_fully_cached")
     elseif prod(gm.mesh) > 64
-        # Cold start on fine >4^3 mesh: begin from affordable coarser mesh instead of building huge mesh upfront
         (gm.coarse, "geometry_coarse_affordable_cold_start")
     elseif strong_dispersion
         (gm.mesh, "geometry_mesh_strong_entanglement")
@@ -104,7 +111,8 @@ function choose_startup_mesh_adaptive(
     end
     promoted = (chosen != b_m)
     return (; mesh=chosen, promoted, geometry=gm, reason, candidates=cands,
-              strong_dispersion, hits_prop, hits_coarse)
+              geom_length_groups=gm.sym_groups, strong_dispersion,
+              hits_prop, hits_coarse, miss_prop, miss_coarse)
 end
 
 """Closed-form shared scalar `alpha_*` and symmetry-constrained vector `a` least-squares on
@@ -219,36 +227,49 @@ function evaluate_directional_mesh_error(
     subspace_adjust_first = (n_clean < n_tot)
     single_errs = Float64[]
     mixed_errs = Float64[]
-    axis_errs = [Float64[] for _ in 1:3]
+    single_axis_errs = [Float64[] for _ in 1:3]
+    mixed_pts = NamedTuple[]
     per_pt = NamedTuple[]
     for i in 1:n_tot
         clean_flags[i] || continue
         kv = kpoints[i]
-        # Off-grid displacement per axis in [0, 0.5]
         disp = [abs(Float64(kv[a]) * Int(mesh_L[a]) - round(Float64(kv[a]) * Int(mesh_L[a]))) for a in 1:3]
         active_axes = findall(>=(axis_off_thr), disp)
         err_eV = directional_cluster_interp_error(P_mats[i], H0_mats[i], Z_list[i])
         err_meV = 1000.0 * err_eV
         if length(active_axes) == 1
             push!(single_errs, err_meV)
-            push!(axis_errs[active_axes[1]], err_meV)
+            push!(single_axis_errs[active_axes[1]], err_meV)
         elseif length(active_axes) >= 2
             push!(mixed_errs, err_meV)
-            for a in active_axes
-                push!(axis_errs[a], err_meV)
-            end
+            push!(mixed_pts, (; active_axes, err_meV))
         end
-        push!(per_pt, (; idx=i, k=kv, disp, n_active_axes=length(active_axes), err_meV))
+        push!(per_pt, (; idx=i, k=kv, disp, n_active_axes=length(active_axes), active_axes, err_meV))
     end
-    axis_max = Float64[isempty(v) ? 0.0 : maximum(v) for v in axis_errs]
+    axis_single_max = Float64[isempty(v) ? 0.0 : maximum(v) for v in single_axis_errs]
+    mixed_excess_max = 0.0
+    for mp in mixed_pts
+        base_pred = sqrt(sum(axis_single_max[a]^2 for a in mp.active_axes))
+        ex = max(0.0, mp.err_meV - base_pred)
+        ex > mixed_excess_max && (mixed_excess_max = ex)
+    end
     single_max = isempty(single_errs) ? 0.0 : maximum(single_errs)
     mixed_max = isempty(mixed_errs) ? 0.0 : maximum(mixed_errs)
-    # Suggest directional refinement axes with largest clean cluster error
-    worst_ax = argmax(axis_max)
+    axis_eff = copy(axis_single_max)
+    if all(==(0.0), axis_eff) && !isempty(mixed_pts)
+        for mp in mixed_pts, a in mp.active_axes
+            axis_eff[a] = max(axis_eff[a], mp.err_meV / sqrt(Float64(length(mp.active_axes))))
+        end
+    end
+    worst_ax = argmax(axis_eff)
+    mx_thr = max(axis_eff...) * 0.70
+    rec_axes = mx_thr > 0.0 ? findall(>=(mx_thr), axis_eff) : Int[]
     return (; n_tot, n_clean, subspace_adjust_first,
-              axis_max_meV=axis_max, single_axis_max_meV=single_max,
-              mixed_axis_max_meV=mixed_max, worst_axis=worst_ax,
-              mixed_dominates=(mixed_max > 1.25 * max(single_max, 1e-6)),
+              axis_max_meV=axis_eff, axis_single_max_meV=axis_single_max,
+              single_axis_max_meV=single_max, mixed_axis_max_meV=mixed_max,
+              mixed_excess_max_meV=mixed_excess_max, worst_axis=worst_ax,
+              recommended_refine_axes=rec_axes,
+              mixed_dominates=(mixed_excess_max > 0.25 * max(single_max, 1e-6) && mixed_max > 1.25 * max(single_max, 1e-6)),
               per_pt)
 end
 

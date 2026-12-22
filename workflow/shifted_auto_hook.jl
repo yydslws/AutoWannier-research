@@ -64,7 +64,7 @@ function maybe_run_shifted_correction!(;
           reason="no_edge_match", d_computed=false, elapsed_s=0.0,
           summary=Dict{String,Any}("triggered" => false, "reason" => "no_edge_match"))
     end
-    trig0 = SS.decide_correction_trigger(base_em; tol_meV=tol_meV)
+    trig0 = SS.decide_correction_trigger(base_em; tol_meV=tol_meV, purpose=purpose)
     if trig0.action in (:deliver_base, :keep_edge_residual)
     return (; triggered=false, applied=false, passed=(trig0.action == :deliver_base),
           deliver_residual=(trig0.action == :keep_edge_residual),
@@ -88,7 +88,7 @@ function maybe_run_shifted_correction!(;
     @info "ShiftedAutoHook: reused pre-D P probe ($(probe_summary["reason"]), rms=$(probe_summary["p_rms_meV"]) meV, 0.0s)"
     elseif !isnothing(SP) && isdefined(SP, :probe_local_projection)
     t_probe = @elapsed probe_res = SP.probe_local_projection(
-        m, W, d_solver, bloch_sparse_fn, ref, base_em; tol_meV=tol_meV,
+        m, W, d_solver, bloch_sparse_fn, ref, base_em; tol_meV=tol_meV, purpose=purpose,
     )
     probe_summary = probe_res.summary
     @info "ShiftedAutoHook: probe action=$(probe_res.action) viable=$(probe_res.viable) reason=$(probe_res.reason) alphas=$(probe_res.suggested_alphas) ($(round(t_probe; digits=2))s)"
@@ -144,9 +144,8 @@ function maybe_run_shifted_correction!(;
     tm_trs = _resolve_trs_timing(trs_chk, t_trs_call, precomputed_trs_meta, d_max_threads)
     t_trs = tm_trs.t_trs_real
     use_trs = trs_chk.compatible
-    n_tot_pts = use_trs ? div(3 * m.nk, 2) : 3 * m.nk
-    n_trs_pts = tm_trs.n_trs_pts
-    n_rem_pts = max(0, n_tot_pts - n_trs_pts)
+    rep_cnt = count_remaining_shifted_reps(m.mesh_L, m.kb, trs_chk.deltas; trs_half=use_trs)
+    n_tot_pts = rep_cnt.total_reps; n_trs_pts = tm_trs.n_trs_pts; n_rem_pts = rep_cnt.remaining_reps
     d_rate = t_trs / n_trs_pts
     t_ao_est = max(t_ao_est, 1.5 * d_rate)
     conc = tm_trs.conc
@@ -178,7 +177,7 @@ function maybe_run_shifted_correction!(;
     )
     @info "ShiftedAutoHook: TRS compatible=$(use_trs) max_rel=$(round(trs_chk.max_rel_diff; sigdigits=3)) ($(round(t_trs; digits=2))s) | cost corr=$(round(cost_est.corr_cost_s; digits=0))s vs refine=$(round(cost_est.refine_cost_s; digits=0))s"
     if !isnothing(probe_res)
-        trig_c = SS.decide_correction_trigger(base_em; tol_meV=tol_meV, probe_result=probe_res,
+        trig_c = SS.decide_correction_trigger(base_em; tol_meV=tol_meV, probe_result=probe_res, purpose=purpose,
                           corr_cost_s=cost_est.corr_cost_s, refine_cost_s=cost_est.refine_cost_s)
         if trig_c.action != :run_correction
         return (; triggered=true, applied=false, passed=false, deliver_residual=false,

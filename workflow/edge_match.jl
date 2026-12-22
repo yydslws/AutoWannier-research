@@ -121,7 +121,8 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
     errs = Float64[]
     per_k = return_per_k ? Dict{String,Any}[] : nothing
     tot = Dict{String,Int}(k => 0 for k in ("true_missing", "true_spurious", "near_ef_missing", "near_ef_spurious",
-                                             "cross_lo", "cross_hi", "suspect", "n_target", "deep_missing", "deep_spurious"))
+                                             "cross_lo", "cross_hi", "suspect", "n_target", "deep_missing", "deep_spurious",
+                                             "deep_only_missing", "deep_only_spurious", "edge_only_missing", "edge_only_spurious"))
     deep(x) = min(x - wlo, whi - x) > 2 * edge
     for (ik, aoraw) in enumerate(data["ref_full"])
         ao_raw_f = Float64[Float64(x) for x in aoraw]
@@ -148,6 +149,10 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
         tot["near_ef_missing"] += count(i -> abs(a[i] - ef) <= local_half, miss)
         tot["near_ef_spurious"] += count(j -> abs(w[j] - ef) <= local_half, spur)
         tot["deep_missing"] += count(i -> deep(a[i]), miss); tot["deep_spurious"] += count(j -> deep(w[j]), spur)
+        tot["deep_only_missing"] += count(i -> abs(a[i] - ef) > local_half && deep(a[i]), miss)
+        tot["deep_only_spurious"] += count(j -> abs(w[j] - ef) > local_half && deep(w[j]), spur)
+        tot["edge_only_missing"] += count(i -> abs(a[i] - ef) > local_half && !deep(a[i]), miss)
+        tot["edge_only_spurious"] += count(j -> abs(w[j] - ef) > local_half && !deep(w[j]), spur)
         if return_per_k
             ek_p = Float64[abs(w[j] - a[i]) * 1000.0 for (i, j) in pairs if (ain[i] || winm[j])]
             push!(per_k, Dict{String,Any}(
@@ -178,14 +183,30 @@ function window_crosses_ef(win, ef)
     return !isnothing(win) && !isnothing(ef) && Float64(win[1]) < Float64(ef) < Float64(win[2])
 end
 
-"""Task 104: Separate physical predicate for whether target bands are entangled / cut window edges
-and require subspace disentanglement search, independent of whether `win` crosses `E_F`."""
+"""Task 104/110.1: Gap-aware entanglement check separating undetermined boundary gaps from confirmed
+isolation. Returns `true` when band counts vary across k, span exceeds max count, or both window
+boundaries are explicitly confirmed gapless (`lo_gap == false && hi_gap == false`). When gap info
+is missing (`nothing`), returns `false` if counts are uniform & span==nf_max (caller should probe
+boundary gaps or use `entanglement_status` for tri-state `:entangled/:isolated/:undetermined`)."""
 function target_bands_entangled(
     nf_min::Int, nf_max::Int, n_span::Int;
-    lo_gap::Bool=false, hi_gap::Bool=false,
+    lo_gap::Union{Nothing,Bool}=nothing, hi_gap::Union{Nothing,Bool}=nothing,
 )
     nf_max <= 0 && return false
-    return (nf_min != nf_max) || (n_span > nf_max) || (!lo_gap && !hi_gap)
+    (nf_min != nf_max || n_span > nf_max) && return true
+    (lo_gap === false && hi_gap === false) && return true
+    return false
+end
+
+function entanglement_status(
+    nf_min::Int, nf_max::Int, n_span::Int;
+    lo_gap::Union{Nothing,Bool}=nothing, hi_gap::Union{Nothing,Bool}=nothing,
+)
+    nf_max <= 0 && return :isolated
+    (nf_min != nf_max || n_span > nf_max) && return :entangled
+    (lo_gap === true || hi_gap === true) && return :isolated
+    (lo_gap === false && hi_gap === false) && return :entangled
+    return :undetermined
 end
 
 """Task 104: Detect directly from computed `E` whether bands inside `win` are entangled
@@ -213,19 +234,45 @@ end
 _e(r) = get(r, "edge_match", nothing)
 metal_passed(m, tol) = (e = _e(m); !isnothing(e) && e["rms_meV"] <= tol && e["true_missing"] == 0 && e["true_spurious"] == 0)
 
-function choose_metal(results, tol::Real)
+function choose_metal(
+    results, tol::Real;
+    purpose::AbstractString="full_window",
+    Q_query::Union{Nothing,Real}=nothing,
+    preferred_winner=nothing,
+)
     ok = [r for r in results if !isnothing(_e(r))]
     isempty(ok) && return nothing
+    if !isnothing(preferred_winner) && any(r -> r === preferred_winner, ok)
+        return preferred_winner
+    end
     nw(r) = Int(get(r, "num_wann", 0))
+    p_low = lowercase(String(purpose))
+    function _cost_key(r)
+        rem_b = Float64(get(r, "rem_build_s", NaN))
+        q_spk = Float64(get(r, "query_s_per_k_eff", get(r, "query_s_per_k", NaN)))
+        if isfinite(rem_b)
+            tot_c = (!isnothing(Q_query) && isfinite(q_spk)) ? (rem_b + Float64(Q_query) * q_spk) : rem_b
+            return (0, tot_c, _e(r)["rms_meV"], nw(r))
+        end
+        return (1, Float64(nw(r)), _e(r)["rms_meV"], nw(r))
+    end
     clean = [r for r in ok if metal_passed(r, tol)]
-    isempty(clean) || return argmin(r -> (nw(r), _e(r)["rms_meV"]), clean)
+    if isempty(clean) && !(p_low in ("full_window", "strict"))
+        # Path purpose: accept edge-only <= 2 residual within tol if no 0/0 model exists
+        path_ok = [r for r in ok if (_e(r)["rms_meV"] <= tol &&
+            (_e(r)["near_ef_missing"] + _e(r)["near_ef_spurious"]) == 0 &&
+            (get(_e(r), "deep_missing", 0) + get(_e(r), "deep_spurious", 0)) == 0 &&
+            (_e(r)["true_missing"] + _e(r)["true_spurious"]) <= 2)]
+        isempty(path_ok) || return argmin(_cost_key, path_ok)
+    end
+    isempty(clean) || return argmin(_cost_key, clean)
     dkey(r) = (_e(r)["near_ef_missing"] + _e(r)["near_ef_spurious"],
-               get(_e(r), "deep_missing", 0) + get(_e(r), "deep_spurious", 0),
+               get(_e(r), "deep_only_missing", get(_e(r), "deep_missing", 0)) + get(_e(r), "deep_only_spurious", get(_e(r), "deep_spurious", 0)),
                _e(r)["true_missing"] + _e(r)["true_spurious"])
     best = minimum(dkey, ok)
     tied = [r for r in ok if dkey(r) == best]
     within = [r for r in tied if _e(r)["rms_meV"] <= tol]
-    return isempty(within) ? argmin(r -> _e(r)["rms_meV"], tied) : argmin(r -> (nw(r), _e(r)["rms_meV"]), within)
+    return isempty(within) ? argmin(r -> _e(r)["rms_meV"], tied) : argmin(_cost_key, within)
 end
 
 end # module EdgeMatch
