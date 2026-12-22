@@ -11,7 +11,7 @@ export BaseWannierModel, load_base_model, build_base_model_in_memory, build_W_in
        compute_shift_axis, compute_all_shift_axes, load_d_file, rebuild_base_hr, export_corrected_hr,
        check_hr_hermiticity, compute_window_projector, prepare_factored_operator,
        precompute_kpoint_terms, eval_precomputed_kpoints, eval_corrected_kpoints,
-       check_trs_compatibility, write_shifted_kpath_band_overlay!
+       check_trs_compatibility, write_shifted_kpath_band_overlay!, save_hk_wann_with_meta
 
 include("shifted_correction_io.jl")
 include("shifted_parallel_d.jl")

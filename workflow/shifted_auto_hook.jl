@@ -193,16 +193,28 @@ function maybe_run_shifted_correction!(;
               winner_em=w[:edge_match], status=sel_res.sel.status, summary)
 end
 
-"""Deliver final bands, unified delivery manifest (Task 75), updated metrics/report, and optional HR export."""
+"""Deliver self-contained factored `H_k_wann.h5` (Task 76), bands, unified delivery manifest (Task 75),
+updated metrics/report preserving final independent `final_em` (Task 76.3), and optional HR export."""
 function apply_shifted_final_deliverables!(out::AbstractString, sh_res, kpath_meta, ref_full,
-                                           ef::Float64, win, report::AbstractDict; export_hr::Bool=false)
+                                           ef::Float64, win, report::AbstractDict;
+                                           export_hr::Bool=false,
+                                           final_em::Union{Nothing,AbstractDict}=nothing)
     SC = _get_sc(); SDIO = _get_sdio()
+    if hasproperty(sh_res, :m) && !isnothing(sh_res.m)
+        SC.save_hk_wann_with_meta(
+            joinpath(out, "H_k_wann.h5"), sh_res.m.Hb, sh_res.m.kb, sh_res.m.Rs, sh_res.m.degs,
+            sh_res.m.mesh_L; nb=sh_res.m.nb, n_ao=sh_res.m.n_ao,
+        )
+    end
     if !isnothing(kpath_meta)
         SC.write_shifted_kpath_band_overlay!(out, sh_res.winner_op, sh_res.winner_alphas,
                                              sh_res.winner_beta, kpath_meta, ref_full, ef, win)
         report["bands_overlay_csv"] = "bands_overlay.csv"
     end
-    em = deepcopy(sh_res.winner_em)
+    em = isnothing(final_em) ? deepcopy(sh_res.winner_em) : deepcopy(final_em)
+    if !isnothing(final_em)
+        report["selection_edge_match"] = deepcopy(sh_res.winner_em)
+    end
     report["edge_match"] = em
     haskey(em, "rms_meV") && (report["target_rms_meV"] = em["rms_meV"])
     haskey(em, "max_meV") && (report["target_max_meV"] = em["max_meV"])

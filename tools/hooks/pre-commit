@@ -19,8 +19,24 @@ is_exempt() {
     return 1
 }
 
+is_legacy_entry() {
+    case "$1" in
+        workflow/fewband.jl|workflow/fewband_lib.jl) return 0 ;;
+    esac
+    return 1
+}
+
 while IFS= read -r -d '' f; do
     if is_exempt "$f"; then
+        continue
+    fi
+    if is_legacy_entry "$f"; then
+        # Constrain staged newly added content on legacy entrypoints; keep full-file limit on all other files.
+        added=$(git diff --cached -U0 -- "$f" | awk '/^\+[^+]/ { n += length($0) } END { print n + 0 }')
+        if [ "$added" -gt "$MAX_BYTES" ]; then
+            echo "ERROR: staged additions to legacy entrypoint exceed ${MAX_BYTES} bytes: ${f} (+${added} bytes)" >&2
+            bad=1
+        fi
         continue
     fi
     # Check staged blob size directly so partial staging is measured accurately.

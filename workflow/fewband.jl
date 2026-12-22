@@ -13,7 +13,15 @@ include(joinpath(@__DIR__, "outer_buffer_policy.jl"))
 include(joinpath(@__DIR__, "ao_window_budget.jl"))
 include(joinpath(@__DIR__, "diagnostic_router.jl"))
 include(joinpath(@__DIR__, "nw_feasible.jl"))   # tasks 40-42: feasible NW range, NB need, mesh cap
+include(joinpath(@__DIR__, "nb_cache_range.jl"))  # task 71: cached-spectrum NB planner
 include(joinpath(@__DIR__, "metal_search.jl"))  # tasks 46-47: one metal comparison; NW search on a refined mesh
+include(joinpath(@__DIR__, "solver_precision_policy.jl"))  # task 54/57: unified precision & compression helpers
+include(joinpath(@__DIR__, "shifted_correction.jl"))
+include(joinpath(@__DIR__, "shifted_delivery_io.jl"))
+include(joinpath(@__DIR__, "shifted_select.jl"))
+isfile(joinpath(@__DIR__, "shifted_probe.jl")) && include(joinpath(@__DIR__, "shifted_probe.jl"))
+include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
+using .SolverPrecisionPolicy
 include("fewband_lib.jl")
 include(joinpath(@__DIR__, "fewband_score.jl"))
 include(joinpath(@__DIR__, "fermi_level.jl"))
@@ -1242,13 +1250,14 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
                                            policy_cfg=nothing, pre=nothing, cache_dir=nothing, channel=nothing,
                                            trs::Bool=false, chosen_cfg=Dict{String,Any}(),
                                            semicore_dropped::Int=0, virtual_dropped::Int=0,
-                                           win=nothing, ef=nothing, spin_mode=nothing)
+                                           win=nothing, ef=nothing, spin_mode=nothing,
+                                           skip_heavy_hr_text::Bool=false)
     need_hk = !isfile(joinpath(out, "H_k_wann.h5"))
     save_wao_opt = isnothing(policy_cfg) ? false : (hasproperty(policy_cfg, :save_w_ao) ? policy_cfg.save_w_ao : (policy_cfg.policy == "debug"))
     need_wao = save_wao_opt && !isfile(joinpath(out, "W_AO.h5"))
-    need_tb = !isfile(joinpath(out, "wannier90_tb.dat"))
+    need_tb = !skip_heavy_hr_text && !isfile(joinpath(out, "wannier90_tb.dat"))
     need_xyz = !isfile(joinpath(out, "wannier90_centres.xyz"))
-    need_rt = isnothing(get(report, "hr_roundtrip_max_diff_eV", nothing))
+    need_rt = !skip_heavy_hr_text && isnothing(get(report, "hr_roundtrip_max_diff_eV", nothing))
     lat_mat = 2π * inv(d.B)'
     U = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
     _, nw, nk = size(U)
@@ -1340,7 +1349,7 @@ function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, 
     if need_rt
         report["hr_roundtrip_max_diff_eV"] = verify_hr_roundtrip(joinpath(out, "wannier90_hr.dat"), chosen_data, U)
     end
-    decay = _audit_hr_decay(joinpath(out, "wannier90_hr.dat"), lat_mat)
+    decay = skip_heavy_hr_text ? nothing : _audit_hr_decay(joinpath(out, "wannier90_hr.dat"), lat_mat)
     if !isnothing(decay)
         report["hr_realspace_decay"] = decay
         if decay["max_H_edge_eV"] > 0.05
@@ -2507,40 +2516,27 @@ function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli,
 end
 
 function _resolve_solver_precision(cli, opts::AbstractDict, backend::AbstractString,
-                                   lu_mem_gb::Float64, ram_budget_gb::Float64)
+                                   lu_mem_gb::Float64, ram_budget_gb::Float64;
+                                   quota_source::AbstractString="opts_or_job_quota",
+                                   n_ao::Int=0, nb::Int=0,
+                                   decision_cache::Union{Nothing,Base.RefValue{Any}}=nothing)
+    if !isnothing(decision_cache) && !isnothing(decision_cache[])
+        eff_c, info_c = decision_cache[]
+        return eff_c, info_c
+    end
     req = something(
         hasproperty(cli, :solver_precision) ? cli.solver_precision : nothing,
         String(get(opts, "solver_precision", DEFAULT_SOLVER_PRECISION)),
     )
-    avail_gb = max(1.0, Float64(Sys.free_memory()) / (1024.0^3))
     thr_env = strip(get(ENV, "AW_AUTO_RAM_RELIEF_THRESHOLD_GB", ""))
-    thr_gb = !isempty(thr_env) ? something(tryparse(Float64, thr_env), 0.15 * avail_gb) : 0.15 * min(ram_budget_gb, avail_gb)
-
-    eff = if backend != "sparse_interior"
-        :fp64
-    elseif req == "fp64"
-        :fp64
-    elseif req == "fp32-ir"
-        :fp32_ir
-    elseif req == "fp32-ir-gmres"
-        :fp32_ir_gmres
-    elseif req == "auto-ram-relief"
-        lu_mem_gb >= thr_gb ? :fp32_ir_gmres : :fp64
-    else
-        :fp64
-    end
-
-    info = Dict{String,Any}(
-        "requested" => req,
-        "effective" => String(eff),
-        "backend" => backend,
-        "lu_mem_est_gb" => round(lu_mem_gb; digits=4),
-        "avail_ram_gb" => round(avail_gb; digits=2),
-        "auto_threshold_gb" => round(thr_gb; digits=2),
-        "kpoints_solved" => 0,
-        "fallbacks_triggered" => 0,
-        "fallback_reasons" => String[],
+    override_thr = !isempty(thr_env) ? tryparse(Float64, thr_env) : nothing
+    eff, info = decide_solver_precision(
+        req, backend, lu_mem_gb, ram_budget_gb;
+        quota_source=quota_source, n_ao=n_ao, nb=nb, nthreads=Threads.nthreads(),
+        override_thr_gb=override_thr,
     )
+    info["avail_ram_gb"] = round(max(1.0, Float64(Sys.free_memory()) / (1024.0^3)); digits=2)
+    !isnothing(decision_cache) && (decision_cache[] = (eff, info))
     return eff, info
 end
 
@@ -3181,8 +3177,11 @@ function build(pre_in, out, cli, report, state)
         nnz_H_pre = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
         p_axes_pre = PhysicalPredicates.detect_periodic_axes(lat_pre, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
         lu_mem_pre = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_pre; is_real=false, dim=count(p_axes_pre))
-        ram_budget_pre = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
-        eff_prec_pre, _ = _resolve_solver_precision(cli, opts, resolve_eigensolver_backend(opts, d.n; H_R=d.H), lu_mem_pre, ram_budget_pre)
+        ram_budget_pre, ram_qsrc_pre = detect_ram_quota_gb(opts)
+        sp_decision_ref = Ref{Any}(nothing)
+        eff_prec_pre, _ = _resolve_solver_precision(cli, opts, resolve_eigensolver_backend(opts, d.n; H_R=d.H), lu_mem_pre, ram_budget_pre;
+                                                    quota_source=ram_qsrc_pre, n_ao=d.n, nb=Int(get(opts, "num_band", 0)),
+                                                    decision_cache=sp_decision_ref)
         use_fp32_pre = (eff_prec_pre in (:fp32_ir, :fp32_ir_gmres))
 
         if spin != "collinear" && AtomicValence.should_verify_placeholder_ef(pre, d.fermi_energy_eV, opts)
@@ -3317,11 +3316,14 @@ function build(pre_in, out, cli, report, state)
         end
         is_dense_cell = PhysicalPredicates.use_dense_eigensolver(d.n, nnz_H_bloch; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
         lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_bloch; is_real=false, dim=count(p_axes_phys))
-        ram_budget_gb = Float64(get(opts, "ram_budget_gb", max(8.0, Sys.total_memory() / (1024.0^3))))
-        k_worker_cap = PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads())
+        ram_budget_gb, ram_qsrc_g = detect_ram_quota_gb(opts)
+        eff_prec_g, sp_info_g = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb;
+                                                          quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)),
+                                                          decision_cache=sp_decision_ref)
+        k_worker_cap = max(1, Int(get(sp_info_g, "recommended_k_workers",
+                                      PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads()))))
         pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
         gamma_disp_meV = nothing
-        eff_prec_g, _ = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb)
         use_fp32_g = !is_dense_cell && (eff_prec_g in (:fp32_ir, :fp32_ir_gmres))
         if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= (use_fp32_g ? 0.70 : 0.35) * ram_budget_gb
             try
@@ -3610,7 +3612,22 @@ function build(pre_in, out, cli, report, state)
         end
         Random.seed!(1206)
         # Rank 8 Mixed-Precision Sparse Solver (--solver-precision fp64|fp32-ir|fp32-ir-gmres|auto-ram-relief)
-        eff_prec, sp_info = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb)
+        eff_prec, sp_info = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb;
+                                                      quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)),
+                                                      decision_cache=sp_decision_ref)
+        # Task 58: recompute allowed k-point concurrency once actual NB is known and pass into solver cfg
+        _, sp_nb_check = decide_solver_precision(
+            String(get(sp_info, "requested", DEFAULT_SOLVER_PRECISION)), backend, lu_mem_gb, ram_budget_gb;
+            quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)), nthreads=Threads.nthreads(),
+        )
+        k_worker_cap = max(1, Int(get(sp_nb_check, "recommended_k_workers", k_worker_cap)))
+        sp_info["nb_for_concurrency"] = Int(get(params, "num_band", 0))
+        sp_info["recommended_k_workers"] = k_worker_cap
+        sp_info["resident_est_gb"] = sp_nb_check["resident_est_gb"]
+        sp_info["usable_ram_gb"] = sp_nb_check["usable_ram_gb"]
+        if !haskey(opts, "max_k_workers")
+            cfg["max_k_workers"] = k_worker_cap
+        end
         report["solver_precision"] = sp_info
 
         if Bool(get(opts, "outer_buffer_enabled", false)) ||
@@ -4505,6 +4522,7 @@ function build(pre_in, out, cli, report, state)
             par = (length(nws) > 1 && !single_direct && is_dense_cell && k_worker_cap > 1 &&
                    get(opts, "parallel_candidates", true) != false)
             built = Dict{Int,Any}()
+            screen_desc_used = false
             if par
                 prev_blas_threads = BLAS.get_num_threads()
                 BLAS.set_num_threads(1)
@@ -4568,11 +4586,19 @@ function build(pre_in, out, cli, report, state)
                         passed_any = true
                         par || break
                     end
-                    # task 50: the metal screen runs top-down; a lower NW cannot add the states a larger one misses
+                    # task 50 + task 53: top-down metal screen; allow one downward probe when upper end is crowded,
+                    # both spurious and missing occur, or near-E_F defects appear (non-monotonicity observed on Al5)
                     if _metal_c && !par && phase_tag == "default" && metal_desc_screen[] &&
                        Int(metrics["edge_match"]["true_missing"]) > 0
-                        @info "MetalSearch screen: NW $(get(metrics, "num_wann", "?")) misses states, lower candidates skipped"
-                        break
+                        nw_cur_s = Int(get(metrics, "num_wann", 0))
+                        r_cur_s = try _nw_range_for(data_p, cfg_p) catch; nothing end
+                        if !screen_desc_used && NWFeasible.allow_one_screen_descend(metrics["edge_match"], r_cur_s, nw_cur_s)
+                            screen_desc_used = true
+                            @info "MetalSearch screen: NW $(nw_cur_s) misses states under crowded/mixed regime, allowing one downward probe"
+                        else
+                            @info "MetalSearch screen: NW $(nw_cur_s) misses states, lower candidates skipped"
+                            break
+                        end
                     end
                 catch err
                     last_err = err
@@ -4612,6 +4638,7 @@ function build(pre_in, out, cli, report, state)
             par = (length(cfg_nws) > 1 && is_dense_cell && k_worker_cap > 1 &&
                    get(opts, "parallel_candidates", true) != false)
             built = Vector{Any}(undef, length(cfg_nws))
+            screen_desc_used = false
             dirs = [joinpath(out, "candidates", "$(phase_tag)-s$(idx)-nw-$(nw_i)") for (idx, (_, nw_i)) in enumerate(cfg_nws)]
             if par
                 prev_blas_threads = BLAS.get_num_threads()
@@ -4674,11 +4701,19 @@ function build(pre_in, out, cli, report, state)
                         passed_any = true
                         par || break
                     end
-                    # task 50: the metal screen runs top-down; a lower NW cannot add the states a larger one misses
+                    # task 50 + task 53: top-down metal screen; allow one downward probe when upper end is crowded,
+                    # both spurious and missing occur, or near-E_F defects appear (non-monotonicity observed on Al5)
                     if _metal_c && !par && phase_tag == "default" && metal_desc_screen[] &&
                        Int(metrics["edge_match"]["true_missing"]) > 0
-                        @info "MetalSearch screen: NW $(get(metrics, "num_wann", "?")) misses states, lower candidates skipped"
-                        break
+                        nw_cur_s = Int(get(metrics, "num_wann", 0))
+                        r_cur_s = try _nw_range_for(data_p, cfg_i) catch; nothing end
+                        if !screen_desc_used && NWFeasible.allow_one_screen_descend(metrics["edge_match"], r_cur_s, nw_cur_s)
+                            screen_desc_used = true
+                            @info "MetalSearch screen: NW $(nw_cur_s) misses states under crowded/mixed regime, allowing one downward probe"
+                        else
+                            @info "MetalSearch screen: NW $(nw_cur_s) misses states, lower candidates skipped"
+                            break
+                        end
                     end
                 catch err
                     last_err = err
@@ -5441,8 +5476,17 @@ function build(pre_in, out, cli, report, state)
                 if !isnothing(r_old) && r_old.ok
                     nw_seed = nw_seed_m
                     s1_ref = NWFeasible.metal_escalation(Int[nw_seed], r_old).desired_nw
-                    best_nb_keep = clamp(8 * cld(s1_ref + (best_nb_keep - r_old.nw_hi) + 8, 8), nw_seed + 8, best_nb_keep)
-                    @info "NWFeasible mesh refine: NB planned $(cand_nb_keep[seed_idx]) -> $(best_nb_keep) for NW $(nw_seed) (+step $(s1_ref))"
+                    n_ao_cap_ref = is_dense_cell ? d.n : d.n - 2
+                    old_nb_ref = cand_nb_keep[seed_idx]
+                    nb_plan = NBCacheRange.plan_refined_nb_from_cache(
+                        old_nb_ref, r_old, nw_seed, s1_ref, n_ao_cap_ref, directory, next_mesh, win, eff_ef;
+                        trs=trs, semicore_dropped=semicore_dropped,
+                        inertia_dir=get(cand_cfgs[seed_idx], "inertia_cache_dir", directory),
+                        ks_next=kmesh.constructmeshkpts(next_mesh),
+                        pivot_fn=WindowBracket.interior_inertia_pivot,
+                    )
+                    best_nb_keep = nb_plan.nb
+                    @info "NWFeasible mesh refine: NB planned $(old_nb_ref) -> $(best_nb_keep) for NW $(nw_seed) (+step $(s1_ref), cached=$(nb_plan.fully_cached_nbs), miss_irr=$(nb_plan.chosen_missing_irr)/$(nb_plan.nb_need_missing_irr), $(nb_plan.elapsed_s)s)"
                 end
             end
             best_contract_ref = cand_contract[seed_idx]
@@ -5558,6 +5602,9 @@ function build(pre_in, out, cli, report, state)
         did_descend = false
         did_tail_ao = false
         did_polish = false
+        did_shifted_correction = false
+        shifted_winner_res = nothing
+        shifted_winner_idx = 0
         nb_expand_count = 0
         action_stall_counts = Dict{String,Int}()
         exhausted_actions = Set{String}()
@@ -5650,6 +5697,84 @@ function build(pre_in, out, cli, report, state)
                 ms_d0 = _metric_missing(diag_res)
                 gh_d0 = _metric_ghosts(diag_res)
 
+                if !did_shifted_correction && is_3d_entangled_metal && minimum(diag_mesh) >= 4 &&
+                   get(opts, "shifted_correction", true) != false && !isnothing(diag_res) &&
+                   haskey(diag_res, "edge_match") &&
+                   act in ("refine_anisotropic_kmesh", "stop_report_boundary", "expand_num_band",
+                           "expand_outer_buffer_and_reinit", "switch_disentanglement_or_smooth_freeze")
+                    did_shifted_correction = true
+                    try
+                        U_sh = h5read(joinpath(cand_dirs[diag_idx], "U_optimized.h5"), "U_optimized")
+                        lat_sh = Matrix{Float64}(2π * inv(d.B)')
+                        Rws_sh = redirect_stdout(devnull) do
+                            Wannier.get_Rvectors_ws(Wannier.Mat3(lat_sh), Int.(diag_mesh))
+                        end
+                        Rs_sh = NTuple{3,Int}[(Int(Rws_sh.R[1, r]), Int(Rws_sh.R[2, r]), Int(Rws_sh.R[3, r])) for r in 1:size(Rws_sh.R, 2)]
+                        degs_sh = Float64.(Rws_sh.N)
+                        ref_sh = JSON.parsefile(joinpath(cand_dirs[diag_idx], "reference.json"))
+                        ao_div_fn = div_pts -> begin
+                            _, _, div_full = reference_spectra(d, div_pts, eff_ef, hw, cfg, nothing;
+                                                               trs=trs, dense=dense_backend, win=win, true_ef=ef,
+                                                               deeph=pre, cache_root=cache_root, channel=channel,
+                                                               use_fp32=use_fp32_prec)
+                            return div_full
+                        end
+                        purpose_sh = lowercase(String(get(opts, "compress_purpose", get(opts, "purpose", "path"))))
+                        allow_edge_stop = !(purpose_sh in ("full_window", "strict"))
+                        n_unc_555 = isnothing(nm_cur) ? 63 : try
+                            r_tmp = _nw_range_for(cand_datas[diag_idx], cand_cfgs[diag_idx])
+                            if !isnothing(r_tmp) && r_tmp.ok && !isnothing(directory) && isdir(directory)
+                                nw_s_c = Int(diag_res["num_wann"])
+                                s1_c = NWFeasible.metal_escalation(Int[nw_s_c], r_tmp).desired_nw
+                                np_c = NBCacheRange.plan_refined_nb_from_cache(
+                                    cand_nb_keep[diag_idx], r_tmp, nw_s_c, s1_c, is_dense_cell ? d.n : d.n - 2,
+                                    directory, nm_cur, win, eff_ef; trs=trs, semicore_dropped=semicore_dropped,
+                                    inertia_dir=get(cand_cfgs[diag_idx], "inertia_cache_dir", directory),
+                                    ks_next=kmesh.constructmeshkpts(nm_cur), pivot_fn=WindowBracket.interior_inertia_pivot,
+                                )
+                                Int(np_c.chosen_missing_irr)
+                            else
+                                63
+                            end
+                        catch
+                            63
+                        end
+                        sh_res = ShiftedAutoHook.maybe_run_shifted_correction!(;
+                            base_res=diag_res, U=U_sh, cand_data=cand_datas[diag_idx], cand_mesh=diag_mesh,
+                            d_solver=d, bloch_sparse_fn=job.bloch_sparse, Rs=Rs_sh, degs=degs_sh,
+                            ref=ref_sh, work_dir=joinpath(out, "shifted_correction"), cand_dir=cand_dirs[diag_idx],
+                            tol_meV=tol_loop, expected_query_k=Float64(get(opts, "expected_query_k", 1000.0)),
+                            purpose=purpose_sh, n_uncached_555_pts=n_unc_555,
+                            export_corrected_hr=Bool(get(opts, "export_corrected_hr", false)),
+                            shifted_d_dir=get(opts, "shifted_d_dir", nothing),
+                            ao_ref_fn=ao_div_fn,
+                        )
+                        report["shifted_correction"] = sh_res.summary
+                        if sh_res.applied && (sh_res.passed || (sh_res.deliver_residual && allow_edge_stop))
+                            push!(phases_run, "shifted_correction")
+                            results[diag_idx]["edge_match"] = deepcopy(sh_res.winner_em)
+                            haskey(sh_res.winner_em, "rms_meV") && (results[diag_idx]["target_rms_meV"] = sh_res.winner_em["rms_meV"])
+                            haskey(sh_res.winner_em, "max_meV") && (results[diag_idx]["target_max_meV"] = sh_res.winner_em["max_meV"])
+                            results[diag_idx]["shifted_correction"] = sh_res.summary
+                            shifted_winner_res = sh_res
+                            shifted_winner_idx = diag_idx
+                            passed = sh_res.passed
+                            diag["router_iter"] = router_iter
+                            diag["intercepted_by_shifted_correction"] = true
+                            diag["shifted_winner"] = sh_res.summary["winner_id"]
+                            push!(diagnostic_trace, diag)
+                            break
+                        elseif !sh_res.applied && sh_res.deliver_residual && allow_edge_stop
+                            report["shifted_correction"]["delivery_decision"] = "stop_base_edge_residual_for_$(purpose_sh)"
+                            diag["router_iter"] = router_iter
+                            diag["intercepted_by_base_edge_residual"] = true
+                            push!(diagnostic_trace, diag)
+                            break
+                        end
+                    catch err
+                        push!(get!(report, "warnings", String[]), "ShiftedAutoHook skipped due to error: $(sprint(showerror, err))")
+                    end
+                end
                 if act == "stop_report_boundary"
                     diag["router_iter"] = router_iter
                     push!(diagnostic_trace, diag)
@@ -5719,6 +5844,21 @@ function build(pre_in, out, cli, report, state)
                         passed = _run_phase!("refined_descend", cfg_dn, cur_data, Int[nw_dn], cur_mesh, points, ref;
                                              auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source,
                                              contracted=cur_contract)
+                        # Task 60: if both refined endpoints (e.g. 280 and 256) remain incomplete and gap >= 16, try ONE interior midpoint
+                        nw_prev_hi = Int(diag_res["num_wann"])
+                        if !passed && (nw_prev_hi - nw_dn >= 16)
+                            nw_mid_ref = 8 * round(Int, (nw_dn + (nw_prev_hi - nw_dn) / 3.0) / 8.0)
+                            if !(nw_dn < nw_mid_ref < nw_prev_hi)
+                                nw_mid_ref = 8 * round(Int, 0.5 * (nw_dn + nw_prev_hi) / 8.0)
+                            end
+                            if nw_dn < nw_mid_ref < nw_prev_hi
+                                push!(phases_run, "refined_midpoint")
+                                @info "Task 60: refined endpoints $(nw_prev_hi) and $(nw_dn) both incomplete; probing interior NW=$(nw_mid_ref)"
+                                passed = _run_phase!("refined_midpoint", cfg_dn, cur_data, Int[nw_mid_ref], cur_mesh, points, ref;
+                                                     auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source,
+                                                     contracted=cur_contract)
+                            end
+                        end
                         ran_action = length(results) > n_res_before
                     elseif act in ("escalate_nw", "expand_nw_and_outer_nb")
                         ran_action = _step_nw_escalate!(esc_probe, can_exp_nb_cur)
@@ -5869,8 +6009,36 @@ function build(pre_in, out, cli, report, state)
             nw_floor = (is_soc_trs && isodd(nf)) ? nf + 1 : nf
             nw_hi = Int(pre_compress_winner["num_wann"])
             init_nw = nw_hi
-            rms_hi = Float64(something(get(pre_compress_winner, "target_rms_meV", Inf), Inf))
-            (nw_hi >= max(nw_floor + 6, 16) && isfinite(rms_hi) && rms_hi <= 0.75 * tol_loop) || return
+            em_hi = get(pre_compress_winner, "edge_match", nothing)
+            is_metal_comp = !isnothing(em_hi)
+            rms_hi = is_metal_comp ?
+                     Float64(something(get(em_hi, "rms_meV", nothing), get(pre_compress_winner, "target_rms_meV", Inf), Inf)) :
+                     Float64(something(get(pre_compress_winner, "target_rms_meV", Inf), Inf))
+            comp_purpose = lowercase(String(get(opts, "compress_purpose", is_metal_comp ? "path" : "always")))
+            if is_metal_comp && comp_purpose in ("path", "never", "off")
+                @info "Task 57: skipping metal NW compression for purpose=$(comp_purpose); delivering passing NW=$(nw_hi)"
+                report["nw_compression"] = Dict{String,Any}(
+                    "skipped" => true, "reason" => "purpose_$(comp_purpose)",
+                    "pre_compress_nw" => init_nw, "final_nw" => nw_hi,
+                )
+                return
+            end
+            exp_qk = Float64(get(opts, "expected_query_k", 0.0))
+            if is_metal_comp && comp_purpose == "auto" && exp_qk > 0.0
+                est_saved_per_k = Float64(get(opts, "query_saved_per_k_s", 0.0))
+                q_star = compression_breakeven(Float64(get(opts, "compress_est_seconds", 300.0)), est_saved_per_k)
+                if exp_qk < q_star
+                    @info "Task 57: skipping metal NW compression (expected_query_k=$(exp_qk) < Q*=$(q_star)); keeping NW=$(nw_hi)"
+                    report["nw_compression"] = Dict{String,Any}(
+                        "skipped" => true, "reason" => "below_breakeven",
+                        "expected_query_k" => exp_qk, "q_star" => isfinite(q_star) ? round(q_star; digits=1) : nothing,
+                        "pre_compress_nw" => init_nw, "final_nw" => nw_hi,
+                    )
+                    return
+                end
+            end
+            comp_ok_rms = is_metal_comp ? (rms_hi <= tol_loop) : (rms_hi <= 0.75 * tol_loop)
+            (nw_hi >= max(nw_floor + 6, 16) && isfinite(rms_hi) && comp_ok_rms) || return
 
             win_idx = something(findfirst(r -> r === pre_compress_winner, results), 1)
             comp_mesh = cand_meshes[win_idx]
@@ -5904,7 +6072,9 @@ function build(pre_in, out, cli, report, state)
             trials_log = Dict{String,Any}[]
             t_comp0 = time()
             while length(trials_log) < 4 && (time() - t_comp0 < 180.0) && nw_hi > nw_floor
-                nw_try = _adj_nw(floor(Int, 0.75 * nw_hi), nw_hi)
+                nw_try = is_metal_comp ?
+                         metal_first_compress_nw(nw_hi, nw_floor; frac=isempty(trials_log) ? 0.93 : 0.94, q=8, spinful=is_soc_trs) :
+                         _adj_nw(floor(Int, 0.75 * nw_hi), nw_hi)
                 (nw_try >= nw_hi || (nw_try in tried_nws)) && break
                 push!(tried_nws, nw_try)
                 n_prev = length(results)
@@ -5923,6 +6093,11 @@ function build(pre_in, out, cli, report, state)
                 if ok_t
                     nw_hi = nw_try
                 else
+                    tr_miss = is_metal_comp ? Int(get(get(tr, "edge_match", Dict()), "true_missing", 0)) : 0
+                    if is_metal_comp && tr_miss >= 5
+                        @info "Task 57: metal compression NW=$(nw_try) introduced $(tr_miss) true misses; stopping and keeping NW=$(nw_hi)"
+                        break
+                    end
                     nw_lo = nw_try
                     nw_mid_raw = div(nw_lo + nw_hi, 2)
                     nw_mid = (is_soc_trs && isodd(nw_mid_raw)) ? (nw_mid_raw + 1 < nw_hi ? nw_mid_raw + 1 : nw_mid_raw - 1) : nw_mid_raw
@@ -5959,7 +6134,12 @@ function build(pre_in, out, cli, report, state)
             ))
         end
 
-        if passed && auto_esc && !haskey(opts, "num_wann") && !haskey(opts, "num_wann_candidates")
+        if is_3d_entangled_metal && passed && !did_shifted_correction && !haskey(report, "shifted_correction")
+            report["shifted_correction"] = Dict{String,Any}("triggered" => false, "applied" => false,
+                "d_computed" => false, "reason" => "internal_clean_within_tol", "elapsed_s" => 0.0)
+        end
+        if passed && auto_esc && !haskey(opts, "num_wann") && !haskey(opts, "num_wann_candidates") &&
+           !(shifted_winner_idx > 0 && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
             _step_nw_compress!()
         end
 
@@ -6018,11 +6198,23 @@ function build(pre_in, out, cli, report, state)
         merge!(report, chosen)
         tail_timing = Dict{String,Any}()
         scdm_entanglement.clear_cache!()
+        use_shifted_winner = (chosen_idx == shifted_winner_idx && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
+        exp_corr_hr = Bool(get(opts, "export_corrected_hr", false)) || Bool(get(opts, "export_wannier90", false))
+        # Task 76.2: Persist self-contained factored H_k_wann.h5 + manifest FIRST before heavy TB/text I/O
+        if use_shifted_winner
+            ShiftedCorrection.save_hk_wann_with_meta(
+                joinpath(out, "H_k_wann.h5"), shifted_winner_res.m.Hb, shifted_winner_res.m.kb,
+                shifted_winner_res.m.Rs, shifted_winner_res.m.degs, shifted_winner_res.m.mesh_L;
+                nb=shifted_winner_res.m.nb, n_ao=shifted_winner_res.m.n_ao,
+            )
+            ShiftedDeliveryIO.write_delivery_manifest(out, shifted_winner_res.summary, win, eff_ef)
+        end
         tail_timing["materialize_seconds"] = @elapsed _materialize_winner_deliverables!(
             out, d, chosen_data, chosen_mesh, report;
             policy_cfg=policy_cfg, pre=pre, cache_dir=directory, channel=channel,
             trs=trs, chosen_cfg=chosen_cfg, semicore_dropped=semicore_dropped,
             virtual_dropped=virtual_dropped, win=win, ef=eff_ef, spin_mode=spin,
+            skip_heavy_hr_text=(use_shifted_winner && !exp_corr_hr),
         )
         tail_t0 = time()
         # Standard condensed-matter evaluation (validation_mode = "kpath", default):
@@ -6047,7 +6239,23 @@ function build(pre_in, out, cli, report, state)
             open(io -> JSON.print(io, (; points=hpts, ref=ho_ref, ef=eff_ef, true_ef=ef, hw, window=win_json,
                                        ref_ef2=ho_ef2, ref_full=ho_full, evaluation_set="holdout",
                                        evaluation=get(opts, "evaluation", Dict()))), joinpath(out, "reference.json"), "w")
-            ho_metrics = FewbandScore.score_directory(out, "wannier90_hr.dat"; write_metrics=true)
+            if chosen_idx == shifted_winner_idx && !isnothing(shifted_winner_res) && shifted_winner_res.applied
+                ho_ref_j = JSON.parsefile(joinpath(out, "reference.json"))
+                ho_ev = ShiftedCorrection.eval_corrected_kpoints(
+                    shifted_winner_res.winner_op, hpts;
+                    alphas=shifted_winner_res.winner_alphas, beta=shifted_winner_res.winner_beta,
+                )
+                ho_em = FewbandLib.EdgeMatch.score_reference(ho_ref_j, ho_ev)
+                ho_metrics = Dict{String,Any}(
+                    "edge_match" => ho_em,
+                    "target_rms_meV" => ho_em["rms_meV"],
+                    "target_max_meV" => ho_em["max_meV"],
+                    "evaluation_operator" => "shifted_factored_in_memory",
+                )
+                open(io -> JSON.print(io, ho_metrics, 2), joinpath(out, "metrics.json"), "w")
+            else
+                ho_metrics = FewbandScore.score_directory(out, "wannier90_hr.dat"; write_metrics=true)
+            end
             report["selection_metrics"] = Dict{String,Any}(k => chosen[k] for k in keys(ho_metrics) if haskey(chosen, k))
             merge!(report, ho_metrics)
             report["validation_set_source"] = "holdout_irrational_offset"
@@ -6067,11 +6275,13 @@ function build(pre_in, out, cli, report, state)
                 ref_j["tick_positions"] = kpath_meta.tick_positions
                 ref_j["s_dist"] = kpath_meta.s_dist
                 open(io -> JSON.print(io, ref_j), joinpath(out, "reference.json"), "w")
-                try
-                    _write_kpath_band_overlay!(out, kpath_meta, ref_full, ef, win)
-                    report["bands_overlay_csv"] = "bands_overlay.csv"
-                catch err
-                    push!(get!(report, "warnings", String[]), "Failed to write bands_overlay.csv: $(sprint(showerror, err))")
+                if !(chosen_idx == shifted_winner_idx && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
+                    try
+                        _write_kpath_band_overlay!(out, kpath_meta, ref_full, ef, win)
+                        report["bands_overlay_csv"] = "bands_overlay.csv"
+                    catch err
+                        push!(get!(report, "warnings", String[]), "Failed to write bands_overlay.csv: $(sprint(showerror, err))")
+                    end
                 end
             end
             report["holdout_validation"] = Dict{String,Any}("enabled" => false,
@@ -6079,6 +6289,13 @@ function build(pre_in, out, cli, report, state)
                 "note" => val_mode == "kpath" ?
                     "Evaluated directly along standard high-symmetry k-path with original AO vs Wannier band overlay." :
                     "holdout_validation = false")
+        end
+        ho_em_final = (do_holdout && @isdefined(ho_em)) ? ho_em : nothing
+        if use_shifted_winner
+            tail_timing["shifted_deliver_seconds"] = @elapsed ShiftedAutoHook.apply_shifted_final_deliverables!(
+                out, shifted_winner_res, kpath_meta, ref_full, ef, win, report;
+                export_hr=exp_corr_hr, final_em=ho_em_final,
+            )
         end
         final_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
         for key in ("spread_mean", "spread_max", "spread_per_orbital")
@@ -6091,6 +6308,7 @@ function build(pre_in, out, cli, report, state)
         end
         # Strictly fail-closed GatedMDR interpolation audit (writes wannier90_mdr_hr.dat only when all 4 gates pass)
         if get(opts, "gated_mdr", true) != false &&
+           !(use_shifted_winner && !Bool(get(opts, "export_corrected_hr", false))) &&
            isfile(joinpath(out, "wannier90_hr.dat")) &&
            isfile(joinpath(out, "wannier90_centres.xyz")) &&
            isfile(joinpath(out, "reference.json"))

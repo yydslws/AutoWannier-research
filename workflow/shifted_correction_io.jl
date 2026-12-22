@@ -95,8 +95,73 @@ function build_W_in_memory(U::AbstractArray{<:Number,3}, C::AbstractVector)
     return W
 end
 
-"""Load a base Wannier model (without reconstructing the AO-basis wavefunctions `W`)."""
+"""Task 76: Persist `H_k_wann.h5` together with `(kb, Rs, degs, mesh_L, nw, nb, nk, n_ao)` so
+factored delivery reload constructs `BaseWannierModel` directly without scanning `wannier90_hr.dat`."""
+function save_hk_wann_with_meta(
+    path::AbstractString,
+    Hb::Array{ComplexF64,3},
+    kb::AbstractVector{<:AbstractVector{<:Real}},
+    Rs::AbstractVector{NTuple{3,Int}},
+    degs::AbstractVector{<:Real},
+    mesh_L;
+    nb::Int=0,
+    n_ao::Int=0,
+)
+    nw, _, nk = size(Hb)
+    kb_mat = Matrix{Float64}(undef, 3, nk)
+    for b in 1:nk
+        kb_mat[1, b] = Float64(kb[b][1])
+        kb_mat[2, b] = Float64(kb[b][2])
+        kb_mat[3, b] = Float64(kb[b][3])
+    end
+    nR = length(Rs)
+    R_mat = Matrix{Int32}(undef, 3, nR)
+    for i in 1:nR
+        R_mat[1, i] = Int32(Rs[i][1])
+        R_mat[2, i] = Int32(Rs[i][2])
+        R_mat[3, i] = Int32(Rs[i][3])
+    end
+    h5open(path, "w") do f
+        f["H_k_wann"] = Hb
+        f["kb"] = kb_mat
+        f["Rs"] = R_mat
+        f["degs"] = Float64.(degs)
+        f["mesh_L"] = Int32[Int32(mesh_L[1]), Int32(mesh_L[2]), Int32(mesh_L[3])]
+        f["nw"] = Int32(nw)
+        f["nb"] = Int32(nb)
+        f["nk"] = Int32(nk)
+        f["n_ao"] = Int32(n_ao)
+    end
+    return path
+end
+
+"""Load a base Wannier model (without reconstructing the AO-basis wavefunctions `W`).
+Task 76: Fast path reads `(H_k_wann, kb, Rs, degs, mesh_L, dims)` directly from `H_k_wann.h5`
+without scanning `wannier90_hr.dat` text; falls back cleanly to legacy files for old models."""
 function load_base_model(model_dir::AbstractString; hr_path::Union{Nothing,AbstractString}=nothing)
+    hk_path = joinpath(model_dir, "H_k_wann.h5")
+    if isfile(hk_path)
+        fast_m = h5open(hk_path, "r") do f
+            if haskey(f, "kb") && haskey(f, "Rs") && haskey(f, "degs")
+                kb_mat = read(f["kb"])
+                nk = size(kb_mat, 2)
+                kb = [Float64[kb_mat[1, b], kb_mat[2, b], kb_mat[3, b]] for b in 1:nk]
+                Hb_raw = read(f["H_k_wann"])
+                Hb = size(Hb_raw, 3) == nk ? Array{ComplexF64,3}(Hb_raw) : Array{ComplexF64,3}(permutedims(Hb_raw, (2, 3, 1)))
+                nw = haskey(f, "nw") ? Int(read(f["nw"])) : size(Hb, 1)
+                nb = haskey(f, "nb") ? Int(read(f["nb"])) : 0
+                n_ao = haskey(f, "n_ao") ? Int(read(f["n_ao"])) : 0
+                R_mat = read(f["Rs"])
+                Rs = NTuple{3,Int}[(Int(R_mat[1, i]), Int(R_mat[2, i]), Int(R_mat[3, i])) for i in 1:size(R_mat, 2)]
+                degs = Float64.(vec(read(f["degs"])))
+                Ls = haskey(f, "mesh_L") ? (v = read(f["mesh_L"]); (Int(v[1]), Int(v[2]), Int(v[3]))) : infer_mesh_sizes(kb)
+                man = Dict{String,Any}("source" => "hk_wann_meta", "n_ao" => n_ao)
+                return BaseWannierModel(String(model_dir), nw, nb, nk, n_ao, kb, Ls, Rs, degs, Hb, man)
+            end
+            return nothing
+        end
+        !isnothing(fast_m) && return fast_m
+    end
     man = JSON.parsefile(joinpath(model_dir, "w_ao_reconstruction_manifest.json"))
     kb = [Float64.(e["k_frac"]) for e in man["per_k"]]
     nk = length(kb)
@@ -104,7 +169,7 @@ function load_base_model(model_dir::AbstractString; hr_path::Union{Nothing,Abstr
     U = h5read(joinpath(model_dir, "U_optimized.h5"), "U_optimized")
     nb, nw, nk_u = size(U)
     nk_u == nk || error("U_optimized nk=$nk_u does not match manifest nk=$nk")
-    Hb_raw = h5read(joinpath(model_dir, "H_k_wann.h5"), "H_k_wann")
+    Hb_raw = h5read(hk_path, "H_k_wann")
     Hb = if size(Hb_raw, 3) == nk
         Array{ComplexF64,3}(Hb_raw)
     elseif size(Hb_raw, 1) == nk
@@ -121,11 +186,12 @@ end
 
 """Reconstruct AO-basis Wannier gauge functions `W[:, :, b] = C(k_b) U(k_b)` on demand."""
 function reconstruct_W_ao(m::BaseWannierModel)
+    man = haskey(m.manifest, "eigen_cache") ? m.manifest : JSON.parsefile(joinpath(m.model_dir, "w_ao_reconstruction_manifest.json"))
     U = h5read(joinpath(m.model_dir, "U_optimized.h5"), "U_optimized")
-    cdir = m.manifest["eigen_cache"]["dir"]
+    cdir = man["eigen_cache"]["dir"]
     W = Array{ComplexF64,3}(undef, m.n_ao, m.nw, m.nk)
     for b in 1:m.nk
-        e = m.manifest["per_k"][b]
+        e = man["per_k"][b]
         ids = Int.(e["cache_band_ids"])
         h5open(joinpath(cdir, e["cache_file"]), "r") do f
             c = Matrix{ComplexF64}(read(f["vectors"]))[:, ids]
