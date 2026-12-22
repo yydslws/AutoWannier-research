@@ -14,7 +14,8 @@ module AdaptiveAlphaFit
 using LinearAlgebra
 
 export reciprocal_axis_symmetry_groups, propose_initial_mesh_from_geometry,
-       fit_alpha_from_projection, decide_correction_vs_mesh_refine
+       fit_alpha_from_projection, decide_correction_vs_mesh_refine,
+       directional_cluster_interp_error
 
 """Group periodic axes whose reciprocal-vector lengths agree within `rel_tol` (cubic/tetragonal binding)."""
 function reciprocal_axis_symmetry_groups(B_recip::AbstractMatrix{<:Real}, periodic_axes; rel_tol::Float64=1e-3)
@@ -136,6 +137,15 @@ function decide_correction_vs_mesh_refine(;
     return t_c <= t_r ?
         (; choice=:shifted_correction, reason="lower_total_cost_at_Q") :
         (; choice=:mesh_refine, reason="lower_total_cost_at_Q")
+end
+
+
+"""Task 97.2: Cluster interpolation error `e_i = ||(P - H0) Z||_F / sqrt(m)` on clean `P`."""
+function directional_cluster_interp_error(P_k::AbstractMatrix, H0_k::AbstractMatrix, Z_k::AbstractMatrix)
+    m = size(Z_k, 2)
+    m == 0 && return 0.0
+    D = (P_k .- H0_k) * Z_k
+    return Float64(norm(D)) / sqrt(Float64(m))
 end
 
 end # module AdaptiveAlphaFit

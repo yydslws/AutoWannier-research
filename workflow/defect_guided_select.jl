@@ -193,30 +193,57 @@ and reports the weakest target-window singular value min_sigma_inwin.
 function diagnose_projection_intruder(
     ep::AbstractVector{<:Real}, vp::AbstractMatrix,
     Qt::AbstractMatrix, Sk, e_ao::AbstractVector{<:Real}, c_ao::AbstractMatrix,
-    win::Tuple{Real,Real}; wout_thr::Float64=0.25,
+    win::Tuple{Real,Real};
+    wout_thr::Float64=0.25, unmatched_p_idxs::Union{Nothing,AbstractVector{<:Integer}}=nothing,
+    cluster_tol_eV::Float64=0.015,
 )
     wlo, whi = Float64(win[1]), Float64(win[2])
     O = Qt' * (Sk * c_ao)
     in_ao = findall(x -> wlo <= x <= whi, e_ao)
     lo_ao = findall(x -> x < wlo, e_ao)
     hi_ao = findall(x -> x > whi, e_ao)
-    min_sigma_inwin = isempty(in_ao) ? 1.0 : Float64(minimum(svdvals(O[:, in_ao])))
-    max_wout_upper = 0.0; max_wout_lower = 0.0
+    min_sigma_inwin = if isempty(in_ao)
+        1.0
+    elseif length(in_ao) > size(Qt, 2)
+        0.0
+    else
+        Float64(minimum(svdvals(O[:, in_ao])))
+    end
+    check_idxs = if isnothing(unmatched_p_idxs)
+        findall(x -> wlo <= x <= whi, ep)
+    elseif isempty(unmatched_p_idxs)
+        Int[]
+    else
+        s_chk = Set{Int}()
+        for uj in unmatched_p_idxs
+            (1 <= uj <= length(ep)) || continue
+            push!(s_chk, Int(uj))
+            eu = Float64(ep[uj])
+            for j in eachindex(ep)
+                (wlo <= ep[j] <= whi && abs(Float64(ep[j]) - eu) <= cluster_tol_eV) && push!(s_chk, j)
+            end
+        end
+        sort!(collect(s_chk))
+    end
+    max_wout_upper = 0.0; max_wout_lower = 0.0; max_wout_unknown = 0.0
     upper_spurious = 0; lower_spurious = 0
-    for j in eachindex(ep)
-        (wlo <= ep[j] <= whi) || continue
+    for j in check_idxs
         cp = O' * view(vp, :, j)
+        w_in = isempty(in_ao) ? 0.0 : Float64(sum(abs2, view(cp, in_ao)))
         w_hi = isempty(hi_ao) ? 0.0 : Float64(sum(abs2, view(cp, hi_ao)))
         w_lo = isempty(lo_ao) ? 0.0 : Float64(sum(abs2, view(cp, lo_ao)))
+        w_unk = max(0.0, 1.0 - (w_in + w_lo + w_hi))
         w_hi > max_wout_upper && (max_wout_upper = w_hi)
         w_lo > max_wout_lower && (max_wout_lower = w_lo)
+        w_unk > max_wout_unknown && (max_wout_unknown = w_unk)
         if w_hi >= wout_thr && w_hi > w_lo
             upper_spurious += 1
         elseif w_lo >= wout_thr && w_lo > w_hi
             lower_spurious += 1
         end
     end
-    return (; min_sigma_inwin, max_wout_upper, max_wout_lower, upper_spurious, lower_spurious)
+    return (; min_sigma_inwin, max_wout_upper, max_wout_lower, max_wout_unknown,
+              upper_spurious, lower_spurious, n_checked=length(check_idxs))
 end
 
 """
@@ -225,7 +252,10 @@ end
 Task 83.4: Rank already-built base candidates by direct-projection P quality on problem points
 BEFORE spending compute to build shifted D (pure physical metrics; zero hardcoded NW/materials).
 """
-function select_best_base_for_d(cand_summaries::AbstractVector; tol_meV::Float64=10.0, wout_thr::Float64=0.25)
+function select_best_base_for_d(
+    cand_summaries::AbstractVector;
+    tol_meV::Float64=10.0, wout_thr::Float64=0.25, Q::Union{Nothing,Float64}=nothing,
+)
     isempty(cand_summaries) && return nothing
     function _key(c)
         em = c.proj_em
@@ -236,7 +266,13 @@ function select_best_base_for_d(cand_summaries::AbstractVector; tol_meV::Float64
         has_up = (get(c, :upper_spurious, 0) > 0 || Float64(get(c, :max_wout_upper, 0.0)) >= wout_thr) ? 1 : 0
         has_lo = (get(c, :lower_spurious, 0) > 0 || Float64(get(c, :max_wout_lower, 0.0)) >= wout_thr) ? 1 : 0
         smin_pen = Float64(get(c, :min_sigma_inwin, 1.0)) < 0.85 ? 1 : 0
-        return (p_near, p_deep, p_tot, has_up + has_lo, smin_pen, p_rms > tol_meV ? 1 : 0, round(p_rms; digits=2), Int(c.nw))
+        over_tol = p_rms > tol_meV ? 1 : 0
+        rem_d_s = Float64(get(c, :est_d_cost_s, 0.0))
+        q_spk = Float64(get(c, :query_s_per_k, 0.0))
+        tot_cost = isnothing(Q) ? rem_d_s : (rem_d_s + Q * q_spk)
+        is_clean = (p_near == 0 && p_deep == 0 && p_tot == 0 && has_up == 0 && has_lo == 0 && smin_pen == 0 && over_tol == 0)
+        cost_tier = is_clean ? round(tot_cost; digits=1) : 0.0
+        return (p_near, p_deep, p_tot, has_up + has_lo, smin_pen, over_tol, cost_tier, round(p_rms; digits=2), Int(c.nw))
     end
     idx = argmin([_key(c) for c in cand_summaries])
     return (; index=idx, winner=cand_summaries[idx], rank_keys=[_key(c) for c in cand_summaries])

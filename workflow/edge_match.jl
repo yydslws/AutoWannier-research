@@ -90,12 +90,13 @@ end
 
 """Edge-buffered metrics over the selection points of a reference.json dict and the model levels."""
 function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Float64=0.015,
-                         max_in::Float64=0.050, local_half::Float64=0.05)
+                         max_in::Float64=0.050, local_half::Float64=0.05, return_per_k::Bool=false)
     win = data["window"]
     (isnothing(win) || !haskey(data, "ref_full")) && return nothing
     wlo, whi = Float64(win[1]), Float64(win[2])
     ef = Float64(something(get(data, "true_ef", nothing), data["ef"]))
     errs = Float64[]
+    per_k = return_per_k ? Dict{String,Any}[] : nothing
     tot = Dict{String,Int}(k => 0 for k in ("true_missing", "true_spurious", "near_ef_missing", "near_ef_spurious",
                                              "cross_lo", "cross_hi", "suspect", "n_target", "deep_missing", "deep_spurious"))
     deep(x) = min(x - wlo, whi - x) > 2 * edge    # task 44: farther than twice the edge buffer from both edges
@@ -119,11 +120,22 @@ function score_reference(data::AbstractDict, wann_all::AbstractVector; edge::Flo
         tot["near_ef_missing"] += count(i -> abs(a[i] - ef) <= local_half, miss)
         tot["near_ef_spurious"] += count(j -> abs(w[j] - ef) <= local_half, spur)
         tot["deep_missing"] += count(i -> deep(a[i]), miss); tot["deep_spurious"] += count(j -> deep(w[j]), spur)
+        if return_per_k
+            ek_p = Float64[abs(w[j] - a[i]) * 1000.0 for (i, j) in pairs if (ain[i] || winm[j])]
+            push!(per_k, Dict{String,Any}(
+                "k_index" => ik, "true_missing" => length(miss), "true_spurious" => length(spur),
+                "near_ef_missing" => count(i -> abs(a[i] - ef) <= local_half, miss),
+                "near_ef_spurious" => count(j -> abs(w[j] - ef) <= local_half, spur),
+                "rms_meV" => isempty(ek_p) ? 0.0 : sqrt(sum(abs2, ek_p) / length(ek_p)),
+                "miss_ao_indices" => miss, "spur_wann_indices" => spur,
+            ))
+        end
     end
     e = isempty(errs) ? [0.0] : abs.(errs)
     out = Dict{String,Any}(k => v for (k, v) in tot)
     out["rms_meV"] = sqrt(sum(abs2, e) / length(e)); out["max_meV"] = maximum(e)
     out["edge_tol_eV"] = edge; out["max_in_eV"] = max_in
+    return_per_k && (out["per_k"] = per_k)
     return out
 end
 

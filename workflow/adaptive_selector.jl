@@ -10,7 +10,7 @@ break-even `Q` when `Q` is unspecified), and marginal defect-drop per second act
 module AdaptiveSelector
 
 export defect_vector, is_feasible_model, total_workload_cost, breakeven_Q,
-       select_best_model, rank_adaptive_actions
+       select_best_model, rank_adaptive_actions, choose_next_loop_action
 
 _gi(d::AbstractDict, k::AbstractString) = Int(something(get(d, k, 0), 0))
 _gf(d::AbstractDict, k::AbstractString) = Float64(something(get(d, k, Inf), Inf))
@@ -86,6 +86,35 @@ function rank_adaptive_actions(cur_v::Tuple{Int,Int,Int,Float64}, actions::Abstr
     sort!(measured; by=x -> (-x.gain_per_s, x.cost_s))
     sort!(exploratory; by=x -> x.cost_s)
     return (; active_component=k_star, ranked=measured, exploratory)
+end
+
+
+"""Task 99: Main-loop adaptive action controller replacing hardcoded router order when candidate
+action proposals with real measured/estimated costs are available."""
+function choose_next_loop_action(
+    cur_em::AbstractDict, fallback_action::AbstractString, proposals::AbstractVector;
+    tol_meV::Float64=10.0,
+)
+    dv = defect_vector(cur_em; tol_meV=tol_meV)
+    if is_feasible_model(cur_em; tol_meV=tol_meV)
+        return (; action="stop_feasible", source="adaptive_selector", active_component=0,
+                  dv=dv.v, reason="feasible_within_tolerance")
+    end
+    rk = rank_adaptive_actions(dv.v, proposals)
+    if !isempty(rk.ranked)
+        top = first(rk.ranked)
+        return (; action=String(top.act.action), source="adaptive_selector_measured",
+                  active_component=rk.active_component, dv=dv.v,
+                  est_cost_s=top.cost_s, gain_per_s=top.gain_per_s, reason="highest_gain_per_sec")
+    elseif !isempty(rk.exploratory)
+        top = first(rk.exploratory)
+        return (; action=String(top.act.action), source="adaptive_selector_exploratory",
+                  active_component=rk.active_component, dv=dv.v,
+                  est_cost_s=top.cost_s, gain_per_s=0.0, reason=top.reason)
+    end
+    return (; action=String(fallback_action), source="router_fallback",
+              active_component=rk.active_component, dv=dv.v,
+              est_cost_s=0.0, gain_per_s=0.0, reason="no_scored_proposals")
 end
 
 end # module AdaptiveSelector

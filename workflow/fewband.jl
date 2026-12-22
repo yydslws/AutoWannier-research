@@ -27,6 +27,7 @@ include(joinpath(@__DIR__, "adaptive_nb_coverage.jl"))
 include(joinpath(@__DIR__, "adaptive_nw_svd.jl"))
 include(joinpath(@__DIR__, "adaptive_alpha_fit.jl"))
 include(joinpath(@__DIR__, "adaptive_selector.jl"))
+include(joinpath(@__DIR__, "trs_gauge_align.jl"))
 include(joinpath(@__DIR__, "adaptive_pred_select.jl"))
 include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
 using .SolverPrecisionPolicy
@@ -1623,6 +1624,7 @@ function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
         nw=nw,
         force_split=Bool(get(opts, "force_split_joint_manifold", false)),
         b_min_shift_frac=Float64(get(c, "subspace_opt_split_bmin_shift_frac", get(opts, "subspace_opt_split_bmin_shift_frac", 0.0))),
+        explicit_B_min=(haskey(c, "subspace_opt_split_explicit_bmin") ? Int(c["subspace_opt_split_explicit_bmin"]) : nothing),
     )
     if side_w > 0.0 && String(get(c, "subspace_opt_mode", "none")) == "joint_manifold" && get(c, "subspace_opt_side_q", "given") == "given"
         _, _, side_plan = SubspacePolicy.resolve_subspace_opt_mode("split_joint_manifold", use_data.E, win,
@@ -3490,6 +3492,15 @@ function build(pre_in, out, cli, report, state)
         end
         ao_budget_info["initial_num_band"] = Int(params["num_band"])
         report["ao_window_budget"] = ao_budget_info
+        # Task 97.1: Pre-prepare geometry mesh proposal (available before first job.prepare)
+        try
+            _gm_pre = AdaptiveAlphaFit.propose_initial_mesh_from_geometry(d.B, p_axes_phys)
+            report["adaptive_geometry_mesh"] = Dict{String,Any}(
+                "proposed_mesh" => _gm_pre.mesh, "coarse_mesh" => _gm_pre.coarse,
+                "fine_mesh" => _gm_pre.fine, "sym_groups" => _gm_pre.sym_groups,
+                "stage" => "pre_prepare",
+            )
+        catch; end
         # Task 78: Pre-prepare 3D metal startup kmesh decision (Route B direct 4^3 default; skips wasted 2^3/3^3)
         ms_route = Symbol(replace(lowercase(strip(String(get(opts, "metal_startup_route", "direct_444")))), "-" => "_"))
         ms_active = !isnothing(win) && FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef)
@@ -4158,6 +4169,19 @@ function build(pre_in, out, cli, report, state)
                 report["nw_feasible_initial"] = Dict{String,Any}("nb" => length(data.E[1]), "nw_lo" => rng0.nw_lo,
                     "nw_hi" => rng0.nw_hi, "A" => rng0.A, "B" => rng0.B, "C" => rng0.C, "D" => rng0.D, "candidates" => candidates)
                 @info "NWFeasible initial candidates $(candidates) (range [$(rng0.nw_lo)..$(rng0.nw_hi)] at nb=$(length(data.E[1])))"
+                try
+                    _frz0 = NWFeasible.frozen_sets(data.E, win[1], win[2])
+                    _offs0 = NWFeasible.cached_offsets(data.E, eff_ef)
+                    if !isnothing(_offs0) && length(_offs0) == length(data.E)
+                        _svd0 = AdaptiveNWSVD.propose_initial_svd_candidates(data, _frz0, rng0, _offs0, win; spinful=is_soc_trs)
+                        report["adaptive_nw_svd"] = Dict{String,Any}(
+                            "svd_nws" => _svd0.nws,
+                            "svd_bmins" => Dict(string(k) => v for (k, v) in _svd0.bmins),
+                            "split_pareto_size" => length(_svd0.split_pareto.pareto),
+                            "joint_pareto_size" => length(_svd0.joint_pareto.pareto),
+                        )
+                    end
+                catch; end
                 if Bool(get(opts, "metal_screen_top_down", true))   # task 50
                     candidates = MetalSearch.screen_order(candidates; lo=Int(rng0.nw_lo))
                     metal_desc_screen[] = true
@@ -5765,6 +5789,18 @@ function build(pre_in, out, cli, report, state)
                 )
                 act = String(diag["recommended_action"])
                 fam = String(get(diag, "action_family", "stop"))
+                if !isnothing(diag_res) && haskey(diag_res, "edge_match") && isdefined(@__MODULE__, :AdaptiveSelector)
+                    _as_props = NamedTuple[]
+                    if !did_shifted_correction && is_3d_entangled_metal && minimum(diag_mesh) >= (Bool(get(opts, "allow_coarse_shifted_correction", false)) ? 3 : 4)
+                        push!(_as_props, (; action="shifted_correction", trial_v=nothing, est_cost_s=max(120.0, d.n / 8.0)))
+                    end
+                    !isnothing(nm_cur) && push!(_as_props, (; action="refine_anisotropic_kmesh", trial_v=nothing, est_cost_s=1800.0))
+                    _as_dec = AdaptiveSelector.choose_next_loop_action(diag_res["edge_match"], act, _as_props; tol_meV=tol_loop)
+                    diag["adaptive_selector_decision"] = Dict{String,Any}(
+                        "action" => _as_dec.action, "source" => _as_dec.source,
+                        "active_component" => _as_dec.active_component, "reason" => _as_dec.reason,
+                    )
+                end
 
                 rms_g0 = isnothing(cur_best_all) ? Inf : Float64(something(get(cur_best_all, "target_rms_meV", Inf), Inf))
                 ms_g0 = _metric_missing(cur_best_all)
@@ -5773,7 +5809,7 @@ function build(pre_in, out, cli, report, state)
                 ms_d0 = _metric_missing(diag_res)
                 gh_d0 = _metric_ghosts(diag_res)
 
-                if !did_shifted_correction && is_3d_entangled_metal && minimum(diag_mesh) >= 4 &&
+                if !did_shifted_correction && is_3d_entangled_metal && minimum(diag_mesh) >= (Bool(get(opts, "allow_coarse_shifted_correction", false)) ? 3 : 4) &&
                    get(opts, "shifted_correction", true) != false && !isnothing(diag_res) &&
                    haskey(diag_res, "edge_match") &&
                    act in ("refine_anisotropic_kmesh", "stop_report_boundary", "expand_num_band",
@@ -5788,35 +5824,45 @@ function build(pre_in, out, cli, report, state)
                         degs_sh = Float64.(Rws_sh.N)
                         ref_sh = JSON.parsefile(joinpath(cand_dirs[diag_idx], "reference.json"))
                         pred_probe_ks = Vector{Float64}[]
+                        pred_probe_ao = Vector{Float64}[]
                         pred_P_mats = Matrix{ComplexF64}[]
+                        pred_P_clean = Bool[]
+                        pred_trs_chk = nothing
+                        pred_U_aligned = nothing
                         if !isnothing(win) && get(opts, "adaptive_pre_d_select", true) != false
                             try
                                 _nb_p = min(d.n - 2, max(160, 2 * n_span_cur + 60))
                                 _solve_ao_v = (kv, Hk, Sk) -> job.near_fermi(Hk, Sk, eff_ef, _nb_p; dense=dense_backend)
                                 _rng_pd = _nw_range_for(cand_datas[diag_idx], cand_cfgs[diag_idx])
-                                _trim_fn = (nw_tr::Int, bshift::Float64) -> begin
+                                _trim_fn = (nw_tr::Int, exp_bmin::Int) -> begin
                                     cfg_tr = deepcopy(cand_cfgs[diag_idx])
                                     cfg_tr["subspace_opt_mode"] = "split_joint_manifold"
-                                    cfg_tr["subspace_opt_split_bmin_shift_frac"] = bshift
+                                    cfg_tr["subspace_opt_split_explicit_bmin"] = exp_bmin
                                     delete!(cfg_tr, "subspace_opt_split_plan")
                                     delete!(cfg_tr, "subspace_opt_split_nrv")
                                     delete!(cfg_tr, "subspace_opt_split_nrc")
                                     n_b = length(results)
-                                    _run_phase!("adaptive_upper_trim", cfg_tr, cand_datas[diag_idx], Int[nw_tr],
+                                    _run_phase!("adaptive_refine_b$(exp_bmin)", cfg_tr, cand_datas[diag_idx], Int[nw_tr],
                                                 diag_mesh, points, ref; auto_erfc=cand_auto_erfc[diag_idx],
                                                 val_source=init_val_source, contracted=cand_contract[diag_idx])
                                     return length(results) > n_b ? length(results) : nothing
                                 end
+                                _q_opt = haskey(opts, "expected_query_k") ? Float64(opts["expected_query_k"]) : nothing
                                 _pre_d = AdaptivePreDSelect.select_base_before_d!(;
-                                    results=results, cand_dirs=cand_dirs, cand_datas=cand_datas, cand_meshes=cand_meshes,
+                                    results=results, cand_dirs=cand_dirs, cand_datas=cand_datas,
+                                    cand_meshes=cand_meshes, cand_cfgs=cand_cfgs,
                                     diag_idx=diag_idx, diag_mesh=diag_mesh, d_solver=d, bloch_sparse_fn=job.bloch_sparse,
                                     solve_ao_vecs_fn=_solve_ao_v, load_u_fn=(fp -> h5read(fp, "U_optimized")),
                                     ref=ref_sh, Rs=Rs_sh, degs=degs_sh, win=win, ef=ef, tol_meV=tol_loop,
-                                    nw_range=_rng_pd, construct_trim_fn=_trim_fn,
+                                    nw_range=_rng_pd, construct_trim_fn=_trim_fn, spinful=isspinful, Q_query=_q_opt,
                                 )
                                 report["adaptive_pre_d_select"] = _pre_d.summary
                                 pred_probe_ks = _pre_d.probe_ks
+                                pred_probe_ao = _pre_d.probe_ao_eigs
                                 pred_P_mats = _pre_d.winner_P_mats
+                                pred_P_clean = _pre_d.winner_P_clean_flags
+                                pred_trs_chk = _pre_d.winner_trs_chk
+                                pred_U_aligned = _pre_d.winner_U_aligned
                                 if _pre_d.switched
                                     diag_idx = _pre_d.winner_idx
                                     diag_res = results[diag_idx]
@@ -5826,7 +5872,7 @@ function build(pre_in, out, cli, report, state)
                                 push!(get!(report, "warnings", String[]), "AdaptivePreDSelect skipped: $(sprint(showerror, _pd_err))")
                             end
                         end
-                        U_sh = h5read(joinpath(cand_dirs[diag_idx], "U_optimized.h5"), "U_optimized")
+                        U_sh = isnothing(pred_U_aligned) ? h5read(joinpath(cand_dirs[diag_idx], "U_optimized.h5"), "U_optimized") : pred_U_aligned
                         ao_div_fn = div_pts -> begin
                             _, _, div_full = reference_spectra(d, div_pts, eff_ef, hw, cfg, nothing;
                                                                trs=trs, dense=dense_backend, win=win, true_ef=ef,
@@ -5883,7 +5929,9 @@ function build(pre_in, out, cli, report, state)
                             export_corrected_hr=Bool(get(opts, "export_corrected_hr", false)),
                             shifted_d_dir=get(opts, "shifted_d_dir", nothing),
                             ao_ref_fn=ao_div_fn,
-                            probe_ks=pred_probe_ks, probe_P_mats=pred_P_mats,
+                            probe_ks=pred_probe_ks, probe_ao_eigs=pred_probe_ao,
+                            probe_P_mats=pred_P_mats, probe_P_clean_flags=pred_P_clean,
+                            precomputed_trs_chk=pred_trs_chk,
                             B_recip=d.B, periodic_axes=p_axes_ref,
                         )
                         report["shifted_correction"] = sh_res.summary

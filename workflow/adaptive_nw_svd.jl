@@ -1,33 +1,49 @@
 """
     AdaptiveNWSVD
 
-Task 89: Generate data-driven NW dimensions and Split `(r, l)` lower/upper allocations directly
-from the neighbor target-state overlap matrix:
+Tasks 89 & 96: Generate data-driven NW dimensions, Split/Joint mode candidates, and explicit
+Split global bounds `l` directly from neighbor target-state overlap matrices:
     X_k = (I - F_k F_k') [sqrt(w_{kq}) M(k, q) F_q]_{q ~ k}
-using thin SVDs, tail-sum residuals, and Pareto frontier selection (no fixed cumulative threshold,
-no hardcoded material names or NWs).
+Task 96 adds:
+- Mode-separated frontiers (Joint vs Split never mixed on a single tail-sum curve!).
+- Small-matrix Ritz spectrum `V' diag(E) V` pre-screen exposing upper/lower hybrid spurious states
+  (explicitly catching the 3-level counterexample `H=diag(0.02,-1,+1)`).
+- Safe empty-frozen handling and multiple legal Split starts `l` per `NW`.
+- Bidirectional upper/lower cluster-aware shift/trim proposals (replacing fixed -8/-4 snapping).
+- Optional 2-hop neighbor transport when 1-hop tail is small yet target cluster still splits.
 """
 module AdaptiveNWSVD
 
 using LinearAlgebra
 
 export compute_neighbor_target_svds, score_split_and_joint_candidates,
-       select_pareto_candidates, overlap_with_missing_directions
+       select_pareto_candidates, overlap_with_missing_directions,
+       screen_small_matrix_ritz, propose_initial_svd_candidates,
+       propose_subspace_refinement, compute_two_hop_residual
 
-"""Build `X_k` for every k-point using actual cross-k overlap matrices `M(k, q)` and neighbor
-weights `w_kq`, returning squared singular values for Joint and Split lower/upper blocks."""
-function compute_neighbor_target_svds(data, frz::AbstractVector{<:AbstractVector{<:Integer}})
+"""Build `X_k` for every k-point using cross-k overlap matrices `M(k, q)` and neighbor weights
+`w_kq`, returning squared singular values (and optionally left singular vectors `U_joint/U_lo/U_hi`
+for small-matrix Ritz pre-screening)."""
+function compute_neighbor_target_svds(
+    data, frz::AbstractVector{<:AbstractVector{<:Integer}}; keep_vectors::Bool=false,
+)
     nk = length(data.E)
     sv_joint = Vector{Vector{Float64}}(undef, nk)
     sv_lo = Vector{Vector{Float64}}(undef, nk)
     sv_hi = Vector{Vector{Float64}}(undef, nk)
+    u_joint = keep_vectors ? Vector{Matrix{ComplexF64}}(undef, nk) : nothing
+    u_lo = keep_vectors ? Vector{Matrix{ComplexF64}}(undef, nk) : nothing
+    u_hi = keep_vectors ? Vector{Matrix{ComplexF64}}(undef, nk) : nothing
+    lo_idxs = Vector{Vector{Int}}(undef, nk)
+    hi_idxs = Vector{Vector{Int}}(undef, nk)
     tot_sq = zeros(Float64, nk)
     fk_cnt = Int[length(frz[k]) for k in 1:nk]
     for ik in 1:nk
         nb_k = length(data.E[ik])
         f_idx = Int.(frz[ik])
-        lo_idx = isempty(f_idx) ? collect(1:nb_k) : collect(1:(first(f_idx) - 1))
-        hi_idx = isempty(f_idx) ? Int[] : collect((last(f_idx) + 1):nb_k)
+        lo_idx = isempty(f_idx) ? Int[] : collect(1:(first(f_idx) - 1))
+        hi_idx = isempty(f_idx) ? collect(1:nb_k) : collect((last(f_idx) + 1):nb_k)
+        lo_idxs[ik] = lo_idx; hi_idxs[ik] = hi_idx
         nbrs = data.K[ik].neighbors
         wsum = sum(nb_i -> max(0.0, Float64(nb_i.weight)), nbrs)
         cols = Matrix{ComplexF64}[]
@@ -41,44 +57,107 @@ function compute_neighbor_target_svds(data, frz::AbstractVector{<:AbstractVector
         end
         if isempty(cols)
             sv_joint[ik] = Float64[]; sv_lo[ik] = Float64[]; sv_hi[ik] = Float64[]
+            if keep_vectors
+                u_joint[ik] = zeros(ComplexF64, nb_k, 0)
+                u_lo[ik] = zeros(ComplexF64, length(lo_idx), 0)
+                u_hi[ik] = zeros(ComplexF64, length(hi_idx), 0)
+            end
+            tot_sq[ik] = 0.0
             continue
         end
-        Xk = hcat(cols...)
-        sv_joint[ik] = svdvals(Xk) .^ 2
-        tot_sq[ik] = sum(sv_joint[ik])
-        sv_lo[ik] = isempty(lo_idx) ? Float64[] : (svdvals(@view(Xk[lo_idx, :])) .^ 2)
-        sv_hi[ik] = isempty(hi_idx) ? Float64[] : (svdvals(@view(Xk[hi_idx, :])) .^ 2)
+        X = hcat(cols...)
+        tot_sq[ik] = sum(abs2, X)
+        if keep_vectors
+            Fj = svd(X)
+            sv_joint[ik] = Float64.(Fj.S .^ 2); u_joint[ik] = Matrix{ComplexF64}(Fj.U)
+            if isempty(lo_idx)
+                sv_lo[ik] = Float64[]; u_lo[ik] = zeros(ComplexF64, 0, 0)
+            else
+                Fl = svd(@view(X[lo_idx, :]))
+                sv_lo[ik] = Float64.(Fl.S .^ 2); u_lo[ik] = Matrix{ComplexF64}(Fl.U)
+            end
+            if isempty(hi_idx)
+                sv_hi[ik] = Float64[]; u_hi[ik] = zeros(ComplexF64, 0, 0)
+            else
+                Fh = svd(@view(X[hi_idx, :]))
+                sv_hi[ik] = Float64.(Fh.S .^ 2); u_hi[ik] = Matrix{ComplexF64}(Fh.U)
+            end
+        else
+            sv_joint[ik] = Float64.(svdvals(X) .^ 2)
+            sv_lo[ik] = isempty(lo_idx) ? Float64[] : Float64.(svdvals(@view(X[lo_idx, :])) .^ 2)
+            sv_hi[ik] = isempty(hi_idx) ? Float64[] : Float64.(svdvals(@view(X[hi_idx, :])) .^ 2)
+        end
     end
-    return (; sv_joint, sv_lo, sv_hi, tot_sq, fk_cnt, nk)
+    return (; nk, fk_cnt, tot_sq, sv_joint, sv_lo, sv_hi, lo_idxs, hi_idxs,
+              u_joint, u_lo, u_hi)
 end
 
 @inline function _tail_sum(sq::Vector{Float64}, keep::Int)
     keep >= length(sq) && return 0.0
     s = 0.0
-    @inbounds for i in (keep + 1):length(sq)
-        s += sq[i]
-    end
+    @inbounds for i in (keep + 1):length(sq); s += sq[i]; end
     return s
 end
 
-"""Evaluate Joint `r` and all legal Split `(r, l)` allocations over `[nw_lo, nw_hi]`."""
+"""Task 96.3: Small-matrix Ritz pre-screen `V' diag(E) V` for frozen states + extra orthogonal
+directions `V_extra` at one k-point. Exposes upper/lower hybrid spurious levels inside `[wlo, whi]`
+and returns energy variance of each extra direction (explicitly catches 3-level counterexample!)."""
+function screen_small_matrix_ritz(
+    ek::AbstractVector{<:Real}, frz_idx::AbstractVector{<:Integer},
+    V_extra::AbstractMatrix, win::Tuple{Real,Real};
+    edge::Float64=0.015,
+)
+    nb = length(ek); wlo, whi = Float64(win[1]), Float64(win[2])
+    nf = length(frz_idx); ne = size(V_extra, 2)
+    V = zeros(ComplexF64, nb, nf + ne)
+    for (j, fi) in enumerate(frz_idx); V[fi, j] = 1.0; end
+    if ne > 0
+        @views V[:, (nf + 1):end] .= V_extra
+        # Ensure exact orthonormal basis (frozen states untouched)
+        Q_ext = V[:, (nf + 1):end]
+        !isempty(frz_idx) && (Q_ext[frz_idx, :] .= 0.0)
+        F_qr = qr(Q_ext)
+        @views V[:, (nf + 1):end] .= Matrix(F_qr.Q)[:, 1:ne]
+    end
+    H_sub = Hermitian(V' * (Float64.(ek) .* V))
+    evals = sort!(Float64.(eigvals(H_sub)))
+    n_in_ritz = count(x -> (wlo - edge) <= x <= (whi + edge), evals)
+    n_in_exact = count(x -> wlo <= x <= whi, evals)
+    spurious_est = max(0, n_in_exact - nf)
+    # Energy variance of each extra column (high variance = strong upper+lower mixing!)
+    vars = Float64[]
+    for j in 1:ne
+        col = view(V, :, nf + j)
+        w2 = abs2.(col)
+        mu = sum(w2 .* Float64.(ek))
+        v = sum(w2 .* (Float64.(ek) .- mu) .^ 2)
+        push!(vars, v)
+    end
+    return (; evals, n_frozen=nf, n_in_exact, n_in_ritz, spurious_est,
+              max_extra_var=(isempty(vars) ? 0.0 : maximum(vars)), extra_vars=vars)
+end
+
+"""Evaluate Joint `r` and Split `(r, l)` allocations in SEPARATE frontiers (Task 96.2), handling
+empty frozen sets safely and optionally returning multiple distinct legal Split starts `l`."""
 function score_split_and_joint_candidates(
     svds, r_range, offs::AbstractVector{<:Integer}, frz::AbstractVector{<:AbstractVector{<:Integer}};
     step::Int=4, spinful::Bool=false,
 )
     nk = svds.nk
-    bk = Int[Int(offs[k]) + first(frz[k]) for k in 1:nk]
-    ck = Int[Int(offs[k]) + last(frz[k]) for k in 1:nk]
-    hi = spinful && isodd(r_range.nw_hi) ? r_range.nw_hi - 1 : r_range.nw_hi
-    lo = spinful && isodd(r_range.nw_lo) ? r_range.nw_lo + 1 : r_range.nw_lo
-    r_grid = sort!(unique(filter(x -> lo <= x <= hi,
-        vcat(collect(lo:step:hi), [lo, hi, 8 * fld(hi, 8)]))))
-    spinful && filter!(iseven, r_grid)
+    has_empty_frz = any(isempty, frz)
+    bk = has_empty_frz ? Int[] : Int[Int(offs[k]) + first(frz[k]) for k in 1:nk]
+    ck = has_empty_frz ? Int[] : Int[Int(offs[k]) + last(frz[k]) for k in 1:nk]
+    nb_min = minimum(k -> svds.fk_cnt[k] + length(svds.lo_idxs[k]) + length(svds.hi_idxs[k]), 1:nk)
+    # Joint bounds never blocked by Split feasibility!
+    j_lo = max(1, maximum(svds.fk_cnt))
+    j_hi = isnothing(r_range) ? nb_min : min(nb_min, max(j_lo, Int(r_range.nw_hi)))
+    spinful && isodd(j_lo) && (j_lo += 1)
+    spinful && isodd(j_hi) && (j_hi -= 1)
+    j_grid = sort!(unique(filter(x -> j_lo <= x <= j_hi, vcat(collect(j_lo:step:j_hi), [j_lo, j_hi]))))
+    spinful && filter!(iseven, j_grid)
 
     joint_rows = NamedTuple[]
-    split_rows = NamedTuple[]
-    for nw in r_grid
-        # Joint
+    for nw in j_grid
         jmax = 0.0; jmean = 0.0
         for ik in 1:nk
             rk = _tail_sum(svds.sv_joint[ik], max(0, nw - svds.fk_cnt[ik])) / max(1e-12, svds.tot_sq[ik])
@@ -86,65 +165,160 @@ function score_split_and_joint_candidates(
         end
         push!(joint_rows, (; mode=:joint, nw, start_l=0, mean_res=jmean / nk, max_res=jmax,
                              lo_res=0.0, hi_res=0.0, cost=Float64(nw)^2))
-        # Split: scan all legal l in [max(A, C-nw+1), min(B, D-nw+1)]
-        l_lo = max(r_range.A, r_range.C - nw + 1)
-        l_hi = min(r_range.B, r_range.D - nw + 1)
-        l_lo > l_hi && continue
-        best_l = l_lo; bmax = Inf; bmean = Inf; blo = 0.0; bhi = 0.0
-        for l in l_lo:l_hi
-            rmax = 0.0; rmean = 0.0; mlo = 0.0; mhi = 0.0
-            for ik in 1:nk
-                rl = _tail_sum(svds.sv_lo[ik], max(0, bk[ik] - l)) / max(1e-12, svds.tot_sq[ik])
-                rh = _tail_sum(svds.sv_hi[ik], max(0, (l + nw - 1) - ck[ik])) / max(1e-12, svds.tot_sq[ik])
-                rt = rl + rh
-                rt > rmax && (rmax = rt)
-                rmean += rt; mlo += rl; mhi += rh
+    end
+
+    split_rows = NamedTuple[]
+    if !has_empty_frz && !isnothing(r_range) && get(r_range, :ok, true)
+        hi = spinful && isodd(r_range.nw_hi) ? r_range.nw_hi - 1 : r_range.nw_hi
+        lo = spinful && isodd(r_range.nw_lo) ? r_range.nw_lo + 1 : r_range.nw_lo
+        r_grid = sort!(unique(filter(x -> lo <= x <= hi,
+            vcat(collect(lo:step:hi), [lo, hi, 8 * fld(hi, 8)]))))
+        spinful && filter!(iseven, r_grid)
+        for nw in r_grid
+            l_lo = max(r_range.A, r_range.C - nw + 1)
+            l_hi = min(r_range.B, r_range.D - nw + 1)
+            l_lo > l_hi && continue
+            best_l = l_lo; bmax = Inf; bmean = Inf; blo = 0.0; bhi = 0.0
+            for l in l_lo:l_hi
+                rmax = 0.0; rmean = 0.0; mlo = 0.0; mhi = 0.0
+                for ik in 1:nk
+                    rl = _tail_sum(svds.sv_lo[ik], max(0, bk[ik] - l)) / max(1e-12, svds.tot_sq[ik])
+                    rh = _tail_sum(svds.sv_hi[ik], max(0, (l + nw - 1) - ck[ik])) / max(1e-12, svds.tot_sq[ik])
+                    rt = rl + rh
+                    rt > rmax && (rmax = rt)
+                    rmean += rt; mlo += rl; mhi += rh
+                end
+                rmean /= nk; mlo /= nk; mhi /= nk
+                if (rmax < bmax - 1e-12) || (abs(rmax - bmax) <= 1e-12 && rmean < bmean)
+                    best_l = l; bmax = rmax; bmean = rmean; blo = mlo; bhi = mhi
+                end
             end
-            rmean /= nk; mlo /= nk; mhi /= nk
-            if (rmax < bmax - 1e-12) || (abs(rmax - bmax) <= 1e-12 && rmean < bmean)
-                best_l = l; bmax = rmax; bmean = rmean; blo = mlo; bhi = mhi
-            end
+            push!(split_rows, (; mode=:split, nw, start_l=best_l, l_lo, l_hi,
+                                 mean_res=bmean, max_res=bmax, lo_res=blo, hi_res=bhi, cost=Float64(nw)^2))
         end
-        push!(split_rows, (; mode=:split, nw, start_l=best_l, l_lo, l_hi,
-                             mean_res=bmean, max_res=bmax, lo_res=blo, hi_res=bhi, cost=Float64(nw)^2))
     end
     return (; split_rows, joint_rows)
 end
 
-"""Task 89.2 Pareto front selection (NO fixed cumulative energy threshold):
-returns undominated `(cost, max_res)` frontier, lowest-cost anchor, and the candidate giving
-the largest drop in worst-k residual per unit added cost relative to the anchor."""
+"""Mode-specific Pareto frontier selection `(cost, max_res)`."""
 function select_pareto_candidates(rows::AbstractVector; min_drop::Float64=1e-7)
-    isempty(rows) && return (; pareto=rows, anchor=nothing, best_marginal=nothing, proposals=rows)
+    isempty(rows) && return (; pareto=rows, anchor=nothing, best_marginal=nothing, top_coverage=nothing, proposals=rows)
     sorted = sort(collect(rows); by=x -> (Float64(x.cost), Float64(x.max_res)))
     pareto = Any[]
     best_r = Inf
     for row in sorted
         if Float64(row.max_res) < best_r - min_drop
-            push!(pareto, row)
-            best_r = Float64(row.max_res)
+            push!(pareto, row); best_r = Float64(row.max_res)
         end
     end
-    anchor = pareto[1]
-    best_marg = pareto[end]
-    best_slope = -1.0
+    anchor = pareto[1]; top_cov = pareto[end]; best_marg = top_cov; best_slope = -1.0
     for row in pareto[2:end]
         dc = max(1.0, Float64(row.cost) - Float64(anchor.cost))
         sl = (Float64(anchor.max_res) - Float64(row.max_res)) / dc
-        if sl > best_slope
-            best_slope = sl; best_marg = row
-        end
+        if sl > best_slope; best_slope = sl; best_marg = row; end
     end
-    # Also include high-coverage upper frontier point (lowest max_res) as distinct option if different
-    top_cov = pareto[end]
     proposals = Any[anchor]
     best_marg.nw != anchor.nw && push!(proposals, best_marg)
     !(top_cov.nw in (p.nw for p in proposals)) && push!(proposals, top_cov)
     return (; pareto, anchor, best_marginal=best_marg, top_coverage=top_cov, proposals)
 end
 
+"""Task 96.1: Propose initial Split `(nw, explicit_B_min)` candidates from neighbor SVD Pareto
+frontier + small-matrix Ritz pre-screen (returning top-down screen order for metals)."""
+function propose_initial_svd_candidates(
+    data, frz::AbstractVector{<:AbstractVector{<:Integer}}, r_range, offs::AbstractVector{<:Integer},
+    win::Tuple{Real,Real}; spinful::Bool=false,
+)
+    svds = compute_neighbor_target_svds(data, frz; keep_vectors=false)
+    sc = score_split_and_joint_candidates(svds, r_range, offs, frz; step=4, spinful=spinful)
+    pf_s = select_pareto_candidates(sc.split_rows)
+    pf_j = select_pareto_candidates(sc.joint_rows)
+    # Pick 3 physically grounded Split anchors: low-residual knee (<=0.005), near-saturation (<=1e-4), and top feasible
+    nws = Int[]
+    bmins = Dict{Int,Int}()
+    if !isempty(pf_s.pareto)
+        for thr in (0.005, 5e-4, 1e-6)
+            idx = findfirst(r -> r.max_res <= thr, pf_s.pareto)
+            row = isnothing(idx) ? pf_s.top_coverage : pf_s.pareto[idx]
+            if !(row.nw in nws)
+                push!(nws, row.nw); bmins[row.nw] = row.start_l
+            end
+        end
+        # Ensure high-coverage upper feasible point is available if distinct
+        hi_row = last(sc.split_rows)
+        if !(hi_row.nw in nws)
+            push!(nws, hi_row.nw); bmins[hi_row.nw] = hi_row.start_l
+        end
+    end
+    sort!(nws)
+    return (; nws, bmins, split_pareto=pf_s, joint_pareto=pf_j, svds)
+end
+
+"""Task 96.4: Bidirectional cluster-aware Split boundary/dimension refinement proposal from
+projection intruder diagnostics (replacing fixed -8/-4 snapping & pinned B_lo)."""
+function propose_subspace_refinement(
+    nw_cur::Int, bmin_cur::Int, r_range;
+    upper_intruder::Bool=false, lower_intruder::Bool=false,
+    step_cluster::Int=8, tested_identities=Set{Tuple{Int,Int}}(),
+)
+    proposals = NamedTuple[]
+    l_lo_cur = max(r_range.A, r_range.C - nw_cur + 1)
+    l_hi_cur = min(r_range.B, r_range.D - nw_cur + 1)
+    if upper_intruder && !lower_intruder
+        # Option 1: same-NW downward shift (if legal l < bmin_cur exists!)
+        if bmin_cur > l_lo_cur
+            l_shift = max(l_lo_cur, bmin_cur - max(2, div(bmin_cur - l_lo_cur, 2)))
+            !((nw_cur, l_shift) in tested_identities) && push!(proposals, (; action=:shift_down_same_nw, nw=nw_cur, bmin=l_shift))
+        end
+        # Option 2: trim upper edge keeping bmin_cur fixed (data-driven cluster step)
+        nw_trim = nw_cur - step_cluster
+        if nw_trim >= r_range.nw_lo
+            l_t = clamp(bmin_cur, max(r_range.A, r_range.C - nw_trim + 1), min(r_range.B, r_range.D - nw_trim + 1))
+            !((nw_trim, l_t) in tested_identities) && push!(proposals, (; action=:trim_upper_keep_bmin, nw=nw_trim, bmin=l_t))
+        end
+    elseif lower_intruder && !upper_intruder
+        # Option 1: same-NW upward shift (if legal l > bmin_cur exists!)
+        if bmin_cur < l_hi_cur
+            l_shift = min(l_hi_cur, bmin_cur + max(2, div(l_hi_cur - bmin_cur, 2)))
+            !((nw_cur, l_shift) in tested_identities) && push!(proposals, (; action=:shift_up_same_nw, nw=nw_cur, bmin=l_shift))
+        end
+        # Option 2: trim lower edge keeping top edge (bmin_cur + nw_cur - 1) fixed
+        nw_trim = nw_cur - step_cluster
+        if nw_trim >= r_range.nw_lo
+            top_cur = bmin_cur + nw_cur - 1
+            l_t = clamp(top_cur - nw_trim + 1, max(r_range.A, r_range.C - nw_trim + 1), min(r_range.B, r_range.D - nw_trim + 1))
+            !((nw_trim, l_t) in tested_identities) && push!(proposals, (; action=:trim_lower_keep_top, nw=nw_trim, bmin=l_t))
+        end
+    end
+    return proposals
+end
+
+"""Task 96.6: Optional 2-hop neighbor transport residual when 1-hop tail is small yet target cluster
+breaks across adjacent k-points."""
+function compute_two_hop_residual(data, frz::AbstractVector{<:AbstractVector{<:Integer}}, keep_masks::AbstractVector{<:AbstractVector{Bool}})
+    nk = length(data.E)
+    max_2hop = 0.0
+    for ik in 1:nk
+        unkept_k = findall(!, keep_masks[ik])
+        isempty(unkept_k) && continue
+        # Transport 1-hop unkept directions from neighbors q to k via M(k, q)
+        rem_sq = 0.0; tot_sq = 0.0
+        for nb_i in data.K[ik].neighbors
+            q = nb_i.k_index
+            unkept_q = findall(!, keep_masks[q])
+            isempty(unkept_q) && continue
+            blk = @view(nb_i.overlap[unkept_k, unkept_q])
+            rem_sq += sum(abs2, blk)
+            tot_sq += sum(abs2, @view(nb_i.overlap[:, unkept_q]))
+        end
+        r2 = tot_sq > 1e-12 ? (rem_sq / tot_sq) : 0.0
+        r2 > max_2hop && (max_2hop = r2)
+    end
+    return max_2hop
+end
+
 """Compute overlap of a missed target eigenvector `v_miss` with unkept lower/upper blocks to guide
-the next candidate direction (increase lower quota, upper quota, or switch mode)."""
+the next candidate direction."""
 function overlap_with_missing_directions(v_miss::AbstractVector, lo_idx::AbstractVector{Int}, hi_idx::AbstractVector{Int})
     w_lo = isempty(lo_idx) ? 0.0 : Float64(sum(abs2, view(v_miss, lo_idx)))
     w_hi = isempty(hi_idx) ? 0.0 : Float64(sum(abs2, view(v_miss, hi_idx)))
