@@ -407,6 +407,7 @@ function check_trs_compatibility(
     axis::Int;
     n_pairs::Int=3,
     rel_tol::Float64=0.05,
+    max_threads::Int=8,
 )
     L = m.mesh_L[axis]
     delta = zeros(Float64, 3); delta[axis] = 1.0 / (2.0 * L)
@@ -419,16 +420,33 @@ function check_trs_compatibility(
         j > b && push!(pairs, (b, j))
         length(pairs) >= n_pairs && break
     end
-    rels = Float64[]
-    deltas = Dict{Int,Matrix{ComplexF64}}()
-    for (i, j) in pairs
-        Di, _, _ = _eval_delta_at_k(ks[i], m, W, d_solver, bloch_sparse_fn)
-        Dj, _, _ = _eval_delta_at_k(ks[j], m, W, d_solver, bloch_sparse_fn)
-        deltas[i] = Di; deltas[j] = Dj
-        push!(rels, norm(Dj .- conj.(Di)) / max(1e-12, norm(Di)))
+    idxs = Int[]
+    for (i, j) in pairs; push!(idxs, i); push!(idxs, j); end
+    n_pts = length(idxs)
+    res_arr = Vector{Matrix{ComplexF64}}(undef, n_pts)
+    n_w = clamp(max_threads, 1, max(1, min(Threads.nthreads(), n_pts)))
+    if n_w > 1 && n_pts > 1
+        sem = Base.Semaphore(n_w)
+        @sync for t in 1:n_pts
+            Threads.@spawn begin
+                Base.acquire(sem)
+                try
+                    res_arr[t] = _eval_delta_at_k(ks[idxs[t]], m, W, d_solver, bloch_sparse_fn)[1]
+                finally
+                    Base.release(sem)
+                end
+            end
+        end
+    else
+        for t in 1:n_pts
+            res_arr[t] = _eval_delta_at_k(ks[idxs[t]], m, W, d_solver, bloch_sparse_fn)[1]
+        end
     end
+    deltas = Dict{Int,Matrix{ComplexF64}}(idxs[t] => res_arr[t] for t in 1:n_pts)
+    rels = [norm(deltas[j] .- conj.(deltas[i])) / max(1e-12, norm(deltas[i])) for (i, j) in pairs]
     max_rel = isempty(rels) ? Inf : maximum(rels)
-    return (; compatible=(max_rel <= rel_tol), max_rel_diff=max_rel, pair_diffs=rels, deltas=deltas)
+    return (; compatible=(max_rel <= rel_tol), max_rel_diff=max_rel, pair_diffs=rels, deltas=deltas,
+              concurrent_workers=n_w)
 end
 
 """Write `bands_overlay.csv` + `bands_overlay_ticks.json` directly from the factored operator."""

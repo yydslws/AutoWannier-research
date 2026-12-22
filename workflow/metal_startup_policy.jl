@@ -21,7 +21,7 @@ Routes:
 """
 function decide_startup_kmesh(
     mesh::AbstractVector{<:Integer};
-    periodic_axes::AbstractVector{Bool},
+    periodic_axes,
     user_specified_kmesh::Bool=false,
     is_dense_cell::Bool=false,
     metal_active::Bool=false,

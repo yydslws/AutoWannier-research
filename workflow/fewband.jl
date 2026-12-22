@@ -20,6 +20,8 @@ include(joinpath(@__DIR__, "shifted_correction.jl"))
 include(joinpath(@__DIR__, "shifted_delivery_io.jl"))
 include(joinpath(@__DIR__, "shifted_select.jl"))
 isfile(joinpath(@__DIR__, "shifted_probe.jl")) && include(joinpath(@__DIR__, "shifted_probe.jl"))
+include(joinpath(@__DIR__, "metal_startup_policy.jl"))
+include(joinpath(@__DIR__, "defect_guided_select.jl"))
 include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
 using .SolverPrecisionPolicy
 include("fewband_lib.jl")
@@ -3463,6 +3465,26 @@ function build(pre_in, out, cli, report, state)
         end
         ao_budget_info["initial_num_band"] = Int(params["num_band"])
         report["ao_window_budget"] = ao_budget_info
+        # Task 78: Pre-prepare 3D metal startup kmesh decision (Route B direct 4^3 default; skips wasted 2^3/3^3)
+        ms_route = Symbol(replace(lowercase(strip(String(get(opts, "metal_startup_route", "direct_444")))), "-" => "_"))
+        ms_active = !isnothing(win) && FewbandLib.EdgeMatch.metal_select_active(get(opts, "metal_select", "auto"), win, ef)
+        ms_dec = MetalStartupPolicy.decide_startup_kmesh(
+            Int.(params["kmesh"]); periodic_axes=collect(Bool, p_axes_phys),
+            user_specified_kmesh=haskey(opts, "kmesh"), is_dense_cell=is_dense_cell,
+            metal_active=ms_active, n_ao=d.n, nf_probe=nf_probe, n_span_probe=n_span_probe,
+            lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb, route=ms_route,
+        )
+        report["metal_startup_policy"] = Dict{String,Any}(
+            "route" => String(ms_dec.route), "promoted" => ms_dec.promoted,
+            "mesh_before" => Int.(params["kmesh"]), "mesh_after" => ms_dec.mesh,
+            "reason" => ms_dec.reason, "lu_mem_gb" => round(lu_mem_gb; digits=3),
+        )
+        if ms_dec.promoted
+            @info "MetalStartupPolicy ($(ms_dec.route)): pre-prepare kmesh $(params["kmesh"]) -> $(ms_dec.mesh) ($(ms_dec.reason), lu_mem_gb=$(round(lu_mem_gb; digits=2)))"
+            params["kmesh"] = copy(ms_dec.mesh)
+            @isdefined(mesh) && (mesh = copy(ms_dec.mesh))
+            sources["kmesh"] = "metal_startup_policy"
+        end
         recommend_large_supercell_defaults!(params, sources, opts, d.n)
         val_mode_pre = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
         val_mode_pre == "none" && (val_mode_pre = "unsupervised")
@@ -5721,30 +5743,38 @@ function build(pre_in, out, cli, report, state)
                         end
                         purpose_sh = lowercase(String(get(opts, "compress_purpose", get(opts, "purpose", "path"))))
                         allow_edge_stop = !(purpose_sh in ("full_window", "strict"))
-                        n_unc_555 = isnothing(nm_cur) ? 63 : try
-                            r_tmp = _nw_range_for(cand_datas[diag_idx], cand_cfgs[diag_idx])
-                            if !isnothing(r_tmp) && r_tmp.ok && !isnothing(directory) && isdir(directory)
-                                nw_s_c = Int(diag_res["num_wann"])
-                                s1_c = NWFeasible.metal_escalation(Int[nw_s_c], r_tmp).desired_nw
-                                np_c = NBCacheRange.plan_refined_nb_from_cache(
-                                    cand_nb_keep[diag_idx], r_tmp, nw_s_c, s1_c, is_dense_cell ? d.n : d.n - 2,
-                                    directory, nm_cur, win, eff_ef; trs=trs, semicore_dropped=semicore_dropped,
-                                    inertia_dir=get(cand_cfgs[diag_idx], "inertia_cache_dir", directory),
-                                    ks_next=kmesh.constructmeshkpts(nm_cur), pivot_fn=WindowBracket.interior_inertia_pivot,
-                                )
-                                Int(np_c.chosen_missing_irr)
-                            else
-                                63
+                        has_next_m = !isnothing(nm_cur) && (nm_cur != diag_mesh)
+                        n_unc_555 = if has_next_m
+                            try
+                                r_tmp = _nw_range_for(cand_datas[diag_idx], cand_cfgs[diag_idx])
+                                if !isnothing(r_tmp) && r_tmp.ok && !isnothing(directory) && isdir(directory)
+                                    nw_s_c = Int(diag_res["num_wann"])
+                                    s1_c = NWFeasible.metal_escalation(Int[nw_s_c], r_tmp).desired_nw
+                                    np_c = NBCacheRange.plan_refined_nb_from_cache(
+                                        cand_nb_keep[diag_idx], r_tmp, nw_s_c, s1_c, is_dense_cell ? d.n : d.n - 2,
+                                        directory, nm_cur, win, eff_ef; trs=trs, semicore_dropped=semicore_dropped,
+                                        inertia_dir=get(cand_cfgs[diag_idx], "inertia_cache_dir", directory),
+                                        ks_next=kmesh.constructmeshkpts(nm_cur), pivot_fn=WindowBracket.interior_inertia_pivot,
+                                    )
+                                    Int(np_c.chosen_missing_irr)
+                                else
+                                    length(NBCacheRange.irreducible_k_groups(kmesh.constructmeshkpts(nm_cur); trs=trs))
+                                end
+                            catch
+                                length(NBCacheRange.irreducible_k_groups(kmesh.constructmeshkpts(nm_cur); trs=trs))
                             end
-                        catch
-                            63
+                        else
+                            0
                         end
+                        t_ao_miss_est = max(5.0, Float64(get(report, "reference_seconds", 300.0)) / max(1, length(get(ref_sh, "points", Any[1]))))
+                        t_adj_est = max(60.0, Float64(get(diag_res, "elapsed_seconds", 360.0)))
                         sh_res = ShiftedAutoHook.maybe_run_shifted_correction!(;
                             base_res=diag_res, U=U_sh, cand_data=cand_datas[diag_idx], cand_mesh=diag_mesh,
                             d_solver=d, bloch_sparse_fn=job.bloch_sparse, Rs=Rs_sh, degs=degs_sh,
                             ref=ref_sh, work_dir=joinpath(out, "shifted_correction"), cand_dir=cand_dirs[diag_idx],
                             tol_meV=tol_loop, expected_query_k=Float64(get(opts, "expected_query_k", 1000.0)),
-                            purpose=purpose_sh, n_uncached_555_pts=n_unc_555,
+                            purpose=purpose_sh, n_uncached_555_pts=n_unc_555, has_next_mesh=has_next_m,
+                            t_ao_miss_s_per_k=t_ao_miss_est, t_same_mesh_cand_s=t_adj_est,
                             export_corrected_hr=Bool(get(opts, "export_corrected_hr", false)),
                             shifted_d_dir=get(opts, "shifted_d_dir", nothing),
                             ao_ref_fn=ao_div_fn,
@@ -6395,7 +6425,7 @@ function build(pre_in, out, cli, report, state)
                         c_cart[3, ci] = parse(Float64, ps[4])
                     end
                 end
-                verify_tb_and_ws_readback(out, lat_rb, mesh, c_cart, val_pts)
+                isfile(joinpath(out, "wannier90_tb.dat")) ? verify_tb_and_ws_readback(out, lat_rb, mesh, c_cart, val_pts) : Dict("status" => "skipped_factored_delivery")
             catch err
                 Dict("status" => "error", "reason" => sprint(showerror, err))
             end

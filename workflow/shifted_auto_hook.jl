@@ -15,6 +15,7 @@ _get_sc() = (m = _pmod(:ShiftedCorrection); isnothing(m) && error("ShiftedCorrec
 _get_ss() = (m = _pmod(:ShiftedSelect); isnothing(m) && error("ShiftedSelect required"); m)
 _get_probe() = _pmod(:ShiftedProbe)
 _get_sdio() = _pmod(:ShiftedDeliveryIO)
+_get_dgs() = _pmod(:DefectGuidedSelect)
 function _get_em()
     m = _pmod(:EdgeMatch)
     if isnothing(m)
@@ -41,7 +42,9 @@ function maybe_run_shifted_correction!(;
     alphas_default::Vector{Float64}=Float64[0.5, 0.75, 1.0],
     keep_fracs::Vector{Float64}=Float64[1.0, 0.75, 0.5],
     betas::Vector{Float64}=Float64[0.0],
-    n_uncached_555_pts::Int=63, d_axis_mode::Symbol=:sequential, d_max_threads::Int=8,
+    n_uncached_555_pts::Int=0, has_next_mesh::Bool=false,
+    t_ao_miss_s_per_k::Float64=25.0, t_same_mesh_cand_s::Float64=360.0,
+    d_axis_mode::Symbol=:sequential, d_max_threads::Int=8,
     ao_ref_fn=nothing,
 )
     SC = _get_sc(); SS = _get_ss(); SP = _get_probe()
@@ -93,15 +96,22 @@ function maybe_run_shifted_correction!(;
     D_items = Any[]; d_paths = String[]; d_computed = false
     trs_info = Dict{String,Any}("checked" => false)
     cost_summary = Dict{String,Any}()
-    t_d_total = 0.0; t_d_load = 0.0; t_1k = 32.0
+    t_d_total = 0.0; t_d_load = 0.0; t_ao_est = max(1.0, Float64(t_ao_miss_s_per_k))
+    DGS = _get_dgs()
     reuse_ok = !isnothing(shifted_d_dir) && !isempty(shifted_d_dir) &&
                all(ax -> isfile(joinpath(shifted_d_dir, "D_axis$(ax).h5")), 1:3)
     if reuse_ok
-        cost_est = SS.estimate_d_vs_refine_cost(; t_single_k_s=0.0, n_remaining_d_pts=0,
-                                                d_concurrency=1, d_already_cached=true,
-                                                n_uncached_555_pts=n_uncached_555_pts)
+        cost_est = !isnothing(DGS) ?
+            DGS.estimate_separated_costs(; d_already_cached=true, t_ao_miss_s_per_k=t_ao_est,
+                                         t_same_mesh_cand_s=t_same_mesh_cand_s,
+                                         has_next_mesh=has_next_mesh, n_uncached_next_pts=n_uncached_555_pts) :
+            SS.estimate_d_vs_refine_cost(; t_single_k_s=0.0, n_remaining_d_pts=0, d_concurrency=1,
+                                         d_already_cached=true, n_uncached_555_pts=(has_next_mesh ? n_uncached_555_pts : 0),
+                                         t_ao_solve_per_k_s=t_ao_est)
         cost_summary = Dict{String,Any}("d_already_cached" => true, "corr_cost_s" => cost_est.corr_cost_s,
-                                        "refine_cost_s" => cost_est.refine_cost_s)
+                                        "same_mesh_adj_s" => round(t_same_mesh_cand_s; digits=1),
+                                        "has_next_mesh" => has_next_mesh,
+                                        "refine_cost_s" => isfinite(cost_est.refine_cost_s) ? round(cost_est.refine_cost_s; digits=1) : nothing)
         t_d_load = @elapsed for ax in 1:3
             p = abspath(joinpath(shifted_d_dir, "D_axis$(ax).h5"))
             push!(d_paths, p); push!(D_items, SC.load_d_file(p))
@@ -109,22 +119,34 @@ function maybe_run_shifted_correction!(;
         t_d_total = t_d_load
         @info "ShiftedAutoHook: loaded cached D_axis{1,2,3}.h5 from $(shifted_d_dir) in $(round(t_d_load; digits=2))s"
     else
-        t_trs = @elapsed trs_chk = SC.check_trs_compatibility(m, W, d_solver, bloch_sparse_fn, 1; n_pairs=3)
+        t_trs = @elapsed trs_chk = SC.check_trs_compatibility(m, W, d_solver, bloch_sparse_fn, 1;
+                                                              n_pairs=3, max_threads=d_max_threads)
         use_trs = trs_chk.compatible
         n_tot_pts = use_trs ? div(3 * m.nk, 2) : 3 * m.nk
-        n_rem_pts = max(0, n_tot_pts - length(trs_chk.deltas))
-        t_1k = t_trs / max(1, length(trs_chk.deltas))
-        conc = clamp(d_max_threads, 1, max(1, Threads.nthreads()))
-        cost_est = SS.estimate_d_vs_refine_cost(; t_single_k_s=t_1k, n_remaining_d_pts=n_rem_pts,
-                                                d_concurrency=conc, d_already_cached=false,
-                                                n_uncached_555_pts=n_uncached_555_pts,
-                                                t_ao_solve_per_k_s=t_1k)
+        n_trs_pts = max(1, length(trs_chk.deltas))
+        n_rem_pts = max(0, n_tot_pts - n_trs_pts)
+        d_rate = t_trs / n_trs_pts
+        conc = hasproperty(trs_chk, :concurrent_workers) ? trs_chk.concurrent_workers : clamp(d_max_threads, 1, max(1, Threads.nthreads()))
+        cost_est = !isnothing(DGS) ?
+            DGS.estimate_separated_costs(; d_already_cached=false, trs_batch_wall_s=t_trs,
+                                         n_trs_batch_pts=n_trs_pts, n_remaining_d_pts=n_rem_pts,
+                                         d_parallel_scale=1.0, t_ao_miss_s_per_k=t_ao_est,
+                                         t_same_mesh_cand_s=t_same_mesh_cand_s,
+                                         has_next_mesh=has_next_mesh, n_uncached_next_pts=n_uncached_555_pts) :
+            SS.estimate_d_vs_refine_cost(; t_single_k_s=d_rate, n_remaining_d_pts=n_rem_pts,
+                                         d_concurrency=1, d_already_cached=false,
+                                         n_uncached_555_pts=(has_next_mesh ? n_uncached_555_pts : 0),
+                                         t_ao_solve_per_k_s=t_ao_est, efficiency=1.0)
         cost_summary = Dict{String,Any}(
-            "d_already_cached" => false, "t_single_k_s" => round(t_1k; digits=2),
-            "n_remaining_d_pts" => n_rem_pts, "d_concurrency" => conc,
-            "n_uncached_555_pts" => n_uncached_555_pts,
+            "d_already_cached" => false, "d_concurrent_s_per_pt" => round(d_rate; digits=2),
+            "trs_batch_wall_s" => round(t_trs; digits=2), "trs_batch_pts" => n_trs_pts,
+            "d_concurrency" => conc, "n_remaining_d_pts" => n_rem_pts,
+            "t_ao_miss_s_per_k" => round(t_ao_est; digits=2),
+            "same_mesh_adj_s" => round(t_same_mesh_cand_s; digits=1),
+            "has_next_mesh" => has_next_mesh,
+            "n_uncached_next_pts" => has_next_mesh ? n_uncached_555_pts : 0,
             "corr_cost_s" => round(cost_est.corr_cost_s; digits=1),
-            "refine_cost_s" => round(cost_est.refine_cost_s; digits=1),
+            "refine_cost_s" => isfinite(cost_est.refine_cost_s) ? round(cost_est.refine_cost_s; digits=1) : nothing,
         )
         trs_info = Dict{String,Any}(
             "checked" => true, "compatible" => use_trs, "max_rel_diff" => trs_chk.max_rel_diff,
@@ -160,7 +182,7 @@ function maybe_run_shifted_correction!(;
         alphas=alphas_try, keep_fracs=keep_fracs, betas=betas,
         need_export_hr=export_corrected_hr, cold_load=export_corrected_hr,
         need_build_d=false, build_d_s=0.0, rank_mode=:proj, ao_ref_fn=ao_ref_fn,
-        t_ao_per_k_s=t_1k,
+        t_ao_per_k_s=t_ao_est,
     )
     w = sel_res.winner
     applied = !Bool(w[:is_base])
@@ -230,6 +252,7 @@ function apply_shifted_final_deliverables!(out::AbstractString, sh_res, kpath_me
         sh_res.summary["export_seconds"] = exp_s
     else
         sh_res.summary["exported_hr"] = false; sh_res.summary["export_seconds"] = 0.0
+        report["required_files"] = ["H_k_wann.h5", "shifted_delivery_manifest.json", "wannier90_centres.xyz", "reference.json", "metrics.json"]
     end
     if !isnothing(SDIO)
         sh_res.summary["d_files"] = SDIO.canonicalize_delivery_d_paths(out, get(sh_res.summary, "d_files", String[]))
