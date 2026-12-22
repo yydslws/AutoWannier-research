@@ -28,10 +28,11 @@ function total_delivery_time(
     export_s::Real,
     load_s::Real,
     query_s_per_k::Real,
-    expected_query_k::Real,
+    expected_query_k::Union{Nothing,Real},
 )
+    q = isnothing(expected_query_k) ? 0.0 : Float64(expected_query_k)
     return Float64(build_extra_s) + Float64(export_s) + Float64(load_s) +
-           Float64(query_s_per_k) * Float64(expected_query_k)
+           Float64(query_s_per_k) * q
 end
 
 """Task 68 remaining-cost accounting:
@@ -150,7 +151,7 @@ function select_corrected_candidate(
     base_em::AbstractDict,
     candidates::AbstractVector;
     tol_meV::Float64=10.0,
-    expected_query_k::Float64=1000.0,
+    expected_query_k::Union{Nothing,Real}=nothing,
 )
     b = defect_tuple(base_em)
     base_clean = (b.rms <= tol_meV && b.total == 0)

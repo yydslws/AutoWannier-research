@@ -95,6 +95,7 @@ function bracket_inertia_radius_for_slab(
     rho0::Union{Nothing,Real}=nothing, rho_init::Real=0.35, rho_max::Float64=20.0,
     growth::Union{Nothing,Float64}=nothing, expand_factor::Float64=1.5,
     max_iter::Union{Nothing,Int}=nothing, max_steps::Int=12,
+    tighten_steps::Int=2,
     align_block::Int=8, nb_cap::Union{Nothing,Int}=nothing, n_ao_cap::Union{Nothing,Int}=nothing,
 )
     sigma = Float64(sigma)
@@ -105,12 +106,14 @@ function bracket_inertia_radius_for_slab(
     cnt_lo = Int(inertia_fn(sigma - rho))
     cnt_hi = Int(inertia_fn(sigma + rho))
     r_lo = rho; r_hi = rho
+    rho_prev = 0.0
     n_evals = 2
     it = 0
     lo_ok = (cnt_lo < l_k)
     hi_ok = (cnt_hi >= u_k)
     while !(lo_ok && hi_ok) && it < max_iter && rho < rho_max
         it += 1
+        rho_prev = rho
         rho = min(rho_max, rho * growth)
         if !lo_ok
             cnt_lo = Int(inertia_fn(sigma - rho))
@@ -121,6 +124,21 @@ function bracket_inertia_radius_for_slab(
             cnt_hi = Int(inertia_fn(sigma + rho))
             r_hi = rho; n_evals += 1
             hi_ok = (cnt_hi >= u_k)
+        end
+    end
+    # Task 114.1: Tighten between last non-covering radius and first covering radius
+    if lo_ok && hi_ok && rho_prev > 0.0 && tighten_steps > 0
+        a_r, b_r = rho_prev, rho
+        for _ in 1:tighten_steps
+            mid_r = 0.5 * (a_r + b_r)
+            cl_m = Int(inertia_fn(sigma - mid_r))
+            ch_m = Int(inertia_fn(sigma + mid_r))
+            n_evals += 2
+            if cl_m < l_k && ch_m >= u_k
+                b_r = mid_r; rho = mid_r; cnt_lo = cl_m; cnt_hi = ch_m; r_lo = mid_r; r_hi = mid_r
+            else
+                a_r = mid_r
+            end
         end
     end
     # Task 102.1: Reconcile both endpoints at the EXACT same final radius `rho`!

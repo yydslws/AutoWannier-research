@@ -173,13 +173,14 @@ function evaluate_probe_trigger(base_em_full::AbstractDict, em_H0::AbstractDict,
   _ret(:run_correction, "both_projections_recover", h.rms <= p.rms ? [0.5, 0.75, 1.0] : [1.0, 0.75, 0.5])
 end
 
-"""Task 66 local probe on defect + `n_normal` normal points; evaluates H0, (H0+P)/2, P in memory."""
+"""Local gauge probe on defect+normal points (Task 66/113)."""
 function probe_local_projection(m, W::Array{ComplexF64,3}, d_solver, bloch_sparse_fn, ref::AbstractDict, base_em::AbstractDict;
                                 base_evals=nothing, tol_meV=10.0, n_normal=2, edge=0.015, max_in=0.050, local_half=0.05,
-                                corr_cost_s=NaN, refine_cost_s=NaN)
+                                corr_cost_s=NaN, refine_cost_s=NaN, purpose="path")
   t0 = time(); bf = separate_defect_counts(base_em)
-  if (bf.rms <= tol_meV && bf.total == 0) || (bf.near_clean && bf.deep_tot == 0 && bf.total <= 2 && bf.rms <= tol_meV)
-    dec = evaluate_probe_trigger(base_em, base_em, base_em, base_em; tol_meV, corr_cost_s, refine_cost_s)
+  ae = !(lowercase(String(purpose)) in ("full_window", "strict"))
+  if (bf.rms <= tol_meV && bf.total == 0) || (ae && bf.near_clean && bf.deep_tot == 0 && bf.total <= 2 && bf.rms <= tol_meV)
+    dec = evaluate_probe_trigger(base_em, base_em, base_em, base_em; tol_meV, corr_cost_s, refine_cost_s, purpose)
     return (; dec.viable, dec.action, dec.reason, dec.suggested_alphas, probe_idxs=Int[], em_H0=base_em, em_half=base_em,
               em_P=base_em, cluster_diffs=(; H0=0, half=0, P=0), timing_s=round(time() - t0; digits=3), dec.summary)
   end
@@ -197,7 +198,7 @@ function probe_local_projection(m, W::Array{ComplexF64,3}, d_solver, bloch_spars
     cp += compare_cluster_multiplicities(ao, g.e_P, wlo, whi; edge)
   end
   em0, emh, emp = _score_sub(ref, e0, pi; edge, max_in, local_half), _score_sub(ref, eh, pi; edge, max_in, local_half), _score_sub(ref, ep, pi; edge, max_in, local_half)
-  dec = evaluate_probe_trigger(base_em, em0, emh, emp; tol_meV, cl_H0=c0, cl_half=ch, cl_P=cp, corr_cost_s, refine_cost_s)
+  dec = evaluate_probe_trigger(base_em, em0, emh, emp; tol_meV, cl_H0=c0, cl_half=ch, cl_P=cp, corr_cost_s, refine_cost_s, purpose)
   dt = round(time() - t0; digits=3)
   dec.summary["probe_idxs"] = pi; dec.summary["defect_idxs"] = sel.defect_idxs
   dec.summary["normal_idxs"] = sel.normal_idxs; dec.summary["timing_s"] = dt
@@ -208,7 +209,7 @@ end
 _d1(x, y) = (d = abs(mod(Float64(x) - Float64(y), 1.0)); min(d, 1.0 - d))
 _eqk(k1, k2, t) = all(a -> _d1(k1[a], k2[a]) < t, 1:3) || all(a -> _d1(k1[a], -k2[a]) < t, 1:3)
 
-"""Deterministic ordinary k-points strictly avoiding build mesh `mesh` and `exclude_ks`."""
+"""Deterministic off-grid k-points avoiding `mesh` and `exclude_ks`."""
 function sample_ordinary_kpoints(mesh, n::Int, exclude_ks=Vector{Float64}[]; seed=20261222, min_frac=0.15, min_sep=0.03)
   rng = MersenneTwister(seed); act = [Int(mesh[a]) > 1 for a in 1:3]; pts = Vector{Vector{Float64}}(); tries = 0
   while length(pts) < n && tries < 200_000
@@ -220,7 +221,7 @@ function sample_ordinary_kpoints(mesh, n::Int, exclude_ks=Vector{Float64}[]; see
   pts
 end
 
-"""Task 65/73: filter non-divergent points first (returns 0 when spectra agree), then pick up to `n_pick`."""
+"""Filter non-divergent points first, then pick up to `n_pick`."""
 function select_divergent_from_spectra(ks, ev_a, ev_b, win::Tuple{Real,Real}, ef::Real;
                                        n_pick=4, edge=0.015, max_in=0.050, local_half=0.05,
                                        cluster_gap=0.002, min_sep=0.08, min_diff_meV=3.0, near_ef_diff_meV=10.0)

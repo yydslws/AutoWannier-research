@@ -8,7 +8,8 @@ module IncrementalNBExpand
 
 using LinearAlgebra, JSON
 
-export expand_spectrum_incremental!, adaptive_initial_nb_from_probe
+export expand_spectrum_incremental!, adaptive_initial_nb_from_probe,
+       demand_driven_initial_nb, plan_nb_expansion_from_demand, choose_overlap_backend
 
 function _trs_partner_map(ks::AbstractMatrix{<:Real}, mesh::Vector{Int})
     nk = size(ks, 2)
@@ -22,11 +23,29 @@ function _trs_partner_map(ks::AbstractMatrix{<:Real}, mesh::Vector{Int})
     return partners
 end
 
+function choose_overlap_backend(
+    n_changed_edges::Int, n_total_edges::Int,
+    t_full_ov_s::Float64; t_inc_edge_s::Union{Nothing,Float64}=nothing,
+)
+    n_total_edges <= 0 && return (; backend=:full_vectorized, est_inc_s=0.0, est_full_s=max(0.1, t_full_ov_s), changed_frac=0.0)
+    frac = clamp(Float64(n_changed_edges) / Float64(n_total_edges), 0.0, 1.0)
+    est_full = max(0.1, Float64(t_full_ov_s))
+    # Task 114.4: Compare actual affected-edge recompute cost vs full vectorized overlap cost.
+    # Measured per-edge scalar recompute has ~1.85x overhead vs full batched matrix overlap when 100% change.
+    est_inc = !isnothing(t_inc_edge_s) && isfinite(t_inc_edge_s) ?
+        max(0.1, Float64(t_inc_edge_s) * Float64(n_changed_edges)) :
+        max(0.1, est_full * (1.85 * frac + 0.05))
+    be = (n_changed_edges >= n_total_edges || est_inc >= est_full) ? :full_vectorized : :incremental
+    return (; backend=be, est_inc_s=est_inc, est_full_s=est_full, changed_frac=frac)
+end
+
 function expand_spectrum_incremental!(
     cur_data, cfg::AbstractDict, d, pre, nb_new::Int, mesh_exp::Vector{Int};
     job_mod, kmesh_mod, inc_ov_mod, nw_feas_mod,
     eff_ef::Float64, trs::Bool=true, directory=nothing,
     win=nothing, deg_tol_eV::Float64=1e-4,
+    req_lo::Union{Nothing,Int}=nothing, req_hi::Union{Nothing,Int}=nothing,
+    overlap_backend::Symbol=:auto,
 )
     t0 = time()
     old_mesh = Int.(get(cfg, "kmesh", mesh_exp))
@@ -117,6 +136,19 @@ function expand_spectrum_incremental!(
             end
         end
     end
+    n_unch_k = count(unchanged_mask)
+    cov_req = (isnothing(req_lo) || lo_g <= Int(req_lo)) && (isnothing(req_hi) || hi_g >= Int(req_hi))
+    # Task 114.4: When ALL k-points changed (n_unch_k == 0), vectorized full overlap is faster (22.6s vs 42.2s)
+    use_full_vec = (overlap_backend == :full_vectorized) || (overlap_backend == :auto && n_unch_k == 0)
+    if use_full_vec
+        t_ov = @elapsed K_full = kmesh_mod.get_kpoints(Int64.(mesh_exp), d.B, C_sl, d.S, d.pos; config=cfg, deeph_dir=pre)
+        data_out = merge(data_raw, (; E=E_sl, C=C_sl, K=K_full, overlap_seconds=t_ov))
+        return (; data=data_out, incremental_used=false, overlap_backend_used=:full_vectorized,
+                  covered_requested=cov_req, reason="all_k_changed_vectorized_full_faster",
+                  lo_g, hi_g, width=W_common, solve_s=t_sol, overlap_s=t_ov, total_s=time() - t0,
+                  n_unchanged=0, n_rotated=0, n_recomputed=nk,
+                  n_edges_direct=0, n_edges_rot=0, n_edges_trs=0, rot_s=0.0, edge_s=t_ov)
+    end
     partners = trs ? _trs_partner_map(data_raw.ks, mesh_exp) : Dict{Int,Int}()
     t_ov = @elapsed inc_res = inc_ov_mod.update_midpoint_overlaps_incremental(
         kmesh_mod, job_mod.bloch_sparse, mesh_exp, Matrix{Float64}(d.B), d.S, d.pos,
@@ -126,7 +158,8 @@ function expand_spectrum_incremental!(
     )
     data_out = merge(data_raw, (; E=E_sl, C=C_sl, K=inc_res.K, overlap_seconds=t_ov))
     st = inc_res.stats
-    return (; data=data_out, incremental_used=true, reason="incremental_overlap_updated",
+    return (; data=data_out, incremental_used=true, overlap_backend_used=:incremental,
+              covered_requested=cov_req, reason="incremental_overlap_updated",
               lo_g, hi_g, width=W_common, solve_s=t_sol, overlap_s=t_ov, total_s=time() - t0,
               n_unchanged=st.n_k_unchanged, n_rotated=st.n_k_rotated, n_recomputed=st.n_k_recompute,
               n_edges_direct=st.n_direct_slice, n_edges_rot=st.n_rotated_block,
@@ -157,6 +190,75 @@ function adaptive_initial_nb_from_probe(
     nb = min(n_ao - 2, quantum * cld(max(nb_raw, span_true + 16), quantum))
     nw_target = min(nb - quantum, span_true + div(lo_slab + hi_slab, 2))
     return (; nb, nw_target, span_true, B_frz, C_frz, A_req, D_req, lo_slab, hi_slab, c, nlo, nhi)
+end
+
+"""Task 114.1: Demand-driven initial NB using exact same-radius inertia bracketing around `sigma`
+(fixes asymmetric-DOS under-coverage where equal-count `2*max(c-A,D-c)` misses low/high slab)."""
+function demand_driven_initial_nb(
+    cov_mod, inertia_fn::Function, kpts, win::Tuple{Real,Real}, sigma::Real, n_ao::Int;
+    quantum::Int=8, probe_margin_eV::Float64=0.40, min_side_bands::Int=8, tighten_steps::Int=2,
+)
+    wlo = Float64(win[1]) - 1e-4; whi = Float64(win[2]) + 1e-4
+    sigma_f = Float64(sigma)
+    nlo = Int[Int(inertia_fn(kv, wlo)) for kv in kpts]
+    nhi = Int[Int(inertia_fn(kv, whi)) for kv in kpts]
+    nlo_out = Int[Int(inertia_fn(kv, wlo - probe_margin_eV)) for kv in kpts]
+    nhi_out = Int[Int(inertia_fn(kv, whi + probe_margin_eV)) for kv in kpts]
+    B_frz = minimum(nlo) + 1
+    C_frz = maximum(nhi)
+    span_true = max(1, C_frz - B_frz + 1)
+    lo_slab = maximum(i -> max(0, nlo[i] - nlo_out[i]), eachindex(kpts))
+    hi_slab = maximum(i -> max(0, nhi_out[i] - nhi[i]), eachindex(kpts))
+    req_lo = max(1, B_frz - max(min_side_bands, lo_slab))
+    req_hi = min(n_ao, C_frz + max(min_side_bands, hi_slab))
+    rho_hint = max(abs(wlo - probe_margin_eV - sigma_f), abs(whi + probe_margin_eV - sigma_f), 0.25)
+    nb_cap = max(quantum, n_ao - 2)
+    nb_max = span_true
+    rho_max_used = rho_hint
+    n_evals_tot = 4 * length(kpts)
+    per_k_nb = Int[]
+    all_ok = true
+    for kv in kpts
+        br = cov_mod.bracket_inertia_radius_for_slab(
+            sh -> Int(inertia_fn(kv, sh)), sigma_f, req_lo, req_hi;
+            rho0=rho_hint, tighten_steps=tighten_steps, align_block=quantum, nb_cap=nb_cap,
+        )
+        n_evals_tot += br.n_evals
+        push!(per_k_nb, br.nb_need)
+        nb_max = max(nb_max, br.nb_need)
+        rho_max_used = max(rho_max_used, br.rho)
+        all_ok &= br.ok
+    end
+    nb = min(nb_cap, max(quantum * cld(span_true + 2 * min_side_bands, quantum), nb_max))
+    nw_target = min(nb - quantum, span_true + div(lo_slab + hi_slab, 2))
+    return (; ok=all_ok, nb, nw_target, span_true, B_frz, C_frz, req_lo, req_hi,
+              lo_slab, hi_slab, rho_final=rho_max_used, per_k_nb, n_inertia_evals=n_evals_tot)
+end
+
+"""Task 114.2/114.4: Plan per-k NB expansion from actual missing global bands and compare real
+affected-edge incremental overlap cost against full vectorized overlap cost."""
+function plan_nb_expansion_from_demand(
+    cov_mod, E::AbstractVector{<:AbstractVector{<:Real}}, offs::AbstractVector{<:Integer},
+    req_lo::Union{Int,AbstractVector{<:Integer}}, req_hi::Union{Int,AbstractVector{<:Integer}},
+    sigma::Float64;
+    trs_keys=nothing, inertia_fn_by_k=nothing, nb_cap::Union{Nothing,Int}=nothing,
+    t_ao_per_k_s::Float64=25.0, t_ov_full_s::Float64=60.0, t_opt_s::Float64=180.0,
+    k_workers::Int=1, n_neighbors::Int=6,
+)
+    pl = cov_mod.plan_partial_nb_expansion(E, offs, req_lo, req_hi, sigma;
+        trs_keys=trs_keys, inertia_fn_by_k=inertia_fn_by_k, nb_cap=nb_cap)
+    nk = length(E)
+    n_tot_edges = max(1, nk * max(1, n_neighbors))
+    # Approximate affected directed edges (any edge touching a recomputed k-point)
+    frac_k = nk > 0 ? Float64(pl.n_need) / Float64(nk) : 0.0
+    n_chg_edges = pl.n_need == 0 ? 0 : min(n_tot_edges, round(Int, n_tot_edges * min(1.0, 2.0 * frac_k - frac_k^2)))
+    ov_ch = choose_overlap_backend(n_chg_edges, n_tot_edges, t_ov_full_s)
+    ov_cost_s = pl.n_need == 0 ? 0.0 : (ov_ch.backend == :incremental ? ov_ch.est_inc_s : ov_ch.est_full_s)
+    solve_cost_s = (Float64(pl.n_irr_need) * max(0.0, t_ao_per_k_s)) / Float64(max(1, k_workers))
+    total_cost_s = solve_cost_s + ov_cost_s + max(0.0, t_opt_s)
+    return (; plan=pl, n_irr_need=pl.n_irr_need, n_need=pl.n_need, nb_new=pl.max_needed_nb,
+              already_covered=(pl.n_need == 0), overlap_backend=ov_ch.backend,
+              ov_cost_s, solve_cost_s, total_cost_s, n_chg_edges, n_tot_edges)
 end
 
 end # module IncrementalNBExpand

@@ -180,13 +180,23 @@ function propose_active_subspace_candidates(
     r_range, offs::AbstractVector{<:Integer}, win::Tuple{Real,Real};
     spinful::Bool=false, step::Int=4, max_cands::Int=4,
     include_alt_bounds::Bool=true,
+    time_budget_s::Union{Nothing,Float64}=nothing, est_cand_s::Float64=120.0,
+    divergent_ks::Union{Nothing,AbstractVector{<:Integer}}=nothing,
 )
+    if !isnothing(time_budget_s) && isfinite(time_budget_s) && est_cand_s > 0.0
+        max_cands = clamp(floor(Int, time_budget_s / max(30.0, est_cand_s)), 2, max(max_cands, 6))
+    end
     svds = compute_neighbor_target_svds(data, frz; keep_vectors=true)
     sc = score_split_and_joint_candidates(svds, r_range, offs, frz;
                                           step=step, spinful=spinful,
                                           include_alt_bounds=include_alt_bounds)
     nk = svds.nk
-    sample_ks = unique(round.(Int, range(1, nk; length=min(nk, 8))))
+    # Task 115: prioritize multiplicity-extreme / user-divergent k-points alongside uniform spread
+    frz_lens = Int[length(f) for f in frz]
+    ext_ks = Int[argmin(frz_lens), argmax(frz_lens)]
+    div_in = isnothing(divergent_ks) ? Int[] : filter(k -> 1 <= k <= nk, Int.(divergent_ks))
+    unif_ks = unique(round.(Int, range(1, nk; length=min(nk, 8))))
+    sample_ks = unique(vcat(div_in, ext_ks, unif_ks))[1:min(nk, max(8, length(div_in) + 4))]
 
     # Screen Pareto + knee rows on Split and Joint frontiers via small-matrix Ritz
     function _pick_frontier_anchors(rows)
@@ -268,16 +278,17 @@ function propose_active_subspace_candidates(
     if !isempty(work_pool)
         by_ord = sort(work_pool; by=c -> (c.cross_coupling >= 0.05 ? 1 : 0, round(c.max_res; digits=5), round(c.cross_coupling; digits=4), c.nw))
         _add!(first(by_ord))
-        # Ensure best Ritz-clean opponent from the OTHER mode competes if cost/residual is competitive!
+        # Task 115: Keep best Ritz-clean opponent from OTHER mode AND best same-NW alt boundary
+        # (do not discard Joint on arbitrary 0.05/1.25x cutoffs; allow NW±1..2 cluster boundaries!)
         other_mode = first(by_ord).mode == :split ? :joint : :split
-        opp = filter(c -> c.mode == other_mode && c.ritz_spurious == 0 && c.cross_coupling < 0.05, work_pool)
+        opp = filter(c -> c.mode == other_mode && c.ritz_spurious == 0, work_pool)
         if !isempty(opp) && length(selected) < max_cands
-            best_opp = first(sort(opp; by=c -> (round(c.max_res; digits=5), c.nw)))
-            best_opp.max_res <= max(1.25 * first(by_ord).max_res, first(by_ord).max_res + 0.01) && _add!(best_opp)
+            best_opp = first(sort(opp; by=c -> (round(c.cross_coupling; digits=4), round(c.max_res; digits=5), c.nw)))
+            _add!(best_opp)
         end
         for c in by_ord[2:end]
             length(selected) >= max_cands && break
-            if all(s -> (s.mode != c.mode) || (abs(s.nw - c.nw) >= 4) || (s.nw == c.nw && abs(s.start_l - c.start_l) >= 2), selected)
+            if all(s -> (s.mode != c.mode) || (abs(s.nw - c.nw) >= 1) || (s.nw == c.nw && s.start_l != c.start_l), selected)
                 _add!(c)
             end
         end

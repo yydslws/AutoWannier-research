@@ -16,7 +16,7 @@ Tasks 100 & 106 companion bridge for `workflow/fewband.jl`:
 """
 module AdaptiveLoopBridge
 
-export build_loop_proposals_and_decide, estimate_real_loop_timings
+export build_loop_proposals_and_decide, estimate_real_loop_timings, exact_shifted_rep_count, proposal_trial_signature
 
 function estimate_real_loop_timings(;
     diag_res, cand_data, n_ref_pts::Int, reference_seconds::Float64,
@@ -31,9 +31,35 @@ function estimate_real_loop_timings(;
     return (; t_ao, t_opt, t_ov)
 end
 
+"""Task 117.1: Exact shifted half-grid independent representative count for 3 axes (e.g. 5^3 -> 189 under TRS, NOT div(375,2)=187)."""
+function exact_shifted_rep_count(mesh_L::AbstractVector{<:Integer}; trs_half::Bool=true)
+    L1, L2, L3 = Int(mesh_L[1]), Int(mesh_L[2]), Int(mesh_L[3])
+    nk = L1 * L2 * L3
+    !trs_half && return 3 * nk
+    tot = 0
+    for ax in 1:3
+        # Shifted grid along axis `ax` has coordinates (i + 0.5)/L_ax, so k + (-k) = 0 mod 1 holds iff
+        # 2*i + 1 == 0 mod L_ax (possible ONLY when L_ax is odd, giving 1 self-paired coordinate along ax)
+        # and on the other two axes 2*j == 0 mod L_b (1 if odd, 2 if even).
+        n_self = 1
+        for b in 1:3
+            Lb = (L1, L2, L3)[b]
+            n_self *= (b == ax ? (isodd(Lb) ? 1 : 0) : (isodd(Lb) ? 1 : 2))
+        end
+        tot += n_self + div(nk - n_self, 2)
+    end
+    return tot
+end
+
+function proposal_trial_signature(base_id::AbstractString, action::AbstractString, param_tag::AbstractString,
+                                  purpose::AbstractString, ref_sig::AbstractString="default")
+    return "$(base_id)::$(action)::$(param_tag)::$(lowercase(String(purpose)))::$(ref_sig)"
+end
+
 function build_loop_proposals_and_decide(
     AS, diag_res, act_router::AbstractString, fam_router::AbstractString;
     tol_meV::Float64=10.0, purpose::AbstractString="full_window",
+    ref_sig::AbstractString="default", Q_query::Union{Nothing,Float64}=nothing,
     diag_idx::Int=1, diag_mesh::Vector{Int}=Int[4,4,4],
     spec_nb::Int=0, cur_nw::Int=0, cur_mode::AbstractString="split_joint_manifold",
     cur_bmin::Int=0, base_id::AbstractString="",
@@ -42,8 +68,11 @@ function build_loop_proposals_and_decide(
     n_reusable_d_reps::Int=0, d_batch_wall_s::Float64=0.0, d_batch_pts::Int=0,
     d_concurrency::Int=12,
     nm_cur=nothing, n_unc_ref::Int=0, k_workers::Int=1,
-    can_expand_nb::Bool=false, nb_next::Union{Nothing,Int}=nothing, n_unc_nb::Int=0,
+    can_expand_nb::Bool=false, nb_next::Union{Nothing,Int}=nothing,
+    n_unc_nb::Union{Nothing,Int}=nothing, t_ov_nb::Union{Nothing,Float64}=nothing,
+    req_lo_nb::Union{Nothing,Int}=nothing, req_hi_nb::Union{Nothing,Int}=nothing,
     can_switch_mode::Bool=false, alt_mode::AbstractString="joint_manifold",
+    alt_bmin::Union{Nothing,Int}=nothing,
     p_dirty::Union{Nothing,Bool}=nothing,
     t_ao::Float64=25.0, t_ov::Float64=60.0, t_opt::Float64=180.0,
     exhausted_actions::AbstractSet{String}=Set{String}(),
@@ -58,8 +87,9 @@ function build_loop_proposals_and_decide(
     end
     bid = isempty(base_id) ? String(get(diag_res, "candidate_id", "idx_$(diag_idx)")) : String(base_id)
     props = NamedTuple[]
-    function _trial_of(act_name::String)
-        mt = get(measured_trials, act_name, nothing)
+    function _trial_of(act_name::String, ptag::String="")
+        sig = isempty(ptag) ? "" : proposal_trial_signature(bid, act_name, ptag, purpose, ref_sig)
+        mt = (!isempty(sig) && haskey(measured_trials, sig)) ? measured_trials[sig] : get(measured_trials, act_name, nothing)
         isnothing(mt) && return (nothing, false)
         tv = mt isa Tuple ? mt : (mt isa AbstractDict ? AS.defect_vector(mt; tol_meV=tol_meV, purpose=purpose).v : nothing)
         return (tv, !isnothing(tv))
@@ -74,13 +104,13 @@ function build_loop_proposals_and_decide(
     if can_shifted && !("shifted_correction" in exhausted_actions) && !(sh_key in exhausted_keys)
         # Only assume half-mesh TRS when verified compatible (real H/S is a possibility, not a guarantee)
         use_half = (trs_verified === true) || (isnothing(trs_verified) && nw_trs)
-        n_tot_d = use_half ? div(3 * nk_cur, 2) : 3 * nk_cur
+        n_tot_d = length(diag_mesh) == 3 ? exact_shifted_rep_count(diag_mesh; trs_half=use_half) : (use_half ? cld(3 * nk_cur, 2) : 3 * nk_cur)
         n_miss_d = max(0, n_tot_d - max(0, n_reusable_d_reps))
         c_sh = AS.estimate_shifted_correction_cost_s(;
             d_cached=d_cached, n_missing_d_pts=n_miss_d,
             t_batch_wall_s=d_batch_wall_s, n_batch_pts=d_batch_pts,
             t_ao_per_k_s=t_ao, d_concurrency=d_concurrency, n_probe_pts=(isnothing(p_dirty) ? 3 : 0))
-        tv, is_f = _trial_of("shifted_correction")
+        tv, is_f = _trial_of("shifted_correction", "mesh$(join(diag_mesh,"x"))_nw$(cur_nw)")
         push!(props, (; action="shifted_correction", family="shifted_correction",
             trial_v=tv, is_full_model_trial=is_f, est_cost_s=c_sh, diag_priority=prio_int,
             params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
@@ -104,26 +134,42 @@ function build_loop_proposals_and_decide(
         end
     end
 
-    # 3. Direct same-mesh NB expansion (competes side-by-side instead of hidden behind router!)
+    # 3. Direct same-mesh NB expansion using exact demand-driven gap (Task 114.2: 0 stays 0!)
     nb_key = "mesh_$(join(diag_mesh, "x"))_nb_$(something(nb_next, 0))::expand_num_band"
     if can_expand_nb && !isnothing(nb_next) && nb_next > spec_nb &&
        !("expand_num_band" in exhausted_actions) && !(nb_key in exhausted_keys)
-        n_miss_nb = n_unc_nb > 0 ? n_unc_nb : div(nk_cur, 2)
+        nb_gap_known = !isnothing(n_unc_nb)
+        n_miss_nb = nb_gap_known ? max(0, Int(n_unc_nb)) : cld(nk_cur, 2)
+        ov_nb_s = !isnothing(t_ov_nb) ? max(0.0, Float64(t_ov_nb)) : (n_miss_nb == 0 ? 0.0 : t_ov)
         c_nb = AS.estimate_mesh_refine_cost_s(;
             n_uncached_irr_pts=n_miss_nb, t_ao_per_k_s=t_ao,
-            t_overlap_est_s=0.15 * t_ov, t_opt_est_s=t_opt, k_workers=max(1, k_workers))
-        tv, is_f = _trial_of("expand_num_band")
+            t_overlap_est_s=ov_nb_s, t_opt_est_s=t_opt, k_workers=max(1, k_workers))
+        tv, is_f = _trial_of("expand_num_band", "nb$(Int(nb_next))")
         push!(props, (; action="expand_num_band", family="expand_num_band",
             trial_v=tv, is_full_model_trial=is_f, est_cost_s=c_nb, diag_priority=prio_sub,
             params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
-                "nb_new"=>Int(nb_next), "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode),
-                "nw"=>cur_nw, "missing_compute"=>n_miss_nb, "exhaust_key"=>nb_key)))
+                "nb_new"=>Int(nb_next), "req_lo"=>req_lo_nb, "req_hi"=>req_hi_nb,
+                "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw,
+                "missing_compute"=>n_miss_nb, "gap_known"=>nb_gap_known, "exhaust_key"=>nb_key)))
     end
 
-    # 4. Independent mode switch (Split <-> Joint) on same mesh & spectrum
+    # 4a. Same-NW alternative Split boundary (Task 113.5 / 115: low-cost degree of freedom!)
+    if !isnothing(alt_bmin) && Int(alt_bmin) > 0 && Int(alt_bmin) != cur_bmin
+        sb_key = "$(bid)::shift_bound::b$(Int(alt_bmin))"
+        if !(sb_key in exhausted_keys)
+            tv, is_f = _trial_of("shift_bound", "nw$(cur_nw)_b$(Int(alt_bmin))")
+            push!(props, (; action="shift_bound", family="shift_bound",
+                trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_sub,
+                params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
+                    "mesh"=>copy(diag_mesh), "mode"=>"split_joint_manifold", "nw"=>cur_nw,
+                    "bmin"=>Int(alt_bmin), "missing_compute"=>0, "exhaust_key"=>sb_key)))
+        end
+    end
+
+    # 4b. Independent mode switch (Split <-> Joint) on same mesh & spectrum
     sw_key = "$(bid)::switch_mode::$(alt_mode)"
     if can_switch_mode && !("switch_mode" in exhausted_actions) && !(sw_key in exhausted_keys)
-        tv, is_f = _trial_of("switch_mode")
+        tv, is_f = _trial_of("switch_mode", "nw$(cur_nw)_$(alt_mode)")
         push!(props, (; action="switch_mode", family="switch_mode",
             trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_sub,
             params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,

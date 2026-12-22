@@ -15,7 +15,7 @@ on clean pass for short-path purposes, tries midpoint `alpha=0.60` ONLY on compl
 between `0.50` and `0.75`, and uses cost-aware 2-stage divergence tie-breaking."""
 function run_shifted_auto_select(
     m, D_items::AbstractVector, ref::AbstractDict;
-    tol_meV::Float64=10.0, expected_query_k::Float64=1000.0,
+    tol_meV::Float64=10.0, expected_query_k::Union{Nothing,Real}=nothing,
     purpose::AbstractString="path",
     alphas::AbstractVector{<:Real}=Float64[0.5, 0.75, 1.0],
     keep_fracs::AbstractVector{<:Real}=Float64[1.0, 0.75, 0.5],
@@ -34,7 +34,7 @@ function run_shifted_auto_select(
 
     alphas_ord = _ordered_unique_floats(alphas)
     kfs_desc = sort!(_ordered_unique_floats(keep_fracs); rev=true)
-    is_short_path = (lowercase(String(purpose)) in ("path", "fermi", "dos") && expected_query_k <= 2000.0)
+    is_short_path = (lowercase(String(purpose)) in ("path", "fermi", "dos") && (isnothing(expected_query_k) || Float64(expected_query_k) <= 2000.0))
 
     base_hr = SC.rebuild_base_hr(m; verify_path=nothing)
     P_avg = rank_mode == :proj ? SC.compute_window_projector(m.Hb, win) : nothing

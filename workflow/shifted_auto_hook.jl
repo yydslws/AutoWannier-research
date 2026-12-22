@@ -37,7 +37,7 @@ function maybe_run_shifted_correction!(;
     cand_mesh::AbstractVector{<:Integer}, d_solver, bloch_sparse_fn,
     Rs::AbstractVector{NTuple{3,Int}}, degs::AbstractVector{<:Real},
     ref::AbstractDict, work_dir::AbstractString, cand_dir::AbstractString="",
-    tol_meV::Float64=10.0, expected_query_k::Float64=1000.0,
+    tol_meV::Float64=10.0, expected_query_k::Union{Nothing,Real}=nothing,
     purpose::AbstractString="path",
     export_corrected_hr::Bool=false, shifted_d_dir::Union{Nothing,AbstractString}=nothing,
     alphas_default::Vector{Float64}=Float64[0.5, 0.75, 1.0],
@@ -286,11 +286,14 @@ function maybe_run_shifted_correction!(;
     ),
     )
     @info "ShiftedAutoHook: winner=$(w[:id]) status=$(sel_res.sel.status) rms=$(round(w[:edge_match]["rms_meV"]; digits=2)) meV sp/ms=$(w[:edge_match]["true_spurious"])/$(w[:edge_match]["true_missing"]) near=$(w[:edge_match]["near_ef_spurious"])/$(w[:edge_match]["near_ef_missing"]) total=$(round(t_tot; digits=1))s"
+    p_em_f = !isnothing(probe_P_em) ? probe_P_em : (!isnothing(probe_res) && hasproperty(probe_res, :em_P) ? probe_res.em_P : nothing)
+    p_dirty_f = isnothing(p_em_f) ? nothing : (Int(get(p_em_f, "true_spurious", 0)) + Int(get(p_em_f, "true_missing", 0)) > 0)
     return (; triggered=true, applied, passed, deliver_residual, reason=sel_res.sel.status,
           d_computed, elapsed_s=t_tot, m, D_items, d_paths,
           winner_op=sel_res.winner_op, winner_alphas=sel_res.winner_alphas,
           winner_beta=sel_res.winner_beta, winner_keep_frac=Float64(w[:keep_frac]),
-          winner_em=w[:edge_match], status=sel_res.sel.status, summary)
+          winner_em=w[:edge_match], winner_query_s_per_k=Float64(get(w, :query_s_per_k, NaN)),
+          p_dirty=p_dirty_f, status=sel_res.sel.status, summary)
 end
 
 """Deliver self-contained factored `H_k_wann.h5` (Task 76), bands, unified delivery manifest (Task 75),

@@ -242,12 +242,9 @@ function choose_metal(
 )
     ok = [r for r in results if !isnothing(_e(r))]
     isempty(ok) && return nothing
-    if !isnothing(preferred_winner) && any(r -> r === preferred_winner, ok)
-        return preferred_winner
-    end
     nw(r) = Int(get(r, "num_wann", 0))
     p_low = lowercase(String(purpose))
-    function _cost_key(r)
+    function _cost_val(r)
         rem_b = Float64(get(r, "rem_build_s", NaN))
         q_spk = Float64(get(r, "query_s_per_k_eff", get(r, "query_s_per_k", NaN)))
         if isfinite(rem_b)
@@ -256,23 +253,40 @@ function choose_metal(
         end
         return (1, Float64(nw(r)), _e(r)["rms_meV"], nw(r))
     end
+    function _pick_qualified(pool)
+        # Task 117: preferred_winner only takes precedence when it is in the same-purpose qualified
+        # pool AND no competing qualified model has a strictly lower comparable total cost.
+        best_c = argmin(_cost_val, pool)
+        if !isnothing(preferred_winner) && any(r -> r === preferred_winner, pool)
+            kp = _cost_val(preferred_winner); kb = _cost_val(best_c)
+            if kp[1] == kb[1] && kp[2] <= kb[2] + 1e-6
+                return preferred_winner
+            elseif kp[1] == 1 && kb[1] == 1
+                return preferred_winner
+            end
+        end
+        return best_c
+    end
     clean = [r for r in ok if metal_passed(r, tol)]
-    if isempty(clean) && !(p_low in ("full_window", "strict"))
-        # Path purpose: accept edge-only <= 2 residual within tol if no 0/0 model exists
+    if !(p_low in ("full_window", "strict"))
         path_ok = [r for r in ok if (_e(r)["rms_meV"] <= tol &&
             (_e(r)["near_ef_missing"] + _e(r)["near_ef_spurious"]) == 0 &&
-            (get(_e(r), "deep_missing", 0) + get(_e(r), "deep_spurious", 0)) == 0 &&
+            (get(_e(r), "deep_only_missing", get(_e(r), "deep_missing", 0)) +
+             get(_e(r), "deep_only_spurious", get(_e(r), "deep_spurious", 0))) == 0 &&
             (_e(r)["true_missing"] + _e(r)["true_spurious"]) <= 2)]
-        isempty(path_ok) || return argmin(_cost_key, path_ok)
+        isempty(path_ok) || return _pick_qualified(path_ok)
     end
-    isempty(clean) || return argmin(_cost_key, clean)
+    isempty(clean) || return _pick_qualified(clean)
+    if !isnothing(preferred_winner) && any(r -> r === preferred_winner, ok)
+        return preferred_winner
+    end
     dkey(r) = (_e(r)["near_ef_missing"] + _e(r)["near_ef_spurious"],
                get(_e(r), "deep_only_missing", get(_e(r), "deep_missing", 0)) + get(_e(r), "deep_only_spurious", get(_e(r), "deep_spurious", 0)),
                _e(r)["true_missing"] + _e(r)["true_spurious"])
     best = minimum(dkey, ok)
     tied = [r for r in ok if dkey(r) == best]
     within = [r for r in tied if _e(r)["rms_meV"] <= tol]
-    return isempty(within) ? argmin(r -> _e(r)["rms_meV"], tied) : argmin(_cost_key, within)
+    return isempty(within) ? argmin(r -> _e(r)["rms_meV"], tied) : argmin(_cost_val, within)
 end
 
 end # module EdgeMatch

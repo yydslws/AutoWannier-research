@@ -46,7 +46,7 @@ function select_base_before_d!(;
   d_solver, bloch_sparse_fn, solve_ao_vecs_fn, load_u_fn,
   ref::AbstractDict, Rs::AbstractVector{NTuple{3,Int}}, degs::AbstractVector{<:Real},
   win::Tuple{Float64,Float64}, ef::Float64, tol_meV::Float64=10.0,
-  nw_range=nothing, construct_trim_fn=nothing, wout_thr::Float64=0.25,
+  nw_range=nothing, nw_range_fn::Union{Nothing,Function}=nothing, construct_trim_fn=nothing, wout_thr::Float64=0.25,
   spinful::Bool=false, Q_query::Union{Nothing,Float64}=nothing,
   d_max_threads::Int=min(12, max(1, Threads.nthreads())),
 )
@@ -182,15 +182,16 @@ function select_base_before_d!(;
        w0.lower_spurious == 0 && w0.min_sigma_inwin >= 0.85
   has_lo = (w0.lower_spurious > 0 || (w0.max_wout_lower >= wout_thr && w0.max_wout_lower > w0.max_wout_upper)) &&
        w0.upper_spurious == 0 && w0.min_sigma_inwin >= 0.85
-  if (has_up || has_lo) && !isnothing(construct_trim_fn) && !isnothing(nw_range) && nw_range.ok
+  nw_rng_w = !isnothing(nw_range_fn) ? nw_range_fn(w0.idx) : nw_range
+  if (has_up || has_lo) && !isnothing(construct_trim_fn) && !isnothing(nw_rng_w) && nw_rng_w.ok
     sp_w = get(results[w0.idx], "split_plan", get(cand_cfgs[w0.idx], "subspace_opt_split_plan", nothing))
-    bmin_cur = isnothing(sp_w) ? nw_range.A : Int(get(sp_w, "B_min", nw_range.A))
+    bmin_cur = isnothing(sp_w) ? nw_rng_w.A : Int(get(sp_w, "B_min", nw_rng_w.A))
     tested_nb = Set{Tuple{Int,Int}}()
     for i in same_idxs
       spi = get(results[i], "split_plan", get(cand_cfgs[i], "subspace_opt_split_plan", nothing))
-      push!(tested_nb, (Int(results[i]["num_wann"]), isnothing(spi) ? nw_range.A : Int(get(spi, "B_min", nw_range.A))))
+      push!(tested_nb, (Int(results[i]["num_wann"]), isnothing(spi) ? nw_rng_w.A : Int(get(spi, "B_min", nw_rng_w.A))))
     end
-    _cr = _propose_cluster_refinements(NWSVD, cand_datas[w0.idx].E, w0.nw, bmin_cur, nw_range, ef;
+    _cr = _propose_cluster_refinements(NWSVD, cand_datas[w0.idx].E, w0.nw, bmin_cur, nw_rng_w, ef;
                                        has_up=has_up, has_lo=has_lo, tested_nb=tested_nb)
     step_cl = _cr.step_cl; props = _cr.props
     # Allow up to 2 distinct cluster-aware proposals if first does not clear P intruders
@@ -291,11 +292,27 @@ function select_base_before_d!(;
   win_trs_meta = isnothing(win_trs) ? nothing : (; trs_check_s=Float64(get(win_trs, :trs_check_s, 0.0)),
         diag_s=Float64(get(win_trs, :diag_s, 0.0)), align_s=Float64(get(win_trs, :align_s, 0.0)),
         n_trs_pts=Int(get(win_trs, :n_trs_pts, 6)), concurrent_workers=Int(get(win_trs, :concurrent_workers, d_max_threads)))
+  win_dir_err = nothing
+  AAF = _pmod(:AdaptiveAlphaFit); DP = _pmod(:DiscriminativeProbe)
+  if !isnothing(AAF) && !isnothing(DP) && haskey(models, wf.idx) && !isempty(get(p_mats_by_idx, wf.idx, Any[]))
+    win_dir_err = try
+      DP.compute_directional_error_from_probes(SC, AAF, models[wf.idx][1], p_mats_by_idx[wf.idx], ks_probe, p_clean_by_idx[wf.idx], win)
+    catch; nothing end
+    if !isnothing(win_dir_err)
+      summary["directional_mesh_error"] = Dict{String,Any}(
+        "axis_single_max_meV" => round.(win_dir_err.axis_single_max_meV; digits=3),
+        "axis_max_meV" => round.(win_dir_err.axis_max_meV; digits=3),
+        "mixed_excess_max_meV" => round(win_dir_err.mixed_excess_max_meV; digits=3),
+        "mixed_dominates" => win_dir_err.mixed_dominates,
+        "subspace_adjust_first" => win_dir_err.subspace_adjust_first,
+      )
+    end
+  end
   return (; winner_idx=wf.idx, switched, triggered_trim, trim_nw,
         probe_ks=ks_probe, probe_ao_eigs=[pc.e_ao for pc in probe_cache],
         winner_P_mats=get(p_mats_by_idx, wf.idx, Matrix{ComplexF64}[]),
         winner_P_clean_flags=get(p_clean_by_idx, wf.idx, Bool[]),
-        winner_P_em=wf.proj_em,
+        winner_P_em=wf.proj_em, winner_dir_err=win_dir_err,
         winner_U_aligned=(!isnothing(win_trs) && win_trs.aligned) ? win_trs.U_out : nothing,
         winner_trs_chk=isnothing(win_trs) ? nothing : win_trs.trs_chk,
         winner_trs_meta=win_trs_meta, elapsed_s=t_tot, summary)
