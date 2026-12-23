@@ -171,7 +171,8 @@ function build_loop_proposals_and_decide(
     n_unc_nb::Union{Nothing,Int}=nothing, t_ov_nb::Union{Nothing,Float64}=nothing,
     req_lo_nb::Union{Nothing,Int}=nothing, req_hi_nb::Union{Nothing,Int}=nothing,
     can_switch_mode::Bool=false, alt_mode::AbstractString="joint_manifold",
-    alt_bmin::Union{Nothing,Int}=nothing, esc_target_nw::Union{Nothing,Int}=nothing,
+    alt_bmin::Union{Nothing,Int}=nothing, esc_target_nw::Union{Nothing,Int}=nothing, desc_target_nw::Union{Nothing,Int}=nothing,
+    dir_expand_r::Union{Nothing,Int}=nothing, prune_target_nw::Union{Nothing,Int}=nothing,
     p_dirty::Union{Nothing,Bool}=nothing,
     t_ao::Float64=25.0, t_ov::Float64=60.0, t_opt::Float64=180.0,
     exhausted_actions::AbstractSet{String}=Set{String}(),
@@ -276,17 +277,43 @@ function build_loop_proposals_and_decide(
                 "missing_compute"=>0, "exhaust_key"=>sw_key)))
     end
 
-    # 5. Same-mesh NW/opt router suggestion (advisory peer, no longer exclusive gatekeeper)
+    # 5. Same-mesh NW/opt router suggestion (Task 136: unified target_nw per action!)
     if act_router in ("escalate_nw", "expand_nw_and_outer_nb", "descend_nw", "polish_optimizer_budget") &&
        !(String(fam_router) in exhausted_actions)
-        rt_key = "$(bid)::$(act_router)"
+        tgt_nw_rt = act_router == "descend_nw" ? desc_target_nw : esc_target_nw
+        rt_key = "$(bid)::$(act_router)" * (isnothing(tgt_nw_rt) ? "" : "::nw$(tgt_nw_rt)")
         if !(rt_key in exhausted_keys)
-            tv, is_f = _trial_of(String(act_router), trial_params_tag(String(act_router); nw=esc_target_nw))
+            tv, is_f = _trial_of(String(act_router), trial_params_tag(String(act_router); nw=tgt_nw_rt, nb=(act_router == "expand_nw_and_outer_nb" ? nb_next : nothing)))
             push!(props, (; action=String(act_router), family=String(fam_router),
                 trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_sub,
                 params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
-                    "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw, "bmin"=>cur_bmin,
-                    "missing_compute"=>0, "exhaust_key"=>rt_key)))
+                    "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw, "target_nw"=>tgt_nw_rt,
+                    "bmin"=>cur_bmin, "init"=>"standard", "missing_compute"=>0, "exhaust_key"=>rt_key)))
+        end
+    end
+
+    # 6. Task 133/134/136 peer candidates: directional uniform-NW expansion & neighbor-overlap pruning
+    if !isnothing(dir_expand_r) && dir_expand_r > 0 && p_dirty === true
+        de_nw = cur_nw + dir_expand_r
+        de_key = "$(bid)::dir_expand_nw::nw$(de_nw)"
+        if !(de_key in exhausted_keys)
+            tv, is_f = _trial_of("dir_expand_nw", "nw$(de_nw)_dir")
+            push!(props, (; action="dir_expand_nw", family="escalate_nw",
+                trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_sub,
+                params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
+                    "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw, "target_nw"=>de_nw,
+                    "expand_r"=>dir_expand_r, "init"=>"dir_expand", "missing_compute"=>0, "exhaust_key"=>de_key)))
+        end
+    end
+    if !isnothing(prune_target_nw) && 0 < prune_target_nw < cur_nw
+        pr_key = "$(bid)::neighbor_prune_nw::nw$(prune_target_nw)"
+        if !(pr_key in exhausted_keys)
+            tv, is_f = _trial_of("neighbor_prune_nw", "nw$(prune_target_nw)_nprune")
+            push!(props, (; action="neighbor_prune_nw", family="descend_nw",
+                trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_sub,
+                params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
+                    "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw, "target_nw"=>prune_target_nw,
+                    "init"=>"neighbor_prune", "missing_compute"=>0, "exhaust_key"=>pr_key)))
         end
     end
 

@@ -18,7 +18,11 @@ export s_orthonormalize, cluster_coverage_gram, local_recoverable_directions,
        same_nw_replace_directions, transfer_missing_directions_to_mesh,
        lower_bound_nw, prune_least_contributing_directions,
        ao_band_velocity, fermi_crossings_1d, cluster_operator_invariants,
-       inertia_screening_breakeven_p
+       inertia_screening_breakeven_p,
+       energy_residual_decomposition, spurious_coupling_directions,
+       propose_global_ranks, expand_subspace_uniform_nw,
+       select_free_directions_by_neighbor, signed_crossing_lower_bound,
+       fermi_crossings_1d_tracked
 
 """S-orthonormalize columns of `X` under Hermitian positive-definite overlap `S`, dropping
 directions whose S-norm^2 falls below `tol`."""
@@ -57,11 +61,12 @@ function cluster_coverage_gram(S, C::AbstractMatrix{<:Number}, B::AbstractMatrix
     sig = sqrt.(max.(0.0, 1.0 .- ev))
     weak_idxs = findall(x -> x >= weak_thr, ev)
     # Strict numerical missing rank (e.g. near-1 uncovered weight or above rank_tol when clearly missing)
+    zero_sv_count = count(x -> x <= rank_tol, sig)
     miss_rk = count(x -> x >= max(weak_thr, rank_tol), ev)
     U_weak = isempty(weak_idxs) ? Matrix{ComplexF64}(undef, m, 0) : vecs[:, weak_idxs]
     return (; M, G=Matrix{ComplexF64}(Gm), uncovered_evals=ev, sigma_vals=sig,
               min_sigma=minimum(sig), weak_vecs=U_weak, weak_idxs,
-              missing_rank=miss_rk, max_uncovered=first(ev))
+              zero_sv_count, missing_rank=miss_rk, max_uncovered=first(ev))
 end
 
 """Task 125 Step 1-2: Local single-point recoverability analysis for target cluster `C` (n_ao x m),
@@ -273,5 +278,8 @@ function inertia_screening_breakeven_p(t_inertia_pair_s::Real, t_ao_solve_s::Rea
     t_ao <= 0.0 && return 0.0
     return clamp(1.0 - Float64(t_inertia_pair_s) / t_ao, 0.0, 1.0)
 end
+
+
+include("subspace_ops.jl")
 
 end # module SubspaceRecovery

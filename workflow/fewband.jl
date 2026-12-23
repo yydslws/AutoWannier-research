@@ -51,6 +51,7 @@ include(joinpath(@__DIR__, "pdwf_shells.jl"))
 include(joinpath(@__DIR__, "lcao_projectability.jl"))
 include(joinpath(@__DIR__, "unsupervised_gate.jl"))
 include(joinpath(@__DIR__, "pdwf_auto_loop.jl"))
+include(joinpath(@__DIR__, "subspace_recovery.jl"))
 using .LCAOProjectability
 using .UnsupervisedGate
 using .PDWFAutoLoop
@@ -5999,9 +6000,12 @@ function build(pre_in, out, cli, report, state)
                         (!isnothing(rng_cur) && hasproperty(rng_cur, :offsets) ? rng_cur.offsets : nothing),
                         _cur_nw_l, _cur_bmin_l, rng_cur, _bid_l, exhausted_keys; spinful=is_soc_trs) : nothing
                 _esc_tnw = (!isempty(esc_probe.candidates) ? Int(first(esc_probe.candidates)) : nothing)
+                _desc_tnw = (isnothing(diag_res) || isnothing(rng_cur) || !rng_cur.ok) ? nothing :
+                    MetalSearch.descend_nw(Int(diag_res["num_wann"]), Int(rng_cur.nw_lo); frac=0.05)
                 _as_dec, _as_diag = AdaptiveLoopBridge.build_loop_proposals_and_decide(
                     AdaptiveSelector, diag_res, act_r, fam_r; tol_meV=tol_loop, purpose=purpose_loop,
                     ref_sig=_ref_sig_l, Q_query=_q_loop, nb_gap_status=_nb_gap_st, esc_target_nw=_esc_tnw,
+                    desc_target_nw=_desc_tnw,
                     diag_idx=diag_idx, diag_mesh=diag_mesh, spec_nb=nb_cur_loop,
                     cur_nw=_cur_nw_l, cur_mode=_cur_mode_l, cur_bmin=_cur_bmin_l, base_id=_bid_l,
                     can_shifted=_can_sh_l, d_cached=_d_cached_l, nk_cur=(isnothing(diag_res) ? 64 : length(cand_datas[diag_idx].E)),
@@ -6326,9 +6330,9 @@ function build(pre_in, out, cli, report, state)
                             action_stall_counts["escalate_nw"] = 0
                         end
                         ran_action = length(results) > n_res_before
-                    elseif act == "descend_nw"   # task 46: one NW step down on the refined mesh, full budget
-                        nw_dn = (isnothing(diag_res) || isnothing(rng_cur) || !rng_cur.ok) ? nothing :
-                            MetalSearch.descend_nw(Int(diag_res["num_wann"]), Int(rng_cur.nw_lo))
+                    elseif act == "descend_nw"   # task 46/136: use exact unified target_nw from proposal
+                        nw_dn = !isnothing(_desc_tnw) ? _desc_tnw : ((isnothing(diag_res) || isnothing(rng_cur) || !rng_cur.ok) ? nothing :
+                            MetalSearch.descend_nw(Int(diag_res["num_wann"]), Int(rng_cur.nw_lo); frac=0.05))
                         did_descend = true
                         push!(exhausted_actions, "descend_nw")
                         isnothing(nw_dn) && continue
@@ -6354,14 +6358,19 @@ function build(pre_in, out, cli, report, state)
                             end
                         end
                         ran_action = length(results) > n_res_before
+                        if ran_action && haskey(results[end], "edge_match")
+                            AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "descend_nw", AdaptiveLoopBridge.trial_params_tag("descend_nw"; nw=Int(results[end]["num_wann"])), purpose_loop, _ref_sig_l), results[end]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
+                        end
                     elseif act in ("escalate_nw", "expand_nw_and_outer_nb")
                         ran_action = _step_nw_escalate!(esc_probe, can_exp_nb_cur)
                         if !ran_action
-                            push!(exhausted_actions, "escalate_nw")
+                            push!(exhausted_actions, String(act))
                             continue
                         end
                         if length(results) > n_res_before && haskey(results[end], "edge_match")
-                            AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "escalate_nw", AdaptiveLoopBridge.trial_params_tag("escalate_nw"; nw=Int(results[end]["num_wann"])), purpose_loop, _ref_sig_l), results[end]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
+                            _act_rec = String(act)
+                            _nb_rec = _act_rec == "expand_nw_and_outer_nb" ? Int(get(results[end], "outer_nb", nb_cur_loop)) : nothing
+                            AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, AdaptiveLoopBridge.proposal_trial_signature(_bid_l, _act_rec, AdaptiveLoopBridge.trial_params_tag(_act_rec; nw=Int(results[end]["num_wann"]), nb=_nb_rec), purpose_loop, _ref_sig_l), results[end]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
                         end
                     elseif act == "switch_disentanglement_or_smooth_freeze"
                         if is_dense_cell && !is_soc_trs && !pdwf_done && cur_mesh == mesh
