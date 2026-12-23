@@ -246,31 +246,37 @@ function evaluate_directional_mesh_error(
         end
         push!(per_pt, (; idx=i, k=kv, disp, n_active_axes=length(active_axes), active_axes, err_meV))
     end
-    axis_single_max = Float64[isempty(v) ? 0.0 : maximum(v) for v in single_axis_errs]
-    mixed_excess_max = 0.0
+    axis_measured = Bool[!isempty(v) for v in single_axis_errs]
+    axis_single_max = Float64[axis_measured[a] ? maximum(single_axis_errs[a]) : NaN for a in 1:3]
+    mixed_excess_max = 0.0; mixed_unattributed = false
     for mp in mixed_pts
-        base_pred = sqrt(sum(axis_single_max[a]^2 for a in mp.active_axes))
-        ex = max(0.0, mp.err_meV - base_pred)
-        ex > mixed_excess_max && (mixed_excess_max = ex)
-    end
-    single_max = isempty(single_errs) ? 0.0 : maximum(single_errs)
-    mixed_max = isempty(mixed_errs) ? 0.0 : maximum(mixed_errs)
-    axis_eff = copy(axis_single_max)
-    if all(==(0.0), axis_eff) && !isempty(mixed_pts)
-        for mp in mixed_pts, a in mp.active_axes
-            axis_eff[a] = max(axis_eff[a], mp.err_meV / sqrt(Float64(length(mp.active_axes))))
+        if all(a -> axis_measured[a], mp.active_axes)
+            base_pred = sqrt(sum(axis_single_max[a]^2 for a in mp.active_axes))
+            ex = max(0.0, mp.err_meV - base_pred)
+            ex > mixed_excess_max && (mixed_excess_max = ex)
+        else
+            mixed_unattributed = true
         end
     end
-    worst_ax = argmax(axis_eff)
-    mx_thr = max(axis_eff...) * 0.70
-    rec_axes = mx_thr > 0.0 ? findall(>=(mx_thr), axis_eff) : Int[]
+    single_max = isempty(single_errs) ? NaN : maximum(single_errs)
+    mixed_max = isempty(mixed_errs) ? NaN : maximum(mixed_errs)
+    axis_eff = copy(axis_single_max)
+    meas_axes = findall(axis_measured)
+    worst_ax = isempty(meas_axes) ? 0 : meas_axes[argmax([axis_eff[a] for a in meas_axes])]
+    mx_meas = isempty(meas_axes) ? NaN : maximum(axis_eff[a] for a in meas_axes)
+    mx_thr = isfinite(mx_meas) ? mx_meas * 0.70 : NaN
+    rec_axes = (isfinite(mx_thr) && mx_thr > 0.0) ? Int[a for a in meas_axes if axis_eff[a] >= mx_thr] : Int[]
+    all_meas = all(axis_measured)
+    needs_dir_probe = (n_clean > 0 && !all_meas && (!isempty(mixed_pts) || any(axis_measured)))
+    mixed_dom = isfinite(single_max) && isfinite(mixed_max) &&
+                (mixed_excess_max > 0.25 * max(single_max, 1e-6) && mixed_max > 1.25 * max(single_max, 1e-6))
     return (; n_tot, n_clean, subspace_adjust_first,
+              axis_measured, all_axes_measured=all_meas, has_unknown_axes=!all_meas,
+              mixed_unattributed, needs_directional_probe=needs_dir_probe,
               axis_max_meV=axis_eff, axis_single_max_meV=axis_single_max,
               single_axis_max_meV=single_max, mixed_axis_max_meV=mixed_max,
               mixed_excess_max_meV=mixed_excess_max, worst_axis=worst_ax,
-              recommended_refine_axes=rec_axes,
-              mixed_dominates=(mixed_excess_max > 0.25 * max(single_max, 1e-6) && mixed_max > 1.25 * max(single_max, 1e-6)),
-              per_pt)
+              recommended_refine_axes=rec_axes, mixed_dominates=mixed_dom, per_pt)
 end
 
 end # module AdaptiveAlphaFit

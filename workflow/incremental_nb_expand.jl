@@ -46,6 +46,7 @@ function expand_spectrum_incremental!(
     win=nothing, deg_tol_eV::Float64=1e-4,
     req_lo::Union{Nothing,Int}=nothing, req_hi::Union{Nothing,Int}=nothing,
     overlap_backend::Symbol=:auto,
+    t_full_ov_s::Float64=60.0, t_inc_edge_s::Union{Nothing,Float64}=nothing,
 )
     t0 = time()
     old_mesh = Int.(get(cfg, "kmesh", mesh_exp))
@@ -54,7 +55,9 @@ function expand_spectrum_incremental!(
                old_mesh == mesh_exp)
     if !can_inc
         data_full = job_mod.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
-        return (; data=data_full, incremental_used=false, reason="mesh_changed_or_no_old_K",
+        cov_full = (isnothing(req_lo) && isnothing(req_hi))
+        return (; data=data_full, incremental_used=false, overlap_backend_used=:full_vectorized,
+                  covered_requested=cov_full, reason="mesh_changed_or_no_old_K",
                   solve_s=Float64(get(data_full, :solve_seconds, 0.0)),
                   overlap_s=Float64(get(data_full, :overlap_seconds, 0.0)),
                   total_s=time() - t0, n_unchanged=0, n_rotated=0, n_recomputed=length(data_full.E))
@@ -138,8 +141,13 @@ function expand_spectrum_incremental!(
     end
     n_unch_k = count(unchanged_mask)
     cov_req = (isnothing(req_lo) || lo_g <= Int(req_lo)) && (isnothing(req_hi) || hi_g >= Int(req_hi))
-    # Task 114.4: When ALL k-points changed (n_unch_k == 0), vectorized full overlap is faster (22.6s vs 42.2s)
-    use_full_vec = (overlap_backend == :full_vectorized) || (overlap_backend == :auto && n_unch_k == 0)
+    # Task 121.4: Unify execution backend selection with choose_overlap_backend using actual changed-edge fraction
+    n_chg_k = nk - n_unch_k
+    n_tot_e_est = max(1, nk * 6)
+    frac_k_act = nk > 0 ? Float64(n_chg_k) / Float64(nk) : 1.0
+    n_chg_e_est = n_chg_k == 0 ? 0 : min(n_tot_e_est, round(Int, n_tot_e_est * min(1.0, 2.0 * frac_k_act - frac_k_act^2)))
+    be_choice = choose_overlap_backend(n_chg_e_est, n_tot_e_est, t_full_ov_s; t_inc_edge_s=t_inc_edge_s)
+    use_full_vec = (overlap_backend == :full_vectorized) || (overlap_backend == :auto && be_choice.backend == :full_vectorized)
     if use_full_vec
         t_ov = @elapsed K_full = kmesh_mod.get_kpoints(Int64.(mesh_exp), d.B, C_sl, d.S, d.pos; config=cfg, deeph_dir=pre)
         data_out = merge(data_raw, (; E=E_sl, C=C_sl, K=K_full, overlap_seconds=t_ov))
@@ -163,7 +171,8 @@ function expand_spectrum_incremental!(
               lo_g, hi_g, width=W_common, solve_s=t_sol, overlap_s=t_ov, total_s=time() - t0,
               n_unchanged=st.n_k_unchanged, n_rotated=st.n_k_rotated, n_recomputed=st.n_k_recompute,
               n_edges_direct=st.n_direct_slice, n_edges_rot=st.n_rotated_block,
-              n_edges_trs=st.n_edges_trs_folded, rot_s=st.rot_s, edge_s=st.edge_s)
+              n_edges_trs=st.n_edges_trs_folded, rot_s=st.rot_s, edge_s=st.edge_s,
+              measured_t_inc_edge_s=(st.n_rotated_block + st.n_direct_slice > 0 ? st.edge_s / Float64(max(1, st.n_rotated_block)) : nothing))
 end
 
 function adaptive_initial_nb_from_probe(
@@ -243,22 +252,28 @@ function plan_nb_expansion_from_demand(
     sigma::Float64;
     trs_keys=nothing, inertia_fn_by_k=nothing, nb_cap::Union{Nothing,Int}=nothing,
     t_ao_per_k_s::Float64=25.0, t_ov_full_s::Float64=60.0, t_opt_s::Float64=180.0,
+    t_inc_edge_s::Union{Nothing,Float64}=nothing,
     k_workers::Int=1, n_neighbors::Int=6,
 )
     pl = cov_mod.plan_partial_nb_expansion(E, offs, req_lo, req_hi, sigma;
         trs_keys=trs_keys, inertia_fn_by_k=inertia_fn_by_k, nb_cap=nb_cap)
     nk = length(E)
     n_tot_edges = max(1, nk * max(1, n_neighbors))
-    # Approximate affected directed edges (any edge touching a recomputed k-point)
     frac_k = nk > 0 ? Float64(pl.n_need) / Float64(nk) : 0.0
     n_chg_edges = pl.n_need == 0 ? 0 : min(n_tot_edges, round(Int, n_tot_edges * min(1.0, 2.0 * frac_k - frac_k^2)))
-    ov_ch = choose_overlap_backend(n_chg_edges, n_tot_edges, t_ov_full_s)
+    ov_ch = choose_overlap_backend(n_chg_edges, n_tot_edges, t_ov_full_s; t_inc_edge_s=t_inc_edge_s)
     ov_cost_s = pl.n_need == 0 ? 0.0 : (ov_ch.backend == :incremental ? ov_ch.est_inc_s : ov_ch.est_full_s)
     solve_cost_s = (Float64(pl.n_irr_need) * max(0.0, t_ao_per_k_s)) / Float64(max(1, k_workers))
     total_cost_s = solve_cost_s + ov_cost_s + max(0.0, t_opt_s)
+    # Task 121: Group truly missing k-points by their needed_nb and distinguish :covered / :needs_expand / :unknown
+    width_groups = Dict{Int,Vector{Int}}()
+    for ik in pl.need_pts
+        push!(get!(width_groups, Int(pl.per_k_nb[ik]), Int[]), Int(ik))
+    end
+    gap_status = pl.n_need == 0 ? :covered : (pl.ok && !isnothing(inertia_fn_by_k) ? :needs_expand_certified : :needs_expand_est)
     return (; plan=pl, n_irr_need=pl.n_irr_need, n_need=pl.n_need, nb_new=pl.max_needed_nb,
-              already_covered=(pl.n_need == 0), overlap_backend=ov_ch.backend,
-              ov_cost_s, solve_cost_s, total_cost_s, n_chg_edges, n_tot_edges)
+              already_covered=(pl.n_need == 0), gap_status, width_groups,
+              overlap_backend=ov_ch.backend, ov_cost_s, solve_cost_s, total_cost_s, n_chg_edges, n_tot_edges)
 end
 
 end # module IncrementalNBExpand

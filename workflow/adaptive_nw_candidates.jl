@@ -262,8 +262,8 @@ function propose_active_subspace_candidates(
     # basis-invariant `cross_coupling` to schedule trial order (never discarding Ritz-clean Joint!).
     all_screened = vcat(screened_split, screened_joint)
     sort!(all_screened; by=c -> (c.ritz_spurious > 0 ? 1 : 0, c.ritz_spurious,
-                                 c.cross_coupling >= 0.05 ? 1 : 0, round(c.cross_coupling; digits=4),
-                                 c.max_res > 0.02 ? 1 : 0, round(c.max_res; digits=4), c.nw))
+                                 round(c.max_res + 0.5 * c.cross_coupling; digits=5),
+                                 round(c.cross_coupling; digits=4), c.nw))
 
     # Build compact active proposal list preserving independent (mode, nw, start_l) identities
     selected = NamedTuple[]
@@ -276,7 +276,7 @@ function propose_active_subspace_candidates(
     ritz_clean = filter(c -> c.ritz_spurious == 0, all_screened)
     work_pool = isempty(ritz_clean) ? all_screened : ritz_clean
     if !isempty(work_pool)
-        by_ord = sort(work_pool; by=c -> (c.cross_coupling >= 0.05 ? 1 : 0, round(c.max_res; digits=5), round(c.cross_coupling; digits=4), c.nw))
+        by_ord = sort(work_pool; by=c -> (round(c.max_res + 0.5 * c.cross_coupling; digits=5), round(c.max_res; digits=5), round(c.cross_coupling; digits=4), c.nw))
         _add!(first(by_ord))
         # Task 115: Keep best Ritz-clean opponent from OTHER mode AND best same-NW alt boundary
         # (do not discard Joint on arbitrary 0.05/1.25x cutoffs; allow NW±1..2 cluster boundaries!)

@@ -70,8 +70,36 @@ function _pick_probe_kpoints(SP, SC, m_list, diag_mesh::Vector{Int}, ref::Abstra
   end
   for ik in int_picked; (1 <= ik <= length(ks_ref)) && _add_k!(ks_ref[ik]); end
 
-  div_info = Dict{String,Any}("ran" => false, "n_divergent" => 0)
-  if length(m_list) >= 2 && !isnothing(SP) && isdefined(SP, :find_divergent_kpoints)
+  div_info = Dict{String,Any}("ran" => false, "n_divergent" => 0, "selector" => "none")
+  DP_m = isdefined(@__MODULE__, :_pmod) ? _pmod(:DiscriminativeProbe) : nothing
+  if length(m_list) >= 2 && !isnothing(DP_m) && isdefined(DP_m, :select_discriminative_offgrid_points) &&
+     !isnothing(SP) && isdefined(SP, :sample_ordinary_kpoints)
+    pool_ks = SP.sample_ordinary_kpoints(diag_mesh, 64, ks_ref; seed=20261222, min_frac=0.15)
+    if !isempty(pool_ks)
+      ev_by_m = Vector{Vector{Vector{Float64}}}(undef, length(m_list))
+      ev_by_m[1] = SC.eval_corrected_kpoints(op1, pool_ks; alphas=(0.0, 0.0, 0.0))
+      for mi in 2:length(m_list)
+        opi = SC.prepare_factored_operator(m_list[mi], Any[]; keep_frac=1.0, win=win, compact=true)
+        ev_by_m[mi] = SC.eval_corrected_kpoints(opi, pool_ks; alphas=(0.0, 0.0, 0.0))
+      end
+      dp_sel = DP_m.select_discriminative_offgrid_points(pool_ks, ev_by_m, win, ef;
+                 n_div=max_div_pts, n_ord=0, min_sep=0.08)
+      sc_by = Dict(r.idx => r for r in dp_sel.scores)
+      pk_rows = [sc_by[i] for i in dp_sel.div_idxs if haskey(sc_by, i)]
+      has_unm = any(r -> r.mult_diff > 0, pk_rows)
+      has_near = any(r -> r.near_mult_diff > 0 || r.near_ediff_meV >= 10.0, pk_rows)
+      has_prio = has_unm || has_near || any(r -> r.win_ediff_meV >= 5.0, pk_rows)
+      div_info = Dict{String,Any}(
+        "ran" => true, "selector" => "discriminative_edge_matched_multi_model",
+        "n_models" => length(m_list), "n_scanned" => length(pool_ks),
+        "n_divergent" => count(r -> r.mult_diff > 0 || r.win_ediff_meV >= 3.0, dp_sel.scores),
+        "has_unmatched" => has_unm, "has_real_near_ef" => has_near, "used" => has_prio,
+      )
+      if has_prio
+        for idx_p in dp_sel.div_idxs[1:min(max_div_pts, length(dp_sel.div_idxs))]; _add_k!(pool_ks[idx_p]); end
+      end
+    end
+  elseif length(m_list) >= 2 && !isnothing(SP) && isdefined(SP, :find_divergent_kpoints)
     op2 = SC.prepare_factored_operator(m_list[2], Any[]; keep_frac=1.0, win=win, compact=true)
     dv = SP.find_divergent_kpoints(
       kl -> SC.eval_corrected_kpoints(op1, kl; alphas=(0.0, 0.0, 0.0)),
@@ -80,7 +108,7 @@ function _pick_probe_kpoints(SP, SC, m_list, diag_mesh::Vector{Int}, ref::Abstra
     )
     has_prio = dv.has_unmatched || dv.has_cluster_diff || dv.has_real_near_ef
     div_info = Dict{String,Any}(
-      "ran" => true, "n_scanned" => dv.n_scanned, "n_divergent" => dv.n_divergent,
+      "ran" => true, "selector" => "shifted_probe_pair", "n_scanned" => dv.n_scanned, "n_divergent" => dv.n_divergent,
       "has_unmatched" => dv.has_unmatched, "has_cluster_diff" => dv.has_cluster_diff,
       "has_real_near_ef" => dv.has_real_near_ef, "used" => has_prio,
     )

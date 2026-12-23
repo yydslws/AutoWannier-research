@@ -4188,7 +4188,8 @@ function build(pre_in, out, cli, report, state)
                 _frz0 = NWFeasible.frozen_sets(data.E, win[1], win[2])
                 _offs0 = (!isnothing(rng0) && hasproperty(rng0, :offsets) && !isnothing(rng0.offsets)) ? Int.(rng0.offsets) : NWFeasible.cached_offsets(data.E, eff_ef)
                 if !isnothing(_offs0) && length(_offs0) == length(data.E)
-                    _svd0 = AdaptiveNWSVD.propose_active_subspace_candidates(data, _frz0, rng0, _offs0, win; spinful=is_soc_trs, step=4, max_cands=3)
+                    _tb_svd0 = haskey(opts, "time_budget_s") ? Float64(opts["time_budget_s"]) : nothing
+                    _svd0 = AdaptiveNWSVD.propose_active_subspace_candidates(data, _frz0, rng0, _offs0, win; spinful=is_soc_trs, step=4, max_cands=3, time_budget_s=_tb_svd0)
                     report["adaptive_nw_svd"] = Dict{String,Any}("active_used"=>Bool(get(opts, "adaptive_svd_candidates", true)) && !isempty(_svd0.proposals),
                         "svd_nws"=>_svd0.nws, "svd_bmins"=>Dict(string(k)=>v for (k,v) in _svd0.bmins), "svd_modes"=>Dict(string(k)=>String(v) for (k,v) in _svd0.modes),
                         "proposals"=>[Dict("mode"=>String(pr.mode), "nw"=>pr.nw, "start_l"=>pr.start_l, "ritz_sp"=>pr.ritz_spurious, "cross_coupling"=>round(Float64(get(pr, :cross_coupling, 0.0)); digits=4), "max_res"=>round(pr.max_res; digits=5), "outer_nb_deficit"=>pr.outer_nb_deficit) for pr in _svd0.proposals],
@@ -4618,6 +4619,17 @@ function build(pre_in, out, cli, report, state)
             # Small cells: build all nw candidates of a phase concurrently (each writes its own directory;
             # k-loops inside keep their own threading). Every candidate is evaluated, so the winner is the
             # best of the phase rather than the first one under tolerance.
+            active_props = !isempty(proposals) ? proposals : (phase_tag == "default" && length(svd_active_proposals) == length(nws) ? svd_active_proposals : NamedTuple[])
+            has_dup_nw = length(unique(nws)) < length(nws)
+            cand_specs = map(enumerate(nws)) do (cand_pos, nw_try)
+                prop_i = (!isempty(active_props) && cand_pos <= length(active_props)) ? active_props[cand_pos] : nothing
+                cid_suf = (!isnothing(prop_i) && (has_dup_nw || prop_i.mode == :joint)) ?
+                    (prop_i.mode == :joint ? "-joint" : "-split-b$(prop_i.start_l)") :
+                    (has_dup_nw ? "-p$(cand_pos)" : "")
+                dir_try = single_direct ? out : joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)$(cid_suf)")
+                cfg_run = AdaptiveLoopBridge.build_candidate_cfg(cfg_p, prop_i, opts)
+                (; cand_pos, nw_try, prop_i, cid_suf, dir_try, cfg_run)
+            end
             par = (length(nws) > 1 && !single_direct && is_dense_cell && k_worker_cap > 1 &&
                    get(opts, "parallel_candidates", true) != false)
             built = Dict{Int,Any}()
@@ -4626,49 +4638,29 @@ function build(pre_in, out, cli, report, state)
                 prev_blas_threads = BLAS.get_num_threads()
                 BLAS.set_num_threads(1)
                 try
-                    tasks = [(nw_try, Threads.@spawn(try
-                                  (construct(joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)"), pre, d, cfg_p, data_p,
-                                             nw_try, mesh_p, pts_ev, ref_ev, eff_ef, hw; win, isspinful, opts,
+                    tasks = [(sp.cand_pos, Threads.@spawn(try
+                                  (construct(sp.dir_try, pre, d, sp.cfg_run, data_p,
+                                             sp.nw_try, mesh_p, pts_ev, ref_ev, eff_ef, hw; win, isspinful, opts,
                                              auto_erfc_mu=auto_erfc, true_ef=ef, ref_ef2=ref_ef2_ev, ref_full=ref_full_ev,
                                              screening=true), nothing)
                               catch err
                                   (nothing, err)
-                              end)) for nw_try in nws]
-                    for (nw_try, t) in tasks
-                        built[nw_try] = fetch(t)
+                              end)) for sp in cand_specs]
+                    for (cpos, t) in tasks
+                        built[cpos] = fetch(t)
                     end
                 finally
                     BLAS.set_num_threads(prev_blas_threads)
                 end
             end
-            active_props = !isempty(proposals) ? proposals : (phase_tag == "default" && length(svd_active_proposals) == length(nws) ? svd_active_proposals : NamedTuple[])
-            has_dup_nw = length(unique(nws)) < length(nws)
-            for (cand_pos, nw_try) in enumerate(nws)
-                prop_i = (!isempty(active_props) && cand_pos <= length(active_props)) ? active_props[cand_pos] : nothing
-                cid_suf = if !isnothing(prop_i) && (has_dup_nw || prop_i.mode == :joint)
-                    prop_i.mode == :joint ? "-joint" : "-split-b$(prop_i.start_l)"
-                else
-                    ""
-                end
-                dir_try = single_direct ? out : joinpath(out, "candidates", "$(phase_tag)-nw-$(nw_try)$(cid_suf)")
-                cfg_run = cfg_p
+            for sp in cand_specs
+                cand_pos, nw_try, prop_i, cid_suf, dir_try, cfg_run = sp.cand_pos, sp.nw_try, sp.prop_i, sp.cid_suf, sp.dir_try, sp.cfg_run
                 try
                     metrics, _, used_data = if par
-                        res, err_p = built[nw_try]
+                        res, err_p = built[cand_pos]
                         isnothing(err_p) || throw(err_p)
                         res
                     else
-                        if !isnothing(prop_i)
-                            cfg_run = deepcopy(cfg_p)
-                            if !haskey(opts, "subspace_opt_mode")
-                                cfg_run["subspace_opt_mode"] = (prop_i.mode == :joint ? "joint_manifold" : "split_joint_manifold")
-                            end
-                            if prop_i.mode == :split && prop_i.start_l > 0 && !haskey(cfg_run, "subspace_opt_split_explicit_bmin")
-                                cfg_run["subspace_opt_split_explicit_bmin"] = Int(prop_i.start_l)
-                            elseif prop_i.mode == :joint
-                                delete!(cfg_run, "subspace_opt_split_explicit_bmin")
-                            end
-                        end
                         construct(dir_try, pre, d, cfg_run, data_p, nw_try, mesh_p, pts_ev, ref_ev, eff_ef, hw;
                                   win, isspinful, opts, auto_erfc_mu=auto_erfc,
                                   true_ef=ef, ref_ef2=ref_ef2_ev, ref_full=ref_full_ev,
@@ -5122,17 +5114,20 @@ function build(pre_in, out, cli, report, state)
                 cur_cfg["eigen_cache_dir"] = directory
                 isnothing(ephemeral_cache_dir) && (report["cache"] = directory)
             end
+            _ov_prev_s = (!isnothing(cur_data) && hasproperty(cur_data, :overlap_seconds)) ? Float64(cur_data.overlap_seconds) : 60.0
             inc_exp = IncrementalNBExpand.expand_spectrum_incremental!(
                 cur_data, cur_cfg, d, pre, nb_new, mesh_exp;
                 job_mod=job, kmesh_mod=kmesh, inc_ov_mod=IncrementalOverlap, nw_feas_mod=NWFeasible,
                 eff_ef=eff_ef, trs=trs, directory=directory, win=win, req_lo=req_lo, req_hi=req_hi,
+                t_full_ov_s=_ov_prev_s,
             )
             data_exp = inc_exp.data
             be_used = String(get(inc_exp, :overlap_backend_used, inc_exp.incremental_used ? :incremental : :full_vectorized))
-            @info "IncrementalNBExpand (Task 114): backend=$(be_used) covered=$(get(inc_exp, :covered_requested, true)) solve=$(round(inc_exp.solve_s; digits=1))s ov=$(round(inc_exp.overlap_s; digits=1))s unchanged=$(inc_exp.n_unchanged) rot=$(inc_exp.n_rotated)"
+            cov_flag = Bool(get(inc_exp, :covered_requested, false))
+            @info "IncrementalNBExpand (Task 121): backend=$(be_used) covered=$(cov_flag) solve=$(round(inc_exp.solve_s; digits=1))s ov=$(round(inc_exp.overlap_s; digits=1))s unchanged=$(inc_exp.n_unchanged) rot=$(inc_exp.n_rotated)"
             report["incremental_nb_expand"] = Dict{String,Any}(
                 "used"=>inc_exp.incremental_used, "backend"=>be_used,
-                "covered_requested"=>get(inc_exp, :covered_requested, true),
+                "covered_requested"=>cov_flag,
                 "width"=>get(inc_exp, :width, length(data_exp.E[1])),
                 "solve_s"=>round(inc_exp.solve_s; digits=2), "overlap_s"=>round(inc_exp.overlap_s; digits=2),
                 "n_unchanged"=>inc_exp.n_unchanged, "n_rotated"=>inc_exp.n_rotated,
@@ -5246,9 +5241,20 @@ function build(pre_in, out, cli, report, state)
             esc = esc_in
             metal_rng = hasproperty(esc, :range)
             if esc.needs_nb_expand && !did_nb_exp_esc && can_exp_nb_cur && (!metal_rng || isempty(esc.candidates))
-                nb_cap_2g = is_dense_cell ? min(d.n, 384) : min(d.n - 2, 384)
-                nb_new_2g = metal_rng ? clamp(esc.nb_needed, length(cur_data.E[1]), nb_cap_2g) :   # task 40/41: targeted NB
-                    clamp(max(length(cur_data.E[1]) + 48, ceil(Int, 1.45 * esc.desired_nw)), length(cur_data.E[1]), nb_cap_2g)
+                nb_cap_2g = is_dense_cell ? d.n : (d.n - 2)
+                nb_new_2g = if metal_rng
+                    clamp(esc.nb_needed, length(cur_data.E[1]), nb_cap_2g)
+                else
+                    _r_esc = _nw_range_for(cur_data, cur_cfg)
+                    if !isnothing(_r_esc) && _r_esc.ok && hasproperty(_r_esc, :offsets) && !isnothing(_r_esc.offsets)
+                        _dp_e = IncrementalNBExpand.plan_nb_expansion_from_demand(
+                            AdaptiveNBCoverage, cur_data.E, Int.(_r_esc.offsets),
+                            max(1, Int(_r_esc.A) - 4), min(d.n, Int(_r_esc.D) + 4), eff_ef; nb_cap=nb_cap_2g)
+                        clamp(_dp_e.nb_new, length(cur_data.E[1]), nb_cap_2g)
+                    else
+                        clamp(max(length(cur_data.E[1]) + 24, Int(esc.desired_nw) + 16), length(cur_data.E[1]), nb_cap_2g)
+                    end
+                end
                 if nb_new_2g > length(cur_data.E[1])
                     did_nb_exp_esc = true
                     @info "DiagnosticRouter expanding outer num_band $(length(cur_data.E[1])) -> $(nb_new_2g) for desired N_W=$(esc.desired_nw)"
@@ -5682,15 +5688,11 @@ function build(pre_in, out, cli, report, state)
                     _frz_r = NWFeasible.frozen_sets(data_ref.E, win[1], win[2])
                     _offs_r = (!isnothing(r_new) && hasproperty(r_new, :offsets) && !isnothing(r_new.offsets)) ? Int.(r_new.offsets) : NWFeasible.cached_offsets(data_ref.E, eff_ef)
                     if !isnothing(_offs_r) && length(_offs_r) == length(data_ref.E)
-                        _svd_r = AdaptiveNWSVD.propose_active_subspace_candidates(data_ref, _frz_r, r_new, _offs_r, win; spinful=is_soc_trs, step=4, max_cands=2)
+                        _tb_ref = haskey(opts, "time_budget_s") ? Float64(opts["time_budget_s"]) : nothing
+                        _svd_r = AdaptiveNWSVD.propose_active_subspace_candidates(data_ref, _frz_r, r_new, _offs_r, win; spinful=is_soc_trs, step=4, max_cands=2, time_budget_s=_tb_ref)
                         if !isempty(_svd_r.proposals)
                             ref_props_svd = collect(NamedTuple, _svd_r.proposals)
                             nw_ref = Int(first(ref_props_svd).nw)
-                            if first(ref_props_svd).mode == :split && first(ref_props_svd).start_l > 0
-                                cfg_ref["subspace_opt_split_explicit_bmin"] = Int(first(ref_props_svd).start_l)
-                            elseif first(ref_props_svd).mode == :joint && !haskey(opts, "subspace_opt_mode")
-                                cfg_ref["subspace_opt_mode"] = "joint_manifold"
-                            end
                         end
                     end
                 catch; end
@@ -5746,7 +5748,7 @@ function build(pre_in, out, cli, report, state)
                 best_ref_p1 = choose_candidate(results[(n_res0 + 1):end])
                 if !isnothing(best_ref_p1) && !_is_opt_converged(best_ref_p1)
                     bidx_r = something(findfirst(r -> r === best_ref_p1, results), 1)
-                    cfg_ref_s2 = _restore_full_budget!(deepcopy(cfg_ref), opts)
+                    cfg_ref_s2 = _restore_full_budget!(deepcopy(cand_cfgs[bidx_r]), opts)
                     u_ws_r = joinpath(cand_dirs[bidx_r], "U_optimized.h5")
                     isfile(u_ws_r) && (cfg_ref_s2["warm_start_U_path"] = u_ws_r)
                     s2_tag = ptag * "_polish"
@@ -5801,10 +5803,12 @@ function build(pre_in, out, cli, report, state)
 
         preferred_final_winner = nothing
         exhausted_keys = Set{String}()
+        dir_err_by_key = Dict{Tuple{String,Tuple{Int,Int,Int}},Vector{Float64}}()
         dir_err_by_mesh = Dict{Tuple{Int,Int,Int},Vector{Float64}}()
         dir_err_info_by_mesh = Dict{Tuple{Int,Int,Int},Any}()
         p_dirty_by_id = Dict{String,Bool}()
         measured_trials_loop = Dict{String,Any}()
+        hook_err_counts = Dict{String,Int}()
         if !passed && (can_auto_recover || auto_esc)
             for router_iter in 1:12
                 passed && break
@@ -5814,7 +5818,11 @@ function build(pre_in, out, cli, report, state)
                 diag_res = !isempty(mesh_cands) ? choose_candidate(mesh_cands) : cur_best_all
                 diag_idx = isnothing(diag_res) ? 1 : something(findfirst(r -> r === diag_res, results), 1)
                 diag_mesh = isnothing(diag_res) ? cur_mesh : Int.(get(diag_res, "kmesh", cur_mesh))
-                ed_cur = get(dir_err_by_mesh, Tuple(Int.(diag_mesh)), isnothing(diag_res) ? zeros(Float64, 3) : _cand_hr_edges(diag_idx, diag_mesh))
+                _diag_bid0 = isnothing(diag_res) ? "idx_$(diag_idx)" : String(get(diag_res, "candidate_id", "idx_$(diag_idx)"))
+                ed_raw = get(dir_err_by_key, (_diag_bid0, Tuple(Int.(diag_mesh))),
+                         get(dir_err_by_mesh, Tuple(Int.(diag_mesh)), isnothing(diag_res) ? zeros(Float64, 3) : _cand_hr_edges(diag_idx, diag_mesh)))
+                ed_has_known = any(x -> isfinite(x) && x > 0.0, ed_raw)
+                ed_cur = Float64[isfinite(x) ? x : 0.0 for x in ed_raw]
                 nb_cur_loop = length(cur_data.E[1])
                 n_span_cur = isnothing(win) ? nf : max(nf, maximum(e -> count(<=(win[2]), e), cur_data.E) - minimum(e -> count(<(win[1]), e), cur_data.E))
                 ao_ok_cur = _ao_brackets_data(cur_data, cur_mesh)
@@ -5838,7 +5846,7 @@ function build(pre_in, out, cli, report, state)
                     cand_nm = DiagnosticRouter.propose_anisotropic_kmesh(
                         diag_mesh, p_axes_ref, d.B, ed_cur, tol_loop;
                         is_dense=is_dense_cell, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
-                        force_all_active=(maximum(ed_cur) <= 0.0),
+                        force_all_active=(!ed_has_known || any(!isfinite, ed_raw)),
                         nk_fits=(m -> hasproperty(esc_probe, :range) &&
                             NWFeasible.mesh_point_cap(m, d.n, nb_cur_loop, lu_mem_gb, ram_budget_gb; trs=nw_trs).fits),
                     )
@@ -5920,58 +5928,67 @@ function build(pre_in, out, cli, report, state)
                 else
                     0
                 end
-                _ref_sig_l = isnothing(win) ? "n$(length(vec(points)))" : "n$(length(vec(points)))_w$(round(win[1];digits=3))_$(round(win[2];digits=3))"
+                _ref_sig_l = AdaptiveLoopBridge.canonical_ref_sig(points, win)
                 _q_loop = haskey(opts, "expected_query_k") ? Float64(opts["expected_query_k"]) : nothing
                 _cur_nw_l = isnothing(diag_res) ? 0 : Int(diag_res["num_wann"])
                 _cur_mode_l = isnothing(diag_res) ? "split_joint_manifold" : String(get(diag_res, "subspace_opt_mode_effective", get(cand_cfgs[diag_idx], "subspace_opt_mode", "split_joint_manifold")))
                 _alt_mode_l = _cur_mode_l == "joint_manifold" ? "split_joint_manifold" : "joint_manifold"
                 _sp_cur_l = isnothing(diag_res) ? nothing : get(diag_res, "split_plan", get(cand_cfgs[diag_idx], "subspace_opt_split_plan", nothing))
                 _cur_bmin_l = isnothing(_sp_cur_l) ? 0 : Int(get(_sp_cur_l, "B_min", 0))
-                # Task 113.4: Feed already-built full models on same mesh/ref_sig into measured_trials!
+                # Task 120: Feed ALL already-built models (switch_mode, shift_bound, expand_nb, refine_kmesh, escalate_nw) into measured_trials!
                 for _ri in eachindex(results)
-                    (_ri == diag_idx || !haskey(results[_ri], "edge_match") || cand_meshes[_ri] != diag_mesh) && continue
+                    (_ri == diag_idx || !haskey(results[_ri], "edge_match")) && continue
                     _rm = String(get(results[_ri], "subspace_opt_mode_effective", get(cand_cfgs[_ri], "subspace_opt_mode", "")))
                     _rnw = Int(get(results[_ri], "num_wann", 0))
-                    if _rnw == _cur_nw_l && _rm == _alt_mode_l
+                    if cand_meshes[_ri] != diag_mesh
+                        measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "refine_anisotropic_kmesh", "mesh$(join(cand_meshes[_ri], "x"))", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
+                    elseif cand_nb_keep[_ri] > nb_cur_loop
+                        measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "expand_num_band", "nb$(cand_nb_keep[_ri])", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
+                    elseif _rnw == _cur_nw_l && _rm == _alt_mode_l
                         measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "switch_mode", "nw$(_cur_nw_l)_$(_alt_mode_l)", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
                     elseif _rnw == _cur_nw_l && _rm == "split_joint_manifold"
                         _spi = get(results[_ri], "split_plan", get(cand_cfgs[_ri], "subspace_opt_split_plan", nothing))
                         _bi = isnothing(_spi) ? 0 : Int(get(_spi, "B_min", 0))
                         _bi > 0 && _bi != _cur_bmin_l && (measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "shift_bound", "nw$(_cur_nw_l)_b$(_bi)", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"])
+                    elseif _rnw != _cur_nw_l
+                        measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "escalate_nw", "default", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
                     end
                 end
-                # Task 114.2: Demand-driven NB expansion quote from actual per-k band deficit
-                _nb_next_l = can_exp_nb_cur ? AOWindowBudget.next_bracket_num_band(nb_cur_loop, d.n; lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb, nk=length(cur_data.E), is_dense=is_dense_cell, is_3d_periodic=(count(p_axes_ref) == 3)) : nothing
-                _n_unc_nb_l = nothing; _t_ov_nb_l = nothing; _req_lo_nb = nothing; _req_hi_nb = nothing
+                # Task 121: Demand-driven secondary NB expansion with real TRS keys & inertia bracketing; only expand when outer spectrum is actually deficient!
+                _nb_next_l = nothing; _n_unc_nb_l = nothing; _t_ov_nb_l = nothing; _req_lo_nb = nothing; _req_hi_nb = nothing; _nb_gap_st = :unknown
                 if can_exp_nb_cur && !isnothing(rng_cur) && rng_cur.ok && hasproperty(rng_cur, :offsets) && !isnothing(rng_cur.offsets)
                     try
-                        _rlo_n = max(1, Int(rng_cur.A) - 8); _rhi_n = min(d.n, Int(rng_cur.D) + 8)
+                        _outer_tight = (!isnothing(diag_res) && (get(p_dirty_by_id, _bid_l, false) || Int(get(get(diag_res, "edge_match", Dict()), "true_missing", 0)) + Int(get(get(diag_res, "edge_match", Dict()), "true_spurious", 0)) > 0)) &&
+                                       ((_cur_bmin_l > 0 && (_cur_bmin_l <= Int(rng_cur.A) + 2 || (_cur_bmin_l + _cur_nw_l - 1) >= Int(rng_cur.D) - 2)) ||
+                                        (hasproperty(esc_probe, :needs_nb_expand) && esc_probe.needs_nb_expand) ||
+                                        (Int(rng_cur.D) - Int(rng_cur.A) + 1 <= _cur_nw_l + 8))
+                        _rlo_n = _outer_tight ? max(1, Int(rng_cur.A) - 8) : Int(rng_cur.A)
+                        _rhi_n = _outer_tight ? min(d.n, Int(rng_cur.D) + 8) : Int(rng_cur.D)
+                        _trs_k_nb = trs ? [NBCacheRange.canonical_trs_key(Float64.(view(cur_data.ks, :, ik)), diag_mesh) for ik in 1:size(cur_data.ks, 2)] : nothing
+                        _idir_nb = get(cur_cfg, "inertia_cache_dir", directory)
+                        _in_fn_nb = (ik, sh) -> job.cached_inertia(() -> occupied_below(job.bloch_sparse(d.H, Float64.(view(cur_data.ks, :, ik))), job.bloch_sparse(d.S, Float64.(view(cur_data.ks, :, ik))), sh), _idir_nb, Float64.(view(cur_data.ks, :, ik)), sh; trs=trs)
                         _nbp = IncrementalNBExpand.plan_nb_expansion_from_demand(
                             AdaptiveNBCoverage, cur_data.E, Int.(rng_cur.offsets), _rlo_n, _rhi_n, eff_ef;
+                            trs_keys=_trs_k_nb, inertia_fn_by_k=(_outer_tight ? _in_fn_nb : nothing),
                             nb_cap=(is_dense_cell ? d.n : d.n - 2),
                             t_ao_per_k_s=_tm_l.t_ao, t_ov_full_s=_tm_l.t_ov, t_opt_s=_tm_l.t_opt, k_workers=max(1, k_worker_cap),
                         )
-                        _n_unc_nb_l = _nbp.n_irr_need; _t_ov_nb_l = _nbp.ov_cost_s
+                        _n_unc_nb_l = _nbp.n_irr_need; _t_ov_nb_l = _nbp.ov_cost_s; _nb_gap_st = _nbp.gap_status
                         _req_lo_nb = _rlo_n; _req_hi_nb = _rhi_n
-                        _nbp.nb_new > nb_cur_loop && (_nb_next_l = min(d.n - 2, _nbp.nb_new))
+                        !_nbp.already_covered && _nbp.nb_new > nb_cur_loop && (_nb_next_l = min(d.n - 2, _nbp.nb_new))
                     catch; end
                 end
                 if !isnothing(_nb_next_l) && hasproperty(esc_probe, :range) && esc_probe.nb_needed > nb_cur_loop
-                    _nb_next_l = min(esc_probe.nb_needed, d.n - 2)
+                    _nb_next_l = max(_nb_next_l, min(esc_probe.nb_needed, d.n - 2))
                 end
-                # Task 113.5/115: Propose same-NW alternative Split boundary directly when available
-                _alt_bmin_l = nothing
-                if _cur_mode_l == "split_joint_manifold" && _cur_bmin_l > 0 && !isnothing(rng_cur) && rng_cur.ok
-                    for _db in (-2, 2, -4, 4)
-                        _cb = _cur_bmin_l + _db
-                        if rng_cur.A <= _cb && (_cb + _cur_nw_l - 1) <= rng_cur.D && !("$(_bid_l)::shift_bound::b$(_cb)" in exhausted_keys)
-                            _alt_bmin_l = _cb; break
-                        end
-                    end
-                end
+                # Task 122: Cluster-endpoint-aware same-NW Split boundary shift
+                _alt_bmin_l = _cur_mode_l == "split_joint_manifold" ?
+                    AdaptiveLoopBridge.select_cluster_shift_bound(AdaptiveNWSVD, cur_data.E,
+                        (!isnothing(rng_cur) && hasproperty(rng_cur, :offsets) ? rng_cur.offsets : nothing),
+                        _cur_nw_l, _cur_bmin_l, rng_cur, _bid_l, exhausted_keys; spinful=is_soc_trs) : nothing
                 _as_dec, _as_diag = AdaptiveLoopBridge.build_loop_proposals_and_decide(
                     AdaptiveSelector, diag_res, act_r, fam_r; tol_meV=tol_loop, purpose=purpose_loop,
-                    ref_sig=_ref_sig_l, Q_query=_q_loop,
+                    ref_sig=_ref_sig_l, Q_query=_q_loop, nb_gap_status=_nb_gap_st,
                     diag_idx=diag_idx, diag_mesh=diag_mesh, spec_nb=nb_cur_loop,
                     cur_nw=_cur_nw_l, cur_mode=_cur_mode_l, cur_bmin=_cur_bmin_l, base_id=_bid_l,
                     can_shifted=_can_sh_l, d_cached=_d_cached_l, nk_cur=(isnothing(diag_res) ? 64 : length(cand_datas[diag_idx].E)),
@@ -6059,6 +6076,7 @@ function build(pre_in, out, cli, report, state)
                                 end
                                 # Task 116.3: Write measured directional cluster interpolation error back to dir_err_by_mesh!
                                 if hasproperty(_pre_d, :winner_dir_err) && !isnothing(_pre_d.winner_dir_err)
+                                    dir_err_by_key[(actual_bid_sh, Tuple(Int.(diag_mesh)))] = copy(_pre_d.winner_dir_err.axis_max_meV)
                                     dir_err_by_mesh[Tuple(Int.(diag_mesh))] = copy(_pre_d.winner_dir_err.axis_max_meV)
                                     dir_err_info_by_mesh[Tuple(Int.(diag_mesh))] = _pre_d.winner_dir_err
                                 end
@@ -6161,15 +6179,36 @@ function build(pre_in, out, cli, report, state)
                             diag["router_iter"] = router_iter
                             push!(diagnostic_trace, diag)
                             break
+                        elseif hasproperty(sh_res, :winner_em) && !isnothing(sh_res.winner_em) && String(get(sh_res.summary, "winner_id", "raw")) != "raw"
+                            # Task 118: Retain best non-passing corrected candidate separately in `results` alongside original H0!
+                            _corr_m = deepcopy(results[diag_idx])
+                            _cid_c = "$(actual_bid_sh)_shifted_$(sh_res.summary["winner_id"])"
+                            _corr_m["candidate_id"] = _cid_c
+                            _corr_m["edge_match"] = deepcopy(sh_res.winner_em)
+                            haskey(sh_res.winner_em, "rms_meV") && (_corr_m["target_rms_meV"] = sh_res.winner_em["rms_meV"])
+                            haskey(sh_res.winner_em, "max_meV") && (_corr_m["target_max_meV"] = sh_res.winner_em["max_meV"])
+                            _corr_m["shifted_correction"] = sh_res.summary
+                            _corr_m["is_shifted_candidate"] = true
+                            _corr_m["rem_build_s"] = 0.0
+                            hasproperty(sh_res, :winner_query_s_per_k) && isfinite(sh_res.winner_query_s_per_k) && (_corr_m["query_s_per_k_eff"] = sh_res.winner_query_s_per_k)
+                            push!(results, _corr_m); push!(cand_ids, _cid_c); push!(cand_dirs, cand_dirs[diag_idx])
+                            push!(cand_cfgs, deepcopy(cand_cfgs[diag_idx])); push!(cand_datas, cand_datas[diag_idx])
+                            push!(cand_meshes, copy(cand_meshes[diag_idx])); push!(cand_nb_keep, cand_nb_keep[diag_idx])
+                            push!(cand_auto_erfc, cand_auto_erfc[diag_idx]); push!(cand_contract, cand_contract[diag_idx])
+                            push!(exhausted_keys, "$(_cid_c)::shifted_correction")
                         end
                     catch err
                         hook_exec_error = true
                         push!(get!(report, "warnings", String[]), "ShiftedAutoHook skipped due to error: $(sprint(showerror, err))")
                     end
                     # Task 113.2: Execution exceptions are NOT physical failures; attribute real failures to actual_bid_sh!
-                    if !hook_exec_error
+                    if hook_exec_error
+                        _ek_err = "$(actual_bid_sh)::shifted_correction"
+                        hook_err_counts[_ek_err] = get(hook_err_counts, _ek_err, 0) + 1
+                        hook_err_counts[_ek_err] >= 2 && push!(exhausted_keys, _ek_err)
+                    else
                         push!(exhausted_keys, "$(actual_bid_sh)::shifted_correction")
-                        push!(exhausted_keys, "$(_bid_l)::shifted_correction")
+                        actual_bid_sh != _bid_l && push!(exhausted_keys, "$(_bid_l)::switch_pred::$(actual_bid_sh)")
                         if !isnothing(sh_res_last) && hasproperty(sh_res_last, :p_dirty) && !isnothing(sh_res_last.p_dirty)
                             p_dirty_by_id[actual_bid_sh] = Bool(sh_res_last.p_dirty)
                         elseif !isnothing(pred_P_em)
@@ -6209,6 +6248,15 @@ function build(pre_in, out, cli, report, state)
                     elseif act == "switch_mode"
                         _sw_mode = String(get(_as_dec.params, "mode", "joint_manifold"))
                         _sw_nw = Int(get(_as_dec.params, "nw", isnothing(diag_res) ? first(candidates) : Int(diag_res["num_wann"])))
+                        _reused_sw = findfirst(i -> i != diag_idx && cand_meshes[i] == diag_mesh && cand_nb_keep[i] == nb_cur_loop &&
+                            Int(get(results[i], "num_wann", 0)) == _sw_nw &&
+                            String(get(results[i], "subspace_opt_mode_effective", get(cand_cfgs[i], "subspace_opt_mode", ""))) == _sw_mode, eachindex(results))
+                        if !isnothing(_reused_sw)
+                            push!(exhausted_keys, String(get(_as_dec.params, "exhaust_key", "$(_bid_l)::switch_mode::$(_sw_mode)")))
+                            haskey(results[_reused_sw], "edge_match") && (measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "switch_mode", "nw$(_sw_nw)_$(_sw_mode)", purpose_loop, _ref_sig_l)] = results[_reused_sw]["edge_match"])
+                            ran_action = true
+                            continue
+                        end
                         cfg_sw = deepcopy(cand_cfgs[diag_idx])
                         cfg_sw["subspace_opt_mode"] = _sw_mode
                         if _sw_mode == "joint_manifold"
@@ -6299,6 +6347,9 @@ function build(pre_in, out, cli, report, state)
                             push!(exhausted_actions, "escalate_nw")
                             continue
                         end
+                        if length(results) > n_res_before && haskey(results[end], "edge_match")
+                            measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "escalate_nw", "default", purpose_loop, _ref_sig_l)] = results[end]["edge_match"]
+                        end
                     elseif act == "switch_disentanglement_or_smooth_freeze"
                         if is_dense_cell && !is_soc_trs && !pdwf_done && cur_mesh == mesh
                             _phase2a_pdwf!()
@@ -6348,6 +6399,9 @@ function build(pre_in, out, cli, report, state)
                         end
                         ran_action = _step_kmesh_refine!(diag_idx, nm_cur)
                         ran_action && (did_shifted_correction = false; delete!(exhausted_actions, "shifted_correction"))
+                        if ran_action && length(results) > n_res_before && haskey(results[end], "edge_match")
+                            measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "refine_anisotropic_kmesh", "mesh$(join(nm_cur, "x"))", purpose_loop, _ref_sig_l)] = results[end]["edge_match"]
+                        end
                         if !ran_action
                             push!(exhausted_actions, "refine_kmesh")
                             continue
@@ -6603,8 +6657,19 @@ function build(pre_in, out, cli, report, state)
 
         _purpose_fin = lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path"))))
         _q_fin = haskey(opts, "expected_query_k") ? Float64(opts["expected_query_k"]) : nothing
-        for _rf in results
+        for (_rfi, _rf) in enumerate(results)
             haskey(_rf, "rem_build_s") || (_rf["rem_build_s"] = 0.0)
+            if !isnothing(_q_fin) && _q_fin > 0.0 && !isfinite(Float64(get(_rf, "query_s_per_k_eff", get(_rf, "query_s_per_k", NaN)))) && _rfi <= length(cand_dirs)
+                try
+                    _ks_qm = [Float64.(k) for k in vec(points)]
+                    if !isempty(_ks_qm) && isfile(joinpath(cand_dirs[_rfi], "hr.dat"))
+                        _mq = ShiftedCorrection.load_base_model(cand_dirs[_rfi])
+                        _oq = ShiftedCorrection.prepare_factored_operator(_mq, Any[]; keep_frac=1.0, win=(isnothing(win) ? (-1e9, 1e9) : win), compact=true)
+                        ShiftedCorrection.eval_corrected_kpoints(_oq, _ks_qm[1:1]; alphas=(0.0, 0.0, 0.0))
+                        _rf["query_s_per_k_eff"] = (@elapsed ShiftedCorrection.eval_corrected_kpoints(_oq, _ks_qm; alphas=(0.0, 0.0, 0.0))) / length(_ks_qm)
+                    end
+                catch; end
+            end
         end
         _pref_fin = (@isdefined(preferred_final_winner) && !isnothing(preferred_final_winner)) ? preferred_final_winner :
                     (shifted_winner_idx > 0 && shifted_winner_idx <= length(results) ? results[shifted_winner_idx] : nothing)

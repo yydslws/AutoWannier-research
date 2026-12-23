@@ -183,7 +183,8 @@ function select_base_before_d!(;
   has_lo = (w0.lower_spurious > 0 || (w0.max_wout_lower >= wout_thr && w0.max_wout_lower > w0.max_wout_upper)) &&
        w0.upper_spurious == 0 && w0.min_sigma_inwin >= 0.85
   nw_rng_w = !isnothing(nw_range_fn) ? nw_range_fn(w0.idx) : nw_range
-  if (has_up || has_lo) && !isnothing(construct_trim_fn) && !isnothing(nw_rng_w) && nw_rng_w.ok
+  w0_p_clean = (Int(w0.proj_em["true_spurious"]) + Int(w0.proj_em["true_missing"]) == 0 && Float64(w0.proj_em["rms_meV"]) <= tol_meV)
+  if !w0_p_clean && (has_up || has_lo) && !isnothing(construct_trim_fn) && !isnothing(nw_rng_w) && nw_rng_w.ok
     sp_w = get(results[w0.idx], "split_plan", get(cand_cfgs[w0.idx], "subspace_opt_split_plan", nothing))
     bmin_cur = isnothing(sp_w) ? nw_rng_w.A : Int(get(sp_w, "B_min", nw_rng_w.A))
     tested_nb = Set{Tuple{Int,Int}}()

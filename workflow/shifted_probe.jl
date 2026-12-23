@@ -272,10 +272,11 @@ function find_divergent_kpoints(eval_fn_a, eval_fn_b, mesh, exclude_ks, win::Tup
   select_divergent_from_spectra(ks, eval_fn_a(ks), eval_fn_b(ks), win, ef; kw...)
 end
 
-"""Task 73: cost-aware 2-stage AO planner (0 AO if no divergence or AO > saving w/o near-E_F/cluster risk; else 2->4)."""
+"""Task 73/120: cost-aware 2-stage AO planner (Q=nothing -> 0 query saving, preserves priority risk probe)."""
 function plan_divergence_probe(div_res; expected_query_k=1000.0, query_save_s_per_k=0.00106, extra_overhead_save_s=0.0,
                                ao_cost_per_pt_s=30.0, stage1_n=2, stage2_n=4, both_pass=true, near_ef_diff_meV=10.0)
-  qs = max(0.0, Float64(query_save_s_per_k)) * max(0.0, Float64(expected_query_k)) + max(0.0, Float64(extra_overhead_save_s))
+  q_k = isnothing(expected_query_k) ? 0.0 : Float64(expected_query_k)
+  qs = max(0.0, Float64(query_save_s_per_k)) * max(0.0, q_k) + max(0.0, Float64(extra_overhead_save_s))
   ks = div_res.kpoints
   _pr(a, r, k1, k2, ao, hp) = (; action=a, reason=r, n_ao_stage1=length(k1), n_ao_max=length(k1)+length(k2),
     kpoints_stage1=k1, kpoints_stage2=k2, query_saving_s=round(qs;digits=3), est_ao_cost_s=round(ao;digits=3), has_priority_div=hp)
@@ -289,7 +290,7 @@ function plan_divergence_probe(div_res; expected_query_k=1000.0, query_save_s_pe
   _pr(:probe_ao_staged, hp ? "priority_divergence_ao_probe" : "query_saving_justifies_ao_probe", k1, k2, ao, hp)
 end
 
-"""Task 73: execute cost-aware 2-stage divergence tie-break, re-scoring ALL candidates on identical augmented set."""
+"""Task 73: 2-stage divergence tie-break, rescoring all candidates on the same set."""
 function run_staged_divergence_tiebreak(div_res, ref::AbstractDict, ks, ao_ref_fn, rescore_fn, select_fn;
                                         light_id::AbstractString, full_id::AbstractString, kw...)
   plan = plan_divergence_probe(div_res; kw...)

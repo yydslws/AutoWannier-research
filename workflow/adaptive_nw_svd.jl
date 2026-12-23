@@ -215,9 +215,8 @@ function score_split_and_joint_candidates(
             push!(split_rows, (; mode=:split, nw, start_l=b0.l, l_lo, l_hi,
                                  mean_res=b0.rmean, max_res=b0.rmax, lo_res=b0.mlo, hi_res=b0.mhi, cost=Float64(nw)^2))
             if include_alt_bounds && length(cand_ls) > 1
-                # Task 108: Keep up to 2 distinct alternative legal starts with comparable coverage
-                # residual (within 1.25x + 1e-3 of best) and distinct upper/lower balance.
-                near_opt = filter(x -> x.l != b0.l && abs(x.l - b0.l) >= 2 && x.rmax <= max(1.25 * b0.rmax, b0.rmax + 1e-3), cand_ls)
+                # Task 122: Keep up to 2 distinct alternative legal starts without a rigid 1.25x cutoff cliff.
+                near_opt = filter(x -> x.l != b0.l && abs(x.l - b0.l) >= 1, cand_ls)
                 if !isempty(near_opt)
                     # Prefer one lower-shifted (less upper contamination) and one upper-shifted (less lower)
                     alts = NamedTuple[]

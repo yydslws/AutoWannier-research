@@ -18,6 +18,7 @@ using LinearAlgebra
 using Random
 
 export generate_unlabeled_offgrid_pool, select_discriminative_offgrid_points,
+       inertia_window_defect_bounds, screen_common_miss_inertia,
        cluster_ritz_residual, evaluate_offgrid_p_and_residual,
        rank_probes_with_projection_and_residual, compute_directional_error_from_probes
 
@@ -85,12 +86,59 @@ end
 """Score unlabeled off-grid pool using cheap spectra from `evals_by_model` (each `Vector{Vector{Float64}}`).
 Selects k-space-dispersed divergent points (multiplicity disagreement, near-E_F crossing/mismatch,
 cluster splitting, window-edge proximity) PLUS `n_ord` ordinary anchors so common errors are not blind."""
+function _edge_match_pair(ea::AbstractVector{<:Real}, eb::AbstractVector{<:Real},
+                          wlo::Float64, whi::Float64; edge::Float64=0.015, max_in::Float64=0.050)
+    pm = parentmodule(@__MODULE__)
+    if isdefined(pm, :EdgeMatch)
+        return getfield(pm, :EdgeMatch).match_with_edge(Float64.(ea), Float64.(eb), wlo, whi; edge=edge, max_in=max_in)
+    elseif isdefined(Main, :EdgeMatch)
+        return Main.EdgeMatch.match_with_edge(Float64.(ea), Float64.(eb), wlo, whi; edge=edge, max_in=max_in)
+    end
+    a = sort(Float64[Float64(x) for x in ea if wlo - edge <= x <= whi + edge])
+    b = sort(Float64[Float64(x) for x in eb if wlo - edge <= x <= whi + edge])
+    aina = Bool[wlo <= x <= whi for x in a]; inb = Bool[wlo <= x <= whi for x in b]
+    na, nb = length(a), length(b)
+    dp = zeros(Float64, na + 1, nb + 1); bt = zeros(Int8, na + 1, nb + 1)
+    for i in 1:na; dp[i + 1, 1] = dp[i, 1] + (aina[i] ? 1.0 : 0.0); bt[i + 1, 1] = 1; end
+    for j in 1:nb; dp[1, j + 1] = dp[1, j] + (inb[j] ? 1.0 : 0.0); bt[1, j + 1] = 2; end
+    for i in 1:na, j in 1:nb
+        c1 = dp[i, j + 1] + (aina[i] ? 1.0 : 0.0); c2 = dp[i + 1, j] + (inb[j] ? 1.0 : 0.0)
+        best = c1; code = Int8(1); c2 < best && (best = c2; code = Int8(2))
+        de = abs(a[i] - b[j]); lim = (aina[i] && inb[j]) ? max_in : edge
+        if de <= lim
+            c3 = dp[i, j] + 1e-3 * de
+            c3 < best && (best = c3; code = Int8(3))
+        end
+        dp[i + 1, j + 1] = best; bt[i + 1, j + 1] = code
+    end
+    pairs = Tuple{Int,Int}[]; i, j = na, nb
+    while i > 0 || j > 0
+        c = bt[i + 1, j + 1]
+        if c == 3; push!(pairs, (i, j)); i -= 1; j -= 1
+        elseif c == 1; i -= 1
+        else; j -= 1
+        end
+    end
+    reverse!(pairs)
+    return pairs, a, b, aina, inb
+end
+
+function _count_unique_clusters(vals::Vector{Float64}; gap::Float64=2e-3)
+    isempty(vals) && return 0
+    sv = sort(vals); nc = 1
+    for i in 2:length(sv)
+        sv[i] - sv[i - 1] > gap && (nc += 1)
+    end
+    return nc
+end
+
 function select_discriminative_offgrid_points(
     pool_ks::AbstractVector{<:AbstractVector{<:Real}},
     evals_by_model::AbstractVector,
     win::Tuple{Real,Real}, ef::Real;
     n_div::Int=4, n_ord::Int=2, min_sep::Float64=0.08,
     near_half::Float64=0.05, edge_band::Float64=0.025,
+    edge::Float64=0.015, max_in::Float64=0.050, cluster_gap::Float64=2e-3,
 )
     nk = length(pool_ks)
     nm = length(evals_by_model)
@@ -100,31 +148,42 @@ function select_discriminative_offgrid_points(
     for ik in 1:nk
         inws = [_inwin_sorted(evals_by_model[m][ik], wlo, whi) for m in 1:nm]
         cnts = Int[length(v) for v in inws]
-        mult_diff = maximum(cnts) - minimum(cnts)
-        near_cnts = Int[count(x -> abs(x - ef_f) <= near_half, v) for v in inws]
-        near_mult_diff = maximum(near_cnts) - minimum(near_cnts)
+        raw_mult_diff = maximum(cnts) - minimum(cnts)
+        unm_tot = 0; unm_near = 0
+        unm_energies = Float64[]; near_unm_energies = Float64[]
         near_ediff = 0.0; win_ediff = 0.0
         for m1 in 1:nm, m2 in (m1 + 1):nm
-            v1, v2 = inws[m1], inws[m2]
-            nn = min(length(v1), length(v2))
-            if nn > 0
-                for j in 1:nn
-                    de = abs(v1[j] - v2[j])
-                    win_ediff = max(win_ediff, de)
-                    (abs(v1[j] - ef_f) <= near_half || abs(v2[j] - ef_f) <= near_half) && (near_ediff = max(near_ediff, de))
-                end
+            pairs, a, b, aina, inb = _edge_match_pair(evals_by_model[m1][ik], evals_by_model[m2][ik], wlo, whi; edge=edge, max_in=max_in)
+            pa = Set(p[1] for p in pairs); pb = Set(p[2] for p in pairs)
+            ua = [a[i] for i in eachindex(a) if aina[i] && !(i in pa)]
+            ub = [b[j] for j in eachindex(b) if inb[j] && !(j in pb)]
+            ut = length(ua) + length(ub)
+            un = count(x -> abs(x - ef_f) <= near_half, ua) + count(x -> abs(x - ef_f) <= near_half, ub)
+            ut > unm_tot && (unm_tot = ut)
+            un > unm_near && (unm_near = un)
+            append!(unm_energies, ua); append!(unm_energies, ub)
+            for x in ua; abs(x - ef_f) <= near_half && push!(near_unm_energies, x); end
+            for x in ub; abs(x - ef_f) <= near_half && push!(near_unm_energies, x); end
+            for (i, j) in pairs
+                (aina[i] || inb[j]) || continue
+                de = abs(a[i] - b[j])
+                de > win_ediff && (win_ediff = de)
+                (abs(a[i] - ef_f) <= near_half || abs(b[j] - ef_f) <= near_half) && de > near_ediff && (near_ediff = de)
             end
         end
+        unm_clusters = _count_unique_clusters(unm_energies; gap=cluster_gap)
+        near_unm_clusters = _count_unique_clusters(near_unm_energies; gap=cluster_gap)
         cl_split = maximum(m -> _cluster_max_split(inws[m]), 1:nm)
         edge_dist = Inf
         for v in inws, x in v
             edge_dist = min(edge_dist, abs(x - wlo), abs(whi - x))
         end
         near_edge = isfinite(edge_dist) && edge_dist <= edge_band ? (edge_band - edge_dist) : 0.0
-        score = (near_mult_diff, mult_diff, round(1000.0 * near_ediff; digits=2),
-                 round(1000.0 * win_ediff; digits=2), round(1000.0 * cl_split; digits=2),
-                 round(1000.0 * near_edge; digits=2))
-        push!(rows, (; idx=ik, score, near_mult_diff, mult_diff,
+        score = (unm_near, unm_tot, near_unm_clusters, unm_clusters,
+                 round(1000.0 * near_ediff; digits=2), round(1000.0 * win_ediff; digits=2),
+                 round(1000.0 * cl_split; digits=2), round(1000.0 * near_edge; digits=2))
+        push!(rows, (; idx=ik, score, near_mult_diff=unm_near, mult_diff=unm_tot,
+                       raw_mult_diff, unm_clusters, near_unm_clusters,
                        near_ediff_meV=1000.0 * near_ediff, win_ediff_meV=1000.0 * win_ediff,
                        cl_split_meV=1000.0 * cl_split, edge_dist_meV=isfinite(edge_dist) ? 1000.0 * edge_dist : Inf))
     end
@@ -285,6 +344,70 @@ function compute_directional_error_from_probes(
     end
     mesh_v = Int[Int(x) for x in m.mesh_L]
     return AAF.evaluate_directional_mesh_error(P_sub, H0_mats, Z_list, ks_sub, mesh_v, cf_sub)
+end
+
+
+"""Task 119 Step 2: Conservative Sylvester inertia defect lower bounds on target window I=[wlo,whi]
+and I+=[wlo-edge,whi+edge]: min_missing = max(0, N_AO(I) - N_model(I+)), min_spurious = max(0, N_model(I) - N_AO(I+))."""
+function inertia_window_defect_bounds(
+    inertia_fn::Function,
+    model_evals::AbstractVector{<:Real},
+    win::Tuple{Real,Real};
+    edge::Float64=0.015, check_spurious::Bool=false,
+    t_inertia_pair_s::Union{Nothing,Real}=nothing, t_ao_solve_s::Union{Nothing,Real}=nothing,
+)
+    if !isnothing(t_inertia_pair_s) && !isnothing(t_ao_solve_s) && Float64(t_inertia_pair_s) >= Float64(t_ao_solve_s)
+        return (; ran=false, skipped_cost=true, n_evals=0, n_ao_I=-1, n_ao_Ip=-1,
+                  n_model_I=0, n_model_Ip=0, min_missing=0, min_spurious=0, elapsed_s=0.0)
+    end
+    wlo, whi = Float64(win[1]), Float64(win[2])
+    t0 = time()
+    n_lo = Int(inertia_fn(wlo)); n_hi = Int(inertia_fn(whi)); n_ev = 2
+    n_ao_I = max(0, n_hi - n_lo)
+    n_mod_I = count(x -> wlo <= Float64(x) <= whi, model_evals)
+    n_mod_Ip = count(x -> (wlo - edge) <= Float64(x) <= (whi + edge), model_evals)
+    min_ms = max(0, n_ao_I - n_mod_Ip)
+    n_ao_Ip = -1; min_sp = 0
+    if check_spurious
+        n_lo_p = Int(inertia_fn(wlo - edge)); n_hi_p = Int(inertia_fn(whi + edge)); n_ev += 2
+        n_ao_Ip = max(0, n_hi_p - n_lo_p)
+        min_sp = max(0, n_mod_I - n_ao_Ip)
+    end
+    return (; ran=true, skipped_cost=false, n_evals=n_ev, n_ao_I, n_ao_Ip,
+              n_model_I=n_mod_I, n_model_Ip=n_mod_Ip,
+              min_missing=min_ms, min_spurious=min_sp, elapsed_s=time() - t0)
+end
+
+function screen_common_miss_inertia(
+    pool_ks::AbstractVector{<:AbstractVector{<:Real}},
+    evals_by_model::AbstractVector,
+    cand_idxs::AbstractVector{<:Integer},
+    inertia_fn_by_k::Function, win::Tuple{Real,Real};
+    max_checks::Int=2, edge::Float64=0.015, check_spurious::Bool=false,
+    t_inertia_pair_s::Union{Nothing,Real}=nothing, t_ao_solve_s::Union{Nothing,Real}=nothing,
+)
+    flagged = Int[]; details = NamedTuple[]; n_chk = 0
+    for idx in cand_idxs
+        n_chk >= max_checks && break
+        (1 <= idx <= length(pool_ks)) || continue
+        fn_k = sh -> inertia_fn_by_k(pool_ks[idx], sh)
+        best_ms = typemax(Int); best_sp = 0; last_b = nothing
+        for m in eachindex(evals_by_model)
+            b = inertia_window_defect_bounds(fn_k, evals_by_model[m][idx], win;
+                    edge=edge, check_spurious=check_spurious,
+                    t_inertia_pair_s=t_inertia_pair_s, t_ao_solve_s=t_ao_solve_s)
+            b.skipped_cost && return (; flagged=Int[], details=NamedTuple[], skipped_cost=true)
+            last_b = b
+            b.min_missing < best_ms && (best_ms = b.min_missing)
+            b.min_spurious > best_sp && (best_sp = b.min_spurious)
+        end
+        n_chk += 1
+        common_ms = best_ms == typemax(Int) ? 0 : best_ms
+        push!(details, (; idx=Int(idx), common_min_missing=common_ms, max_min_spurious=best_sp,
+                          n_ao_I=isnothing(last_b) ? -1 : last_b.n_ao_I))
+        (common_ms > 0 || best_sp > 0) && push!(flagged, Int(idx))
+    end
+    return (; flagged, details, skipped_cost=false)
 end
 
 end # module DiscriminativeProbe

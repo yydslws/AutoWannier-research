@@ -109,6 +109,28 @@ function run_shifted_auto_select(
                 end
             end
         end
+        # Task 118: When beta=0 fails to achieve 0/0 clean (e.g., 3D zone-corner over-correction where
+        # s_x+s_y+s_z > 1 pushes a window-edge state out or pulls an intruder in), scan 3D cross-term
+        # damping beta > 0 directly on the ALREADY-precomputed `pre` (< 30 ms, zero extra AO/D cost!).
+        if !kf_clean_found && length(D_items) >= 2 && all(b -> abs(Float64(b)) < 1e-9, betas)
+            a_scan_b = _ordered_unique_floats(vcat(alphas_ord, Float64[0.50, 0.60, 0.75, 1.0]))
+            for b_d in (0.50, 0.75, 0.85, 1.0)
+                for a_d in a_scan_b
+                    ev_b = SC.eval_precomputed_kpoints(pre; alphas=(a_d, a_d, a_d), beta=b_d)
+                    em_b = EM.score_reference(ref, ev_b)
+                    cid_b = @sprintf("a%.2f_b%.2f_kf%d", a_d, b_d, round(Int, 100 * kf))
+                    push!(cands, Dict{Symbol,Any}(
+                        :id => cid_b, :is_base => false, :alpha => a_d, :beta => b_d, :keep_frac => kf,
+                        :edge_match => em_b, :build_extra_s => costs.build_extra_s,
+                        :export_s => costs.export_s, :load_s => costs.load_s,
+                        :query_s_per_k => q_per_k, :precompute_s => t_pre, :op => op,
+                    ))
+                    if em_b["true_spurious"] == 0 && em_b["true_missing"] == 0 && em_b["rms_meV"] <= tol_meV
+                        kf_clean_found = true
+                    end
+                end
+            end
+        end
         if kf_clean_found && is_short_path && kf_i == 1
             early_stopped_kf = true
             break

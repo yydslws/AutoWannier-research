@@ -16,7 +16,70 @@ Tasks 100 & 106 companion bridge for `workflow/fewband.jl`:
 """
 module AdaptiveLoopBridge
 
-export build_loop_proposals_and_decide, estimate_real_loop_timings, exact_shifted_rep_count, proposal_trial_signature
+export build_loop_proposals_and_decide, estimate_real_loop_timings, exact_shifted_rep_count, proposal_trial_signature,
+       canonical_ref_sig, build_candidate_cfg, select_cluster_shift_bound
+
+function canonical_ref_sig(points, win)
+    ks = [ntuple(a -> round(Int, mod(Float64(kv[a]), 1.0) * 1e4), 3) for kv in vec(points)]
+    sort!(ks)
+    h = string(hash(ks), base=16)
+    w_s = isnothing(win) ? "nowin" : "w$(round(Float64(win[1]); digits=3))_$(round(Float64(win[2]); digits=3))"
+    return "n$(length(ks))_$(w_s)_$(h[1:min(10, length(h))])"
+end
+
+function build_candidate_cfg(cfg_base::AbstractDict, prop, opts::AbstractDict)
+    cfg_run = deepcopy(cfg_base)
+    isnothing(prop) && return cfg_run
+    user_mode = haskey(opts, "subspace_opt_mode")
+    user_bmin = haskey(opts, "subspace_opt_split_explicit_bmin")
+    if !user_mode
+        cfg_run["subspace_opt_mode"] = (prop.mode == :joint ? "joint_manifold" : "split_joint_manifold")
+    end
+    eff_mode = String(get(cfg_run, "subspace_opt_mode", "split_joint_manifold"))
+    if eff_mode == "joint_manifold"
+        for k in ("subspace_opt_split_explicit_bmin", "subspace_opt_split_plan", "subspace_opt_split_nrv", "subspace_opt_split_nrc")
+            delete!(cfg_run, k)
+        end
+    elseif prop.mode == :split && prop.start_l > 0 && !user_bmin
+        cfg_run["subspace_opt_split_explicit_bmin"] = Int(prop.start_l)
+        for k in ("subspace_opt_split_plan", "subspace_opt_split_nrv", "subspace_opt_split_nrc")
+            delete!(cfg_run, k)
+        end
+    end
+    return cfg_run
+end
+
+function select_cluster_shift_bound(
+    NWSVD, E_vec, offs, nw_cur::Int, bmin_cur::Int, r_range, bid::AbstractString, exhausted_keys::AbstractSet{String};
+    spinful::Bool=false,
+)
+    (bmin_cur <= 0 || isnothing(r_range) || !r_range.ok) && return nothing
+    bmax_cur = bmin_cur + nw_cur - 1
+    l_lo = max(Int(r_range.A), Int(r_range.C) - nw_cur + 1)
+    l_hi = min(Int(r_range.B), Int(r_range.D) - nw_cur + 1)
+    l_lo > l_hi && return nothing
+    cand_bs = Int[]
+    if !isnothing(NWSVD) && isdefined(NWSVD, :adjacent_cluster_info) && !isnothing(offs) && length(offs) == length(E_vec)
+        try
+            ci_hi = NWSVD.adjacent_cluster_info(E_vec, Int.(offs), bmax_cur; deg_tol=2e-3)
+            ci_lo = NWSVD.adjacent_cluster_info(E_vec, Int.(offs), bmin_cur; deg_tol=2e-3)
+            d_up = max(1, Int(ci_hi.step_up)); d_dn = max(1, Int(ci_lo.step_dn))
+            for cb in (bmin_cur - d_dn, bmin_cur + d_up, bmin_cur - max(2, d_dn + 1), bmin_cur + max(2, d_up + 1))
+                l_lo <= cb <= l_hi && cb != bmin_cur && push!(cand_bs, cb)
+            end
+        catch; end
+    end
+    for db in (-2, 2, -4, 4)
+        cb = bmin_cur + db
+        l_lo <= cb <= l_hi && cb != bmin_cur && push!(cand_bs, cb)
+    end
+    for cb in unique(cand_bs)
+        spinful && isodd(cb - bmin_cur) && continue
+        !("$(bid)::shift_bound::b$(cb)" in exhausted_keys) && return cb
+    end
+    return nothing
+end
+
 
 function estimate_real_loop_timings(;
     diag_res, cand_data, n_ref_pts::Int, reference_seconds::Float64,
@@ -68,7 +131,7 @@ function build_loop_proposals_and_decide(
     n_reusable_d_reps::Int=0, d_batch_wall_s::Float64=0.0, d_batch_pts::Int=0,
     d_concurrency::Int=12,
     nm_cur=nothing, n_unc_ref::Int=0, k_workers::Int=1,
-    can_expand_nb::Bool=false, nb_next::Union{Nothing,Int}=nothing,
+    can_expand_nb::Bool=false, nb_next::Union{Nothing,Int}=nothing, nb_gap_status::Symbol=:unknown,
     n_unc_nb::Union{Nothing,Int}=nothing, t_ov_nb::Union{Nothing,Float64}=nothing,
     req_lo_nb::Union{Nothing,Int}=nothing, req_hi_nb::Union{Nothing,Int}=nothing,
     can_switch_mode::Bool=false, alt_mode::AbstractString="joint_manifold",
@@ -136,7 +199,7 @@ function build_loop_proposals_and_decide(
 
     # 3. Direct same-mesh NB expansion using exact demand-driven gap (Task 114.2: 0 stays 0!)
     nb_key = "mesh_$(join(diag_mesh, "x"))_nb_$(something(nb_next, 0))::expand_num_band"
-    if can_expand_nb && !isnothing(nb_next) && nb_next > spec_nb &&
+    if can_expand_nb && nb_gap_status != :covered && !isnothing(nb_next) && nb_next > spec_nb &&
        !("expand_num_band" in exhausted_actions) && !(nb_key in exhausted_keys)
         nb_gap_known = !isnothing(n_unc_nb)
         n_miss_nb = nb_gap_known ? max(0, Int(n_unc_nb)) : cld(nk_cur, 2)

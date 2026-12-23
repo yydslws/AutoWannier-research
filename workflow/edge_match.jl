@@ -244,14 +244,21 @@ function choose_metal(
     isempty(ok) && return nothing
     nw(r) = Int(get(r, "num_wann", 0))
     p_low = lowercase(String(purpose))
+    q_pos = !isnothing(Q_query) && Float64(Q_query) > 0.0
     function _cost_val(r)
         rem_b = Float64(get(r, "rem_build_s", NaN))
         q_spk = Float64(get(r, "query_s_per_k_eff", get(r, "query_s_per_k", NaN)))
         if isfinite(rem_b)
-            tot_c = (!isnothing(Q_query) && isfinite(q_spk)) ? (rem_b + Float64(Q_query) * q_spk) : rem_b
-            return (0, tot_c, _e(r)["rms_meV"], nw(r))
+            if q_pos
+                if isfinite(q_spk)
+                    return (0, rem_b + Float64(Q_query) * q_spk, _e(r)["rms_meV"], nw(r))
+                else
+                    return (1, rem_b, _e(r)["rms_meV"], nw(r))
+                end
+            end
+            return (0, rem_b, _e(r)["rms_meV"], nw(r))
         end
-        return (1, Float64(nw(r)), _e(r)["rms_meV"], nw(r))
+        return (2, Float64(nw(r)), _e(r)["rms_meV"], nw(r))
     end
     function _pick_qualified(pool)
         # Task 117: preferred_winner only takes precedence when it is in the same-purpose qualified
@@ -261,7 +268,7 @@ function choose_metal(
             kp = _cost_val(preferred_winner); kb = _cost_val(best_c)
             if kp[1] == kb[1] && kp[2] <= kb[2] + 1e-6
                 return preferred_winner
-            elseif kp[1] == 1 && kb[1] == 1
+            elseif kp[1] == 2 && kb[1] == 2
                 return preferred_winner
             end
         end
