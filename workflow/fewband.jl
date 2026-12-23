@@ -5242,18 +5242,20 @@ function build(pre_in, out, cli, report, state)
             metal_rng = hasproperty(esc, :range)
             if esc.needs_nb_expand && !did_nb_exp_esc && can_exp_nb_cur && (!metal_rng || isempty(esc.candidates))
                 nb_cap_2g = is_dense_cell ? d.n : (d.n - 2)
-                nb_new_2g = if metal_rng
+                _r_esc = metal_rng ? esc.range : _nw_range_for(cur_data, cur_cfg)
+                nb_new_2g = if !isnothing(_r_esc) && _r_esc.ok && hasproperty(_r_esc, :offsets) && !isnothing(_r_esc.offsets)
+                    _trs_e = trs ? NBCacheRange.trs_group_ids(cur_data.ks; trs=true) : nothing
+                    _idir_e = get(cur_cfg, "inertia_cache_dir", directory)
+                    _infn_e = (ik, sh) -> job.cached_inertia(() -> occupied_below(job.bloch_sparse(d.H, Float64.(view(cur_data.ks, :, ik))), job.bloch_sparse(d.S, Float64.(view(cur_data.ks, :, ik))), sh), _idir_e, Float64.(view(cur_data.ks, :, ik)), sh; trs=trs)
+                    _dp_e = IncrementalNBExpand.plan_nb_expansion_from_demand(
+                        AdaptiveNBCoverage, cur_data.E, Int.(_r_esc.offsets),
+                        max(1, Int(_r_esc.A) - 8), min(d.n, Int(_r_esc.D) + 8), eff_ef;
+                        trs_keys=_trs_e, inertia_fn_by_k=_infn_e, nb_cap=nb_cap_2g)
+                    clamp(max(_dp_e.nb_new, metal_rng ? Int(esc.nb_needed) : 0), length(cur_data.E[1]), nb_cap_2g)
+                elseif metal_rng
                     clamp(esc.nb_needed, length(cur_data.E[1]), nb_cap_2g)
                 else
-                    _r_esc = _nw_range_for(cur_data, cur_cfg)
-                    if !isnothing(_r_esc) && _r_esc.ok && hasproperty(_r_esc, :offsets) && !isnothing(_r_esc.offsets)
-                        _dp_e = IncrementalNBExpand.plan_nb_expansion_from_demand(
-                            AdaptiveNBCoverage, cur_data.E, Int.(_r_esc.offsets),
-                            max(1, Int(_r_esc.A) - 4), min(d.n, Int(_r_esc.D) + 4), eff_ef; nb_cap=nb_cap_2g)
-                        clamp(_dp_e.nb_new, length(cur_data.E[1]), nb_cap_2g)
-                    else
-                        clamp(max(length(cur_data.E[1]) + 24, Int(esc.desired_nw) + 16), length(cur_data.E[1]), nb_cap_2g)
-                    end
+                    clamp(max(length(cur_data.E[1]) + 24, Int(esc.desired_nw) + 16), length(cur_data.E[1]), nb_cap_2g)
                 end
                 if nb_new_2g > length(cur_data.E[1])
                     did_nb_exp_esc = true
@@ -5820,7 +5822,7 @@ function build(pre_in, out, cli, report, state)
                 diag_mesh = isnothing(diag_res) ? cur_mesh : Int.(get(diag_res, "kmesh", cur_mesh))
                 _diag_bid0 = isnothing(diag_res) ? "idx_$(diag_idx)" : String(get(diag_res, "candidate_id", "idx_$(diag_idx)"))
                 ed_raw = get(dir_err_by_key, (_diag_bid0, Tuple(Int.(diag_mesh))),
-                         get(dir_err_by_mesh, Tuple(Int.(diag_mesh)), isnothing(diag_res) ? zeros(Float64, 3) : _cand_hr_edges(diag_idx, diag_mesh)))
+                         isnothing(diag_res) ? zeros(Float64, 3) : _cand_hr_edges(diag_idx, diag_mesh))
                 ed_has_known = any(x -> isfinite(x) && x > 0.0, ed_raw)
                 ed_cur = Float64[isfinite(x) ? x : 0.0 for x in ed_raw]
                 nb_cur_loop = length(cur_data.E[1])
@@ -5935,23 +5937,33 @@ function build(pre_in, out, cli, report, state)
                 _alt_mode_l = _cur_mode_l == "joint_manifold" ? "split_joint_manifold" : "joint_manifold"
                 _sp_cur_l = isnothing(diag_res) ? nothing : get(diag_res, "split_plan", get(cand_cfgs[diag_idx], "subspace_opt_split_plan", nothing))
                 _cur_bmin_l = isnothing(_sp_cur_l) ? 0 : Int(get(_sp_cur_l, "B_min", 0))
-                # Task 120: Feed ALL already-built models (switch_mode, shift_bound, expand_nb, refine_kmesh, escalate_nw) into measured_trials!
+                # Task 124+: Unified trial_params_tag & record_best_trial! (no key mismatch, no descend-as-escalate, no winner overwrite!)
                 for _ri in eachindex(results)
                     (_ri == diag_idx || !haskey(results[_ri], "edge_match")) && continue
                     _rm = String(get(results[_ri], "subspace_opt_mode_effective", get(cand_cfgs[_ri], "subspace_opt_mode", "")))
                     _rnw = Int(get(results[_ri], "num_wann", 0))
                     if cand_meshes[_ri] != diag_mesh
-                        measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "refine_anisotropic_kmesh", "mesh$(join(cand_meshes[_ri], "x"))", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
+                        _tsig = AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "refine_anisotropic_kmesh", AdaptiveLoopBridge.trial_params_tag("refine_anisotropic_kmesh"; mesh=cand_meshes[_ri]), purpose_loop, _ref_sig_l)
+                        AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, _tsig, results[_ri]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
                     elseif cand_nb_keep[_ri] > nb_cur_loop
-                        measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "expand_num_band", "nb$(cand_nb_keep[_ri])", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
+                        _tsig = AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "expand_num_band", AdaptiveLoopBridge.trial_params_tag("expand_num_band"; nb=cand_nb_keep[_ri]), purpose_loop, _ref_sig_l)
+                        AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, _tsig, results[_ri]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
                     elseif _rnw == _cur_nw_l && _rm == _alt_mode_l
-                        measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "switch_mode", "nw$(_cur_nw_l)_$(_alt_mode_l)", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
+                        _tsig = AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "switch_mode", AdaptiveLoopBridge.trial_params_tag("switch_mode"; nw=_cur_nw_l, mode=_alt_mode_l), purpose_loop, _ref_sig_l)
+                        AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, _tsig, results[_ri]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
                     elseif _rnw == _cur_nw_l && _rm == "split_joint_manifold"
                         _spi = get(results[_ri], "split_plan", get(cand_cfgs[_ri], "subspace_opt_split_plan", nothing))
                         _bi = isnothing(_spi) ? 0 : Int(get(_spi, "B_min", 0))
-                        _bi > 0 && _bi != _cur_bmin_l && (measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "shift_bound", "nw$(_cur_nw_l)_b$(_bi)", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"])
-                    elseif _rnw != _cur_nw_l
-                        measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "escalate_nw", "default", purpose_loop, _ref_sig_l)] = results[_ri]["edge_match"]
+                        if _bi > 0 && _bi != _cur_bmin_l
+                            _tsig = AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "shift_bound", AdaptiveLoopBridge.trial_params_tag("shift_bound"; nw=_cur_nw_l, bmin=_bi), purpose_loop, _ref_sig_l)
+                            AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, _tsig, results[_ri]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
+                        end
+                    elseif _rnw > _cur_nw_l
+                        _tsig = AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "escalate_nw", AdaptiveLoopBridge.trial_params_tag("escalate_nw"; nw=_rnw), purpose_loop, _ref_sig_l)
+                        AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, _tsig, results[_ri]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
+                    elseif _rnw < _cur_nw_l
+                        _tsig = AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "descend_nw", AdaptiveLoopBridge.trial_params_tag("descend_nw"; nw=_rnw), purpose_loop, _ref_sig_l)
+                        AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, _tsig, results[_ri]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
                     end
                 end
                 # Task 121: Demand-driven secondary NB expansion with real TRS keys & inertia bracketing; only expand when outer spectrum is actually deficient!
@@ -5964,7 +5976,7 @@ function build(pre_in, out, cli, report, state)
                                         (Int(rng_cur.D) - Int(rng_cur.A) + 1 <= _cur_nw_l + 8))
                         _rlo_n = _outer_tight ? max(1, Int(rng_cur.A) - 8) : Int(rng_cur.A)
                         _rhi_n = _outer_tight ? min(d.n, Int(rng_cur.D) + 8) : Int(rng_cur.D)
-                        _trs_k_nb = trs ? [NBCacheRange.canonical_trs_key(Float64.(view(cur_data.ks, :, ik)), diag_mesh) for ik in 1:size(cur_data.ks, 2)] : nothing
+                        _trs_k_nb = trs ? NBCacheRange.trs_group_ids(cur_data.ks; trs=true) : nothing
                         _idir_nb = get(cur_cfg, "inertia_cache_dir", directory)
                         _in_fn_nb = (ik, sh) -> job.cached_inertia(() -> occupied_below(job.bloch_sparse(d.H, Float64.(view(cur_data.ks, :, ik))), job.bloch_sparse(d.S, Float64.(view(cur_data.ks, :, ik))), sh), _idir_nb, Float64.(view(cur_data.ks, :, ik)), sh; trs=trs)
                         _nbp = IncrementalNBExpand.plan_nb_expansion_from_demand(
@@ -5986,9 +5998,10 @@ function build(pre_in, out, cli, report, state)
                     AdaptiveLoopBridge.select_cluster_shift_bound(AdaptiveNWSVD, cur_data.E,
                         (!isnothing(rng_cur) && hasproperty(rng_cur, :offsets) ? rng_cur.offsets : nothing),
                         _cur_nw_l, _cur_bmin_l, rng_cur, _bid_l, exhausted_keys; spinful=is_soc_trs) : nothing
+                _esc_tnw = (!isempty(esc_probe.candidates) ? Int(first(esc_probe.candidates)) : nothing)
                 _as_dec, _as_diag = AdaptiveLoopBridge.build_loop_proposals_and_decide(
                     AdaptiveSelector, diag_res, act_r, fam_r; tol_meV=tol_loop, purpose=purpose_loop,
-                    ref_sig=_ref_sig_l, Q_query=_q_loop, nb_gap_status=_nb_gap_st,
+                    ref_sig=_ref_sig_l, Q_query=_q_loop, nb_gap_status=_nb_gap_st, esc_target_nw=_esc_tnw,
                     diag_idx=diag_idx, diag_mesh=diag_mesh, spec_nb=nb_cur_loop,
                     cur_nw=_cur_nw_l, cur_mode=_cur_mode_l, cur_bmin=_cur_bmin_l, base_id=_bid_l,
                     can_shifted=_can_sh_l, d_cached=_d_cached_l, nk_cur=(isnothing(diag_res) ? 64 : length(cand_datas[diag_idx].E)),
@@ -6348,7 +6361,7 @@ function build(pre_in, out, cli, report, state)
                             continue
                         end
                         if length(results) > n_res_before && haskey(results[end], "edge_match")
-                            measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "escalate_nw", "default", purpose_loop, _ref_sig_l)] = results[end]["edge_match"]
+                            AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "escalate_nw", AdaptiveLoopBridge.trial_params_tag("escalate_nw"; nw=Int(results[end]["num_wann"])), purpose_loop, _ref_sig_l), results[end]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
                         end
                     elseif act == "switch_disentanglement_or_smooth_freeze"
                         if is_dense_cell && !is_soc_trs && !pdwf_done && cur_mesh == mesh

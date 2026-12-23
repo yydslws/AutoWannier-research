@@ -13,7 +13,7 @@ module NBCacheRange
 using SHA, JSON, HDF5
 using ..NWFeasible
 
-export build_cache_index, irreducible_k_groups, read_cached_energies_only,
+export build_cache_index, irreducible_k_groups, trs_group_ids, read_cached_energies_only,
        read_cached_inertia_only, prescreen_cached_nbs, audit_cached_nb,
        cached_range_for_nb, build_cached_range_fn, plan_refined_nb_from_cache
 
@@ -90,6 +90,16 @@ function irreducible_k_groups(ks::AbstractMatrix; trs::Bool=true)
         end
     end
     return groups
+end
+
+"""Return per-k irreducible TRS group ID vector `Vector{Int}` of length `size(ks, 2)`."""
+function trs_group_ids(ks::AbstractMatrix; trs::Bool=true)
+    grps = irreducible_k_groups(ks; trs=trs)
+    gids = zeros(Int, size(ks, 2))
+    for (gi, g) in enumerate(grps), ik in g
+        gids[ik] = gi
+    end
+    return gids
 end
 
 function _try_slice_superset_energies(e::Vector{Float64}, ef_req::Float64, nb_req::Int; ef_cached=nothing, tol::Float64=1e-9)

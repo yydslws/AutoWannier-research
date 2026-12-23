@@ -17,7 +17,43 @@ Tasks 100 & 106 companion bridge for `workflow/fewband.jl`:
 module AdaptiveLoopBridge
 
 export build_loop_proposals_and_decide, estimate_real_loop_timings, exact_shifted_rep_count, proposal_trial_signature,
-       canonical_ref_sig, build_candidate_cfg, select_cluster_shift_bound
+       canonical_ref_sig, build_candidate_cfg, select_cluster_shift_bound, trial_params_tag, record_best_trial!
+
+
+function trial_params_tag(action::AbstractString; mesh=nothing, nb::Union{Nothing,Int}=nothing,
+                          nw::Union{Nothing,Int}=nothing, mode::Union{Nothing,AbstractString}=nothing,
+                          bmin::Union{Nothing,Int}=nothing)
+    a = String(action)
+    if a == "refine_anisotropic_kmesh"
+        return isnothing(mesh) ? "mesh_any" : "mesh$(join(Int.(mesh), "x"))"
+    elseif a == "expand_num_band"
+        return isnothing(nb) ? "nb_any" : "nb$(Int(nb))"
+    elseif a == "switch_mode"
+        return "nw$(something(nw, 0))_$(something(mode, "any"))"
+    elseif a == "shift_bound"
+        return "nw$(something(nw, 0))_b$(something(bmin, 0))"
+    elseif a == "shifted_correction"
+        mstr = isnothing(mesh) ? "any" : join(Int.(mesh), "x")
+        return "mesh$(mstr)_nw$(something(nw, 0))"
+    elseif a in ("escalate_nw", "descend_nw", "expand_nw_and_outer_nb")
+        return isnothing(nw) ? "nw_any" : "nw$(Int(nw))"
+    end
+    return "default"
+end
+
+function record_best_trial!(trials::AbstractDict, sig::AbstractString, em, AS;
+                            tol_meV::Float64=10.0, purpose::AbstractString="full_window")
+    if !haskey(trials, sig) || isnothing(AS)
+        trials[sig] = em; return true
+    end
+    old_em = trials[sig]
+    v_old = old_em isa Tuple ? old_em : (old_em isa AbstractDict ? AS.defect_vector(old_em; tol_meV=tol_meV, purpose=purpose).v : nothing)
+    v_new = em isa Tuple ? em : (em isa AbstractDict ? AS.defect_vector(em; tol_meV=tol_meV, purpose=purpose).v : nothing)
+    if !isnothing(v_new) && (isnothing(v_old) || v_new < v_old)
+        trials[sig] = em; return true
+    end
+    return false
+end
 
 function canonical_ref_sig(points, win)
     ks = [ntuple(a -> round(Int, mod(Float64(kv[a]), 1.0) * 1e4), 3) for kv in vec(points)]
@@ -135,7 +171,7 @@ function build_loop_proposals_and_decide(
     n_unc_nb::Union{Nothing,Int}=nothing, t_ov_nb::Union{Nothing,Float64}=nothing,
     req_lo_nb::Union{Nothing,Int}=nothing, req_hi_nb::Union{Nothing,Int}=nothing,
     can_switch_mode::Bool=false, alt_mode::AbstractString="joint_manifold",
-    alt_bmin::Union{Nothing,Int}=nothing,
+    alt_bmin::Union{Nothing,Int}=nothing, esc_target_nw::Union{Nothing,Int}=nothing,
     p_dirty::Union{Nothing,Bool}=nothing,
     t_ao::Float64=25.0, t_ov::Float64=60.0, t_opt::Float64=180.0,
     exhausted_actions::AbstractSet{String}=Set{String}(),
@@ -188,7 +224,7 @@ function build_loop_proposals_and_decide(
             c_rf = AS.estimate_mesh_refine_cost_s(;
                 n_uncached_irr_pts=n_unc_ref, t_ao_per_k_s=t_ao,
                 t_overlap_est_s=t_ov, t_opt_est_s=t_opt, k_workers=max(1, k_workers))
-            tv, is_f = _trial_of("refine_anisotropic_kmesh")
+            tv, is_f = _trial_of("refine_anisotropic_kmesh", trial_params_tag("refine_anisotropic_kmesh"; mesh=nm_cur))
             push!(props, (; action="refine_anisotropic_kmesh", family="refine_kmesh",
                 trial_v=tv, is_full_model_trial=is_f, est_cost_s=c_rf, diag_priority=prio_int,
                 params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
@@ -245,7 +281,7 @@ function build_loop_proposals_and_decide(
        !(String(fam_router) in exhausted_actions)
         rt_key = "$(bid)::$(act_router)"
         if !(rt_key in exhausted_keys)
-            tv, is_f = _trial_of(String(act_router))
+            tv, is_f = _trial_of(String(act_router), trial_params_tag(String(act_router); nw=esc_target_nw))
             push!(props, (; action=String(act_router), family=String(fam_router),
                 trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_sub,
                 params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,

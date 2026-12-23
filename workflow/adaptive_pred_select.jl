@@ -197,9 +197,16 @@ function select_base_before_d!(;
     step_cl = _cr.step_cl; props = _cr.props
     # Allow up to 2 distinct cluster-aware proposals if first does not clear P intruders
     for pr in props[1:min(2, length(props))]
+      ((Int(pr.nw), Int(pr.bmin)) in tested_nb) && continue
+      push!(tested_nb, (Int(pr.nw), Int(pr.bmin)))
       triggered_trim = true; trim_nw = pr.nw
       @info "AdaptivePreDSelect (Task 103): $(pr.action) from nw=$(w0.nw) B_min=$(bmin_cur) (cluster_step=$(step_cl)) -> nw=$(pr.nw) explicit_B_min=$(pr.bmin)"
       t_trim += @elapsed new_idx = (applicable(construct_trim_fn, pr.nw, pr.bmin, w0.idx) ? construct_trim_fn(pr.nw, pr.bmin, w0.idx) : construct_trim_fn(pr.nw, pr.bmin))
+      if !isnothing(new_idx)
+        _spn = get(results[new_idx], "split_plan", get(cand_cfgs[new_idx], "subspace_opt_split_plan", nothing))
+        _bn_act = isnothing(_spn) ? Int(pr.bmin) : Int(get(_spn, "B_min", pr.bmin))
+        push!(tested_nb, (Int(results[new_idx]["num_wann"]), _bn_act))
+      end
       if !isnothing(new_idx) && isfile(joinpath(cand_dirs[new_idx], "U_optimized.h5"))
         U_n = Array{ComplexF64,3}(load_u_fn(joinpath(cand_dirs[new_idx], "U_optimized.h5")))
         m_n = SC.build_base_model_in_memory(U_n, cand_datas[new_idx].E, cand_datas[new_idx].ks, diag_mesh,
