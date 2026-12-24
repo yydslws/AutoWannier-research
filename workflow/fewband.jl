@@ -4784,11 +4784,7 @@ function build(pre_in, out, cli, report, state)
         _purpose_fin = lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path"))))
         _q_fin = haskey(opts, "expected_query_k") ? Float64(opts["expected_query_k"]) : nothing
         for _rf in results; haskey(_rf, "rem_build_s") || (_rf["rem_build_s"] = 0.0); end
-                catch; end
-            end
-        end
-        _pref_fin = (@isdefined(preferred_final_winner) && !isnothing(preferred_final_winner)) ? preferred_final_winner :
-                    (shifted_winner_idx > 0 && shifted_winner_idx <= length(results) ? results[shifted_winner_idx] : nothing)
+        _pref_fin = (@isdefined(preferred_final_winner) && !isnothing(preferred_final_winner)) ? preferred_final_winner : nothing
         chosen = choose_candidate(results; tol_meV=tol_loop, purpose=_purpose_fin, Q_query=_q_fin, preferred_winner=_pref_fin)
         isnothing(chosen) && (chosen = first(results))
         chosen_idx = something(findfirst(r -> r === chosen, results), 1)

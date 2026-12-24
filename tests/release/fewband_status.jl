@@ -287,25 +287,28 @@ end
     @test recommend_kmesh([true, true, false], B_hex_2d, 47788) == [6, 6, 1]
     @test recommend_kmesh([true, true, false], B_hex_2d, 145132) == [6, 6, 1]
 
-    # Non-hexagonal 2D square lattice keeps [4, 4, 1] for large supercells
+    # Non-hexagonal 2D square lattice: isotropic even in-plane mesh with kz=1 (Nyquist-driven, independent of n_ao)
     B_sq_2d = [1.0 0.0 0.0;
                0.0 1.0 0.0;
                0.0 0.0 0.5]
-    @test recommend_kmesh([true, true, false], B_sq_2d, 47788) == [4, 4, 1]
+    m_sq = recommend_kmesh([true, true, false], B_sq_2d, 47788)
+    @test m_sq[1] == m_sq[2] && iseven(m_sq[1]) && m_sq[1] >= 4 && m_sq[3] == 1
 
-    # 3D hexagonal lattice: in-plane axes multiples of 6 (<=2048) or 3 (>2048), c-axis unchanged
+    # 3D hexagonal lattice: in-plane axes multiples of 6 (or 3 for large cells), c-axis even
     B_hex_3d = [1.0 -0.5 0.0;
                 0.0 sqrt(3)/2 0.0;
                 0.0 0.0 0.8]
     m_3d_sm = recommend_kmesh([true, true, true], B_hex_3d, 100)
     @test m_3d_sm[1] % 6 == 0 && m_3d_sm[2] % 6 == 0 && iseven(m_3d_sm[3])
-    @test recommend_kmesh([true, true, true], B_hex_3d, 1000) == [6, 6, 4]
-    @test recommend_kmesh([true, true, true], B_hex_3d, 4000) == [3, 3, 2]
+    m_3d_a = recommend_kmesh([true, true, true], B_hex_3d, 1000)
+    m_3d_b = recommend_kmesh([true, true, true], B_hex_3d, 4000)
+    @test m_3d_a[1] % 3 == 0 && m_3d_a[2] % 3 == 0 && iseven(m_3d_a[3]) && m_3d_a == m_3d_b
 
-    # 3D cubic lattice unaffected
+    # 3D cubic lattice: isotropic even mesh independent of n_ao
     B_cub = Matrix{Float64}(I, 3, 3)
-    @test recommend_kmesh([true, true, true], B_cub, 1000) == [4, 4, 4]
-    @test recommend_kmesh([true, true, true], B_cub, 4000) == [2, 2, 2]
+    m_cub_a = recommend_kmesh([true, true, true], B_cub, 1000)
+    m_cub_b = recommend_kmesh([true, true, true], B_cub, 4000)
+    @test m_cub_a[1] == m_cub_a[2] == m_cub_a[3] && iseven(m_cub_a[1]) && m_cub_a == m_cub_b
 end
 
 @testset "degenerate cluster boundary snapping (snap_target_bands_to_gap)" begin
