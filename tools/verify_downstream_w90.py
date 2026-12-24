@@ -96,10 +96,11 @@ def _write_wt_in(wdir: Path, m: dict[str, Any]) -> None:
     ep = eval_hr_bloch(m["R"], m["deg"], m["H"], np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0]]))
     emin, emax = float(np.min(ep) - ef - 1.5), float(np.max(ep) - ef + 1.5)
     dm = [24, 24, 1] if m["is_2d"] else [12, 12, 12]
+    n_proj = max(1, nw // 2) if soc == 1 else nw
     lines = [
         "&TB_FILE\nHrfile = 'wannier90_hr.dat'\nPackage = 'VASP'\n/\nLATTICE\nAngstrom",
         *(f"  {A[i,0]:.12f}  {A[i,1]:.12f}  {A[i,2]:.12f}" for i in range(3)),
-        f"ATOM_POSITIONS\n1\nDirect\nX 0 0 0\nPROJECTORS\n{nw}\nX " + " ".join(["s"] * nw),
+        f"ATOM_POSITIONS\n1\nDirect\nX 0 0 0\nPROJECTORS\n{n_proj}\nX " + " ".join(["s"] * n_proj),
         f"&CONTROL\nBulkBand_calc = T\nDos_calc = T\n/\n&SYSTEM\nNumOccupied = {max(1, nw // 2)}\nSOC = {soc}\nE_FERMI = {ef:.10f}\n/",
         f"&PARAMETERS\nEta_Arc = 0.02\nE_arc = 0.0\nOmegaNum = 201\nOmegaMin = {emin:.6f}\nOmegaMax = {emax:.6f}\nNk1 = {dm[0]}\nNk2 = {dm[1]}\nNk3 = {dm[2]}\n/\nKPATH_BULK\n{len(segs)}",
         *(f"{a} {k1[0]:.10f} {k1[1]:.10f} {k1[2]:.10f} {b} {k2[0]:.10f} {k2[1]:.10f} {k2[2]:.10f}" for a, k1, b, k2 in segs),
