@@ -204,7 +204,9 @@ function build_loop_proposals_and_decide(
     prio_st = _sh_done ? 0 : prio_sub; prio_tw = _sh_done ? 2 : prio_sub
     prio_int = (p_dirty === false) ? 0 : 1
 
-        sh_key = "$(bid)::shifted_correction"
+    # Shifted +D correction stripped in slim-core: all models emit pure orthogonal Wannier HR.
+    can_shifted = false
+    sh_key = "$(bid)::shifted_correction"
     if can_shifted && !("shifted_correction" in exhausted_actions) && !(sh_key in exhausted_keys)
         use_half = (trs_verified === true) || (isnothing(trs_verified) && nw_trs)
         n_tot_d = length(diag_mesh) == 3 ? exact_shifted_rep_count(diag_mesh; trs_half=use_half) : (use_half ? cld(3 * nk_cur, 2) : 3 * nk_cur)

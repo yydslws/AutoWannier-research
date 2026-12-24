@@ -119,7 +119,8 @@ function decide_solver_precision(
     nthreads::Int=1,
     headroom_frac::Float64=0.12,
     headroom_min_gb::Float64=4.0,
-    critical_frac::Float64=0.65,
+    critical_frac::Float64=0.70,
+    ram_relief_frac::Float64=0.70,
     probe_fp64_s::Float64=NaN,
     probe_fp32_s::Float64=NaN,
     probe_fp64_fits::Union{Nothing,Bool}=nothing,
@@ -159,11 +160,11 @@ function decide_solver_precision(
             eta_info = compare_precision_eta(n_k_unique, probe_fp64_s, probe_fp32_s, max(1, fp64_conc), fp32_conc)
             reason = "probe_eta_comparison"
             eta_info.pick
-        elseif mb.single_fits
+        elseif mb.single_fits && mb.per_k_lu_gb <= ram_relief_frac * max(1.0, mb.ram_quota_gb)
             reason = critical ? "fp64_fits_critical_lowered_concurrency" : "fp64_fits_comfortably"
             :fp64
         else
-            reason = "fp64_exceeds_usable_quota"
+            reason = "fp64_exceeds_70pct_ram_quota"
             :fp32_ir_gmres
         end
     else

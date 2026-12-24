@@ -16,24 +16,15 @@ include(joinpath(@__DIR__, "nw_feasible.jl"))   # tasks 40-42: feasible NW range
 include(joinpath(@__DIR__, "nb_cache_range.jl"))  # task 71: cached-spectrum NB planner
 include(joinpath(@__DIR__, "metal_search.jl"))  # tasks 46-47: one metal comparison; NW search on a refined mesh
 include(joinpath(@__DIR__, "solver_precision_policy.jl"))  # task 54/57: unified precision & compression helpers
-include(joinpath(@__DIR__, "shifted_correction.jl"))
-include(joinpath(@__DIR__, "shifted_delivery_io.jl"))
-include(joinpath(@__DIR__, "shifted_select.jl"))
-isfile(joinpath(@__DIR__, "shifted_probe.jl")) && include(joinpath(@__DIR__, "shifted_probe.jl"))
 include(joinpath(@__DIR__, "screening_hr_mem.jl"))
 include(joinpath(@__DIR__, "metal_startup_policy.jl"))
 include(joinpath(@__DIR__, "defect_guided_select.jl"))
 include(joinpath(@__DIR__, "adaptive_nb_coverage.jl"))
-include(joinpath(@__DIR__, "incremental_overlap.jl"))
 include(joinpath(@__DIR__, "incremental_nb_expand.jl"))
 include(joinpath(@__DIR__, "adaptive_nw_svd.jl"))
-include(joinpath(@__DIR__, "adaptive_alpha_fit.jl"))
 include(joinpath(@__DIR__, "adaptive_selector.jl"))
 include(joinpath(@__DIR__, "adaptive_loop_bridge.jl"))
 include(joinpath(@__DIR__, "trs_gauge_align.jl"))
-include(joinpath(@__DIR__, "discriminative_probe.jl"))
-include(joinpath(@__DIR__, "adaptive_pred_select.jl"))
-include(joinpath(@__DIR__, "shifted_auto_hook.jl"))
 using .SolverPrecisionPolicy
 include("fewband_lib.jl")
 include(joinpath(@__DIR__, "fewband_score.jl"))
@@ -52,10 +43,6 @@ include(joinpath(@__DIR__, "lcao_projectability.jl"))
 include(joinpath(@__DIR__, "unsupervised_gate.jl"))
 include(joinpath(@__DIR__, "pdwf_auto_loop.jl"))
 include(joinpath(@__DIR__, "subspace_recovery.jl"))
-include(joinpath(@__DIR__, "fixed_basis_compress.jl"))
-include(joinpath(@__DIR__, "joint_compress.jl"))
-include(joinpath(@__DIR__, "residual_wiring.jl"))
-include(joinpath(@__DIR__, "analytic_velocity.jl"))
 using .LCAOProjectability
 using .UnsupervisedGate
 using .PDWFAutoLoop
@@ -68,655 +55,21 @@ using .GatedMDR
 using .AOWindowBudget
 using .DiagnosticRouter
 const job = job_scdm_entanglement
-include(joinpath(ROOT, "continuous_gauge.jl"))
-include(joinpath(@__DIR__, "incremental_wannier.jl"))
 include(joinpath(@__DIR__, "primitive_unfold.jl"))
 include(joinpath(@__DIR__, "supercell_guard.jl"))
 include(joinpath(@__DIR__, "defect_extract.jl"))
 include(joinpath(@__DIR__, "adaptive_kmesh.jl"))
-include(joinpath(@__DIR__, "config_derivatives.jl"))
 Core.eval(job_scdm_entanglement, :(isdefined(@__MODULE__, :near_fermi_mixed_precision) || include(joinpath($(ROOT), "workflow", "mixed_precision_solver.jl"))))
-using .continuous_gauge
-using .IncrementalWannier
 using .PrimitiveUnfold
 using .DefectExtract
 using .AdaptiveKMesh
-using .ConfigDerivatives
+include(joinpath(@__DIR__, "io_and_intake.jl"))
+include(joinpath(@__DIR__, "deliverables_export.jl"))
+include(joinpath(@__DIR__, "modes_unfold_defect.jl"))
 
 """Resolve band occupation and open-shell spin-degeneracy diagnostics for integer or odd electron counts.
 Never silently treats an odd-electron non-spin-polarized system as closed-shell: returns exact full-band count,
 half-occupied band index, fractional occupancy per spin, and an explicit warning string."""
-function resolve_electron_occupation(electrons::Real, spin::String, isspinful::Bool)
-    n_e = Float64(electrons)
-    if spin == "collinear" || isspinful
-        is_frac = abs(n_e - round(n_e)) > 1e-8
-        occ = ceil(Int, n_e)
-        return (
-            occ = occ,
-            n_full = floor(Int, n_e),
-            half_occupied_band = is_frac ? occ : nothing,
-            fractional_occupancy_per_spin = is_frac ? (n_e - floor(n_e)) : 0.0,
-            open_shell_unpolarized = false,
-            electrons = n_e,
-            warning = is_frac ? "Fractional electron count ($(n_e)) in spin-resolved mode." : nothing,
-        )
-    else
-        n_half = n_e / 2.0
-        n_full = floor(Int, n_half + 1e-12)
-        rem_occ = n_half - n_full
-        is_open = abs(rem_occ) > 1e-8
-        occ = is_open ? (n_full + 1) : n_full
-        warn_msg = is_open ?
-            "Open-shell odd/fractional electron count (n_valence=$(n_e)) in spin-degenerate mode: band $(occ) is partially occupied (occ=$(round(rem_occ; digits=4))/spin). Non-spin-polarized Hamiltonians cannot describe spin polarization, magnetic moments, or zero-field splitting; use spin-polarized input for physical spin states." :
-            nothing
-        return (
-            occ = occ,
-            n_full = n_full,
-            half_occupied_band = is_open ? occ : nothing,
-            fractional_occupancy_per_spin = is_open ? rem_occ : 0.0,
-            open_shell_unpolarized = is_open,
-            electrons = n_e,
-            warning = warn_msg,
-        )
-    end
-end
-
-function _bloch_pos_sparse(blocks::Dict{Vector{Int}, <:SparseMatrixCSC}, k)
-    first_val = first(values(blocks))
-    n = size(first_val, 1)
-    acc = spzeros(ComplexF64, n, n)
-    for (r, v) in blocks
-        acc = acc + cis(2π * dot(k, r)) * v
-    end
-    return acc
-end
-
-"""Exact polar-unitary matrix logarithm L = log(U_M) where U_M = M (M'M)^(-1/2).
-Uses SVD + Schur decomposition (exact anti-Hermitian to machine precision, strips positive-definite
-quantum-metric shrinkage exp(-1/2 b^2 g) from both diagonal and off-diagonal Berry connection terms)."""
-function _unitary_polar_log(M::AbstractMatrix{ComplexF64})
-    F = svd(M)
-    U_M = F.U * F.Vt
-    S_schur = schur(U_M)
-    Z = S_schur.Z
-    vals = diag(S_schur.T)
-    L = Z * (Diagonal(im .* angle.(vals)) * Z')
-    return 0.5 .* (L .- L'), minimum(F.S)
-end
-
-function _apply_bloch_rpos_taylor(S_R::Dict{Vector{Int}, <:SparseMatrixCSC},
-                                  R_pos, orb_pos::AbstractMatrix{Float64}, lattice::AbstractMatrix{Float64},
-                                  kfull::AbstractVector{Float64}, b_vec::AbstractVector{Float64},
-                                  Wk::AbstractMatrix{ComplexF64}, Wkb::AbstractMatrix{ComplexF64})
-    # Streaming sparse midpoint-phased 1st-order Taylor expansion of <0 mu| e^{-i b.r} |R nu>:
-    #   I_R(b) ≈ exp(-i b.r_mid) * [ S(R) - i b.(X(R) - r_mid * S(R)) ]
-    # exact to O(b^2) and strictly gauge-covariant, without ever allocating dense n_ao x n_ao!
-    n_ao, nw = size(Wkb)
-    b3 = zeros(Float64, 3)
-    b3[1:length(b_vec)] .= b_vec
-    ph_orb = cis.(-0.5 .* (transpose(orb_pos) * b3)) # exp(-i/2 b.tau_mu)
-    dot_orb = 0.5 .* (transpose(orb_pos) * b3)       # 0.5 * (b.tau_mu)
-    V_kb = ph_orb .* Wkb
-    Vd_kb = (dot_orb .* ph_orb) .* Wkb
-    acc = zeros(ComplexF64, n_ao, nw)
-    acc_d = zeros(ComplexF64, n_ao, nw)
-    # Accumulate S(R) terms: exp(-i/2 b.R) * (1 + i b.r_mid) S(R)
-    # Using r_mid = 0.5*(tau_i + tau_j + R):
-    #   ph_mid = ph_orb[i] * ph_orb[j] * cis(-0.5 * b.R)
-    #   S_term = ph_mid * (1 + i*(0.5*b.R + dot_orb[i] + dot_orb[j])) * S(R)
-    for (R, Sblk) in S_R
-        R_c = lattice * Float64.(R)
-        bR = dot(b3, R_c)
-        c_ph = cis(2π * dot(kfull, R) - 0.5 * bR)
-        # (1 + i * 0.5 * bR) * Sblk * V_kb + i * Sblk * Vd_kb
-        mul!(acc, Sblk, V_kb, c_ph * complex(1.0, 0.5 * bR), one(ComplexF64))
-        mul!(acc, Sblk, Vd_kb, c_ph * im, one(ComplexF64))
-        mul!(acc_d, Sblk, V_kb, c_ph * im, one(ComplexF64))
-    end
-    # Accumulate -i * sum_a b_a X_a(R) terms with ph_mid = ph_orb[i] * ph_orb[j] * cis(-0.5 * b.R)
-    for ax in 1:3
-        abs(b3[ax]) <= 1e-15 && continue
-        for (R, Xblk) in R_pos[ax]
-            R_c = lattice * Float64.(R)
-            bR = dot(b3, R_c)
-            c_ph = (-im * b3[ax]) * cis(2π * dot(kfull, R) - 0.5 * bR)
-            mul!(acc, Xblk, V_kb, c_ph, one(ComplexF64))
-        end
-    end
-    # Apply left factor ph_orb[i] (and dot_orb[i] for acc_d)
-    @inbounds for j in 1:nw, i in 1:n_ao
-        acc[i, j] = ph_orb[i] * (acc[i, j] + dot_orb[i] * acc_d[i, j])
-    end
-    return Wk' * acc
-end
-
-function _extract_S_R_dict(S_store)
-    if hasproperty(S_store, :S_R)
-        return S_store.S_R
-    end
-    return nothing
-end
-
-# Write wannier90_tb.dat using exact PAO polar-logm (zero Gibbs oscillation, zero dense allocation)
-# or sparse covariant R_pos+S(R) Richardson 4th-order polar-logm when R_pos is provided without exact_pao.
-function write_tb(out, lattice, data, frames, mesh; R_pos=nothing, overlap_mode::AbstractString="midpoint",
-                  orb_pos=nothing, S_R_dict=nothing)
-    _, nw, nk = size(frames)
-    lines = readlines(joinpath(out, "wannier90_hr.dat"))
-    nr = parse(Int, strip(lines[3]))
-    nw_lines = cld(nr, 15)
-    weights = parse.(Int, split(join(lines[4:3+nw_lines], " ")))
-    cells = NTuple{3,Int}[]
-    hr = zeros(ComplexF64, nw, nw, nr)
-    idx = 4 + nw_lines
-    for r in 1:nr
-        for _ in 1:nw^2
-            p = split(lines[idx]); idx += 1
-            length(cells) < r && push!(cells, (parse(Int, p[1]), parse(Int, p[2]), parse(Int, p[3])))
-            hr[parse(Int, p[4]), parse(Int, p[5]), r] = complex(parse(Float64, p[6]), parse(Float64, p[7]))
-        end
-    end
-    connection = zeros(ComplexF64, nw, nw, 3, nk)
-    tb_mode = get(ENV, "AW_TB_DERIVATIVE", "auto")
-    S_dict = !isnothing(S_R_dict) ? S_R_dict : _extract_S_R_dict(data.S)
-    use_exact_pao_logm = (overlap_mode == "exact_pao" && tb_mode in ("auto", "polar_logm"))
-    use_rpos_cov = (!isnothing(R_pos) && !isnothing(S_dict) && !isnothing(orb_pos) &&
-                    (!use_exact_pao_logm || tb_mode == "richardson_polar") && tb_mode != "dsw_spectral")
-
-    if use_exact_pao_logm
-        # Exact PAO finite-b overlaps are already stored in data.K[k].neighbors (from exact_pao_blocks).
-        # Polar-unitary matrix log strips metric shrinkage exp(-1/2 b^2 g) and completely avoids S(k)^{-1}
-        # ill-conditioning / spectral-dW Gibbs oscillations (hBN 36x36 Berry L2: 15.0% -> 1.14%).
-        for k in 1:nk
-            Fk = @view frames[:, :, k]
-            for b in data.K[k].neighbors
-                M = Fk' * (b.overlap * @view(frames[:, :, b.k_index]))
-                L, _ = _unitary_polar_log(M)
-                for axis in eachindex(b.b_vector)
-                    connection[:, :, axis, k] .+= (im * b.weight * b.b_vector[axis]) .* L
-                end
-            end
-            for axis in 1:3
-                A = @view connection[:, :, axis, k]
-                A .= 0.5 .* (A .+ A')
-            end
-        end
-        header = "AutoWannier Wannier90 tb (exact PAO covariant polar-logm)"
-    elseif use_rpos_cov
-        # Sparse streamed covariant midpoint-Taylor polar-logm from R_pos + S(R), with 4th-order Richardson
-        # extrapolation (b, 2b) whenever every active mesh axis >= 4 and sigma_min(M(2b)) >= 0.5.
-        # Achieves 0.56% K-peak / 1.07% path / 1.17% 36x36 Berry L2 on hBN with zero dense n_ao x n_ao matrices!
-        n_ao = size(data.C[1], 1)
-        W_list = [data.C[k] * @view(frames[:, :, k]) for k in 1:nk]
-        rlat = 2π * inv(Matrix{Float64}(lattice))'
-        # Build wrapped k-index lookup for 2b neighbor lookup
-        kmap = Dict{NTuple{3,Int}, Int}()
-        for k in 1:nk
-            ki = (mod(round(Int, data.ks[1, k] * mesh[1]), mesh[1]),
-                  mod(round(Int, data.ks[2, k] * mesh[2]), mesh[2]),
-                  mod(round(Int, data.ks[3, k] * mesh[3]), mesh[3]))
-            kmap[ki] = k
-        end
-        active_meshes = [m for m in mesh if m > 1]
-        can_rich = !isempty(active_meshes) && minimum(active_meshes) >= 4
-        conn_1b = zeros(ComplexF64, nw, nw, 3, nk)
-        conn_2b = can_rich ? zeros(ComplexF64, nw, nw, 3, nk) : nothing
-        rich_ok = can_rich
-        for k in 1:nk
-            Wk = W_list[k]
-            kv = data.ks[:, k]
-            for b in data.K[k].neighbors
-                dim = length(b.b_vector)
-                bf = zeros(Float64, 3)
-                bf[1:dim] .= rlat[1:dim, 1:dim] \ b.b_vector
-                kfull = kv .+ bf
-                M1 = _apply_bloch_rpos_taylor(S_dict, R_pos, orb_pos, lattice, kfull, b.b_vector, Wk, W_list[b.k_index])
-                L1, _ = _unitary_polar_log(M1)
-                for axis in eachindex(b.b_vector)
-                    conn_1b[:, :, axis, k] .+= (im * b.weight * b.b_vector[axis]) .* L1
-                end
-                if rich_ok
-                    kf2 = kv .+ 2.0 .* bf
-                    ki2 = (mod(round(Int, kf2[1] * mesh[1]), mesh[1]),
-                           mod(round(Int, kf2[2] * mesh[2]), mesh[2]),
-                           mod(round(Int, kf2[3] * mesh[3]), mesh[3]))
-                    k2 = get(kmap, ki2, 0)
-                    if k2 == 0
-                        rich_ok = false
-                    else
-                        M2 = _apply_bloch_rpos_taylor(S_dict, R_pos, orb_pos, lattice, kf2, 2.0 .* b.b_vector, Wk, W_list[k2])
-                        L2, smin2 = _unitary_polar_log(M2)
-                        if smin2 < 0.5
-                            rich_ok = false
-                        else
-                            for axis in eachindex(b.b_vector)
-                                # Weight for 2b shell is b.weight / 4, vector is 2 * b.b_vector -> factor 0.5 * b.weight * b_vector
-                                conn_2b[:, :, axis, k] .+= (0.5 * im * b.weight * b.b_vector[axis]) .* L2
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        for k in 1:nk, axis in 1:3
-            A = rich_ok ? ((4.0 / 3.0) .* @view(conn_1b[:, :, axis, k]) .- (1.0 / 3.0) .* @view(conn_2b[:, :, axis, k])) :
-                          @view(conn_1b[:, :, axis, k])
-            connection[:, :, axis, k] .= 0.5 .* (A .+ A')
-        end
-        header = rich_ok ?
-            "AutoWannier Wannier90 tb (exact AO position_matrix.h5, covariant polar-logm Richardson-4)" :
-            "AutoWannier Wannier90 tb (exact AO position_matrix.h5, covariant polar-logm)"
-    elseif !isnothing(R_pos)
-        # Fallback when S_R_dict/orb_pos unavailable or d(SW) spectral explicitly requested:
-        # Differentiate SW(k) = S(k)W(k) (avoids S(k)^{-1} amplification) and use S dW = d(SW) - dS W.
-        n_ao = size(data.C[1], 1)
-        W_arr = Array{ComplexF64,3}(undef, n_ao, nw, nk)
-        SW_arr = Array{ComplexF64,3}(undef, n_ao, nw, nk)
-        for k in 1:nk
-            Wk = data.C[k] * @view(frames[:, :, k])
-            W_arr[:, :, k] .= Wk
-            SW_arr[:, :, k] .= _apply_bloch_S(data.S, data.ks, k, Wk)
-        end
-        use_spectral = (Int64(n_ao) * Int64(nw) * Int64(nr) <= 50_000_000) && tb_mode != "fd"
-        dSW_spec = nothing
-        if use_spectral
-            phase_inv = [cis(-2π * (cells[r][1] * data.ks[1, k] + cells[r][2] * data.ks[2, k] + cells[r][3] * data.ks[3, k])) / nk
-                         for k in 1:nk, r in 1:nr]
-            SW_R = reshape(SW_arr, n_ao * nw, nk) * phase_inv
-            dSW_spec = Vector{Array{ComplexF64,3}}(undef, 3)
-            for axis in 1:3
-                R_a = [(lattice[axis, 1] * cells[r][1] + lattice[axis, 2] * cells[r][2] + lattice[axis, 3] * cells[r][3]) for r in 1:nr]
-                phase_da = [(im * R_a[r] / weights[r]) * cis(2π * (cells[r][1] * data.ks[1, k] + cells[r][2] * data.ks[2, k] + cells[r][3] * data.ks[3, k]))
-                            for r in 1:nr, k in 1:nk]
-                dSW_spec[axis] = reshape(SW_R * phase_da, n_ao, nw, nk)
-            end
-        end
-        for k in 1:nk
-            Wk = @view W_arr[:, :, k]
-            SWk = @view SW_arr[:, :, k]
-            kv = data.ks[:, k]
-            for axis in 1:3
-                rk = _bloch_pos_sparse(R_pos[axis], kv)
-                if use_spectral && !isnothing(S_dict)
-                    dSWk = @view dSW_spec[axis][:, :, k]
-                    # Compute dS_a(k) * Wk cleanly by streaming S_R
-                    dSk_Wk = zeros(ComplexF64, n_ao, nw)
-                    for (R, Sblk) in S_dict
-                        Ra = lattice[axis, 1] * R[1] + lattice[axis, 2] * R[2] + lattice[axis, 3] * R[3]
-                        ph = cis(2π * (kv[1] * R[1] + kv[2] * R[2] + kv[3] * R[3]))
-                        mul!(dSk_Wk, Sblk, Wk, 0.5 * im * Ra * ph, one(ComplexF64))
-                        mul!(dSk_Wk, adjoint(Sblk), Wk, -0.5 * im * Ra * conj(ph), one(ComplexF64))
-                    end
-                    gt = im .* (Wk' * (dSWk .- dSk_Wk))
-                else
-                    gt = zeros(ComplexF64, nw, nw)
-                    for b in data.K[k].neighbors
-                        axis <= length(b.b_vector) || continue
-                        O_kb = SWk' * @view(W_arr[:, :, b.k_index])
-                        gt .+= (im * b.weight * b.b_vector[axis]) .* O_kb
-                    end
-                end
-                A_raw = Wk' * (rk' * Wk) .+ gt
-                connection[:, :, axis, k] .= 0.5 .* (A_raw .+ A_raw')
-            end
-        end
-        header = "AutoWannier Wannier90 tb (exact AO position_matrix.h5, dSW spectral derivative)"
-    else
-        for k in 1:nk
-            Fk = @view frames[:, :, k]
-            for b in data.K[k].neighbors
-                M = Fk' * (b.overlap * @view(frames[:, :, b.k_index]))
-                L, _ = _unitary_polar_log(M)
-                for axis in eachindex(b.b_vector)
-                    connection[:, :, axis, k] .+= (im * b.weight * b.b_vector[axis]) .* L
-                end
-            end
-            for axis in 1:3
-                A = @view connection[:, :, axis, k]
-                A .= 0.5 .* (A .+ A')
-            end
-        end
-        header = "AutoWannier Wannier90 tb (finite-difference overlap approx; spectra/DOS only)"
-    end
-    open(joinpath(out, "wannier90_tb.dat"), "w") do io
-        println(io, header)
-        for col in eachcol(lattice)
-            println(io, join(col, " "))
-        end
-        println(io, nw)
-        println(io, nr)
-        for g in Iterators.partition(weights, 15)
-            println(io, join(g, " "))
-        end
-        for (r, cell) in enumerate(cells)
-            println(io)
-            println(io, join(cell, " "))
-            for n in 1:nw, m in 1:nw
-                v = hr[m, n, r]
-                println(io, "$m $n $(real(v)) $(imag(v))")
-            end
-        end
-        for cell in cells
-            println(io)
-            println(io, join(cell, " "))
-            rr = [sum(cis(-2π * sum(cell[a] * data.ks[a, k] for a in 1:3)) * connection[:, :, axis, k] for k in 1:nk) / nk for axis in 1:3]
-            for n in 1:nw, m in 1:nw
-                v = (rr[1][m, n], rr[2][m, n], rr[3][m, n])
-                println(io, "$m $n $(real(v[1])) $(imag(v[1])) $(real(v[2])) $(imag(v[2])) $(real(v[3])) $(imag(v[3]))")
-            end
-        end
-    end
-end
-
-"""Apply AO spinor Pauli matrix Sigma_axis (1=x, 2=y, 3=z) in atom-local [orb_up; orb_dn] basis, O(n_ao * ncols)."""
-function _apply_pauli_ao!(dst::Matrix{ComplexF64}, src::AbstractMatrix{ComplexF64}, counts::AbstractVector{Int}, axis::Int)
-    ncols = size(src, 2)
-    off = 0
-    @inbounds for c in counts
-        h = c ÷ 2
-        if axis == 1
-            for j in 1:ncols, p in 1:h
-                dst[off + p, j]     = src[off + h + p, j]
-                dst[off + h + p, j] = src[off + p, j]
-            end
-        elseif axis == 2
-            for j in 1:ncols, p in 1:h
-                dst[off + p, j]     = -im * src[off + h + p, j]
-                dst[off + h + p, j] =  im * src[off + p, j]
-            end
-        else
-            for j in 1:ncols, p in 1:h
-                dst[off + p, j]     =  src[off + p, j]
-                dst[off + h + p, j] = -src[off + h + p, j]
-            end
-        end
-        off += c
-    end
-    return dst
-end
-
-"""Write Wannier90 formatted `.spn` (3 lines per upper-triangular m <= n pair, matching postw90.x get_oper.F90).
-Stores Pauli matrices sigma_alpha = 2 * S_alpha when input_is_spin_half=true."""
-function _write_spn_file(path::AbstractString, S_k::Array{ComplexF64, 4};
-                         header::AbstractString="AutoWannier spin matrices (Pauli sigma_alpha)",
-                         input_is_spin_half::Bool=true)
-    nb, _, _, nk = size(S_k)
-    scale = input_is_spin_half ? 2.0 : 1.0
-    hdr = length(header) > 60 ? header[1:60] : String(header)
-    open(path, "w") do io
-        println(io, hdr)
-        println(io, "$nb $nk")
-        @inbounds for ik in 1:nk
-            for n in 1:nb
-                for m in 1:n
-                    for ax in 1:3
-                        v = scale * S_k[m, n, ax, ik]
-                        println(io, "$(real(v)) $(imag(v))")
-                    end
-                end
-            end
-        end
-    end
-    return path
-end
-
-"""Compute and export exact S-metric Wannier spin operators (`spin_R.h5` + `wannier90.spn`) reusing streaming S(k)W.
-For SOC/non-collinear inputs, evaluates S_alpha(k) = 1/4 * [W_k' Sigma_alpha (S_k W_k) + h.c.] in hbar/2 units
-(exact 1/2 W_k' Sigma_alpha S_k W_k when S is spin-independent spatial overlap).
-For collinear single-channel inputs, exports exact diagonal S_z(R=0) = +/- 0.5 * I_nw."""
-function write_spin_outputs(out::AbstractString, data, frames, d, spin_mode::AbstractString; spin_channel=nothing)
-    spin_mode in ("noncollinear", "noncollinear_magnetic", "collinear") || return nothing
-    hr_path = joinpath(out, "wannier90_hr.dat")
-    isfile(hr_path) || return nothing
-    _, nw, nk = size(frames)
-    lines = readlines(hr_path)
-    nr = parse(Int, strip(lines[3]))
-    nw_lines = cld(nr, 15)
-    weights = parse.(Int, split(join(lines[4:3+nw_lines], " ")))
-    cells = Matrix{Int}(undef, 3, nr)
-    idx = 4 + nw_lines
-    for r in 1:nr
-        p = split(lines[idx])
-        cells[1, r] = parse(Int, p[1]); cells[2, r] = parse(Int, p[2]); cells[3, r] = parse(Int, p[3])
-        idx += nw * nw
-    end
-    S_k = zeros(ComplexF64, nw, nw, 3, nk)
-    op_mode = "missing"
-    if spin_mode == "collinear"
-        sgn = (spin_channel == "dn") ? -0.5 : 0.5
-        for ik in 1:nk, m in 1:nw
-            S_k[m, m, 3, ik] = sgn
-        end
-        op_mode = "collinear_diagonal"
-    else
-        # SOC / non-collinear magnetic: spinful atom-local [orb_up; orb_dn] ordering
-        all(iseven, d.counts) || return nothing
-        n_ao = size(data.C[1], 1)
-        tmp = Matrix{ComplexF64}(undef, n_ao, nw)
-        for ik in 1:nk
-            Wk = data.C[ik] * @view(frames[:, :, ik])
-            SWk = _apply_bloch_S(data.S, data.ks, ik, Wk)
-            for ax in 1:3
-                _apply_pauli_ao!(tmp, SWk, d.counts, ax)
-                A = 0.5 .* (Wk' * tmp)
-                S_k[:, :, ax, ik] .= 0.5 .* (A .+ A')
-            end
-        end
-        op_mode = "exact_ao_projected"
-    end
-    # Fourier transform S_k -> S_R matching wannier90_hr.dat R-cells & weights
-    S_R = zeros(ComplexF64, nw, nw, 3, nr)
-    for r in 1:nr
-        c1, c2, c3 = cells[1, r], cells[2, r], cells[3, r]
-        for ik in 1:nk
-            ph = cis(-2π * (c1 * data.ks[1, ik] + c2 * data.ks[2, ik] + c3 * data.ks[3, ik])) / nk
-            for ax in 1:3
-                @. @view(S_R[:, :, ax, r]) += ph * @view(S_k[:, :, ax, ik])
-            end
-        end
-    end
-    # Store S_re, S_im transposed in (nw, nw) so Python/h5py reads (nr, 3, nw, nw) directly in [m, n] order!
-    S_re_out = Array{Float64, 4}(undef, nw, nw, 3, nr)
-    S_im_out = Array{Float64, 4}(undef, nw, nw, 3, nr)
-    @inbounds for r in 1:nr, ax in 1:3, n in 1:nw, m in 1:nw
-        v = S_R[m, n, ax, r]
-        S_re_out[n, m, ax, r] = real(v)
-        S_im_out[n, m, ax, r] = imag(v)
-    end
-    h5_path = joinpath(out, "spin_R.h5")
-    h5open(h5_path, "w") do f
-        f["R"] = cells
-        f["deg"] = weights
-        f["S_re"] = S_re_out
-        f["S_im"] = S_im_out
-        attributes(f)["units"] = "hbar/2"
-        attributes(f)["spin_operator_mode"] = op_mode
-        attributes(f)["layout"] = "row_major_nr_3_nw_nw"
-        attributes(f)["julia_column_major"] = false
-    end
-    spn_path = joinpath(out, "wannier90.spn")
-    _write_spn_file(spn_path, S_k; header="AutoWannier Wannier-gauge spin (Pauli sigma_alpha)", input_is_spin_half=true)
-    return Dict("spin_R_h5" => basename(h5_path), "spn" => basename(spn_path), "spin_operator_mode" => op_mode)
-end
-
-"""Write Bloch-basis `wannier90/aw.spn` (nb x nb Pauli sigma_alpha) matching `aw.win`/`aw.chk` for postw90.x."""
-function write_w90_bloch_spn(out::AbstractString, data, d, spin_mode::AbstractString; spin_channel=nothing)
-    spin_mode in ("noncollinear", "noncollinear_magnetic", "collinear") || return nothing
-    w90_dir = joinpath(out, "wannier90")
-    isdir(w90_dir) || return nothing
-    nb = size(data.C[1], 2)
-    nk = length(data.C)
-    S_bloch = zeros(ComplexF64, nb, nb, 3, nk)
-    if spin_mode == "collinear"
-        sgn = (spin_channel == "dn") ? -0.5 : 0.5
-        for ik in 1:nk, m in 1:nb
-            S_bloch[m, m, 3, ik] = sgn
-        end
-    else
-        all(iseven, d.counts) || return nothing
-        n_ao = size(data.C[1], 1)
-        tmp = Matrix{ComplexF64}(undef, n_ao, nb)
-        for ik in 1:nk
-            Ck = data.C[ik]
-            SCk = _apply_bloch_S(data.S, data.ks, ik, Ck)
-            for ax in 1:3
-                _apply_pauli_ao!(tmp, SCk, d.counts, ax)
-                A = 0.5 .* (Ck' * tmp)
-                S_bloch[:, :, ax, ik] .= 0.5 .* (A .+ A')
-            end
-        end
-    end
-    spn_p = joinpath(w90_dir, "aw.spn")
-    _write_spn_file(spn_p, S_bloch; header="AutoWannier Bloch-basis spin (Pauli sigma_alpha)", input_is_spin_half=true)
-    win_p = joinpath(w90_dir, "aw.win")
-    if isfile(win_p)
-        wtxt = read(win_p, String)
-        if !occursin("spn_formatted", lowercase(wtxt))
-            open(win_p, "a") do io
-                println(io, "spn_formatted = .true.")
-            end
-        end
-    end
-    return spn_p
-end
-
-"""Write Wannier function centres in XYZ format (Angstrom), derived from AO orbital weights."""
-function _apply_bloch_S(S_store, ks, k::Int, W::AbstractMatrix{ComplexF64})
-    if hasproperty(S_store, :S_R)
-        kv = @view ks[:, k]
-        SW = zeros(ComplexF64, size(W))
-        # Stream S(k) * W = 0.5 * sum_R [exp(i 2pi k.R) S_R W + exp(-i 2pi k.R) S_R' W]
-        # without ever allocating a dense or assembled sparse S(k) matrix!
-        if kmesh.is_hermitian_R_dict(S_store.S_R)
-            for (r, v) in S_store.S_R
-                ph = cis(2π * (kv[1] * r[1] + kv[2] * r[2] + kv[3] * r[3]))
-                mul!(SW, v, W, ph, one(ComplexF64))
-            end
-        else
-            for (r, v) in S_store.S_R
-                ph = cis(2π * (kv[1] * r[1] + kv[2] * r[2] + kv[3] * r[3]))
-                mul!(SW, v, W, 0.5 * ph, one(ComplexF64))
-                mul!(SW, adjoint(v), W, 0.5 * conj(ph), one(ComplexF64))
-            end
-        end
-        return SW
-    end
-    return S_store[k] * W
-end
-
-"""Compute exact Marzari-Vanderbilt Berry-phase Wannier centers (Cartesian Angstrom)
-from `data.K` and `frames` (U(k)), identical to `r_mean` in `spread_functional.get_Omega`.
-Eliminates negative Mulliken weight artifacts (e.g. Fe_dn) and reduces cost from O(nk*nnz(S)*nw)
-to O(nk*nn*nb*nw) (<0.01 s on TBG11164). For lower-dimensional slabs/chains where `b_vectors` do
-not span all 3 Cartesian axes, the non-periodic vacuum component(s) are projected from strictly
-nonnegative `|W(k=1)|^2` orbital weights (no S(k) SpMM)."""
-function compute_mv_centres(data, frames, pos)
-    nb, nw, nk = size(frames)
-    K = data.K
-    centres = zeros(Float64, 3, nw)
-    if !isnothing(K) && !isempty(K)
-        dim = length(K[1].neighbors[1].b_vector)
-        MU = Matrix{ComplexF64}(undef, nb, nw)
-        for ik in 1:nk
-            U_i = @view frames[:, :, ik]
-            for nei in K[ik].neighbors
-                mul!(MU, nei.overlap, @view(frames[:, :, nei.k_index]))
-                w_nk = nei.weight / nk
-                bv = nei.b_vector
-                @inbounds for n in 1:nw
-                    Nnn = dot(@view(U_i[:, n]), @view(MU[:, n]))
-                    ph = angle(Nnn)
-                    for a in 1:dim
-                        centres[a, n] -= w_nk * ph * bv[a]
-                    end
-                end
-            end
-        end
-        P_b = zeros(Float64, 3, 3)
-        for nei in K[1].neighbors
-            bv = nei.b_vector
-            b3 = (bv[1], dim >= 2 ? bv[2] : 0.0, dim >= 3 ? bv[3] : 0.0)
-            for a in 1:3, c in 1:3
-                P_b[a, c] += nei.weight * b3[a] * b3[c]
-            end
-        end
-        P_perp = Matrix{Float64}(I, 3, 3) - P_b
-    else
-        P_perp = Matrix{Float64}(I, 3, 3)
-    end
-    if norm(P_perp) > 1e-6 && !isnothing(pos)
-        W1 = data.C[1] * @view(frames[:, :, 1])
-        pos_mean = vec(sum(pos; dims=2)) ./ size(pos, 2)
-        for m in 1:nw
-            wm = @view W1[:, m]
-            denom = sum(abs2, wm)
-            r_np = if denom > 1e-12
-                rt = zeros(Float64, 3)
-                @inbounds for μ in axes(pos, 2)
-                    wt = abs2(wm[μ])
-                    rt[1] += pos[1, μ] * wt
-                    rt[2] += pos[2, μ] * wt
-                    rt[3] += pos[3, μ] * wt
-                end
-                rt ./ denom
-            else
-                pos_mean
-            end
-            centres[:, m] .+= P_perp * r_np
-        end
-    end
-    return centres
-end
-
-function write_centres_xyz(path, data, frames, pos)
-    centres = compute_mv_centres(data, frames, pos)
-    nw = size(centres, 2)
-    open(path, "w") do io
-        println(io, nw)
-        println(io, "AutoWannier Wannier centres (Angstrom)")
-        for m in 1:nw
-            println(io, "X $(centres[1, m]) $(centres[2, m]) $(centres[3, m])")
-        end
-    end
-    return centres
-end
-
-"""Read back wannier90_hr.dat and verify on-grid eigenvalues match the in-memory Wannier H(k)."""
-function verify_hr_roundtrip(hr_path, data, frames)
-    lines = readlines(hr_path)
-    nw = parse(Int, strip(lines[2]))
-    nr = parse(Int, strip(lines[3]))
-    n_w = cld(nr, 15)
-    weights = parse.(Float64, split(join(lines[4:3+n_w], " ")))
-    cells = Matrix{Int}(undef, 3, nr)
-    hr = zeros(ComplexF64, nw, nw, nr)
-    idx = 4 + n_w
-    for r in 1:nr
-        for _ in 1:nw^2
-            p = split(lines[idx]); idx += 1
-            cells[1, r] = parse(Int, p[1]); cells[2, r] = parse(Int, p[2]); cells[3, r] = parse(Int, p[3])
-            hr[parse(Int, p[4]), parse(Int, p[5]), r] = complex(parse(Float64, p[6]), parse(Float64, p[7]))
-        end
-    end
-    nk = size(frames, 3)
-    max_diff = 0.0
-    for ik in 1:nk
-        k = @view data.ks[:, ik]
-        Hk_rt = zeros(ComplexF64, nw, nw)
-        for r in 1:nr
-            phase = cis(2π * (cells[1, r] * k[1] + cells[2, r] * k[2] + cells[3, r] * k[3])) / weights[r]
-            Hk_rt .+= phase .* @view(hr[:, :, r])
-        end
-        ev_rt = eigvals(Hermitian(0.5 .* (Hk_rt .+ Hk_rt')))
-        Hk_mem = frames[:, :, ik]' * Diagonal(data.E[ik]) * frames[:, :, ik]
-        ev_mem = eigvals(Hermitian(0.5 .* (Hk_mem .+ Hk_mem')))
-        max_diff = max(max_diff, maximum(abs.(ev_rt .- ev_mem)))
-    end
-    return max_diff
-end
-
-"""Count globally disconnected deep semi-core / sub-valence bands separated by a global indirect gap
-> gap_eV below win_lo - margin_eV across all sampled k-points."""
 function _count_deep_semicore(E::Vector{Vector{Float64}}, win_lo::Float64;
                               gap_eV::Union{Nothing,Float64}=nothing, margin_eV::Float64=2.5, spinful::Bool=false)
     isempty(E) && return 0
@@ -954,7 +307,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
                             H_r, S_r, solve_ef, nb;
                             mode=:fp32_ir_gmres, eig_tol=1e-8,
-                            allow_fallback=(lu_ref_gb <= 0.35 * Float64(get(cfg, "ram_budget_gb", 64.0))),
+                            allow_fallback=(lu_ref_gb <= 0.70 * Float64(get(cfg, "ram_budget_gb", 64.0))),
                         )
                         !isnothing(lu_peak_ref) && (lu_peak_ref[] = max(lu_peak_ref[], Int(get(mp_info, "lu_peak_bytes", 0))))
                         (e_mp, c_mp)
@@ -968,7 +321,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
                             H, S, solve_ef, nb;
                             mode=:fp32_ir_gmres, eig_tol=1e-8,
-                            allow_fallback=(lu_ref_gb <= 0.35 * Float64(get(cfg, "ram_budget_gb", 64.0))),
+                            allow_fallback=(lu_ref_gb <= 0.70 * Float64(get(cfg, "ram_budget_gb", 64.0))),
                         )
                         !isnothing(lu_peak_ref) && (lu_peak_ref[] = max(lu_peak_ref[], Int(get(mp_info, "lu_peak_bytes", 0))))
                         (e_mp, c_mp)
@@ -1201,283 +554,6 @@ end
 
 """Audit real-space decay of wannier90_hr.dat (outermost 25% of |R_cart| vs |H(R=0)|) so
 report.json flags long-range tails (like bcc W free-electron s/p tails) that need dense transport grids."""
-function _audit_hr_decay(hr_path::AbstractString, lattice::AbstractMatrix{<:Real})
-    isfile(hr_path) || return nothing
-    lines = readlines(hr_path)
-    length(lines) < 4 && return nothing
-    nw = parse(Int, strip(lines[2]))
-    nr = parse(Int, strip(lines[3]))
-    n_w = cld(nr, 15)
-    idx = 4 + n_w
-    r_norms = Vector{Float64}(undef, nr)
-    h_max = zeros(Float64, nr)
-    h0 = 0.0
-    for r in 1:nr
-        rx = ry = rz = 0
-        mval = 0.0
-        for _ in 1:nw^2
-            p = split(lines[idx]); idx += 1
-            rx = parse(Int, p[1]); ry = parse(Int, p[2]); rz = parse(Int, p[3])
-            v = hypot(parse(Float64, p[6]), parse(Float64, p[7]))
-            v > mval && (mval = v)
-        end
-        rc = lattice * Float64[rx, ry, rz]
-        rn = norm(rc)
-        r_norms[r] = rn
-        h_max[r] = mval
-        (rx == 0 && ry == 0 && rz == 0) && (h0 = mval)
-    end
-    max_r = isempty(r_norms) ? 0.0 : maximum(r_norms)
-    edge_ids = findall(x -> x >= 0.75 * max_r && x > 1e-6, r_norms)
-    h_edge = isempty(edge_ids) ? 0.0 : maximum(h_max[edge_ids])
-    ratio = h0 > 1e-12 ? (h_edge / h0) : 0.0
-    return Dict{String,Any}(
-        "num_R" => nr,
-        "max_R_angstrom" => round(max_r; digits=3),
-        "max_H0_eV" => round(h0; digits=5),
-        "max_H_edge_eV" => round(h_edge; digits=6),
-        "edge_to_origin_ratio" => round(ratio; sigdigits=4),
-    )
-end
-
-"""Restore full production optimization budgets on `cfg_f` (for winner polish and Phase 3 k-mesh refinement)
-unless explicitly pinned by the user in `opts`."""
-function _restore_full_budget!(cfg_f::Dict{String,Any}, opts::AbstractDict)
-    mode = get(cfg_f, "subspace_opt_mode", "none")
-    haskey(opts, "mlwf_optimizer") || (cfg_f["mlwf_optimizer"] = "lbfgs")
-    if mode == "damped_smv"
-        haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 300.0))
-        haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 2000))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 240.0))
-    elseif mode in ("joint_manifold", "split_joint_manifold")
-        haskey(opts, "subspace_opt_iters") || (cfg_f["subspace_opt_iters"] = max(Int(get(cfg_f, "subspace_opt_iters", 0)), 1000))
-        haskey(opts, "subspace_opt_seconds") || (cfg_f["subspace_opt_seconds"] = max(Float64(get(cfg_f, "subspace_opt_seconds", 0.0)), 300.0))
-        haskey(opts, "subspace_opt_post_mlwf_iters") || (cfg_f["subspace_opt_post_mlwf_iters"] = max(Int(get(cfg_f, "subspace_opt_post_mlwf_iters", 0)), 2000))
-        haskey(opts, "subspace_opt_post_mlwf_seconds") || (cfg_f["subspace_opt_post_mlwf_seconds"] = max(Float64(get(cfg_f, "subspace_opt_post_mlwf_seconds", 0.0)), 300.0))
-    else
-        haskey(opts, "mlwf_iterations") || (cfg_f["mlwf_iterations"] = max(Int(get(cfg_f, "mlwf_iterations", 0)), 1500))
-        haskey(opts, "mlwf_seconds") || (cfg_f["mlwf_seconds"] = max(Float64(get(cfg_f, "mlwf_seconds", 0.0)), 240.0))
-    end
-    return cfg_f
-end
-
-"""Materialize full heavy deliverables (H_k_wann.h5, W_AO.h5, wannier90_tb.dat, wannier90_centres.xyz,
-hr_roundtrip verification, and real-space H(R) decay audit) ONCE for the single winning candidate."""
-function _materialize_winner_deliverables!(out::AbstractString, d, chosen_data, chosen_mesh, report::Dict{String,Any};
-                                           policy_cfg=nothing, pre=nothing, cache_dir=nothing, channel=nothing,
-                                           trs::Bool=false, chosen_cfg=Dict{String,Any}(),
-                                           semicore_dropped::Int=0, virtual_dropped::Int=0,
-                                           win=nothing, ef=nothing, spin_mode=nothing,
-                                           skip_heavy_hr_text::Bool=false)
-    need_hk = !isfile(joinpath(out, "H_k_wann.h5"))
-    save_wao_opt = isnothing(policy_cfg) ? false : (hasproperty(policy_cfg, :save_w_ao) ? policy_cfg.save_w_ao : (policy_cfg.policy == "debug"))
-    need_wao = save_wao_opt && !isfile(joinpath(out, "W_AO.h5"))
-    need_tb = !skip_heavy_hr_text && !isfile(joinpath(out, "wannier90_tb.dat"))
-    need_xyz = !isfile(joinpath(out, "wannier90_centres.xyz"))
-    need_rt = !skip_heavy_hr_text && isnothing(get(report, "hr_roundtrip_max_diff_eV", nothing))
-    lat_mat = 2π * inv(d.B)'
-    U = h5read(joinpath(out, "U_optimized.h5"), "U_optimized")
-    _, nw, nk = size(U)
-    # Measure the final gauge using standard quadratic spreads even for log optimization.
-    spreads = spread_functional.get_Omega(chosen_data.K, eachslice(U; dims=3);
-                                          per_orbital=true)
-    report["spread_mean"] = sum(spreads) / nw
-    report["spread_max"] = maximum(spreads)
-    report["spread_per_orbital"] = collect(Float64, spreads)
-    # Audit cross-k Wannier subspace overlap M_sub(k,b) = U(k)' M(k,b) U(k+b) singular values:
-    # sigma_min -> 0 diagnoses a subspace discontinuity / band jump across neighboring k-points.
-    m_min_sv = Inf
-    m_max_sv = 0.0
-    for i in eachindex(chosen_data.K), nb in chosen_data.K[i].neighbors
-        sv = svdvals(@view(U[:, :, i])' * nb.overlap * @view(U[:, :, nb.k_index]))
-        isempty(sv) && continue
-        m_min_sv = min(m_min_sv, minimum(sv))
-        m_max_sv = max(m_max_sv, maximum(sv))
-    end
-    if isfinite(m_min_sv)
-        report["m_min_sv"] = round(m_min_sv; digits=6)
-        report["m_max_sv"] = round(m_max_sv; digits=6)
-        if m_min_sv < 0.1
-            wmsg = "Cross-k Wannier overlap has near-zero singular value sigma_min(M(k,b))=$(round(m_min_sv; digits=5)) (< 0.1), indicating a subspace discontinuity / band jump that degrades real-space localization and off-grid interpolation; increase num_wann or widen/shift the target window."
-            report["subspace_discontinuity_warning"] = wmsg
-            push!(get!(report, "warnings", String[]), wmsg)
-        end
-    end
-    if is_hexagonal_plane(d.B, [Int(chosen_mesh[a]) > 1 for a in 1:3])
-        per_h = findall(a -> Int(chosen_mesh[a]) > 1, 1:3)
-        if length(per_h) >= 2 && (Int(chosen_mesh[per_h[1]]) % 3 != 0 || Int(chosen_mesh[per_h[2]]) % 3 != 0)
-            wmsg = "Hexagonal in-plane kmesh $(chosen_mesh[per_h[1]])x$(chosen_mesh[per_h[2]]) is not divisible by 3 and omits the Brillouin-zone Dirac K-point; Fourier interpolation across K can spuriously split Dirac degeneracies (prefer multiples of 3 or 6)."
-            report["hexagonal_kmesh_missing_K_warning"] = wmsg
-            push!(get!(report, "warnings", String[]), wmsg)
-        end
-    end
-
-    if need_hk || (!skip_heavy_hr_text && !isfile(joinpath(out, "wannier90_hr.dat")))
-        H_w = Array{ComplexF64,3}(undef, nw, nw, nk)
-        for ik in 1:nk
-            Uk = @view U[:, :, ik]
-            H_w[:, :, ik] .= Uk' * Diagonal(chosen_data.E[ik]) * Uk
-        end
-        if need_hk
-            h5open(joinpath(out, "H_k_wann.h5"), "w") do f
-                f["H_k_wann"] = H_w
-            end
-        end
-        if !skip_heavy_hr_text && !isfile(joinpath(out, "wannier90_hr.dat"))
-            job.write_wannier_hr(joinpath(out, "wannier90_hr.dat"), H_w, chosen_data.ks, chosen_mesh; lattice=lat_mat)
-        end
-    end
-    if need_wao
-        n_ao = size(chosen_data.C[1], 1)
-        W_ao = Array{ComplexF64,3}(undef, n_ao, nw, nk)
-        for ik in 1:nk
-            mul!(@view(W_ao[:, :, ik]), chosen_data.C[ik], @view(U[:, :, ik]))
-        end
-        h5open(joinpath(out, "W_AO.h5"), "w") do f
-            f["W_AO"] = W_ao
-        end
-    end
-    if need_tb
-        R_pos = hasproperty(d, :R_pos) ? d.R_pos : nothing
-        ov_mode = String(get(report, "overlap_mode", "midpoint"))
-        write_tb(out, lat_mat, chosen_data, U, chosen_mesh; R_pos, overlap_mode=ov_mode, orb_pos=d.pos, S_R_dict=d.S)
-    end
-    spin_m = String(get(report, "spin_mode", "spinless"))
-    if spin_m in ("noncollinear", "noncollinear_magnetic", "collinear")
-        sp_meta = write_spin_outputs(out, chosen_data, U, d, spin_m; spin_channel=get(report, "spin_channel", nothing))
-        if !isnothing(sp_meta)
-            report["spin_operator_mode"] = sp_meta["spin_operator_mode"]
-            report["spin_files"] = sp_meta
-        end
-    end
-    if need_xyz
-        write_centres_xyz(joinpath(out, "wannier90_centres.xyz"), chosen_data, U, d.pos)
-    end
-    report["wannier_centres_method"] = "marzari_vanderbilt_berry_phase"
-    w_ao_saved = isfile(joinpath(out, "W_AO.h5"))
-    report["w_ao_saved"] = w_ao_saved
-    try
-        manifest_summary = write_w_ao_reconstruction_manifest!(
-            out, chosen_data, U, chosen_mesh, report;
-            pre=pre, cache_dir=cache_dir, channel=channel, trs=trs,
-            chosen_cfg=chosen_cfg, semicore_dropped=semicore_dropped,
-            virtual_dropped=virtual_dropped, win=win, ef=ef,
-            spin_mode=spin_mode, w_ao_saved=w_ao_saved,
-        )
-        report["w_ao_reconstruction_manifest"] = manifest_summary
-    catch err
-        push!(get!(report, "warnings", String[]), "Failed to write w_ao_reconstruction_manifest.json: $(sprint(showerror, err))")
-    end
-    if need_rt
-        report["hr_roundtrip_max_diff_eV"] = verify_hr_roundtrip(joinpath(out, "wannier90_hr.dat"), chosen_data, U)
-    end
-    decay = skip_heavy_hr_text ? nothing : _audit_hr_decay(joinpath(out, "wannier90_hr.dat"), lat_mat)
-    if !isnothing(decay)
-        report["hr_realspace_decay"] = decay
-        if decay["max_H_edge_eV"] > 0.05
-            push!(get!(report, "warnings", String[]),
-                  "Real-space H(R) tail at boundary R >= $(round(0.75 * decay["max_R_angstrom"]; digits=1)) A is $(round(decay["max_H_edge_eV"]*1000; digits=1)) meV; use dense incommensurate k-meshes for downstream Fermi-surface transport.")
-        end
-    end
-end
-
-"""Read `wannier90_hr.dat` and export `bands_overlay.csv` + `bands_overlay_ticks.json` containing
-both exact original AO eigenvalues (`ao_b*`) and Wannier-interpolated eigenvalues (`wann_b*`)
-along the identical high-symmetry k-path for direct visual & quantitative verification."""
-function _write_kpath_band_overlay!(out::AbstractString, kpath_meta, ref_full, ef::Float64, win)
-    hr_path = joinpath(out, "wannier90_hr.dat")
-    isfile(hr_path) || return
-    lines = readlines(hr_path)
-    nw = parse(Int, strip(lines[2]))
-    nr = parse(Int, strip(lines[3]))
-    deg = Int[]
-    idx = 4
-    while length(deg) < nr
-        append!(deg, parse.(Int, split(lines[idx])))
-        idx += 1
-    end
-    Rlist = Vector{NTuple{3,Int}}()
-    Ridx = Dict{NTuple{3,Int},Int}()
-    Hblocks = Vector{Matrix{ComplexF64}}()
-    for l in @view(lines[idx:end])
-        s = strip(l)
-        isempty(s) && continue
-        toks = split(s)
-        length(toks) < 7 && continue
-        r = (parse(Int, toks[1]), parse(Int, toks[2]), parse(Int, toks[3]))
-        m = parse(Int, toks[4]); n = parse(Int, toks[5])
-        ri = get!(Ridx, r) do
-            push!(Rlist, r)
-            push!(Hblocks, zeros(ComplexF64, nw, nw))
-            length(Rlist)
-        end
-        Hblocks[ri][m, n] = ComplexF64(parse(Float64, toks[6]), parse(Float64, toks[7]))
-    end
-    kpts = kpath_meta.kpoints
-    sdist = kpath_meta.s_dist
-    n_ao_b = isempty(ref_full) ? 0 : minimum(length, ref_full)
-    H = zeros(ComplexF64, nw, nw)
-    open(joinpath(out, "bands_overlay.csv"), "w") do io
-        hdr = vcat(["k_idx", "s_dist", "kx", "ky", "kz"],
-                   ["ao_b$(b)" for b in 0:(n_ao_b - 1)],
-                   ["wann_b$(b)" for b in 0:(nw - 1)])
-        println(io, join(hdr, ","))
-        for i in eachindex(kpts)
-            k = kpts[i]
-            fill!(H, zero(ComplexF64))
-            for ri in eachindex(Rlist)
-                r = Rlist[ri]
-                ph = cis(2π * (r[1] * k[1] + r[2] * k[2] + r[3] * k[3])) / deg[ri]
-                @. H += ph * Hblocks[ri]
-            end
-            ew = eigvals(Hermitian(0.5 * (H + H')))
-            ea = ref_full[i]
-            row = vcat([string(i - 1), string(round(sdist[i]; digits=6)),
-                        string(round(k[1]; digits=6)), string(round(k[2]; digits=6)), string(round(k[3]; digits=6))],
-                       [string(round(ea[b]; digits=6)) for b in 1:n_ao_b],
-                       [string(round(ew[b]; digits=6)) for b in 1:nw])
-            println(io, join(row, ","))
-        end
-    end
-    meta = Dict{String,Any}(
-        "path_name" => kpath_meta.path_name,
-        "tick_labels" => kpath_meta.tick_labels,
-        "tick_positions" => kpath_meta.tick_positions,
-        "fermi_energy_eV" => ef,
-        "target_window_eV" => isnothing(win) ? nothing : [win[1], win[2]],
-        "n_kpts" => length(kpts),
-        "n_ao_bands" => n_ao_b,
-        "n_wann_bands" => nw,
-    )
-    open(io -> JSON.print(io, meta, 2), joinpath(out, "bands_overlay_ticks.json"), "w")
-end
-
-"""OpenMX input that produced a DeepH v0/v1 directory (needed for exact PAO overlaps), or nothing."""
-function _openmx_input_for(pre)
-    v0 = all(f -> isfile(joinpath(pre, f)), ("overlaps.h5", "lat.dat", "site_positions.dat", "element.dat", "orbital_types.dat"))
-    v1 = all(f -> isfile(joinpath(pre, f)), ("POSCAR", "info.json", "overlap.h5"))
-    (v0 || v1) || return nothing
-    # Check logical parent first so symlinked `preprocessed -> dock_out/<name>` still finds `<calc>/input.dat`
-    logical_pre = normpath(rstrip(String(pre), '/'))
-    logical_parent = dirname(logical_pre)
-    base = replace(basename(logical_pre), r"-deeph(-v1)?$" => "")
-    for c in (joinpath(logical_parent, "raw", "openmx.dat"), joinpath(logical_pre, "openmx.dat"),
-              joinpath(logical_parent, "openmx.dat"), joinpath(logical_parent, "input.dat"),
-              joinpath(logical_pre, "input.dat"), joinpath(logical_parent, base, "input.dat"),
-              joinpath(pre, "..", "raw", "openmx.dat"), joinpath(pre, "..", "openmx.dat"),
-              joinpath(pre, "..", "input.dat"), joinpath(pre, "..", base, "input.dat"))
-        if isfile(c) && occursin(r"Definition\.of\.Atomic\.Species"i, read(c, String))
-            return normpath(c)
-        end
-    end
-    return nothing
-end
-
-"""Calibration-only switch: delegate to FewbandLib.apply_calibration_fixed_iters!."""
-_apply_calibration_fixed_iters!(c::Dict{String,Any}, opts::AbstractDict) = apply_calibration_fixed_iters!(c, opts)
-
-"""Run one Wannier construction with nw functions into dir and score it."""
 function construct(dir, pre, d, cfg, data, nw, mesh, points, ref, ef, hw;
                    win=nothing, isspinful::Bool=false, opts::Dict{String,Any}=Dict{String,Any}(),
                    auto_erfc_mu::Bool=false, true_ef::Float64=ef, ref_ef2=nothing, ref_full=nothing,
@@ -2089,471 +1165,6 @@ end
 
 """Parse a standard wannier90_hr.dat file into Dict{NTuple{3,Int},Matrix{ComplexF64}}
 (already divided by Wigner-Seitz degeneracy ndegen for direct Fourier evaluation)."""
-function _read_hr_dat_dict(path::AbstractString)
-    lines = readlines(path)
-    length(lines) >= 4 || error("Invalid wannier90_hr.dat: $path")
-    nw = parse(Int, strip(lines[2]))
-    nr = parse(Int, strip(lines[3]))
-    degen = Int[]
-    li = 4
-    while length(degen) < nr && li <= length(lines)
-        for tok in split(lines[li])
-            push!(degen, parse(Int, tok))
-        end
-        li += 1
-    end
-    length(degen) == nr || error("Could not parse $nr degeneracies from $path")
-    HR = Dict{NTuple{3,Int},Matrix{ComplexF64}}()
-    r_order = NTuple{3,Int}[]
-    r_idx = Dict{NTuple{3,Int},Int}()
-    while li <= length(lines)
-        ln = strip(lines[li])
-        li += 1
-        isempty(ln) && continue
-        toks = split(ln)
-        length(toks) >= 7 || continue
-        r = (parse(Int, toks[1]), parse(Int, toks[2]), parse(Int, toks[3]))
-        m = parse(Int, toks[4])
-        n = parse(Int, toks[5])
-        re = parse(Float64, toks[6])
-        imv = parse(Float64, toks[7])
-        if !haskey(HR, r)
-            HR[r] = zeros(ComplexF64, nw, nw)
-            push!(r_order, r)
-            r_idx[r] = length(r_order)
-        end
-        HR[r][m, n] = complex(re, imv)
-    end
-    for (idx, r) in enumerate(r_order)
-        deg = idx <= length(degen) ? max(1, degen[idx]) : 1
-        if deg > 1
-            HR[r] ./= Float64(deg)
-        end
-    end
-    return HR
-end
-
-"""Write Dict{NTuple{3,Int},Matrix{ComplexF64}} to standard wannier90_hr.dat (ndegen=1)."""
-function _write_hr_dict_dat(path::AbstractString,
-                            HR::AbstractDict{NTuple{3,Int},Matrix{ComplexF64}};
-                            header::AbstractString="AutoWannier Wannier Hamiltonian")
-    r_keys = sort!(collect(keys(HR)))
-    nr = length(r_keys)
-    nw = size(first(values(HR)), 1)
-    open(path, "w") do io
-        println(io, header)
-        println(io, lpad(string(nw), 12))
-        println(io, lpad(string(nr), 12))
-        for i in 1:nr
-            print(io, lpad("1", 5))
-            if i % 15 == 0 || i == nr
-                println(io)
-            end
-        end
-        for r in r_keys
-            blk = HR[r]
-            for n in 1:nw, m in 1:nw
-                v = blk[m, n]
-                println(io, lpad(r[1], 5), lpad(r[2], 5), lpad(r[3], 5),
-                        lpad(m, 5), lpad(n, 5),
-                        lpad(string(round(real(v); digits=12)), 18),
-                        lpad(string(round(imag(v); digits=12)), 18))
-            end
-        end
-    end
-    return path
-end
-
-function _sym_report_to_dict(sr::PrimitiveUnfold.SymmetryReport)
-    return Dict{String,Any}(
-        "is_pristine" => sr.is_pristine,
-        "status" => String(sr.status),
-        "reason" => sr.reason,
-        "n_cells" => sr.n_cells,
-        "supercell_matrix" => [collect(sr.M[r, :]) for r in 1:3],
-        "n_atoms_pc" => sr.n_atoms_pc,
-        "n_ao_pc" => sr.n_ao_pc,
-        "max_pos_err_A" => isfinite(sr.max_pos_err_A) ? sr.max_pos_err_A : nothing,
-        "max_H_err_eV" => isfinite(sr.max_H_err_eV) ? sr.max_H_err_eV : nothing,
-        "rms_H_err_eV" => isfinite(sr.rms_H_err_eV) ? sr.rms_H_err_eV : nothing,
-        "max_S_err" => isfinite(sr.max_S_err) ? sr.max_S_err : nothing,
-        "rms_S_err" => isfinite(sr.rms_S_err) ? sr.rms_S_err : nothing,
-        "tol_pos_A" => sr.tol_pos_A,
-        "tol_H_eV" => sr.tol_H_eV,
-        "tol_S" => sr.tol_S,
-    )
-end
-
-function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; tol_H::Float64=1e-4, solver_precision::Symbol=:fp64)
-    req_mode = something(
-        hasproperty(cli, :mode) ? cli.mode : nothing,
-        String(get(opts, "mode", DEFAULT_EXECUTION_MODE)),
-    )
-    target_defect = Bool(get(opts, "target_defect", false))
-    has_explicit_target = any(k -> haskey(cli.overrides, k),
-        ("target_count", "target_bands", "target_halfwidth_eV", "target_window_eV", "target_window_relative_eV"))
-    has_inc = !isnothing(hasproperty(cli, :incremental_from) ? cli.incremental_from : nothing) ||
-              haskey(opts, "incremental_from")
-
-    routing = Dict{String,Any}(
-        "requested_mode" => req_mode,
-        "tol_H_eV" => tol_H,
-        "has_explicit_target" => has_explicit_target,
-        "target_defect" => target_defect,
-        "has_incremental_from" => has_inc,
-    )
-
-    req_nw_list = SupercellGuard.extract_requested_nw(opts)
-    allow_sc_fold = Bool(get(opts, "allow_supercell_folding", false))
-
-    if req_mode == "wannier"
-        routing["selected_mode"] = "wannier"
-        routing["reason"] = "explicit_or_default_wannier_mode"
-        if !allow_sc_fold && !isempty(req_nw_list)
-            guard = SupercellGuard.inspect_supercell_guard(pre, req_nw_list; tol_H=tol_H)
-            if guard.checked && (guard.is_pristine || guard.is_near_pristine)
-                routing["supercell_guard"] = SupercellGuard.guard_to_dict(guard)
-                if guard.folding_trap_any && !isnothing(guard.warning)
-                    @warn guard.warning
-                end
-            end
-        end
-        return "wannier", routing, nothing, nothing
-    elseif req_mode == "primitive-unfold"
-        routing["selected_mode"] = "primitive-unfold"
-        routing["reason"] = "explicit_primitive_unfold_mode"
-        return "primitive-unfold", routing, nothing, nothing
-    elseif req_mode == "defect-extract"
-        routing["selected_mode"] = "defect-extract"
-        routing["reason"] = "explicit_defect_extract_mode"
-        return "defect-extract", routing, nothing, nothing
-    end
-
-    # req_mode == "auto": inspect translational symmetry & mid-gap defect physics
-    # NEVER silently alter an explicit user physical target or incremental Wannierization!
-    if target_defect
-        routing["selected_mode"] = "defect-extract"
-        routing["reason"] = "explicit_target_defect_routed_to_defect_extract"
-        return "defect-extract", routing, nothing, nothing
-    end
-    if has_inc
-        routing["selected_mode"] = "wannier"
-        routing["reason"] = "incremental_from_requires_wannier_mode"
-        return "wannier", routing, nothing, nothing
-    end
-
-    loaded = try
-        meta_pu = PrimitiveUnfold.load_structure_meta(pre)
-        (meta_pu, d.H, d.S)
-    catch err
-        routing["selected_mode"] = "wannier"
-        routing["reason"] = "symmetry_inspection_unavailable_fallback_wannier"
-        routing["inspection_note"] = first(sprint(showerror, err), 200)
-        return "wannier", routing, nothing, nothing
-    end
-    meta, H_R_pu, S_R_pu = loaded
-    sym_rep = PrimitiveUnfold.analyze_translational_symmetry(meta, H_R_pu, S_R_pu; tol_H=tol_H)
-    routing["symmetry_audit"] = _sym_report_to_dict(sym_rep)
-
-    guard = SupercellGuard.assess_supercell_folding_trap(sym_rep, req_nw_list)
-    routing["supercell_guard"] = SupercellGuard.guard_to_dict(guard)
-
-    if has_explicit_target
-        if guard.is_pristine && guard.folding_trap_all && !allow_sc_fold
-            !isnothing(guard.warning) && @warn guard.warning
-            routing["selected_mode"] = "primitive-unfold"
-            routing["reason"] = "pristine_supercell_folding_trap_nw_lt_ncells_routed_to_primitive_unfold"
-            return "primitive-unfold", routing, loaded, sym_rep
-        end
-        if guard.folding_trap_any && !isnothing(guard.warning)
-            @warn guard.warning
-        end
-        routing["selected_mode"] = "wannier"
-        routing["reason"] = "explicit_user_target_preserved_in_wannier_mode"
-        return "wannier", routing, loaded, sym_rep
-    end
-
-    if sym_rep.is_pristine && sym_rep.n_cells >= 2
-        routing["selected_mode"] = "primitive-unfold"
-        routing["reason"] = "pristine_periodic_supercell_N_cells_$(sym_rep.n_cells)_routed_to_primitive_unfold"
-        return "primitive-unfold", routing, loaded, sym_rep
-    end
-
-    if !sym_rep.is_pristine && length(meta.elements) >= 16
-        audit = DefectExtract.detect_defect_and_host_sublattice(meta, H_R_pu, S_R_pu; tol_H=tol_H)
-        routing["defect_audit"] = Dict{String,Any}(
-            "defect_type" => String(audit.defect_type),
-            "has_host_lattice" => audit.has_host_lattice,
-            "host_n_cells" => audit.n_cells,
-            "host_match_frac" => audit.host_match_fraction,
-            "n_defects" => length(audit.defect_sites),
-        )
-        if audit.has_host_lattice && !isempty(audit.defect_sites) && audit.host_match_fraction >= 0.85
-            ef_probe = something(get(opts, "fermi_energy_eV", meta.fermi_energy_eV), 0.0)
-            man = try
-                DefectExtract.extract_defect_manifold(meta, H_R_pu, S_R_pu, audit; ef=ef_probe, n_probe=min(24, sum(meta.counts)), solver_precision=solver_precision)
-            catch
-                nothing
-            end
-            if !isnothing(man) && !isempty(man.defect_probe_positions)
-                routing["selected_mode"] = "defect-extract"
-                routing["reason"] = "localized_midgap_defect_detected_$(length(man.defect_probe_positions))_states"
-                return "defect-extract", routing, loaded, (sym_rep, audit, man)
-            end
-        end
-    end
-
-    routing["selected_mode"] = "wannier"
-    routing["reason"] = sym_rep.status == :already_primitive ?
-        "already_primitive_cell_routed_to_wannier" :
-        "general_non_periodic_or_moire_system_routed_to_wannier"
-    return "wannier", routing, loaded, sym_rep
-end
-
-function _run_primitive_unfold_mode(pre::AbstractString, out::AbstractString, cli, opts::AbstractDict,
-                                    d, report::Dict{String,Any}, state::Dict{Symbol,Any};
-                                    tol_H::Float64=1e-4, loaded=nothing, sym_rep_in=nothing, start::Float64=time())
-    t0 = time()
-    meta, H_R, S_R = isnothing(loaded) ? PrimitiveUnfold.load_deeph_pack_system(pre) : loaded
-    sym_rep = isnothing(sym_rep_in) ? PrimitiveUnfold.analyze_translational_symmetry(meta, H_R, S_R; tol_H=tol_H) : sym_rep_in
-    sym_dict = _sym_report_to_dict(sym_rep)
-    report["execution_mode"] = "primitive-unfold"
-    report["primitive_unfold"] = sym_dict
-    if !sym_rep.is_pristine
-        open(f -> JSON.print(f, sym_dict, 2), joinpath(out, "primitive_symmetry.json"), "w")
-        error("[ERR_SYMMETRY_BROKEN] Primitive unfolding strictly refused: $(sym_rep.reason) " *
-              "(status=$(sym_rep.status), max_H_err=$(sym_rep.max_H_err_eV) eV, max_S_err=$(sym_rep.max_S_err)). " *
-              "Use --mode defect-extract for localized defect supercells or --mode wannier for general/moire cells.")
-    end
-
-    pm = PrimitiveUnfold.collapse_to_primitive(meta, H_R, S_R; tol_H=tol_H)
-    p_axes = report["input_validation"]["periodic_axes"]
-    nb_pc = sum(pm.meta_pc.counts)
-    kpath = high_symmetry_kpath(pm.meta_pc.B, p_axes; n_ao=nb_pc)
-    n_kp = length(kpath.kpoints)
-    E_pc_path = Matrix{Float64}(undef, nb_pc, n_kp)
-    for (ik, kp) in enumerate(kpath.kpoints)
-        H_p = PrimitiveUnfold.assemble_bloch(pm.H_pc, kp; dense=true)
-        S_p = PrimitiveUnfold.assemble_bloch(pm.S_pc, kp; dense=true)
-        E_pc_path[:, ik] .= Float64.(eigvals(Hermitian(H_p), Hermitian(S_p)))
-    end
-
-    # Spot-check exact supercell vs primitive band parity at 2 representative k-points near Ef
-    ef_chk = something(get(opts, "fermi_energy_eV", meta.fermi_energy_eV), 0.0)
-    spot_kps = [Float64[0.0, 0.0, 0.0], Float64[0.25, 0.125, 0.0]]
-    diffs_meV = Float64[]
-    ku_sum_err = 0.0
-    for kp in spot_kps
-        k_sc = PrimitiveUnfold.fold_kpoint(pm.M, kp)
-        H_p = PrimitiveUnfold.assemble_bloch(pm.H_pc, kp; dense=true)
-        S_p = PrimitiveUnfold.assemble_bloch(pm.S_pc, kp; dense=true)
-        e_p = Float64.(eigvals(Hermitian(H_p), Hermitian(S_p)))
-
-        dense_sc = PhysicalPredicates.use_dense_eigensolver(d.n, PhysicalPredicates.bloch_union_nnz(H_R, d.n))
-        H_sc = PrimitiveUnfold.assemble_bloch(H_R, k_sc; dense=dense_sc)
-        S_sc = PrimitiveUnfold.assemble_bloch(S_R, k_sc; dense=dense_sc)
-        if dense_sc
-            F_sc = eigen(Hermitian(Matrix(H_sc)), Hermitian(Matrix(S_sc)))
-            e_sc = Float64.(F_sc.values)
-            C_sc = Matrix{ComplexF64}(F_sc.vectors)
-            w_ku = PrimitiveUnfold.unfold_spectral_weights(C_sc, S_sc, pm, kp; method=:projector)
-            ku_sum_err = max(ku_sum_err, abs(sum(w_ku) - nb_pc))
-            # Compare every primitive eigenvalue to nearest folded supercell eigenvalue
-            for ev in e_p
-                push!(diffs_meV, 1000.0 * minimum(abs.(e_sc .- ev)))
-            end
-        else
-            nb_chk = min(24, d.n - 2)
-            e_sc, _ = job.near_fermi(H_sc, S_sc, ef_chk, nb_chk; dense=false)
-            # Compare primitive eigenvalues strictly inside the solved supercell energy bracket
-            e_lo, e_hi = minimum(e_sc) + 0.05, maximum(e_sc) - 0.05
-            e_p_in = filter(x -> e_lo <= x <= e_hi, e_p)
-            for ev in e_p_in
-                push!(diffs_meV, 1000.0 * minimum(abs.(e_sc .- ev)))
-            end
-        end
-    end
-    parity_rms_meV = isempty(diffs_meV) ? 0.0 : sqrt(sum(abs2, diffs_meV) / length(diffs_meV))
-    parity_max_meV = isempty(diffs_meV) ? 0.0 : maximum(diffs_meV)
-    tol_meV = Float64(get(opts, "tolerance_meV", 5.0))
-
-    # Write deliverables
-    open(f -> JSON.print(f, sym_dict, 2), joinpath(out, "primitive_symmetry.json"), "w")
-    open(joinpath(out, "primitive_bands.csv"), "w") do io
-        println(io, "k_index,s_dist,kx,ky,kz," * join(["band_$b" for b in 1:nb_pc], ","))
-        for (ik, kp) in enumerate(kpath.kpoints)
-            println(io, "$ik,$(kpath.s_dist[ik]),$(kp[1]),$(kp[2]),$(kp[3])," *
-                    join([string(E_pc_path[b, ik]) for b in 1:nb_pc], ","))
-        end
-    end
-    pu_rep = Dict{String,Any}(
-        "mode" => "primitive-unfold",
-        "symmetry" => sym_dict,
-        "n_ao_supercell" => d.n,
-        "n_ao_primitive" => nb_pc,
-        "compression_ratio" => Float64(sym_rep.n_cells),
-        "n_kpath_points" => n_kp,
-        "kpath_name" => kpath.path_name,
-        "parity_rms_meV" => parity_rms_meV,
-        "parity_max_meV" => parity_max_meV,
-        "ku_sum_rule_err" => ku_sum_err,
-        "elapsed_seconds" => time() - t0,
-    )
-    open(f -> JSON.print(f, pu_rep, 2), joinpath(out, "primitive_unfold_report.json"), "w")
-
-    passed = parity_rms_meV <= tol_meV
-    reasons = passed ? String[] : ["Primitive vs supercell parity RMS $(round(parity_rms_meV; digits=4)) meV > $(tol_meV) meV"]
-    report["primitive_unfold"] = pu_rep
-    report["input_dimension"] = d.n
-    report["model_dimension"] = nb_pc
-    report["dimension_ratio"] = d.n / nb_pc
-    report["fermi_energy_eV"] = ef_chk
-    report["elapsed_seconds"] = time() - start
-    report["required_files"] = ["primitive_unfold_report.json", "primitive_symmetry.json", "primitive_bands.csv"]
-    report["mode_quality"] = Dict{String,Any}(
-        "status" => passed ? "passed" : "failed",
-        "tolerance_meV" => tol_meV,
-        "parity_rms_meV" => parity_rms_meV,
-        "parity_max_meV" => parity_max_meV,
-        "compression_ratio" => Float64(sym_rep.n_cells),
-        "reasons" => reasons,
-    )
-    return report
-end
-
-function _run_defect_extract_mode(pre::AbstractString, out::AbstractString, cli, opts::AbstractDict,
-                                  d, report::Dict{String,Any}, state::Dict{Symbol,Any};
-                                  tol_H::Float64=1e-4, loaded=nothing, cached_defect=nothing, start::Float64=time(), solver_precision::Symbol=:fp64)
-    t0 = time()
-    meta, H_R, S_R = isnothing(loaded) ? PrimitiveUnfold.load_deeph_pack_system(pre) : loaded
-    audit = if !isnothing(cached_defect) && cached_defect isa Tuple && length(cached_defect) >= 2
-        cached_defect[2]
-    else
-        DefectExtract.detect_defect_and_host_sublattice(meta, H_R, S_R; tol_H=tol_H)
-    end
-    report["execution_mode"] = "defect-extract"
-    if audit.is_pristine
-        error("[ERR_NO_DEFECT_STATES] System is a pristine periodic supercell (N_cells=$(audit.n_cells)); " *
-              "use --mode primitive-unfold or --mode auto instead of --mode defect-extract.")
-    end
-    ef_use = something(get(opts, "fermi_energy_eV", meta.fermi_energy_eV), 0.0)
-    n_probe = Int(get(opts, "defect_n_probe", min(24, d.n)))
-    manifold = if !isnothing(cached_defect) && cached_defect isa Tuple && length(cached_defect) >= 3
-        cached_defect[3]
-    else
-        DefectExtract.extract_defect_manifold(meta, H_R, S_R, audit; ef=ef_use, n_probe=n_probe, solver_precision=solver_precision)
-    end
-    if isempty(manifold.defect_probe_positions)
-        error("[ERR_NO_DEFECT_STATES] No localized mid-gap defect states detected around Ef=$ef_use eV (defect_type=$(audit.defect_type)).")
-    end
-
-    p_axes = report["input_validation"]["periodic_axes"]
-    def_mesh = haskey(opts, "kmesh") ? Int.(opts["kmesh"]) : (count(p_axes) >= 3 ? [3, 3, 3] : [3, 3, 1])
-    tb = DefectExtract.build_defect_tb_model(meta, H_R, S_R, audit, manifold; kmesh=def_mesh, solver_precision=solver_precision)
-    DefectExtract.write_defect_hr(joinpath(out, "defect_hr.dat"), tb)
-    cp(joinpath(out, "defect_hr.dat"), joinpath(out, "wannier90_hr.dat"); force=true)
-
-    kp_sc = high_symmetry_kpath(meta.B, p_axes; n_ao=d.n)
-    step_sc = max(1, length(kp_sc.kpoints) ÷ 12)
-    sel_sc = unique(vcat(collect(1:step_sc:length(kp_sc.kpoints)), [length(kp_sc.kpoints)]))
-    kpath_sc_frac = reduce(hcat, [Float64.(kp_sc.kpoints[i]) for i in sel_sc])
-    kpath_sc_dist = Float64[kp_sc.s_dist[i] for i in sel_sc]
-    ov = DefectExtract.verify_defect_tb_overlay(meta, H_R, S_R, manifold, tb, kpath_sc_frac, kpath_sc_dist; audit=audit, solver_precision=solver_precision)
-    open(joinpath(out, "defect_overlay.csv"), "w") do io
-        println(io, "k_index,s_dist,kx,ky,kz,band_idx,E_ao_eV,E_tb_eV,err_meV")
-        for ik in 1:size(ov.kpath_frac, 2)
-            kv = ov.kpath_frac[:, ik]
-            for b in 1:size(ov.E_tb_eV, 1)
-                e_ao = ov.E_ao_eV[b, ik]
-                e_tb = ov.E_tb_eV[b, ik]
-                println(io, "$ik,$(ov.kpath_dist[ik]),$(kv[1]),$(kv[2]),$(kv[3]),$b,$e_ao,$e_tb,$(1000.0 * abs(e_tb - e_ao))")
-            end
-        end
-    end
-
-    req_files = ["defect_hr.dat", "wannier90_hr.dat", "defect_overlay.csv", "defect_extract_report.json"]
-    unfold_info = Dict{String,Any}("performed" => false)
-    if audit.has_host_lattice
-        try
-            kp_p = high_symmetry_kpath(audit.B_pc, p_axes; n_ao=sum(audit.host_counts))
-            # Subsample host k-path to keep CLI latency crisp while covering full BZ segments
-            step_k = max(1, length(kp_p.kpoints) ÷ 16)
-            sel_k = unique(vcat(collect(1:step_k:length(kp_p.kpoints)), [length(kp_p.kpoints)]))
-            kpath_p_frac = reduce(hcat, [Float64.(kp_p.kpoints[i]) for i in sel_k])
-            kpath_p_dist = Float64[kp_p.s_dist[i] for i in sel_k]
-            unf = DefectExtract.compute_defect_unfolded_spectrum(
-                meta, H_R, S_R, audit, kpath_p_frac, kpath_p_dist;
-                ef=ef_use, n_bands=min(24, d.n), solver_precision=solver_precision,
-            )
-            open(joinpath(out, "defect_unfolded.csv"), "w") do io
-                println(io, "k_index,s_dist,kp_x,kp_y,kp_z,band_idx,E_eV,weight_W")
-                for ik in 1:size(unf.kpath_p_frac, 2)
-                    kp = unf.kpath_p_frac[:, ik]
-                    for b in eachindex(unf.energies[ik])
-                        println(io, "$ik,$(unf.kpath_p_dist[ik]),$(kp[1]),$(kp[2]),$(kp[3]),$b,$(unf.energies[ik][b]),$(unf.weights[ik][b])")
-                    end
-                end
-            end
-            push!(req_files, "defect_unfolded.csv")
-            unfold_info = Dict{String,Any}(
-                "performed" => true,
-                "n_kpath_points" => size(unf.kpath_p_frac, 2),
-                "mean_defect_weight" => unf.mean_defect_weight,
-                "max_host_weight" => unf.max_host_weight,
-            )
-        catch err
-            unfold_info = Dict{String,Any}("performed" => false, "warning" => first(sprint(showerror, err), 200))
-        end
-    end
-
-    nw_def = length(manifold.defect_probe_positions)
-    tol_meV = Float64(get(opts, "tolerance_meV", 10.0))
-    passed = ov.rms_meV <= tol_meV
-    reasons = passed ? String[] : ["Defect TB overlay RMS $(round(ov.rms_meV; digits=4)) meV > $(tol_meV) meV"]
-
-    def_env = isempty(ov.E_ao_eV) ? Float64[minimum(manifold.defect_energies_gamma_eV), maximum(manifold.defect_energies_gamma_eV)] : Float64[minimum(ov.E_ao_eV), maximum(ov.E_ao_eV)]
-    def_rep = Dict{String,Any}(
-        "mode" => "defect-extract",
-        "defect_type" => String(audit.defect_type),
-        "has_host_lattice" => audit.has_host_lattice,
-        "host_n_cells" => audit.n_cells,
-        "host_match_frac" => audit.host_match_fraction,
-        "n_defects" => length(audit.defect_sites),
-        "defect_center_cart_A" => collect(audit.defect_center_cart),
-        "n_defect_states" => nw_def,
-        "defect_energies_gamma_eV" => collect(manifold.defect_energies_gamma_eV),
-        "defect_energy_envelope_eV" => def_env,
-        "host_vbm_eV" => isfinite(manifold.host_vbm_eV) ? manifold.host_vbm_eV : nothing,
-        "host_cbm_eV" => isfinite(manifold.host_cbm_eV) ? manifold.host_cbm_eV : nothing,
-        "host_gap_eV" => isfinite(manifold.host_gap_eV) ? manifold.host_gap_eV : nothing,
-        "kmesh" => def_mesh,
-        "min_subspace_sv" => tb.sigma_min_gauge,
-        "overlay_rms_meV" => ov.rms_meV,
-        "overlay_max_meV" => ov.max_meV,
-        "compression_ratio" => d.n / nw_def,
-        "host_bz_unfolding" => unfold_info,
-        "elapsed_seconds" => time() - t0,
-    )
-    open(f -> JSON.print(f, def_rep, 2), joinpath(out, "defect_extract_report.json"), "w")
-
-    report["defect_extract"] = def_rep
-    report["input_dimension"] = d.n
-    report["model_dimension"] = nw_def
-    report["dimension_ratio"] = d.n / nw_def
-    report["fermi_energy_eV"] = ef_use
-    report["elapsed_seconds"] = time() - start
-    report["required_files"] = req_files
-    report["mode_quality"] = Dict{String,Any}(
-        "status" => passed ? "passed" : "failed",
-        "tolerance_meV" => tol_meV,
-        "overlay_rms_meV" => ov.rms_meV,
-        "overlay_max_meV" => ov.max_meV,
-        "n_defect_states" => nw_def,
-        "reasons" => reasons,
-    )
-    return report
-end
-
 function _resolve_solver_precision(cli, opts::AbstractDict, backend::AbstractString,
                                    lu_mem_gb::Float64, ram_budget_gb::Float64;
                                    quota_source::AbstractString="opts_or_job_quota",
@@ -2601,9 +1212,9 @@ function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Floa
     unique_ks = Int[]
     for ik in 1:nk
         kv = ks[:, ik]
-        k1 = IncrementalWannier._iw_k_key(kv)
+        k1 = _canonical_k_key(kv)
         if trs
-            k2 = IncrementalWannier._iw_k_key(-kv)
+            k2 = _canonical_k_key(-kv)
             if k2 in seen
                 continue
             end
@@ -2720,8 +1331,8 @@ function _run_distributed_solve_into_cache!(d, cfg::Dict{String,Any}, cli, opts:
     unique_ks = Int[]
     for ik in 1:nk
         kv = ks[:, ik]
-        k1 = IncrementalWannier._iw_k_key(kv)
-        if trs && (IncrementalWannier._iw_k_key(-kv) in seen)
+        k1 = _canonical_k_key(kv)
+        if trs && (_canonical_k_key(-kv) in seen)
             continue
         end
         push!(seen, k1)
@@ -2832,310 +1443,6 @@ function _run_adaptive_k_audit!(out::AbstractString, d, ef::Float64, mesh::Vecto
     open(f -> JSON.print(f, audit_dict, 2), joinpath(out, "adaptive_k_audit.json"), "w")
     report["adaptive_k_audit"] = audit_dict
     return audit_dict
-end
-
-function _load_incremental_reference(ref_dir::AbstractString, d_new, mesh_new::Vector{Int},
-                                     nb_new::Int, eff_ef::Float64, trs::Bool)
-    isdir(ref_dir) || error("[ERR_INCREMENTAL_REF] Reference model directory not found: $ref_dir")
-    ref_rep_path = joinpath(ref_dir, "report.json")
-    ref_u_path = joinpath(ref_dir, "U_optimized.h5")
-    isfile(ref_rep_path) || error("[ERR_INCREMENTAL_REF] Missing report.json in reference directory: $ref_dir")
-    isfile(ref_u_path) || error("[ERR_INCREMENTAL_REF] Missing U_optimized.h5 in reference directory: $ref_dir")
-
-    ref_rep = JSON.parsefile(ref_rep_path)
-    U_ref_arr = h5read(ref_u_path, "U_optimized")
-    nb_ref, nw_ref, nk_ref = size(U_ref_arr)
-    U_ref = [Matrix{ComplexF64}(U_ref_arr[:, :, k]) for k in 1:nk_ref]
-
-    HR_ref = isfile(joinpath(ref_dir, "wannier90_hr.dat")) ?
-             _read_hr_dat_dict(joinpath(ref_dir, "wannier90_hr.dat")) : nothing
-
-    ref_mesh = if haskey(ref_rep, "parameters") && haskey(ref_rep["parameters"], "kmesh")
-        Int.(ref_rep["parameters"]["kmesh"])
-    else
-        copy(mesh_new)
-    end
-    prod(ref_mesh) == nk_ref || error("[ERR_INCREMENTAL_REF] Reference kmesh $ref_mesh (prod=$(prod(ref_mesh))) != nk=$nk_ref")
-
-    W_ref = nothing
-    C_ref = nothing
-    wao_path = joinpath(ref_dir, "W_AO.h5")
-    if isfile(wao_path)
-        W_arr = h5read(wao_path, "W_AO")
-        if size(W_arr, 1) == d_new.n && size(W_arr, 2) == nw_ref && size(W_arr, 3) == nk_ref
-            W_ref = [Matrix{ComplexF64}(W_arr[:, :, k]) for k in 1:nk_ref]
-        end
-    end
-
-    # Try reconstructing C_ref (and W_ref if not materialized) from reference input directory
-    ref_in = String(get(ref_rep, "input", ""))
-    if (isnothing(W_ref) || isnothing(C_ref)) && !isempty(ref_in) && isdir(ref_in)
-        try
-            d_ref = solver_inputs(ref_in)
-            if d_ref.n == d_new.n
-                ks_ref = kmesh.constructmeshkpts(ref_mesh)
-                ref_ef = Float64(get(ref_rep, "fermi_energy_eV", eff_ef))
-                ref_cache = get(ref_rep, "cache", nothing)
-                E_ref_v = Vector{Vector{Float64}}(undef, nk_ref)
-                C_ref_v = Vector{Matrix{ComplexF64}}(undef, nk_ref)
-                dense_ref = d_ref.n <= 512
-                all_ok = true
-                for ik in 1:nk_ref
-                    kv = ks_ref[:, ik]
-                    e_r, c_r = job.cached_eigenpairs(ref_cache, kv, ref_ef, nb_ref, dense_ref; trs=trs) do
-                        if dense_ref
-                            H_r = Matrix(job.bloch_sparse(d_ref.H, kv))
-                            S_r = Matrix(job.bloch_sparse(d_ref.S, kv))
-                            F = eigen(Hermitian(0.5 .* (H_r .+ H_r')), Hermitian(0.5 .* (S_r .+ S_r')))
-                            ord = sortperm(abs.(Float64.(F.values) .- ref_ef))[1:min(nb_ref, d_ref.n)]
-                            sort!(ord)
-                            (Float64.(F.values[ord]), Matrix{ComplexF64}(F.vectors[:, ord]))
-                        else
-                            H_r = job.bloch_sparse(d_ref.H, kv)
-                            S_r = job.bloch_sparse(d_ref.S, kv)
-                            job.near_fermi(H_r, S_r, ref_ef, nb_ref; dense=false)
-                        end
-                    end
-                    if size(c_r, 2) >= nb_ref
-                        E_ref_v[ik] = e_r[1:nb_ref]
-                        C_ref_v[ik] = c_r[:, 1:nb_ref]
-                    else
-                        all_ok = false; break
-                    end
-                end
-                if all_ok
-                    C_ref = C_ref_v
-                    isnothing(W_ref) && (W_ref = [C_ref[ik] * U_ref[ik] for ik in 1:nk_ref])
-                end
-            end
-        catch
-        end
-    end
-
-    isnothing(W_ref) && error("[ERR_INCREMENTAL_REF] Could not load W_AO.h5 or reconstruct W_ref from $ref_dir (re-run reference with --save-w-ao or ensure reference input path is accessible)")
-    return (; ref_rep, ref_mesh, nw_ref, nb_ref, U_ref, W_ref, C_ref, HR_ref)
-end
-
-function _run_incremental_build!(pre::AbstractString, out::AbstractString, cli, opts::AbstractDict,
-                                 d, cfg::Dict{String,Any}, params::Dict{String,Any},
-                                 spec, ef::Float64, eff_ef::Float64, win, hw, mesh::Vector{Int},
-                                 directory, trs::Bool, spin::AbstractString, isspinful::Bool,
-                                 policy_cfg, report::Dict{String,Any}, state::Dict{Symbol,Any},
-                                 start::Float64)
-    t_inc0 = time()
-    ref_dir = something(
-        hasproperty(cli, :incremental_from) ? cli.incremental_from : nothing,
-        String(get(opts, "incremental_from", "")),
-    )
-    gamma = Float64(something(
-        hasproperty(cli, :gauge_anchor_gamma) ? cli.gauge_anchor_gamma : nothing,
-        get(opts, "gauge_anchor_gamma", 0.0),
-    ))
-    warm_solve = Bool(something(
-        hasproperty(cli, :warm_solve) ? cli.warm_solve : nothing,
-        get(opts, "warm_solve", true),
-    ))
-
-    ref = _load_incremental_reference(ref_dir, d, mesh, params["num_band"], eff_ef, trs)
-    mesh_use = haskey(opts, "kmesh") ? Int.(mesh) : ref.ref_mesh
-    if mesh_use != ref.ref_mesh
-        error("[ERR_INCREMENTAL_REF] Incremental kmesh $mesh_use must match reference kmesh $(ref.ref_mesh)")
-    end
-    nb_use = max(Int(params["num_band"]), ref.nb_ref)
-    nb_use = min(nb_use, d.n)
-    cfg["kmesh"] = mesh_use
-    cfg["num_band"] = nb_use
-    params["kmesh"] = mesh_use
-    params["num_band"] = nb_use
-
-    ks = kmesh.constructmeshkpts(mesh_use)
-    nk = size(ks, 2)
-    is_dense = (cfg["eigensolver"] == "dense_interior") || PhysicalPredicates.use_dense_eigensolver(d.n, PhysicalPredicates.bloch_union_nnz(d.H, d.n))
-
-    # Step 1: Eigensolve (Phase A2 warm-started incremental_solve_kmesh when warm_solve=true)
-    t_eig0 = time()
-    eig_summary = Dict{String,Any}()
-    if warm_solve
-        V_seed = !isnothing(ref.C_ref) ? ref.C_ref : ref.W_ref
-        E_new, C_new, eig_summary = IncrementalWannier.incremental_solve_kmesh(
-            d.H, d.S, ks, eff_ef, nb_use;
-            V_init_k=V_seed, trs=trs, dense=is_dense,
-            residual_tol=1e-8,
-            max_k_workers=Int(get(opts, "max_k_workers", 1)),
-        )
-        # Populate eigen cache if active
-        if !isnothing(directory)
-            for ik in 1:nk
-                job.cached_eigenpairs(() -> (E_new[ik], C_new[ik]), directory, ks[:, ik], eff_ef, nb_use, is_dense; trs=trs)
-            end
-        end
-        S_new = [job.bloch_sparse(d.S, ks[:, ik]) for ik in 1:nk]
-        solve_seconds = time() - t_eig0
-        overlap_seconds = @elapsed K_new = kmesh.get_kpoints(mesh_use, d.B, C_new, d.S, d.pos; config=cfg, deeph_dir=pre)
-        data = (; E=E_new, C=C_new, S=S_new, K=K_new, ks=ks, offset=0, full_E=E_new,
-                  solve_seconds=solve_seconds, overlap_seconds=overlap_seconds)
-    else
-        data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
-        S_new = [data.S[ik] for ik in 1:nk]
-        eig_summary = Dict{String,Any}("method" => "cold_prepare", "wall_seconds" => data.solve_seconds, "max_residual" => 0.0)
-    end
-
-    # Step 2: Determine frozen indices & selection metadata (both window and count modes)
-    subspace_mode = "ref_direct"
-    fidx = nothing
-    if !isnothing(win)
-        fidx_cand = [findall(x -> win[1] <= x <= win[2], data.E[ik]) for ik in 1:nk]
-        max_nf = maximum(length, fidx_cand)
-        if 0 < max_nf <= ref.nw_ref
-            subspace_mode = "ref_fixed_frozen"
-            fidx = fidx_cand
-        end
-    elseif !isnothing(get(opts, "target_bands", nothing)) || !isnothing(get(opts, "target_count", nothing))
-        below_tr = if all(e -> length(e) == d.n, data.E)
-            [count(<(eff_ef), e) for e in data.E]
-        else
-            occupied_below_all(d.H, d.S, data.ks, data.E, eff_ef; bloch_fn=job.bloch_sparse)
-        end
-        n_occ = Int(round(median(below_tr)))
-        tb = get(opts, "target_bands", nothing)
-        tc = Int(something(get(opts, "target_count", isnothing(tb) ? 0 : (Int(tb[2]) - Int(tb[1]) + 1))))
-        bands_rng = if !isnothing(tb)
-            Int(tb[1]):Int(tb[2])
-        elseif haskey(ref.ref_rep, "selection") && haskey(ref.ref_rep["selection"], "bands")
-            bs = Int.(ref.ref_rep["selection"]["bands"])
-            first(bs):last(bs)
-        elseif tc > 0 && tc <= n_occ
-            (n_occ - tc + 1):n_occ
-        else
-            lo_b = max(1, n_occ - div(abs(tc), 2) + 1)
-            lo_b:min(d.n, lo_b + abs(tc) - 1)
-        end
-        cfg["selection"] = Dict{String,Any}("bands" => bands_rng)
-        fidx_cand = [begin
-            off_k = below_tr[ik] - count(<(eff_ef), data.E[ik])
-            filter(i -> 1 <= i <= length(data.E[ik]), collect(bands_rng .- off_k))
-        end for ik in 1:nk]
-        max_nf = maximum(length, fidx_cand)
-        if 0 < max_nf <= ref.nw_ref
-            subspace_mode = "ref_fixed_frozen"
-            fidx = fidx_cand
-        end
-    end
-
-    # Step 3: Matrix-free S-metric Incremental Wannierization
-    t_wan0 = time()
-    U_new, W_new, HR_new, iw_rep = IncrementalWannier.incremental_wannierize(
-        data.K, data.E, data.C, [data.S[ik] for ik in 1:nk], ref.W_ref, data.ks, mesh_use;
-        HR_ref=ref.HR_ref,
-        subspace_mode=subspace_mode,
-        frozen_indices=fidx,
-        gamma=gamma,
-        spread_form="log",
-        iterations=Int(get(opts, "mlwf_iterations", 1000)),
-        g_tol=Float64(get(opts, "mlwf_g_tol", 1e-6)),
-        seconds=Float64(get(opts, "mlwf_seconds", 180.0)),
-    )
-    wan_seconds = time() - t_wan0
-
-    if isnothing(U_new) || Bool(get(iw_rep, "used_cold_fallback", false))
-        report["incremental"] = Dict{String,Any}(
-            "enabled" => true,
-            "ref_dir" => ref_dir,
-            "gamma" => gamma,
-            "warm_solve" => warm_solve,
-            "used_cold_fallback" => true,
-            "fallback_reason" => String(get(iw_rep, "fallback_reason", "low_subspace_fidelity")),
-            "eigensolve" => eig_summary,
-            "wannier_seconds" => wan_seconds,
-        )
-        return false
-    end
-
-    nw = ref.nw_ref
-    # Materialize standard deliverables into `out`
-    U_arr = Array{ComplexF64,3}(undef, size(U_new[1], 1), nw, nk)
-    for ik in 1:nk
-        U_arr[:, :, ik] .= U_new[ik]
-    end
-    h5open(joinpath(out, "U_optimized.h5"), "w") do f
-        f["U_optimized"] = U_arr
-    end
-    _write_hr_dict_dat(joinpath(out, "wannier90_hr.dat"), HR_new;
-                       header="AutoWannier incremental wannier90_hr.dat (gamma=$gamma)")
-    _materialize_winner_deliverables!(out, d, data, mesh_use, report;
-                                      policy_cfg=policy_cfg, pre=pre, cache_dir=directory,
-                                      trs=trs, chosen_cfg=cfg, win=win, ef=ef, spin_mode=spin)
-
-    # Evaluate exact AO reference band accuracy (k-path or holdout)
-    p_axes = report["input_validation"]["periodic_axes"]
-    kpath_meta = high_symmetry_kpath(d.B, p_axes; n_ao=d.n)
-    val_pts = kpath_meta.kpoints
-    inc_cache_root = get(cfg, "eigen_cache_dir", get(ENV, "AW_EIGEN_CACHE", nothing))
-    ref_seconds = @elapsed (ref_target, ref_ef2, ref_full) = reference_spectra(
-        d, val_pts, eff_ef, hw, cfg, (is_dense ? nothing : directory);
-        trs=trs, dense=is_dense, win=win, true_ef=ef,
-        deeph=pre, cache_root=inc_cache_root, channel=(spin == "collinear" ? get(opts, "spin_channel", nothing) : nothing),
-    )
-    win_json = isnothing(win) ? nothing : [win[1], win[2]]
-    open(io -> JSON.print(io, (; points=val_pts, ref=ref_target, ef=eff_ef, true_ef=ef, hw=hw,
-                               window=win_json, ref_ef2=ref_ef2, ref_full=ref_full,
-                               evaluation_set="high_symmetry_kpath",
-                               path_name=kpath_meta.path_name,
-                               tick_labels=kpath_meta.tick_labels,
-                               tick_positions=kpath_meta.tick_positions,
-                               s_dist=kpath_meta.s_dist,
-                               evaluation=get(opts, "evaluation", Dict()))),
-         joinpath(out, "reference.json"), "w")
-    metrics = FewbandScore.score_directory(out, "wannier90_hr.dat"; write_metrics=true)
-    merge!(report, metrics)
-
-    # Write minimal candidates_summary.json for CLI contract completeness
-    cand_sum = Dict{String,Any}(
-        "chosen_candidate_id" => "incremental_nw$(nw)",
-        "chosen_num_wann" => nw,
-        "selection_rationale" => "Incremental Wannierization from $ref_dir (gamma=$gamma)",
-        "candidates" => [merge(Dict{String,Any}("id" => "incremental_nw$(nw)", "num_wann" => nw, "phase" => "incremental"), metrics)],
-        "failed_candidates" => Any[],
-    )
-    open(f -> JSON.print(f, cand_sum, 2), joinpath(out, "candidates_summary.json"), "w")
-
-    cont = get(iw_rep, "continuity", Dict{String,Any}())
-    sub_r = get(iw_rep, "subspace", Dict{String,Any}())
-    report["incremental"] = Dict{String,Any}(
-        "enabled" => true,
-        "ref_dir" => ref_dir,
-        "gamma" => isfinite(gamma) ? gamma : "Inf",
-        "warm_solve" => warm_solve,
-        "subspace_mode" => subspace_mode,
-        "used_cold_fallback" => false,
-        "min_sv" => Float64(get(sub_r, "min_raw_projection_sv", get(iw_rep, "min_sv", NaN))),
-        "Omega" => Float64(get(iw_rep, "Omega", NaN)),
-        "iterations" => Int(get(iw_rep, "iterations", 0)),
-        "continuity" => cont,
-        "eigensolve" => Dict{String,Any}(k => v for (k, v) in eig_summary if k != "per_k"),
-        "wannier_seconds" => wan_seconds,
-        "total_incremental_seconds" => time() - t_inc0,
-    )
-
-    if (hasproperty(cli, :adaptive_k_audit) && cli.adaptive_k_audit === true) || Bool(get(opts, "adaptive_k_audit", false))
-        _run_adaptive_k_audit!(out, d, ef, mesh_use, report)
-    end
-
-    merge!(report, Dict(
-        "execution_mode" => "wannier",
-        "fermi_energy_eV" => ef,
-        "input_dimension" => d.n,
-        "model_dimension" => nw,
-        "target_policy" => "incremental_s_metric",
-        "max_target_count" => isnothing(fidx) ? nw : maximum(length, fidx),
-        "dimension_ratio" => d.n / nw,
-        "elapsed_seconds" => time() - start,
-        "peak_julia_rss_bytes" => Sys.maxrss(),
-        "solve_seconds" => data.solve_seconds,
-        "overlap_seconds" => data.overlap_seconds,
-        "reference_seconds" => ref_seconds,
-    ))
-    return true
 end
 
 function _safe_rm(path::AbstractString)
@@ -3370,7 +1677,7 @@ function build(pre_in, out, cli, report, state)
                 hex_p = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
                 per_idx = [ax for ax in 1:3 if Bool(p_axes_phys[ax])]
                 nb_pr = is_dense_cell ? d.n : min(12, max(4, d.n - 2))
-                allow_fb_g = (lu_mem_gb <= 0.35 * ram_budget_gb)
+                allow_fb_g = (lu_mem_gb <= 0.70 * ram_budget_gb)
                 function _probe_k_eigs(kv)
                     use_r = trs_g && job._nf_is_trim_k(kv)
                     Hp = use_r ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
@@ -3522,28 +1829,11 @@ function build(pre_in, out, cli, report, state)
             report["metal_startup_policy"] = Dict{String,Any}("route"=>String(ms_dec.route), "promoted"=>ms_dec.promoted, "mesh_before"=>Int.(params["kmesh"]), "mesh_after"=>ms_dec.mesh, "reason"=>ms_dec.reason)
             ms_dec.promoted && (params["kmesh"] = copy(ms_dec.mesh); @isdefined(mesh) && (mesh = copy(ms_dec.mesh)); sources["kmesh"] = "metal_startup_policy")
         else
-            _gm_hits = Dict{NTuple{3,Int},Int}(); _gm_nirr = Dict{NTuple{3,Int},Int}()
-            _dir_gm = try job.eigen_cache_directory(cache_root, pre; channel) catch; nothing end
-            _gm0 = AdaptiveAlphaFit.propose_initial_mesh_from_geometry(d.B, p_axes_phys)
-            _nb_pr = Int(params["num_band"])
-            for _cm in unique(Vector{Int}[_gm0.coarse, _gm0.mesh])
-                _ks_c = kmesh.constructmeshkpts(Int64.(_cm))
-                _grps = NBCacheRange.irreducible_k_groups(_ks_c; trs=trs_probe)
-                _gm_nirr[Tuple(_cm)] = length(_grps)
-                if !isnothing(_dir_gm) && isdir(_dir_gm)
-                    _gm_hits[Tuple(_cm)] = count(g -> job.probe_eigenpair(_dir_gm, _ks_c[:, first(g)], eff_ef, _nb_pr, (backend == "dense_interior"); trs=trs_probe) in (:exact, :trs, :superset, :superset_trs), _grps)
-                end
-            end
-            _gm_dec = AdaptiveAlphaFit.choose_startup_mesh_adaptive(d.B, p_axes_phys, Int.(params["kmesh"]);
-                user_specified_kmesh=haskey(opts, "kmesh"), is_dense_cell=is_dense_cell, target_entangled=ms_active,
-                nf_min=nf_min_probe, nf_max=nf_probe, n_span=n_span_probe, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb,
-                cached_hits_by_mesh=_gm_hits, n_irr_by_mesh=_gm_nirr)
-            report["adaptive_geometry_mesh"] = Dict{String,Any}("proposed_mesh"=>_gm_dec.geometry.mesh, "coarse_mesh"=>_gm_dec.geometry.coarse,
-                "fine_mesh"=>_gm_dec.geometry.fine, "sym_groups"=>_gm_dec.geometry.sym_groups, "chosen_mesh"=>_gm_dec.mesh, "promoted"=>_gm_dec.promoted, "reason"=>_gm_dec.reason, "stage"=>"pre_prepare")
-            if _gm_dec.promoted
-                @info "AdaptiveGeometryMesh: pre-prepare kmesh $(params["kmesh"]) -> $(_gm_dec.mesh) ($(_gm_dec.reason))"
-                params["kmesh"] = copy(_gm_dec.mesh); @isdefined(mesh) && (mesh = copy(_gm_dec.mesh)); sources["kmesh"] = "adaptive_geometry_mesh"
-            end
+            ms_dec = MetalStartupPolicy.decide_startup_kmesh(Int.(params["kmesh"]); periodic_axes=collect(Bool, p_axes_phys),
+                user_specified_kmesh=haskey(opts, "kmesh"), is_dense_cell=is_dense_cell, metal_active=ms_active,
+                n_ao=d.n, nf_probe=nf_probe, n_span_probe=n_span_probe, lu_mem_gb=lu_mem_gb, ram_budget_gb=ram_budget_gb, route=:auto)
+            report["metal_startup_policy"] = Dict{String,Any}("route"=>String(ms_dec.route), "promoted"=>ms_dec.promoted, "mesh_before"=>Int.(params["kmesh"]), "mesh_after"=>ms_dec.mesh, "reason"=>ms_dec.reason)
+            ms_dec.promoted && (params["kmesh"] = copy(ms_dec.mesh); @isdefined(mesh) && (mesh = copy(ms_dec.mesh)); sources["kmesh"] = "metal_startup_policy")
         end
         recommend_large_supercell_defaults!(params, sources, opts, d.n)
         val_mode_pre = replace(lowercase(strip(String(get(opts, "validation_mode", DEFAULT_VALIDATION_MODE)))), "-" => "_")
@@ -3735,15 +2025,6 @@ function build(pre_in, out, cli, report, state)
             isnothing(ephemeral_cache_dir) && (report["cache"] = directory)
         end
 
-        # A1 Production Incremental Wannierization (--incremental-from <ref_dir>)
-        has_inc = (!isnothing(hasproperty(cli, :incremental_from) ? cli.incremental_from : nothing)) ||
-                  haskey(opts, "incremental_from")
-        if has_inc
-            inc_done = _run_incremental_build!(pre, out, cli, opts, d, cfg, params, spec, ef, eff_ef,
-                                               win, hw, Int.(mesh), directory, trs, spin, isspinful,
-                                               policy_cfg, report, state, start)
-            inc_done && return report
-        end
 
         if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
             ds_sym = resolve_direct_solver(opts)
@@ -4127,7 +2408,7 @@ function build(pre_in, out, cli, report, state)
             end
             target_min_m = lu_mem_gb <= 0.02 * ram_budget_gb ? 4 : 3
             # Task 110.2: Do not unconditionally force a second prepare if adaptive_geometry_mesh already chose the startup mesh
-            if !haskey(opts, "kmesh") && get(sources, "kmesh", "") != "adaptive_geometry_mesh" && any(ax -> Bool(p_axes_m3d[ax]) && mesh[ax] < target_min_m, 1:3) && lu_mem_gb <= 0.15 * ram_budget_gb
+            if !haskey(opts, "kmesh") && get(sources, "kmesh", "") != "adaptive_geometry_mesh" && any(ax -> Bool(p_axes_m3d[ax]) && mesh[ax] < target_min_m, 1:3) && lu_mem_gb <= 0.70 * ram_budget_gb
                 old_m3d = copy(mesh)
                 for ax in 1:3
                     Bool(p_axes_m3d[ax]) && mesh[ax] < target_min_m && (mesh[ax] = target_min_m)
@@ -4589,13 +2870,6 @@ function build(pre_in, out, cli, report, state)
         cand_nb_keep = Int[]
         cand_contract = Bool[]
         adaptive_trajectory = Dict{String,Any}[]
-        try
-            _gm = AdaptiveAlphaFit.propose_initial_mesh_from_geometry(d.B, report["input_validation"]["periodic_axes"])
-            report["adaptive_geometry_mesh"] = Dict{String,Any}(
-                "proposed_mesh" => _gm.mesh, "coarse_mesh" => _gm.coarse,
-                "fine_mesh" => _gm.fine, "sym_groups" => _gm.sym_groups,
-            )
-        catch; end
         phases_run = String["default"]
         can_auto_recover = auto_esc && !haskey(opts, "subspace_opt_mode") && !haskey(opts, "scdm_entanglement_kernel")
 
@@ -5123,7 +3397,7 @@ function build(pre_in, out, cli, report, state)
             _ov_prev_s = (!isnothing(cur_data) && hasproperty(cur_data, :overlap_seconds)) ? Float64(cur_data.overlap_seconds) : 60.0
             inc_exp = IncrementalNBExpand.expand_spectrum_incremental!(
                 cur_data, cur_cfg, d, pre, nb_new, mesh_exp;
-                job_mod=job, kmesh_mod=kmesh, inc_ov_mod=IncrementalOverlap, nw_feas_mod=NWFeasible,
+                job_mod=job, kmesh_mod=kmesh, inc_ov_mod=nothing, nw_feas_mod=NWFeasible,
                 eff_ef=eff_ef, trs=trs, directory=directory, win=win, req_lo=req_lo, req_hi=req_hi,
                 t_full_ov_s=_ov_prev_s,
             )
@@ -5846,17 +4120,6 @@ function build(pre_in, out, cli, report, state)
             results[cand_idx]["target_rms_meV"] = Float64(em_new["rms_meV"])
             results[cand_idx]["missing_count"] = Int(em_new["true_missing"])
             results[cand_idx]["spurious_count"] = Int(em_new["true_spurious"])
-            _rescored = 0
-            for _ci in reverse(eachindex(results))
-                (_ci == cand_idx || _rescored >= 2) && continue
-                try
-                    _mo = ShiftedDeliveryIO.load_delivered_operator(cand_dirs[_ci])
-                    _evc = ShiftedDeliveryIO.eval_delivered_kpoints(_mo, points)
-                    _emc = FewbandLib.EdgeMatch.score_reference(em_dict, _evc)
-                    results[_ci]["edge_match"] = _emc; results[_ci]["_ref_sig"] = new_sig
-                    _rescored += 1
-                catch; end
-            end
             sp_n = Int(em_new["true_spurious"]); ms_n = Int(em_new["true_missing"])
             feas = AdaptiveSelector.is_feasible_model(em_new; tol_meV=tol_loop, purpose=lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path")))))
             report["risk_probe_verify"] = Dict{String,Any}("n_probes"=>length(new_pts), "sp"=>sp_n, "ms"=>ms_n,
@@ -5865,8 +4128,7 @@ function build(pre_in, out, cli, report, state)
             push!(verified_probe_sigs, (cand_bid, new_sig))
             return (; added=length(new_pts), sp=sp_n, ms=ms_n, feasible=feas)
         end
-        _need_init_probe = passed && (lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path")))) in ("full_window", "strict")) &&
-                           !isnothing(win) && Bool(get(opts, "enable_risk_probe_verify", true))
+        _need_init_probe = false
         if (!passed || _need_init_probe) && (can_auto_recover || auto_esc)
             for router_iter in 1:12
                 (passed && !_need_init_probe) && break
@@ -5941,29 +4203,13 @@ function build(pre_in, out, cli, report, state)
                 act_r = String(diag["recommended_action"]); fam_r = String(get(diag, "action_family", "stop"))
                 purpose_loop = lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path"))))
                 allow_edge_stop_loop = !(purpose_loop in ("full_window", "strict"))
-                # Task 111.2: Check purpose-aware edge-only early stop BEFORE AdaptivePreDSelect / TRS!
-                if !isnothing(diag_res) && haskey(diag_res, "edge_match") && allow_edge_stop_loop
-                    _trig_early = ShiftedSelect.decide_correction_trigger(diag_res["edge_match"]; tol_meV=tol_loop, purpose=purpose_loop)
-                    if _trig_early.action in (:deliver_base, :keep_edge_residual)
-                        @info "Task 111 EarlyStop (purpose=$(purpose_loop)): $(_trig_early.action) ($(_trig_early.reason)) before AdaptivePreDSelect/TRS"
-                        report["purpose_early_stop"] = Dict{String,Any}("purpose"=>purpose_loop, "action"=>String(_trig_early.action),
-                            "reason"=>_trig_early.reason, "candidate_id"=>get(diag_res, "candidate_id", ""), "nw"=>Int(diag_res["num_wann"]),
-                            "skipped_pred_and_d"=>true)
-                        preferred_final_winner = diag_res
-                        passed = (_trig_early.action == :deliver_base)
-                        diag["router_iter"] = router_iter; diag["purpose_early_stop"] = String(_trig_early.action)
-                        push!(diagnostic_trace, diag); break
-                    end
-                end
                 _tm_l = AdaptiveLoopBridge.estimate_real_loop_timings(; diag_res=diag_res,
                     cand_data=(isnothing(diag_res) ? nothing : cand_datas[diag_idx]),
                     n_ref_pts=length(vec(points)), reference_seconds=(@isdefined(reference_seconds) ? reference_seconds : 0.0))
                 _sh_dir_l = get(opts, "shifted_d_dir", nothing)
                 _d_cached_l = !isnothing(_sh_dir_l) && all(ax -> isfile(joinpath(String(_sh_dir_l), "D_axis$(ax).h5")), 1:3)
                 _bid_l = isnothing(diag_res) ? "idx_$(diag_idx)" : String(get(diag_res, "candidate_id", "idx_$(diag_idx)"))
-                _can_sh_l = (is_3d_entangled_metal && !("$(_bid_l)::shifted_correction" in exhausted_keys) &&
-                    minimum(diag_mesh) >= (Bool(get(opts, "allow_coarse_shifted_correction", false)) ? 3 : 4) &&
-                    get(opts, "shifted_correction", true) != false && !isnothing(diag_res) && haskey(diag_res, "edge_match"))
+                _can_sh_l = false
                 # Task 106.2: Compute TRUE uncached irreducible k-point gap BEFORE comparing actions!
                 _n_unc_l = if !isnothing(nm_cur) && nm_cur != diag_mesh && !isnothing(diag_res)
                     try
@@ -6065,9 +4311,9 @@ function build(pre_in, out, cli, report, state)
                 _esc_tnw = (!isempty(esc_probe.candidates) ? Int(first(esc_probe.candidates)) : nothing)
                 _desc_tnw = (isnothing(diag_res) || isnothing(rng_cur) || !rng_cur.ok) ? nothing :
                     MetalSearch.descend_nw(Int(diag_res["num_wann"]), Int(rng_cur.nw_lo); frac=0.05)
-                _dir_exp_r = (get(p_dirty_by_id, _bid_l, nothing) === true && _cur_nw_l > 0 && _cur_nw_l + 2 <= nb_cur_loop) ? 2 : nothing
-                _prune_tnw = (!isnothing(rng_cur) && rng_cur.ok && !isnothing(diag_res) && haskey(diag_res, "edge_match") && AdaptiveSelector.is_feasible_model(diag_res["edge_match"]; tol_meV=tol_loop, purpose=purpose_loop) && _cur_nw_l - 8 >= Int(rng_cur.nw_lo)) ? (_cur_nw_l - 8) : nothing
-                _req_risk_probe = (purpose_loop in ("full_window", "strict")) && !((_bid_l, _ref_sig_l) in verified_probe_sigs) && !isnothing(win) && Bool(get(opts, "enable_risk_probe_verify", true))
+                _dir_exp_r = nothing
+                _prune_tnw = nothing
+                _req_risk_probe = false
                 _as_dec, _as_diag = AdaptiveLoopBridge.build_loop_proposals_and_decide(
                     AdaptiveSelector, diag_res, act_r, fam_r; tol_meV=tol_loop, purpose=purpose_loop,
                     ref_sig=_ref_sig_l, Q_query=_q_loop, nb_gap_status=_nb_gap_st, esc_target_nw=_esc_tnw,
@@ -6097,273 +4343,6 @@ function build(pre_in, out, cli, report, state)
                 if act == "stop_feasible"
                     isnothing(first_pass_wall_s) && (first_pass_wall_s = round(time() - start; digits=1); report["first_pass_wall_s"] = first_pass_wall_s)
                     diag["router_iter"] = router_iter; push!(diagnostic_trace, diag); break
-                end
-                if act == "risk_probe_verify"
-                    isnothing(first_pass_wall_s) && (first_pass_wall_s = round(time() - start; digits=1); report["first_pass_wall_s"] = first_pass_wall_s)
-                    try
-                        _rp_pool = [[mod(0.6180339887 * i + 0.13, 1.0), mod(0.7548776662 * i + 0.29, 1.0), mod(0.5698402910 * i + 0.47, 1.0)] for i in 1:64]
-                        _rp_ev_list = Vector{Vector{Vector{Float64}}}()
-                        _m_cur_rp = ShiftedDeliveryIO.load_delivered_operator(cand_dirs[diag_idx])
-                        push!(_rp_ev_list, ShiftedDeliveryIO.eval_delivered_kpoints(_m_cur_rp, _rp_pool))
-                        for _ci in reverse(eachindex(results))
-                            _ci == diag_idx && continue
-                            length(_rp_ev_list) >= 3 && break
-                            try
-                                _mo = ShiftedDeliveryIO.load_delivered_operator(cand_dirs[_ci])
-                                push!(_rp_ev_list, ShiftedDeliveryIO.eval_delivered_kpoints(_mo, _rp_pool))
-                            catch; end
-                        end
-                        _rp_sel = FixedBasisCompress.select_high_info_probes(_rp_pool, _rp_ev_list, win; n_pick=6, n_cover=3, existing_ks=points)
-                        _rp_pts = [_rp_pool[i] for i in _rp_sel.idxs]
-                        _rr = _run_risk_probe_and_rescore!(diag_idx, _bid_l, _rp_pts,
-                                ks_in -> ShiftedDeliveryIO.eval_delivered_kpoints(_m_cur_rp, ks_in), _rp_sel.reasons)
-                        if !_rr.feasible
-                            passed = false
-                            diag["router_iter"] = router_iter; push!(diagnostic_trace, diag)
-                            continue
-                        end
-                    catch _rp_err
-                        push!(get!(report, "warnings", String[]), "risk_probe_verify skipped: $(sprint(showerror, _rp_err))")
-                    end
-                    push!(verified_probe_sigs, (_bid_l, AdaptiveLoopBridge.canonical_ref_sig(points, win)))
-                    passed = true
-                    diag["router_iter"] = router_iter; push!(diagnostic_trace, diag); break
-                end
-                if act == "shifted_correction" && _can_sh_l
-                    did_shifted_correction = true
-                    pred_P_em = nothing
-                    hook_exec_error = false
-                    actual_bid_sh = _bid_l
-                    sh_res_last = nothing
-                    try
-                        lat_sh = Matrix{Float64}(2π * inv(d.B)')
-                        Rws_sh = redirect_stdout(devnull) do
-                            Wannier.get_Rvectors_ws(Wannier.Mat3(lat_sh), Int.(diag_mesh))
-                        end
-                        Rs_sh = NTuple{3,Int}[(Int(Rws_sh.R[1, r]), Int(Rws_sh.R[2, r]), Int(Rws_sh.R[3, r])) for r in 1:size(Rws_sh.R, 2)]
-                        degs_sh = Float64.(Rws_sh.N)
-                        ref_sh = JSON.parsefile(joinpath(cand_dirs[diag_idx], "reference.json"))
-                        pred_probe_ks = Vector{Float64}[]
-                        pred_probe_ao = Vector{Float64}[]
-                        pred_P_mats = Matrix{ComplexF64}[]
-                        pred_P_clean = Bool[]
-                        pred_P_em = nothing; pred_trs_chk = nothing; pred_trs_meta = nothing; pred_U_aligned = nothing
-                        if !isnothing(win) && get(opts, "adaptive_pre_d_select", true) != false
-                            try
-                                _nb_p = min(d.n - 2, max(160, 2 * n_span_cur + 60))
-                                _solve_ao_v = (kv, Hk, Sk) -> job.near_fermi(Hk, Sk, eff_ef, _nb_p; dense=dense_backend)
-                                _rng_pd = _nw_range_for(cand_datas[diag_idx], cand_cfgs[diag_idx])
-                                _trim_fn = (nw_tr::Int, exp_bmin::Int, base_i::Int=diag_idx) -> begin
-                                    cfg_tr = deepcopy(cand_cfgs[base_i])
-                                    cfg_tr["subspace_opt_mode"] = "split_joint_manifold"
-                                    cfg_tr["subspace_opt_split_explicit_bmin"] = exp_bmin
-                                    delete!(cfg_tr, "subspace_opt_split_plan")
-                                    delete!(cfg_tr, "subspace_opt_split_nrv")
-                                    delete!(cfg_tr, "subspace_opt_split_nrc")
-                                    n_b = length(results)
-                                    _run_phase!("adaptive_refine_b$(exp_bmin)", cfg_tr, cand_datas[base_i], Int[nw_tr],
-                                                diag_mesh, points, ref; auto_erfc=cand_auto_erfc[base_i],
-                                                val_source=init_val_source, contracted=cand_contract[base_i])
-                                    return length(results) > n_b ? length(results) : nothing
-                                end
-                                _q_opt = haskey(opts, "expected_query_k") ? Float64(opts["expected_query_k"]) : nothing
-                                _pre_d = AdaptivePreDSelect.select_base_before_d!(;
-                                    results=results, cand_dirs=cand_dirs, cand_datas=cand_datas,
-                                    cand_meshes=cand_meshes, cand_cfgs=cand_cfgs,
-                                    diag_idx=diag_idx, diag_mesh=diag_mesh, d_solver=d, bloch_sparse_fn=job.bloch_sparse,
-                                    solve_ao_vecs_fn=_solve_ao_v, load_u_fn=(fp -> h5read(fp, "U_optimized")),
-                                    ref=ref_sh, Rs=Rs_sh, degs=degs_sh, win=win, ef=ef, tol_meV=tol_loop,
-                                    nw_range=_rng_pd, nw_range_fn=(i -> _nw_range_for(cand_datas[i], cand_cfgs[i])),
-                                    construct_trim_fn=_trim_fn, spinful=isspinful, Q_query=_q_opt,
-                                )
-                                report["adaptive_pre_d_select"] = _pre_d.summary
-                                pred_probe_ks = _pre_d.probe_ks
-                                pred_probe_ao = _pre_d.probe_ao_eigs
-                                pred_P_mats = _pre_d.winner_P_mats
-                                pred_P_clean = _pre_d.winner_P_clean_flags
-                                pred_P_em = _pre_d.winner_P_em; pred_trs_chk = _pre_d.winner_trs_chk
-                                pred_trs_meta = _pre_d.winner_trs_meta; pred_U_aligned = _pre_d.winner_U_aligned
-                                if _pre_d.switched
-                                    diag_idx = _pre_d.winner_idx
-                                    diag_res = results[diag_idx]
-                                    diag_mesh = copy(cand_meshes[diag_idx])
-                                    actual_bid_sh = String(get(diag_res, "candidate_id", "idx_$(diag_idx)"))
-                                    ref_sh = JSON.parsefile(joinpath(cand_dirs[diag_idx], "reference.json"))
-                                end
-                                # Task 116.3: Write measured directional cluster interpolation error back to dir_err_by_mesh!
-                                if hasproperty(_pre_d, :winner_dir_err) && !isnothing(_pre_d.winner_dir_err)
-                                    dir_err_by_key[(actual_bid_sh, Tuple(Int.(diag_mesh)))] = copy(_pre_d.winner_dir_err.axis_max_meV)
-                                    dir_err_by_mesh[Tuple(Int.(diag_mesh))] = copy(_pre_d.winner_dir_err.axis_max_meV)
-                                    dir_err_info_by_mesh[Tuple(Int.(diag_mesh))] = _pre_d.winner_dir_err
-                                end
-                            catch _pd_err
-                                push!(get!(report, "warnings", String[]), "AdaptivePreDSelect skipped: $(sprint(showerror, _pd_err))")
-                            end
-                        end
-                        U_sh = isnothing(pred_U_aligned) ? h5read(joinpath(cand_dirs[diag_idx], "U_optimized.h5"), "U_optimized") : pred_U_aligned
-                        ao_div_fn = div_pts -> begin
-                            _, _, div_full = reference_spectra(d, div_pts, eff_ef, hw, cfg, nothing;
-                                                               trs=trs, dense=dense_backend, win=win, true_ef=ef,
-                                                               deeph=pre, cache_root=cache_root, channel=channel,
-                                                               use_fp32=use_fp32_prec)
-                            return div_full
-                        end
-                        purpose_sh = lowercase(String(get(opts, "compress_purpose", get(opts, "purpose", "path"))))
-                        allow_edge_stop = !(purpose_sh in ("full_window", "strict"))
-                        has_next_m = !isnothing(nm_cur) && (nm_cur != diag_mesh)
-                        n_unc_555 = if has_next_m
-                            try
-                                r_tmp = _nw_range_for(cand_datas[diag_idx], cand_cfgs[diag_idx])
-                                if !isnothing(r_tmp) && r_tmp.ok && !isnothing(directory) && isdir(directory)
-                                    nw_s_c = Int(diag_res["num_wann"])
-                                    s1_c = NWFeasible.metal_escalation(Int[nw_s_c], r_tmp).desired_nw
-                                    np_c = NBCacheRange.plan_refined_nb_from_cache(
-                                        cand_nb_keep[diag_idx], r_tmp, nw_s_c, s1_c, is_dense_cell ? d.n : d.n - 2,
-                                        directory, nm_cur, win, eff_ef; trs=trs, semicore_dropped=semicore_dropped,
-                                        inertia_dir=get(cand_cfgs[diag_idx], "inertia_cache_dir", directory),
-                                        ks_next=kmesh.constructmeshkpts(nm_cur), pivot_fn=WindowBracket.interior_inertia_pivot,
-                                    )
-                                    Int(np_c.chosen_missing_irr)
-                                else
-                                    length(NBCacheRange.irreducible_k_groups(kmesh.constructmeshkpts(nm_cur); trs=trs))
-                                end
-                            catch
-                                length(NBCacheRange.irreducible_k_groups(kmesh.constructmeshkpts(nm_cur); trs=trs))
-                            end
-                        else
-                            0
-                        end
-                        # Task 86: Use real uncached AO solve time (never cache-hit time) & just-finished candidate time
-                        n_ref_pts_sh = max(1, length(get(ref_sh, "points", Any[1])))
-                        ref_per_pt = (@isdefined(reference_seconds) && reference_seconds > 0.0) ? (reference_seconds / n_ref_pts_sh) : 0.0
-                        cand_solve_per_pt = hasproperty(cand_datas[diag_idx], :solve_seconds) ?
-                            (Float64(cand_datas[diag_idx].solve_seconds) / max(1, div(length(cand_datas[diag_idx].E), 2))) : 0.0
-                        # Only treat as uncached AO solve if per-point wall time >= 8.0 s (cache reads are ~0.5-2 s/pt)
-                        t_ao_miss_est = if ref_per_pt >= 8.0
-                            ref_per_pt
-                        elseif cand_solve_per_pt >= 8.0
-                            cand_solve_per_pt
-                        else
-                            max(20.0, d.n / 200.0)
-                        end
-                        t_adj_est = max(60.0, Float64(something(get(diag_res, "candidate_seconds", get(diag_res, "elapsed_seconds", nothing)), 360.0)))
-                        sh_res = ShiftedAutoHook.maybe_run_shifted_correction!(;
-                            base_res=diag_res, U=U_sh, cand_data=cand_datas[diag_idx], cand_mesh=diag_mesh,
-                            d_solver=d, bloch_sparse_fn=job.bloch_sparse, Rs=Rs_sh, degs=degs_sh,
-                            ref=ref_sh, work_dir=joinpath(out, "shifted_correction"), cand_dir=cand_dirs[diag_idx],
-                            tol_meV=tol_loop, expected_query_k=(haskey(opts, "expected_query_k") ? Float64(opts["expected_query_k"]) : nothing),
-                            purpose=purpose_sh, n_uncached_555_pts=n_unc_555, has_next_mesh=has_next_m,
-                            t_ao_miss_s_per_k=t_ao_miss_est, t_same_mesh_cand_s=t_adj_est,
-                            export_corrected_hr=Bool(get(opts, "export_corrected_hr", false)),
-                            shifted_d_dir=get(opts, "shifted_d_dir", nothing),
-                            ao_ref_fn=ao_div_fn,
-                            probe_ks=pred_probe_ks, probe_ao_eigs=pred_probe_ao,
-                            probe_P_mats=pred_P_mats, probe_P_clean_flags=pred_P_clean,
-                            probe_P_em=pred_P_em, precomputed_trs_chk=pred_trs_chk, precomputed_trs_meta=pred_trs_meta,
-                            B_recip=d.B, periodic_axes=p_axes_ref,
-                        )
-                        sh_res_last = sh_res
-                        report["shifted_correction"] = sh_res.summary
-                        if sh_res.applied && (sh_res.passed || (sh_res.deliver_residual && allow_edge_stop))
-                            push!(phases_run, "shifted_correction")
-                            results[diag_idx]["edge_match"] = deepcopy(sh_res.winner_em)
-                            haskey(sh_res.winner_em, "rms_meV") && (results[diag_idx]["target_rms_meV"] = sh_res.winner_em["rms_meV"])
-                            haskey(sh_res.winner_em, "max_meV") && (results[diag_idx]["target_max_meV"] = sh_res.winner_em["max_meV"])
-                            results[diag_idx]["shifted_correction"] = sh_res.summary
-                            results[diag_idx]["rem_build_s"] = 0.0
-                            hasproperty(sh_res, :winner_query_s_per_k) && isfinite(sh_res.winner_query_s_per_k) && (results[diag_idx]["query_s_per_k_eff"] = sh_res.winner_query_s_per_k)
-                            shifted_winner_res = sh_res
-                            shifted_winner_idx = diag_idx
-                            preferred_final_winner = results[diag_idx]
-                            passed = sh_res.passed
-                            diag["router_iter"] = router_iter
-                            diag["intercepted_by_shifted_correction"] = true
-                            diag["shifted_winner"] = sh_res.summary["winner_id"]
-                            push!(adaptive_trajectory, Dict{String,Any}(
-                                "t_elapsed_s" => round(time() - start; digits=1),
-                                "stage" => "shifted_correction", "candidate_id" => sh_res.summary["winner_id"],
-                                "nw" => Int(results[diag_idx]["num_wann"]), "nb" => cand_nb_keep[diag_idx], "mesh" => copy(diag_mesh),
-                                "mode" => "shifted_correction",
-                                "rms_meV" => sh_res.winner_em["rms_meV"],
-                                "sp" => Int(sh_res.winner_em["true_spurious"]), "ms" => Int(sh_res.winner_em["true_missing"]),
-                                "near_sp" => Int(sh_res.winner_em["near_ef_spurious"]), "near_ms" => Int(sh_res.winner_em["near_ef_missing"]),
-                            ))
-                            isnothing(first_pass_wall_s) && (first_pass_wall_s = round(time() - start; digits=1); report["first_pass_wall_s"] = first_pass_wall_s)
-                            if _req_risk_probe && sh_res.passed && !((actual_bid_sh, _ref_sig_l) in verified_probe_sigs)
-                                try
-                                    _rp_pool = [[mod(0.6180339887 * i + 0.13, 1.0), mod(0.7548776662 * i + 0.29, 1.0), mod(0.5698402910 * i + 0.47, 1.0)] for i in 1:64]
-                                    _rp_ev_list = Vector{Vector{Vector{Float64}}}()
-                                    if hasproperty(sh_res, :winner_op) && !isnothing(sh_res.winner_op)
-                                        _b_alt = sh_res.winner_beta < 0.4 ? 0.85 : 0.0
-                                        push!(_rp_ev_list, ShiftedCorrection.eval_corrected_kpoints(sh_res.winner_op, _rp_pool; alphas=sh_res.winner_alphas, beta=sh_res.winner_beta))
-                                        push!(_rp_ev_list, ShiftedCorrection.eval_corrected_kpoints(sh_res.winner_op, _rp_pool; alphas=sh_res.winner_alphas, beta=_b_alt))
-                                    end
-                                    if !isempty(_rp_ev_list)
-                                        _rp_sel = FixedBasisCompress.select_high_info_probes(_rp_pool, _rp_ev_list, win; n_pick=8, n_cover=4, existing_ks=points)
-                                        _rp_pts = [_rp_pool[i] for i in _rp_sel.idxs]
-                                        _rr = _run_risk_probe_and_rescore!(diag_idx, actual_bid_sh, _rp_pts,
-                                                ks_in -> ShiftedCorrection.eval_corrected_kpoints(sh_res.winner_op, ks_in; alphas=sh_res.winner_alphas, beta=sh_res.winner_beta),
-                                                _rp_sel.reasons)
-                                        if !_rr.feasible
-                                            passed = false; shifted_winner_res = nothing; preferred_final_winner = nothing
-                                            push!(exhausted_keys, "$(actual_bid_sh)::shifted_correction")
-                                            push!(exhausted_keys, "$(_bid_l)::shifted_correction")
-                                            push!(diagnostic_trace, diag)
-                                            continue
-                                        end
-                                    end
-                                catch _rp_e
-                                    push!(get!(report, "warnings", String[]), "shifted risk_probe_verify skipped: $(sprint(showerror, _rp_e))")
-                                end
-                            end
-                            push!(diagnostic_trace, diag)
-                            break
-                        elseif !sh_res.applied && sh_res.deliver_residual && allow_edge_stop
-                            report["shifted_correction"]["delivery_decision"] = "stop_base_edge_residual_for_$(purpose_sh)"
-                            diag["router_iter"] = router_iter
-                            push!(diagnostic_trace, diag)
-                            break
-                        elseif hasproperty(sh_res, :winner_em) && !isnothing(sh_res.winner_em) && String(get(sh_res.summary, "winner_id", "raw")) != "raw"
-                            # Task 118: Retain best non-passing corrected candidate separately in `results` alongside original H0!
-                            _corr_m = deepcopy(results[diag_idx])
-                            _cid_c = "$(actual_bid_sh)_shifted_$(sh_res.summary["winner_id"])"
-                            _corr_m["candidate_id"] = _cid_c
-                            _corr_m["edge_match"] = deepcopy(sh_res.winner_em)
-                            haskey(sh_res.winner_em, "rms_meV") && (_corr_m["target_rms_meV"] = sh_res.winner_em["rms_meV"])
-                            haskey(sh_res.winner_em, "max_meV") && (_corr_m["target_max_meV"] = sh_res.winner_em["max_meV"])
-                            _corr_m["shifted_correction"] = sh_res.summary
-                            _corr_m["is_shifted_candidate"] = true
-                            _corr_m["rem_build_s"] = 0.0
-                            hasproperty(sh_res, :winner_query_s_per_k) && isfinite(sh_res.winner_query_s_per_k) && (_corr_m["query_s_per_k_eff"] = sh_res.winner_query_s_per_k)
-                            push!(results, _corr_m); push!(cand_ids, _cid_c); push!(cand_dirs, cand_dirs[diag_idx])
-                            push!(cand_cfgs, deepcopy(cand_cfgs[diag_idx])); push!(cand_datas, cand_datas[diag_idx])
-                            push!(cand_meshes, copy(cand_meshes[diag_idx])); push!(cand_nb_keep, cand_nb_keep[diag_idx])
-                            push!(cand_auto_erfc, cand_auto_erfc[diag_idx]); push!(cand_contract, cand_contract[diag_idx])
-                            push!(exhausted_keys, "$(_cid_c)::shifted_correction")
-                        end
-                    catch err
-                        hook_exec_error = true
-                        push!(get!(report, "warnings", String[]), "ShiftedAutoHook skipped due to error: $(sprint(showerror, err))")
-                    end
-                    # Task 113.2: Execution exceptions are NOT physical failures; attribute real failures to actual_bid_sh!
-                    if hook_exec_error
-                        _ek_err = "$(actual_bid_sh)::shifted_correction"
-                        hook_err_counts[_ek_err] = get(hook_err_counts, _ek_err, 0) + 1
-                        hook_err_counts[_ek_err] >= 2 && push!(exhausted_keys, _ek_err)
-                    else
-                        push!(exhausted_keys, "$(actual_bid_sh)::shifted_correction")
-                        actual_bid_sh != _bid_l && (push!(exhausted_keys, "$(_bid_l)::shifted_correction"); push!(exhausted_keys, "$(_bid_l)::switch_pred::$(actual_bid_sh)"))
-                        if !isnothing(sh_res_last) && hasproperty(sh_res_last, :p_dirty) && !isnothing(sh_res_last.p_dirty)
-                            p_dirty_by_id[actual_bid_sh] = Bool(sh_res_last.p_dirty)
-                            p_dirty_by_id[_bid_l] = Bool(sh_res_last.p_dirty)
-                        elseif !isnothing(pred_P_em)
-                            p_dirty_by_id[actual_bid_sh] = (Int(get(pred_P_em, "true_spurious", 0)) + Int(get(pred_P_em, "true_missing", 0)) > 0)
-                        end
-                        if !isnothing(sh_res_last) && hasproperty(sh_res_last, :winner_em) && !isnothing(sh_res_last.winner_em)
-                            measured_trials_loop[AdaptiveLoopBridge.proposal_trial_signature(actual_bid_sh, "shifted_correction", "mesh$(join(diag_mesh,"x"))_nw$(Int(results[diag_idx]["num_wann"]))", purpose_loop, _ref_sig_l)] = sh_res_last.winner_em
-                        end
-                    end
-                    continue
                 end
                 if act == "stop_report_boundary"
                     diag["router_iter"] = router_iter
@@ -6526,93 +4505,6 @@ function build(pre_in, out, cli, report, state)
                             push!(exhausted_actions, "disentangle")
                             continue
                         end
-                    elseif act == "dir_expand_nw"
-                        _de_r = Int(get(_as_dec.params, "expand_r", 2))
-                        _de_nw = Int(get(_as_dec.params, "target_nw", _cur_nw_l + _de_r))
-                        push!(exhausted_keys, String(get(_as_dec.params, "exhaust_key", "$(_bid_l)::dir_expand_nw::nw$(_de_nw)")))
-                        _u_p = joinpath(cand_dirs[diag_idx], "U_optimized.h5")
-                        if isfile(_u_p) && _de_nw <= nb_cur_loop
-                            try
-                                _U0 = h5read(_u_p, "U_optimized")
-                                _nk_d = size(_U0, 3); _nb_d = size(_U0, 1)
-                                _U_list = [Matrix{ComplexF64}(_U0[:, :, ik]) for ik in 1:_nk_d]
-                                _edges = [[(Int(nb.k_index), Matrix{ComplexF64}(nb.overlap)) for nb in kp.neighbors] for kp in cand_datas[diag_idx].K]
-                                _seed_list = Vector{Matrix{ComplexF64}}(undef, _nk_d)
-                                for ik in 1:_nk_d
-                                    _ek = cand_datas[diag_idx].E[ik]
-                                    _Uk = _U_list[ik]
-                                    _idx_near = findall(e -> (win[1] - 0.5) <= e <= (win[2] + 0.5), _ek)
-                                    if !isempty(_idx_near)
-                                        _Esub = zeros(ComplexF64, _nb_d, length(_idx_near))
-                                        for (j, ib) in enumerate(_idx_near); _Esub[ib, j] = 1.0; end
-                                        _R = _Esub .- _Uk * (_Uk' * _Esub)
-                                        _rn = [norm(@view(_R[:, j])) for j in 1:size(_R, 2)]
-                                        _keep = findall(>(0.05), _rn)
-                                        _seed_list[ik] = isempty(_keep) ? zeros(ComplexF64, _nb_d, 0) : _R[:, _keep[sortperm(_rn[_keep]; rev=true)[1:min(4, length(_keep))]]]
-                                    else
-                                        _seed_list[ik] = zeros(ComplexF64, _nb_d, 0)
-                                    end
-                                end
-                                _tr = ResidualWiring.transport_seeds_to_mesh(_U_list, cand_datas[diag_idx].E, _seed_list, _edges, win; expand_r=_de_r)
-                                !_tr.has_seeds && continue
-                                _U_exp = _tr.U_out
-                                _U3 = zeros(ComplexF64, _nb_d, _tr.nw_out, _nk_d)
-                                for ik in 1:_nk_d; _U3[:, :, ik] .= _U_exp[ik]; end
-                                _ws_de = joinpath(out, "warm_dir_expand_nw$(_de_nw)_$(router_iter).h5")
-                                h5open(_ws_de, "w") do f; write(f, "U_optimized", _U3); end
-                                _cfg_de = _restore_full_budget!(deepcopy(cand_cfgs[diag_idx]), opts)
-                                _cfg_de["warm_start_U_path"] = _ws_de
-                                push!(phases_run, "dir_expand_nw_$(_de_nw)")
-                                passed = _run_phase!("dir_expand_nw_$(_de_nw)", _cfg_de, cand_datas[diag_idx], Int[_de_nw], diag_mesh, points, ref;
-                                                     auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source, contracted=cand_contract[diag_idx])
-                                ran_action = length(results) > n_res_before
-                                if ran_action && haskey(results[end], "edge_match")
-                                    AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "dir_expand_nw", AdaptiveLoopBridge.trial_params_tag("dir_expand_nw"; nw=_de_nw), purpose_loop, _ref_sig_l), results[end]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
-                                end
-                            catch _de_err
-                                push!(get!(report, "warnings", String[]), "dir_expand_nw skipped: $(sprint(showerror, _de_err))")
-                            end
-                        end
-                    elseif act == "neighbor_prune_nw"
-                        _pr_nw = Int(get(_as_dec.params, "target_nw", _cur_nw_l - 8))
-                        push!(exhausted_keys, String(get(_as_dec.params, "exhaust_key", "$(_bid_l)::neighbor_prune_nw::nw$(_pr_nw)")))
-                        _u_p = joinpath(cand_dirs[diag_idx], "U_optimized.h5")
-                        if isfile(_u_p) && _pr_nw > 0 && _pr_nw < _cur_nw_l && !isnothing(win)
-                            try
-                                _U0 = h5read(_u_p, "U_optimized")
-                                _nk_d = size(_U0, 3)
-                                _U_list = [Matrix{ComplexF64}(_U0[:, :, ik]) for ik in 1:_nk_d]
-                                _edges = [[(Int(nb.k_index), Matrix{ComplexF64}(nb.overlap), Float64(nb.weight)) for nb in kp.neighbors] for kp in cand_datas[diag_idx].K]
-                                _frz_l = [findall(e -> win[1] <= e <= win[2], cand_datas[diag_idx].E[ik]) for ik in 1:_nk_d]
-                                _Havg_pr = zeros(ComplexF64, _cur_nw_l, _cur_nw_l)
-                                for ik in 1:_nk_d
-                                    _Uk = _U_list[ik]
-                                    _w_pr = [((win[1] - 0.1) <= e <= (win[2] + 0.1)) ? 1.0 : 0.0 for e in cand_datas[diag_idx].E[ik]]
-                                    _Havg_pr .+= _Uk' * (Diagonal(_w_pr) * _Uk)
-                                end
-                                _Havg_pr .= 0.5 .* (_Havg_pr .+ _Havg_pr')
-                                _Fpr = eigen(Hermitian(_Havg_pr))
-                                _Tref_pr = Matrix{ComplexF64}(_Fpr.vectors[:, sortperm(_Fpr.values; rev=true)[1:_pr_nw]])
-                                _pr_res = FixedBasisCompress.smooth_neighbor_subspace_prune(_U_list, _edges, _frz_l, _pr_nw; T_ref=_Tref_pr)
-                                if _pr_res.ok
-                                    _U3 = zeros(ComplexF64, size(_U0, 1), _pr_nw, _nk_d)
-                                    for ik in 1:_nk_d; _U3[:, :, ik] .= _pr_res.U_out[ik]; end
-                                    _ws_pr = joinpath(out, "warm_nbr_prune_nw$(_pr_nw)_$(router_iter).h5")
-                                    h5open(_ws_pr, "w") do f; write(f, "U_optimized", _U3); end
-                                    _cfg_pr = _restore_full_budget!(deepcopy(cand_cfgs[diag_idx]), opts)
-                                    _cfg_pr["warm_start_U_path"] = _ws_pr
-                                    push!(phases_run, "neighbor_prune_nw_$(_pr_nw)")
-                                    passed = _run_phase!("neighbor_prune_nw_$(_pr_nw)", _cfg_pr, cand_datas[diag_idx], Int[_pr_nw], diag_mesh, points, ref;
-                                                         auto_erfc=cand_auto_erfc[diag_idx], val_source=init_val_source, contracted=cand_contract[diag_idx])
-                                    ran_action = length(results) > n_res_before
-                                    if ran_action && haskey(results[end], "edge_match")
-                                        AdaptiveLoopBridge.record_best_trial!(measured_trials_loop, AdaptiveLoopBridge.proposal_trial_signature(_bid_l, "neighbor_prune_nw", AdaptiveLoopBridge.trial_params_tag("neighbor_prune_nw"; nw=_pr_nw), purpose_loop, _ref_sig_l), results[end]["edge_match"], AdaptiveSelector; tol_meV=tol_loop, purpose=purpose_loop)
-                                    end
-                                end
-                            catch _pr_err
-                                push!(get!(report, "warnings", String[]), "neighbor_prune_nw skipped: $(sprint(showerror, _pr_err))")
-                            end
-                        end
                     elseif act == "polish_optimizer_budget"
                         if did_polish || isnothing(diag_res)
                             push!(exhausted_actions, "polish_opt")
@@ -6729,50 +4621,6 @@ function build(pre_in, out, cli, report, state)
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
         report["diagnostic_trace"] = diagnostic_trace
         report["adaptive_trajectory"] = adaptive_trajectory
-        if passed && !isnothing(win) && Bool(get(opts, "enable_post_pass_compress", true)) &&
-           (lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path")))) in ("minimal_dimension", "full_window", "strict"))
-            try
-                _w_post = !isnothing(preferred_final_winner) ? preferred_final_winner : choose_candidate(results; tol_meV=tol_loop)
-                if !isnothing(_w_post)
-                    _wi_post = something(findfirst(r -> r === _w_post, results), 1)
-                    _mdir_post = cand_dirs[_wi_post]
-                    _deliv_m = (!isnothing(shifted_winner_res) && hasproperty(shifted_winner_res, :winner_op) && !isnothing(shifted_winner_res.winner_op)) ?
-                        (; mode=:factored, nw=size(shifted_winner_res.winner_op.H0_b, 1), op=shifted_winner_res.winner_op,
-                           alphas=collect(Float64, shifted_winner_res.winner_alphas), beta=Float64(shifted_winner_res.winner_beta)) :
-                        ShiftedDeliveryIO.load_delivered_operator(_mdir_post)
-                    if _deliv_m.mode == :factored && !isempty(points) && !isnothing(ref_full) && length(ref_full) == length(points)
-                        _jc = JointCompress.joint_compress_search(_deliv_m, points, ref_full, win, ShiftedCorrection, FewbandLib.EdgeMatch;
-                                ef=ef, tol_meV=tol_loop, n_each=10, beam_width=3, max_joint_evals=12)
-                        _best_T = nothing; _best_nw = _deliv_m.nw; _best_path = "mother"
-                        if !isempty(_jc.joint_results) && _jc.joint_results[1].pass
-                            _best_T = _jc.joint_results[1].T; _best_nw = size(_best_T, 2); _best_path = "joint2"
-                        elseif !isempty(_jc.beam_results) && _jc.beam_results[1].pass
-                            _best_T = _jc.beam_results[1].T; _best_nw = size(_best_T, 2); _best_path = "beam"
-                        elseif !isempty(_jc.pass_1)
-                            _best_T = _jc.pass_1[1].T; _best_nw = size(_best_T, 2); _best_path = "single"
-                        end
-                        if !isnothing(_best_T) && _best_nw < _deliv_m.nw
-                            _deliv_sub = FixedBasisCompress.compress_delivered_operator(_deliv_m, _best_T)
-                            _cdir = joinpath(out, "compressed_delivery")
-                            JointCompress.save_compressed_delivery(_cdir, _deliv_sub, _best_T; parent_dir=_mdir_post,
-                                meta=Dict{String,Any}("path"=>_best_path, "win"=>Float64[win[1], win[2]], "ef"=>ef))
-                            _reloaded = ShiftedDeliveryIO.load_delivered_operator(_cdir)
-                            _ev_rel = ShiftedDeliveryIO.eval_delivered_kpoints(_reloaded, points)
-                            _em_rel = FewbandLib.EdgeMatch.score_reference(Dict("window"=>Float64[win[1], win[2]], "true_ef"=>ef, "ef"=>ef, "ref_full"=>ref_full), _ev_rel)
-                            _ok_rel = AdaptiveSelector.is_feasible_model(_em_rel; tol_meV=tol_loop, purpose="full_window")
-                            report["post_pass_compression"] = Dict{String,Any}(
-                                "parent_nw"=>_deliv_m.nw, "compressed_nw"=>_reloaded.nw, "path"=>_best_path,
-                                "dir"=>_cdir, "reloaded_feasible"=>_ok_rel,
-                                "sp"=>Int(_em_rel["true_spurious"]), "ms"=>Int(_em_rel["true_missing"]),
-                                "rms_meV"=>Float64(_em_rel["rms_meV"]), "elapsed_s"=>_jc.elapsed_s)
-                        end
-                    end
-                end
-            catch _pc_err
-                push!(get!(report, "warnings", String[]), "post_pass_compression skipped: $(sprint(showerror, _pc_err))")
-            end
-        end
-
         # V5/V6 precision-constrained downward N_W compression (reuses winner's AO & overlap data; zero AO re-solve)
         function _step_nw_compress!()
             pre_compress_winner = choose_candidate(results; tol_meV=tol_loop)
@@ -6906,10 +4754,6 @@ function build(pre_in, out, cli, report, state)
             ))
         end
 
-        if is_3d_entangled_metal && passed && !did_shifted_correction && !haskey(report, "shifted_correction")
-            report["shifted_correction"] = Dict{String,Any}("triggered" => false, "applied" => false,
-                "d_computed" => false, "reason" => "internal_clean_within_tol", "elapsed_s" => 0.0)
-        end
         if passed && auto_esc && !haskey(opts, "num_wann") && !haskey(opts, "num_wann_candidates") &&
            !(shifted_winner_idx > 0 && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
             _step_nw_compress!()
@@ -6939,17 +4783,7 @@ function build(pre_in, out, cli, report, state)
 
         _purpose_fin = lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path"))))
         _q_fin = haskey(opts, "expected_query_k") ? Float64(opts["expected_query_k"]) : nothing
-        for (_rfi, _rf) in enumerate(results)
-            haskey(_rf, "rem_build_s") || (_rf["rem_build_s"] = 0.0)
-            if !isnothing(_q_fin) && _q_fin > 0.0 && !isfinite(Float64(get(_rf, "query_s_per_k_eff", get(_rf, "query_s_per_k", NaN)))) && _rfi <= length(cand_dirs)
-                try
-                    _ks_qm = [Float64.(k) for k in vec(points)]
-                    if !isempty(_ks_qm) && isfile(joinpath(cand_dirs[_rfi], "hr.dat"))
-                        _mq = ShiftedCorrection.load_base_model(cand_dirs[_rfi])
-                        _oq = ShiftedCorrection.prepare_factored_operator(_mq, Any[]; keep_frac=1.0, win=(isnothing(win) ? (-1e9, 1e9) : win), compact=true)
-                        ShiftedCorrection.eval_corrected_kpoints(_oq, _ks_qm[1:1]; alphas=(0.0, 0.0, 0.0))
-                        _rf["query_s_per_k_eff"] = (@elapsed ShiftedCorrection.eval_corrected_kpoints(_oq, _ks_qm; alphas=(0.0, 0.0, 0.0))) / length(_ks_qm)
-                    end
+        for _rf in results; haskey(_rf, "rem_build_s") || (_rf["rem_build_s"] = 0.0); end
                 catch; end
             end
         end
@@ -6988,23 +4822,13 @@ function build(pre_in, out, cli, report, state)
         merge!(report, chosen)
         tail_timing = Dict{String,Any}()
         scdm_entanglement.clear_cache!()
-        use_shifted_winner = (chosen_idx == shifted_winner_idx && !isnothing(shifted_winner_res) && shifted_winner_res.applied)
-        exp_corr_hr = Bool(get(opts, "export_corrected_hr", false)) || Bool(get(opts, "export_wannier90", false))
-        # Task 76.2: Persist self-contained factored H_k_wann.h5 + manifest FIRST before heavy TB/text I/O
-        if use_shifted_winner
-            ShiftedCorrection.save_hk_wann_with_meta(
-                joinpath(out, "H_k_wann.h5"), shifted_winner_res.m.Hb, shifted_winner_res.m.kb,
-                shifted_winner_res.m.Rs, shifted_winner_res.m.degs, shifted_winner_res.m.mesh_L;
-                nb=shifted_winner_res.m.nb, n_ao=shifted_winner_res.m.n_ao,
-            )
-            ShiftedDeliveryIO.write_delivery_manifest(out, shifted_winner_res.summary, win, eff_ef)
-        end
+        use_shifted_winner = false
         tail_timing["materialize_seconds"] = @elapsed _materialize_winner_deliverables!(
             out, d, chosen_data, chosen_mesh, report;
             policy_cfg=policy_cfg, pre=pre, cache_dir=directory, channel=channel,
             trs=trs, chosen_cfg=chosen_cfg, semicore_dropped=semicore_dropped,
             virtual_dropped=virtual_dropped, win=win, ef=eff_ef, spin_mode=spin,
-            skip_heavy_hr_text=(use_shifted_winner && !exp_corr_hr),
+            skip_heavy_hr_text=false,
         )
         tail_t0 = time()
         # Standard condensed-matter evaluation (validation_mode = "kpath", default):
@@ -7029,23 +4853,7 @@ function build(pre_in, out, cli, report, state)
             open(io -> JSON.print(io, (; points=hpts, ref=ho_ref, ef=eff_ef, true_ef=ef, hw, window=win_json,
                                        ref_ef2=ho_ef2, ref_full=ho_full, evaluation_set="holdout",
                                        evaluation=get(opts, "evaluation", Dict()))), joinpath(out, "reference.json"), "w")
-            if chosen_idx == shifted_winner_idx && !isnothing(shifted_winner_res) && shifted_winner_res.applied
-                ho_ref_j = JSON.parsefile(joinpath(out, "reference.json"))
-                ho_ev = ShiftedCorrection.eval_corrected_kpoints(
-                    shifted_winner_res.winner_op, hpts;
-                    alphas=shifted_winner_res.winner_alphas, beta=shifted_winner_res.winner_beta,
-                )
-                ho_em = FewbandLib.EdgeMatch.score_reference(ho_ref_j, ho_ev)
-                ho_metrics = Dict{String,Any}(
-                    "edge_match" => ho_em,
-                    "target_rms_meV" => ho_em["rms_meV"],
-                    "target_max_meV" => ho_em["max_meV"],
-                    "evaluation_operator" => "shifted_factored_in_memory",
-                )
-                open(io -> JSON.print(io, ho_metrics, 2), joinpath(out, "metrics.json"), "w")
-            else
-                ho_metrics = FewbandScore.score_directory(out, "wannier90_hr.dat"; write_metrics=true)
-            end
+            ho_metrics = FewbandScore.score_directory(out, "wannier90_hr.dat"; write_metrics=true)
             report["selection_metrics"] = Dict{String,Any}(k => chosen[k] for k in keys(ho_metrics) if haskey(chosen, k))
             merge!(report, ho_metrics)
             report["validation_set_source"] = "holdout_irrational_offset"
@@ -7081,12 +4889,6 @@ function build(pre_in, out, cli, report, state)
                     "holdout_validation = false")
         end
         ho_em_final = (do_holdout && @isdefined(ho_em)) ? ho_em : nothing
-        if use_shifted_winner
-            tail_timing["shifted_deliver_seconds"] = @elapsed ShiftedAutoHook.apply_shifted_final_deliverables!(
-                out, shifted_winner_res, kpath_meta, ref_full, ef, win, report;
-                export_hr=exp_corr_hr, final_em=ho_em_final,
-            )
-        end
         final_metrics = JSON.parsefile(joinpath(out, "metrics.json"))
         for key in ("spread_mean", "spread_max", "spread_per_orbital")
             haskey(report, key) && (final_metrics[key] = report[key])

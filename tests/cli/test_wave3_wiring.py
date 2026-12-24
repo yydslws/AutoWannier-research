@@ -157,9 +157,6 @@ class TestWave3StaticContract(unittest.TestCase):
         sh = AUTOWANNIER.read_text()
         for flag in (
             "--mode",
-            "--incremental-from",
-            "--gauge-anchor-gamma",
-            "--warm-solve",
             "--solver-precision",
             "--adaptive-k-audit",
             "--distributed-nodes",
@@ -176,8 +173,6 @@ class TestWave3StaticContract(unittest.TestCase):
             self.assertEqual(r1.returncode, 2, r1.stderr)
             r2 = _run_cli([str(inp), "-o", str(Path(td) / "o2"), "--solver-precision", "fp16"])
             self.assertEqual(r2.returncode, 2, r2.stderr)
-            r3 = _run_cli([str(inp), "-o", str(Path(td) / "o3"), "--gauge-anchor-gamma", "-1.0"])
-            self.assertEqual(r3.returncode, 2, r3.stderr)
 
 
 @unittest.skipUnless(JULIA, "Julia not available")
@@ -226,40 +221,22 @@ class TestWave3EndToEndWiring(unittest.TestCase):
             self.assertEqual(rep_keep["mode_routing"]["selected_mode"], "wannier")
             self.assertEqual(rep_keep["mode_routing"]["reason"], "explicit_user_target_preserved_in_wannier_mode")
 
-    def test_a1_incremental_wannier_and_n3_adaptive_k_audit(self):
+    def test_a1_core_wannier_and_adaptive_k_audit(self):
         with tempfile.TemporaryDirectory() as td:
             tdp = Path(td)
             ref_in = fewband_fixture.write(tdp / "ref_in", seed=20261214)
-            new_in = _perturb_deeph_dir(ref_in, tdp / "new_in", scale=0.02)
-
-            # Build cold reference model (with --save-w-ao)
             ref_out = tdp / "ref_out"
             r_ref = _run_cli([
                 str(ref_in), "-o", str(ref_out),
-                "--target", "count:4", "--kmesh", "4,4,1", "--tolerance-meV", "25", "--save-w-ao",
+                "--target", "count:4", "--kmesh", "4,4,1", "--tolerance-meV", "25",
+                "--save-w-ao", "--adaptive-k-audit",
             ])
             self.assertEqual(r_ref.returncode, 0, f"ref failed: {r_ref.stderr}")
-
-            # Build perturbed model incrementally + adaptive-k-audit!
-            inc_out = tdp / "inc_out"
-            r_inc = _run_cli([
-                str(new_in), "-o", str(inc_out),
-                "--target", "count:4", "--kmesh", "4,4,1", "--tolerance-meV", "25",
-                "--incremental-from", str(ref_out),
-                "--gauge-anchor-gamma", "1e-3",
-                "--warm-solve",
-                "--adaptive-k-audit",
-            ])
-            self.assertEqual(r_inc.returncode, 0, f"inc failed: stdout={r_inc.stdout}\nstderr={r_inc.stderr}")
-            rep = json.loads((inc_out / "report.json").read_text())
-            self.assertTrue(rep["incremental"]["enabled"])
-            self.assertFalse(rep["incremental"]["used_cold_fallback"])
-            self.assertGreater(rep["incremental"]["min_sv"], 0.99)
-            self.assertLess(rep["incremental"]["continuity"]["hr_diff_rel"], 0.05)
+            rep = json.loads((ref_out / "report.json").read_text())
             self.assertLess(rep["target_rms_meV"], 25.0)
             self.assertTrue(rep["adaptive_k_audit"]["enabled"])
             self.assertGreater(rep["adaptive_k_audit"]["n_scored"], 0)
-            self.assertTrue((inc_out / "adaptive_k_audit.json").is_file())
+            self.assertTrue((ref_out / "adaptive_k_audit.json").is_file())
 
     def test_rank8_solver_precision_and_n4_distributed_cache(self):
         with tempfile.TemporaryDirectory() as td:

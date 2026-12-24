@@ -7,7 +7,6 @@ include("midpoint.jl")
 include("../../spread_functional.jl")
 include("gradient.jl")
 include("spread_form.jl")
-include("../../scdm2hoptb/ft_transform.jl")
 include("nyquist.jl")
 include("orthogonal.jl")
 include("../../selection_rules.jl")
@@ -38,9 +37,6 @@ include("../../subspace_opt.jl")
 using .subspace_opt
 include("scdm_entanglement.jl")
 include("subspace_opt.jl")
-include("../../continuous_gauge.jl")
-using .continuous_gauge
-include("continuous_gauge.jl")
 include("kmesh_3d_connectivity.jl")
 
 using DelimitedFiles
@@ -61,10 +57,8 @@ include(joinpath(@__DIR__, "solver_phase_a2.jl"))
 include(joinpath(@__DIR__, "perf_wave1.jl"))
 
 # Wave 1 & Wave 2 release tests
-isdefined(Main, :IncrementalWannier) || include(joinpath(@__DIR__, "..", "..", "workflow", "incremental_wannier.jl"))
 isdefined(Main, :ChkExport) || include(joinpath(@__DIR__, "..", "..", "workflow", "chk_export.jl"))
 isdefined(Main, :AdaptiveKMesh) || include(joinpath(@__DIR__, "..", "..", "workflow", "adaptive_kmesh.jl"))
-include(joinpath(@__DIR__, "incremental_wannier.jl"))
 include(joinpath(@__DIR__, "chk_export.jl"))
 include(joinpath(@__DIR__, "adaptive_kmesh.jl"))
 module _ReleaseTestPhaseB
@@ -75,8 +69,6 @@ module _ReleaseTestArchWave2
 end
 include(joinpath(@__DIR__, "unfold_defect.jl"))
 
-isdefined(Main, :ConfigDerivatives) || include(joinpath(@__DIR__, "..", "..", "workflow", "config_derivatives.jl"))
-include(joinpath(@__DIR__, "config_derivatives.jl"))
 include(joinpath(@__DIR__, "s1_perf_parity.jl"))
 include(joinpath(@__DIR__, "ops_soc_wave3.jl"))
 include(joinpath(@__DIR__, "matrix_free_solver.jl"))

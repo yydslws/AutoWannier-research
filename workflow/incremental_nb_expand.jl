@@ -41,7 +41,7 @@ end
 
 function expand_spectrum_incremental!(
     cur_data, cfg::AbstractDict, d, pre, nb_new::Int, mesh_exp::Vector{Int};
-    job_mod, kmesh_mod, inc_ov_mod, nw_feas_mod,
+    job_mod, kmesh_mod, nw_feas_mod, inc_ov_mod=nothing,
     eff_ef::Float64, trs::Bool=true, directory=nothing,
     win=nothing, deg_tol_eV::Float64=1e-4,
     req_lo::Union{Nothing,Int}=nothing, req_hi::Union{Nothing,Int}=nothing,
@@ -147,7 +147,7 @@ function expand_spectrum_incremental!(
     frac_k_act = nk > 0 ? Float64(n_chg_k) / Float64(nk) : 1.0
     n_chg_e_est = n_chg_k == 0 ? 0 : min(n_tot_e_est, round(Int, n_tot_e_est * min(1.0, 2.0 * frac_k_act - frac_k_act^2)))
     be_choice = choose_overlap_backend(n_chg_e_est, n_tot_e_est, t_full_ov_s; t_inc_edge_s=t_inc_edge_s)
-    use_full_vec = (overlap_backend == :full_vectorized) || (overlap_backend == :auto && be_choice.backend == :full_vectorized)
+    use_full_vec = isnothing(inc_ov_mod) || (overlap_backend == :full_vectorized) || (overlap_backend == :auto && be_choice.backend == :full_vectorized)
     if use_full_vec
         t_ov = @elapsed K_full = kmesh_mod.get_kpoints(Int64.(mesh_exp), d.B, C_sl, d.S, d.pos; config=cfg, deeph_dir=pre)
         data_out = merge(data_raw, (; E=E_sl, C=C_sl, K=K_full, overlap_seconds=t_ov))

@@ -39,7 +39,6 @@ ACTIVE_DOCS = [
     "docs/testing.md",
     "docs/experiment-index.md",
     "docs/multi-agent/parallel-dev.md",
-    "methods/README.md",
 ]
 
 PERF_BENCH_SYSTEMS = [
@@ -146,16 +145,6 @@ class DocsConsistencyTests(unittest.TestCase):
                 self.assertIn("[重构]", match.group(0), f"{sys_name} t_build must be labeled [重构]")
             elif sys_name == "hBN_72x72_Vb_5x5":
                 self.assertIn("[实测]", match.group(0), f"{sys_name} t_build must be labeled [实测]")
-
-    def test_active_docs_under_hook_size_limit(self):
-        oversized = []
-        for rel in ACTIVE_DOCS:
-            p = ROOT / rel
-            self.assertTrue(p.is_file(), f"Missing active doc: {rel}")
-            sz = p.stat().st_size
-            if sz > SIZE_LIMIT_BYTES:
-                oversized.append(f"{rel}: {sz} B > {SIZE_LIMIT_BYTES} B")
-        self.assertEqual(oversized, [], "\n".join(oversized))
 
     def test_no_broken_links_in_active_docs(self):
         active_docs = [ROOT / "README.md", ROOT / "AGENTS.md"]

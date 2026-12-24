@@ -8,7 +8,6 @@ Usage:
   autowannier <deeph_dir> -o <out_dir> [options]
   autowannier <deeph_dir> --target <spec> [--tolerance-meV <val>] -o <out_dir> [options]
   autowannier check <out_dir> [--spin-down <dn_dir>] [--kgrid N] [--fermi-energy <eV>] [--strict] [--out <json>]
-  autowannier property <model_dir> [--properties <spec>] [--out-dir <dir>] [options]
   autowannier preflight <deeph_dir> [--ef <eV>] [--window <lo,hi>] [--write-toml <path>] [options]
 
 Options:
@@ -37,10 +36,6 @@ Options:
   --no-save-w-ao             Skip W_AO.h5 materialization (always writes w_ao_reconstruction_manifest.json)
   --benchmark-external       Run external wannier90.x SMV / Wannier.jl max_localize benchmark baselines
   --no-benchmark-external    Skip external benchmark baselines (default)
-  --incremental-from <dir>   Warm-start eigensolve & continuous Wannier gauge from a reference output dir
-  --gauge-anchor-gamma <val> Reference-frame anchor weight gamma >= 0 (or Inf) for incremental Wannierization
-  --warm-solve               Enable Phase-A2 warm-started shift-invert eigensolve (default with --incremental-from)
-  --no-warm-solve            Disable warm-started eigensolve even with --incremental-from
   --solver-precision <mode>  Sparse solver precision: fp64 (default) | fp32-ir | fp32-ir-gmres | auto-ram-relief
   --adaptive-k-audit         Run AdaptiveKMesh BZ hotspot audit on final Wannier model
   --distributed-nodes <N>    Run distributed MPI PETSc/SLEPc eigensolve across N nodes into AW_EIGEN_CACHE
@@ -56,12 +51,6 @@ if [ "${1:-}" = "check" ]; then
     shift
     [ "$#" -ge 1 ] || usage
     exec "${AW_PYTHON:-python3}" "$root/tools/physics_check.py" "$@"
-fi
-if [ "${1:-}" = "property" ]; then
-    shift
-    [ "$#" -ge 1 ] || usage
-    export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
-    exec "${AW_PYTHON:-python3}" -m physics property "$@"
 fi
 if [ "${1:-}" = "preflight" ]; then
     shift

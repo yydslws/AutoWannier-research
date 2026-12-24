@@ -138,9 +138,6 @@ function parse_cli(args)
     save_w_ao = nothing
     benchmark_external = nothing
     mode = nothing
-    incremental_from = nothing
-    gauge_anchor_gamma = nothing
-    warm_solve = nothing
     solver_precision = nothing
     adaptive_k_audit = nothing
     distributed_nodes = nothing
@@ -310,24 +307,6 @@ function parse_cli(args)
             val = lowercase(strip(split(a, "=", limit=2)[2]))
             val in EXECUTION_MODES || throw(ArgumentError("Invalid --mode '$val'; expected auto, wannier, primitive-unfold, or defect-extract"))
             mode = val; i += 1
-        elseif a == "--incremental-from"
-            i < n || throw(ArgumentError("Missing value for --incremental-from"))
-            incremental_from = args[i + 1]; i += 2
-        elseif startswith(a, "--incremental-from=")
-            incremental_from = split(a, "=", limit=2)[2]; i += 1
-        elseif a == "--gauge-anchor-gamma"
-            i < n || throw(ArgumentError("Missing value for --gauge-anchor-gamma"))
-            gv = parse(Float64, strip(args[i + 1]))
-            gv >= 0.0 || throw(ArgumentError("--gauge-anchor-gamma must be >= 0 (or Inf)"))
-            gauge_anchor_gamma = gv; i += 2
-        elseif startswith(a, "--gauge-anchor-gamma=")
-            gv = parse(Float64, strip(split(a, "=", limit=2)[2]))
-            gv >= 0.0 || throw(ArgumentError("--gauge-anchor-gamma must be >= 0 (or Inf)"))
-            gauge_anchor_gamma = gv; i += 1
-        elseif a == "--warm-solve"
-            warm_solve = true; i += 1
-        elseif a == "--no-warm-solve"
-            warm_solve = false; i += 1
         elseif a == "--solver-precision"
             i < n || throw(ArgumentError("Missing value for --solver-precision"))
             val = replace(lowercase(strip(args[i + 1])), "_" => "-")
@@ -402,9 +381,6 @@ function parse_cli(args)
             output_policy=output_policy, keep_cache=keep_cache, keep_temp=keep_temp,
             save_w_ao=save_w_ao, benchmark_external=benchmark_external,
             mode=mode,
-            incremental_from=isnothing(incremental_from) ? nothing : abspath(incremental_from),
-            gauge_anchor_gamma=gauge_anchor_gamma,
-            warm_solve=warm_solve,
             solver_precision=solver_precision,
             adaptive_k_audit=adaptive_k_audit,
             distributed_nodes=distributed_nodes,
