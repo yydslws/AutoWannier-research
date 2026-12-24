@@ -35,10 +35,11 @@ function defect_vector(em; tol_meV::Float64=10.0, purpose::AbstractString="full_
                (hasproperty(em, :edge_only_missing) || hasproperty(em, :deep_only_missing))
     deep_only = has_excl ? (_gi(em, "deep_only_spurious") + _gi(em, "deep_only_missing")) : deep_raw
     edge_only = has_excl ? (_gi(em, "edge_only_spurious") + _gi(em, "edge_only_missing")) : max(0, tot_def - max(near_def, deep_raw))
+    unbucketed = max(0, tot_def - (near_def + deep_only + edge_only))
     rms = _gf(em, "rms_meV")
     rms_exc = max(0.0, rms - tol_meV)
     p_low = lowercase(String(purpose))
-    c3 = (p_low in ("full_window", "strict")) ? (has_excl ? edge_only : tot_def) : max(0, edge_only - 2)
+    c3 = (p_low in ("full_window", "strict")) ? (has_excl ? (edge_only + unbucketed) : tot_def) : (max(0, edge_only - 2) + unbucketed)
     return (; v=(near_def, deep_only, c3, rms_exc),
               near_def, deep_def=deep_raw, deep_only_def=deep_only, edge_def=edge_only,
               tot_def, rms, rms_exc)

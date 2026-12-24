@@ -377,8 +377,19 @@ function smooth_neighbor_subspace_prune(U_list::AbstractVector{<:AbstractMatrix{
     Uk = Matrix{ComplexF64}(U_list[ik])
     if !isnothing(T_ref) && size(T_ref, 1) == nw0 && size(T_ref, 2) == target_nw
       Aref = U_cur[ik]' * (Uk * Matrix{ComplexF64}(T_ref))
+      if !all(isfinite, Aref)
+        U_aligned[ik] = copy(U_cur[ik]); continue
+      end
       Fa = _safe_svd(Aref)
-      U_aligned[ik] = U_cur[ik] * (Fa.U * Fa.Vt)
+      rk = count(x -> isfinite(x) && x > 1e-8 * max(1.0, Fa.S[1]), Fa.S)
+      if rk == target_nw
+        U_aligned[ik] = U_cur[ik] * (Fa.U * Fa.Vt)
+      elseif rk > 0
+        W = Fa.U[:, 1:rk] * Fa.Vt[1:rk, :] .+ Fa.U[:, (rk+1):target_nw] * Fa.Vt[(rk+1):target_nw, :]
+        U_aligned[ik] = U_cur[ik] * Matrix{ComplexF64}(qr(W).Q)
+      else
+        U_aligned[ik] = copy(U_cur[ik])
+      end
     else
       U_aligned[ik] = copy(U_cur[ik])
     end
@@ -418,13 +429,12 @@ function select_high_info_probes(ks_pool::AbstractVector{<:AbstractVector{<:Real
   for i in 1:np
     cnts = [count(x -> wlo <= x <= whi, cand_evals_list[c][i]) for c in 1:nc]
     cnt_spread = nc >= 2 ? Float64(maximum(cnts) - minimum(cnts)) : 0.0
-    ediff = 0.0
+    ediff = 0.0; dm = 0.0
     if nc >= 2
-      ref_in = sort(Float64[x for x in cand_evals_list[1][i] if wlo <= x <= whi])
+      e1 = Float64.(cand_evals_list[1][i])
       for c in 2:nc
-        ev_in = sort(Float64[x for x in cand_evals_list[c][i] if wlo <= x <= whi])
-        m = min(length(ref_in), length(ev_in))
-        m > 0 && (ediff = max(ediff, maximum(abs.(ref_in[1:m] .- ev_in[1:m]))))
+        st = match_1to1_window(e1, Float64.(cand_evals_list[c][i]), (wlo, whi); tol_eV=0.05)
+        dm = max(dm, Float64(st.sp + st.ms)); ediff = max(ediff, st.max_meV / 1000.0)
       end
     end
     ev1 = sort(Float64.(cand_evals_list[1][i]))
@@ -434,7 +444,7 @@ function select_high_info_probes(ks_pool::AbstractVector{<:AbstractVector{<:Real
     for j in 1:(length(in1) - 1)
       (in1[j + 1] - in1[j] < 0.005) && (n_cl += 1)
     end
-    scores[i] = 10.0 * cnt_spread + 15.0 * min(ediff, 0.2) + 1.5 * edge_prox + 0.15 * n_cl
+    scores[i] = 10.0 * max(cnt_spread, dm) + 15.0 * min(ediff, 0.2) + 1.5 * edge_prox + 0.15 * n_cl
   end
   _tdist(a, b) = sqrt(sum(c -> (d = abs(mod(Float64(a[c]) - Float64(b[c]) + 0.5, 1.0) - 0.5); d * d), 1:3))
   chosen = Int[]; reasons = String[]

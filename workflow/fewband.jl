@@ -53,6 +53,9 @@ include(joinpath(@__DIR__, "unsupervised_gate.jl"))
 include(joinpath(@__DIR__, "pdwf_auto_loop.jl"))
 include(joinpath(@__DIR__, "subspace_recovery.jl"))
 include(joinpath(@__DIR__, "fixed_basis_compress.jl"))
+include(joinpath(@__DIR__, "joint_compress.jl"))
+include(joinpath(@__DIR__, "residual_wiring.jl"))
+include(joinpath(@__DIR__, "analytic_velocity.jl"))
 using .LCAOProjectability
 using .UnsupervisedGate
 using .PDWFAutoLoop
@@ -4673,6 +4676,7 @@ function build(pre_in, out, cli, report, state)
                     metrics["kmesh"] = copy(mesh_p)
                     metrics["outer_nb"] = length(data_p.E[1])
                     metrics["contracted_overlaps"] = contracted
+                    metrics["_ref_sig"] = AdaptiveLoopBridge.canonical_ref_sig(pts_p, win)
                     metrics["validation_set_source"] = val_source
                     for bw in get(metrics, "budget_warnings", String[])
                         push!(get!(report, "warnings", String[]), "Candidate $(metrics["candidate_id"]): $bw")
@@ -5807,17 +5811,66 @@ function build(pre_in, out, cli, report, state)
 
         preferred_final_winner = nothing
         exhausted_keys = Set{String}()
-            did_risk_probe_verify = false
-            first_pass_wall_s = nothing
+        verified_probe_sigs = Set{Tuple{String,String}}()
+        first_pass_wall_s = nothing
         dir_err_by_key = Dict{Tuple{String,Tuple{Int,Int,Int}},Vector{Float64}}()
         dir_err_by_mesh = Dict{Tuple{Int,Int,Int},Vector{Float64}}()
         dir_err_info_by_mesh = Dict{Tuple{Int,Int,Int},Any}()
         p_dirty_by_id = Dict{String,Bool}()
         measured_trials_loop = Dict{String,Any}()
         hook_err_counts = Dict{String,Int}()
-        if !passed && (can_auto_recover || auto_esc)
+        function _periodic_k_dist(a, b)
+            return sqrt(sum(c -> (dv = abs(mod(Float64(a[c]) - Float64(b[c]) + 0.5, 1.0) - 0.5); dv * dv), 1:3))
+        end
+        function _run_risk_probe_and_rescore!(cand_idx::Int, cand_bid::String, probe_pts::Vector{Vector{Float64}},
+                                              eval_fn::Function, reasons::Vector{String})
+            new_pts = Vector{Vector{Float64}}()
+            for kp in probe_pts
+                any(ex -> _periodic_k_dist(kp, ex) < 1e-4, points) && continue
+                any(ex -> _periodic_k_dist(kp, ex) < 1e-4, new_pts) && continue
+                push!(new_pts, Float64.(kp))
+            end
+            isempty(new_pts) && return (; added=0, sp=0, ms=0, feasible=true)
+            rt_new, ref2_new, rfull_new = reference_spectra(d, new_pts, eff_ef, hw, cfg, nothing;
+                trs=trs, dense=dense_backend, win=win, true_ef=ef, deeph=pre,
+                cache_root=cache_root, channel=channel, use_fp32=use_fp32_prec)
+            append!(points, new_pts); append!(ref, rt_new)
+            !isnothing(ref_ef2) && append!(ref_ef2, ref2_new)
+            !isnothing(ref_full) && append!(ref_full, rfull_new)
+            new_sig = AdaptiveLoopBridge.canonical_ref_sig(points, win)
+            ev_all = eval_fn(points)
+            em_dict = Dict("window"=>Float64[win[1], win[2]], "true_ef"=>ef, "ef"=>ef, "ref_full"=>ref_full)
+            em_new = FewbandLib.EdgeMatch.score_reference(em_dict, ev_all)
+            results[cand_idx]["edge_match"] = em_new
+            results[cand_idx]["_ref_sig"] = new_sig
+            results[cand_idx]["target_rms_meV"] = Float64(em_new["rms_meV"])
+            results[cand_idx]["missing_count"] = Int(em_new["true_missing"])
+            results[cand_idx]["spurious_count"] = Int(em_new["true_spurious"])
+            _rescored = 0
+            for _ci in reverse(eachindex(results))
+                (_ci == cand_idx || _rescored >= 2) && continue
+                try
+                    _mo = ShiftedDeliveryIO.load_delivered_operator(cand_dirs[_ci])
+                    _evc = ShiftedDeliveryIO.eval_delivered_kpoints(_mo, points)
+                    _emc = FewbandLib.EdgeMatch.score_reference(em_dict, _evc)
+                    results[_ci]["edge_match"] = _emc; results[_ci]["_ref_sig"] = new_sig
+                    _rescored += 1
+                catch; end
+            end
+            sp_n = Int(em_new["true_spurious"]); ms_n = Int(em_new["true_missing"])
+            feas = AdaptiveSelector.is_feasible_model(em_new; tol_meV=tol_loop, purpose=lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path")))))
+            report["risk_probe_verify"] = Dict{String,Any}("n_probes"=>length(new_pts), "sp"=>sp_n, "ms"=>ms_n,
+                "near_ef_sp"=>Int(em_new["near_ef_spurious"]), "near_ef_ms"=>Int(em_new["near_ef_missing"]),
+                "rms_meV"=>Float64(em_new["rms_meV"]), "feasible"=>feas, "reasons"=>reasons)
+            push!(verified_probe_sigs, (cand_bid, new_sig))
+            return (; added=length(new_pts), sp=sp_n, ms=ms_n, feasible=feas)
+        end
+        _need_init_probe = passed && (lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path")))) in ("full_window", "strict")) &&
+                           !isnothing(win) && Bool(get(opts, "enable_risk_probe_verify", true))
+        if (!passed || _need_init_probe) && (can_auto_recover || auto_esc)
             for router_iter in 1:12
-                passed && break
+                (passed && !_need_init_probe) && break
+                _need_init_probe = false
                 t_iter_start = time()
                 cur_best_all = choose_candidate(results)
                 mesh_cands = [r for r in results if get(r, "kmesh", mesh) == cur_mesh]
@@ -5944,6 +5997,7 @@ function build(pre_in, out, cli, report, state)
                 # Task 124+: Unified trial_params_tag & record_best_trial! (no key mismatch, no descend-as-escalate, no winner overwrite!)
                 for _ri in eachindex(results)
                     (_ri == diag_idx || !haskey(results[_ri], "edge_match")) && continue
+                    (String(get(results[_ri], "_ref_sig", _ref_sig_l)) != _ref_sig_l) && continue
                     _rm = String(get(results[_ri], "subspace_opt_mode_effective", get(cand_cfgs[_ri], "subspace_opt_mode", "")))
                     _rnw = Int(get(results[_ri], "num_wann", 0))
                     if cand_meshes[_ri] != diag_mesh
@@ -5974,25 +6028,31 @@ function build(pre_in, out, cli, report, state)
                 _nb_next_l = nothing; _n_unc_nb_l = nothing; _t_ov_nb_l = nothing; _req_lo_nb = nothing; _req_hi_nb = nothing; _nb_gap_st = :unknown
                 if can_exp_nb_cur && !isnothing(rng_cur) && rng_cur.ok && hasproperty(rng_cur, :offsets) && !isnothing(rng_cur.offsets)
                     try
+                        _sh_exh_nb = ("$(_bid_l)::shifted_correction" in exhausted_keys)
+                        _msv_nb = isnothing(diag_res) ? 1.0 : Float64(something(get(diag_res, "m_min_sv", 1.0), 1.0))
                         _outer_tight = (!isnothing(diag_res) && (get(p_dirty_by_id, _bid_l, false) || Int(get(get(diag_res, "edge_match", Dict()), "true_missing", 0)) + Int(get(get(diag_res, "edge_match", Dict()), "true_spurious", 0)) > 0)) &&
                                        ((_cur_bmin_l > 0 && (_cur_bmin_l <= Int(rng_cur.A) + 2 || (_cur_bmin_l + _cur_nw_l - 1) >= Int(rng_cur.D) - 2)) ||
                                         (hasproperty(esc_probe, :needs_nb_expand) && esc_probe.needs_nb_expand) ||
-                                        (Int(rng_cur.D) - Int(rng_cur.A) + 1 <= _cur_nw_l + 8))
-                        _rlo_n = _outer_tight ? max(1, Int(rng_cur.A) - 8) : Int(rng_cur.A)
-                        _rhi_n = _outer_tight ? min(d.n, Int(rng_cur.D) + 8) : Int(rng_cur.D)
+                                        (Int(rng_cur.D) - Int(rng_cur.A) + 1 <= _cur_nw_l + 8) ||
+                                        _sh_exh_nb || (get(p_dirty_by_id, _bid_l, nothing) === true) || (_msv_nb < 1e-3))
+                        _pad_nb = (_sh_exh_nb || _msv_nb < 1e-3) ? max(24, round(Int, 0.12 * nb_cur_loop)) : 8
+                        _rlo_n = _outer_tight ? max(1, Int(rng_cur.A) - _pad_nb) : Int(rng_cur.A)
+                        _rhi_n = _outer_tight ? min(d.n, Int(rng_cur.D) + _pad_nb) : Int(rng_cur.D)
                         _trs_k_nb = trs ? NBCacheRange.trs_group_ids(cur_data.ks; trs=true) : nothing
                         _idir_nb = get(cur_cfg, "inertia_cache_dir", directory)
                         _in_fn_nb = (ik, sh) -> job.cached_inertia(() -> occupied_below(job.bloch_sparse(d.H, Float64.(view(cur_data.ks, :, ik))), job.bloch_sparse(d.S, Float64.(view(cur_data.ks, :, ik))), sh), _idir_nb, Float64.(view(cur_data.ks, :, ik)), sh; trs=trs)
                         _nbp = IncrementalNBExpand.plan_nb_expansion_from_demand(
                             AdaptiveNBCoverage, cur_data.E, Int.(rng_cur.offsets), _rlo_n, _rhi_n, eff_ef;
-                            trs_keys=_trs_k_nb, inertia_fn_by_k=((_outer_tight && (get(p_dirty_by_id, _bid_l, nothing) === true || !(_can_sh_l) || ("$(_bid_l)::shifted_correction" in exhausted_keys))) ? _in_fn_nb : nothing),
+                            trs_keys=_trs_k_nb, inertia_fn_by_k=nothing,
                             nb_cap=(is_dense_cell ? d.n : d.n - 2),
                             t_ao_per_k_s=_tm_l.t_ao, t_ov_full_s=_tm_l.t_ov, t_opt_s=_tm_l.t_opt, k_workers=max(1, k_worker_cap),
                         )
                         _n_unc_nb_l = _nbp.n_irr_need; _t_ov_nb_l = _nbp.ov_cost_s; _nb_gap_st = _nbp.gap_status
                         _req_lo_nb = _rlo_n; _req_hi_nb = _rhi_n
                         !_nbp.already_covered && _nbp.nb_new > nb_cur_loop && (_nb_next_l = min(d.n - 2, _nbp.nb_new))
-                    catch; end
+                    catch _nb_err
+                        push!(get!(report, "warnings", String[]), "NB expand plan fallback: $(sprint(showerror, _nb_err))")
+                    end
                 end
                 if !isnothing(_nb_next_l) && hasproperty(esc_probe, :range) && esc_probe.nb_needed > nb_cur_loop
                     _nb_next_l = max(_nb_next_l, min(esc_probe.nb_needed, d.n - 2))
@@ -6007,7 +6067,7 @@ function build(pre_in, out, cli, report, state)
                     MetalSearch.descend_nw(Int(diag_res["num_wann"]), Int(rng_cur.nw_lo); frac=0.05)
                 _dir_exp_r = (get(p_dirty_by_id, _bid_l, nothing) === true && _cur_nw_l > 0 && _cur_nw_l + 2 <= nb_cur_loop) ? 2 : nothing
                 _prune_tnw = (!isnothing(rng_cur) && rng_cur.ok && !isnothing(diag_res) && haskey(diag_res, "edge_match") && AdaptiveSelector.is_feasible_model(diag_res["edge_match"]; tol_meV=tol_loop, purpose=purpose_loop) && _cur_nw_l - 8 >= Int(rng_cur.nw_lo)) ? (_cur_nw_l - 8) : nothing
-                _req_risk_probe = (purpose_loop in ("full_window", "strict")) && !did_risk_probe_verify && !isnothing(win) && Bool(get(opts, "enable_risk_probe_verify", true))
+                _req_risk_probe = (purpose_loop in ("full_window", "strict")) && !((_bid_l, _ref_sig_l) in verified_probe_sigs) && !isnothing(win) && Bool(get(opts, "enable_risk_probe_verify", true))
                 _as_dec, _as_diag = AdaptiveLoopBridge.build_loop_proposals_and_decide(
                     AdaptiveSelector, diag_res, act_r, fam_r; tol_meV=tol_loop, purpose=purpose_loop,
                     ref_sig=_ref_sig_l, Q_query=_q_loop, nb_gap_status=_nb_gap_st, esc_target_nw=_esc_tnw,
@@ -6040,7 +6100,6 @@ function build(pre_in, out, cli, report, state)
                 end
                 if act == "risk_probe_verify"
                     isnothing(first_pass_wall_s) && (first_pass_wall_s = round(time() - start; digits=1); report["first_pass_wall_s"] = first_pass_wall_s)
-                    did_risk_probe_verify = true
                     try
                         _rp_pool = [[mod(0.6180339887 * i + 0.13, 1.0), mod(0.7548776662 * i + 0.29, 1.0), mod(0.5698402910 * i + 0.47, 1.0)] for i in 1:64]
                         _rp_ev_list = Vector{Vector{Vector{Float64}}}()
@@ -6054,31 +6113,20 @@ function build(pre_in, out, cli, report, state)
                                 push!(_rp_ev_list, ShiftedDeliveryIO.eval_delivered_kpoints(_mo, _rp_pool))
                             catch; end
                         end
-                        _rp_sel = FixedBasisCompress.select_high_info_probes(_rp_pool, _rp_ev_list, win; n_pick=6, n_cover=2, existing_ks=points)
+                        _rp_sel = FixedBasisCompress.select_high_info_probes(_rp_pool, _rp_ev_list, win; n_pick=6, n_cover=3, existing_ks=points)
                         _rp_pts = [_rp_pool[i] for i in _rp_sel.idxs]
-                        if !isempty(_rp_pts)
-                            _, _, _rp_ao = reference_spectra(d, _rp_pts, eff_ef, hw, cfg, nothing;
-                                trs=trs, dense=dense_backend, win=win, true_ef=ef, deeph=pre,
-                                cache_root=cache_root, channel=channel, use_fp32=use_fp32_prec)
-                            _ev_chk = ShiftedDeliveryIO.eval_delivered_kpoints(_m_cur_rp, _rp_pts)
-                            _rp_sp = 0; _rp_ms = 0
-                            for _k in eachindex(_rp_pts)
-                                _st = FixedBasisCompress.match_1to1_window(_rp_ao[_k], _ev_chk[_k], win; ef=ef)
-                                _rp_sp += _st.sp; _rp_ms += _st.ms
-                            end
-                            report["risk_probe_verify"] = Dict{String,Any}("n_probes"=>length(_rp_pts), "sp"=>_rp_sp, "ms"=>_rp_ms, "reasons"=>_rp_sel.reasons)
-                            if _rp_sp + _rp_ms > 0
-                                append!(points, _rp_pts)
-                                append!(ref, _rp_ao)
-                                results[diag_idx]["edge_match"]["true_spurious"] = Int(get(results[diag_idx]["edge_match"], "true_spurious", 0)) + _rp_sp
-                                results[diag_idx]["edge_match"]["true_missing"] = Int(get(results[diag_idx]["edge_match"], "true_missing", 0)) + _rp_ms
-                                passed = false
-                                continue
-                            end
+                        _rr = _run_risk_probe_and_rescore!(diag_idx, _bid_l, _rp_pts,
+                                ks_in -> ShiftedDeliveryIO.eval_delivered_kpoints(_m_cur_rp, ks_in), _rp_sel.reasons)
+                        if !_rr.feasible
+                            passed = false
+                            diag["router_iter"] = router_iter; push!(diagnostic_trace, diag)
+                            continue
                         end
                     catch _rp_err
                         push!(get!(report, "warnings", String[]), "risk_probe_verify skipped: $(sprint(showerror, _rp_err))")
                     end
+                    push!(verified_probe_sigs, (_bid_l, AdaptiveLoopBridge.canonical_ref_sig(points, win)))
+                    passed = true
                     diag["router_iter"] = router_iter; push!(diagnostic_trace, diag); break
                 end
                 if act == "shifted_correction" && _can_sh_l
@@ -6241,8 +6289,7 @@ function build(pre_in, out, cli, report, state)
                                 "near_sp" => Int(sh_res.winner_em["near_ef_spurious"]), "near_ms" => Int(sh_res.winner_em["near_ef_missing"]),
                             ))
                             isnothing(first_pass_wall_s) && (first_pass_wall_s = round(time() - start; digits=1); report["first_pass_wall_s"] = first_pass_wall_s)
-                            if _req_risk_probe && sh_res.passed && !did_risk_probe_verify
-                                did_risk_probe_verify = true
+                            if _req_risk_probe && sh_res.passed && !((actual_bid_sh, _ref_sig_l) in verified_probe_sigs)
                                 try
                                     _rp_pool = [[mod(0.6180339887 * i + 0.13, 1.0), mod(0.7548776662 * i + 0.29, 1.0), mod(0.5698402910 * i + 0.47, 1.0)] for i in 1:64]
                                     _rp_ev_list = Vector{Vector{Vector{Float64}}}()
@@ -6254,21 +6301,13 @@ function build(pre_in, out, cli, report, state)
                                     if !isempty(_rp_ev_list)
                                         _rp_sel = FixedBasisCompress.select_high_info_probes(_rp_pool, _rp_ev_list, win; n_pick=8, n_cover=4, existing_ks=points)
                                         _rp_pts = [_rp_pool[i] for i in _rp_sel.idxs]
-                                        _, _, _rp_ao = reference_spectra(d, _rp_pts, eff_ef, hw, cfg, nothing;
-                                            trs=trs, dense=dense_backend, win=win, true_ef=ef, deeph=pre,
-                                            cache_root=cache_root, channel=channel, use_fp32=use_fp32_prec)
-                                        _rp_sp = 0; _rp_ms = 0
-                                        for (_ki, _pi) in enumerate(_rp_sel.idxs)
-                                            _st = FixedBasisCompress.match_1to1_window(_rp_ao[_ki], _rp_ev_list[1][_pi], win; ef=ef)
-                                            _rp_sp += _st.sp; _rp_ms += _st.ms
-                                        end
-                                        report["risk_probe_verify"] = Dict{String,Any}("n_probes"=>length(_rp_pts), "sp"=>_rp_sp, "ms"=>_rp_ms, "reasons"=>_rp_sel.reasons)
-                                        if _rp_sp + _rp_ms > 0
-                                            append!(points, _rp_pts); append!(ref, _rp_ao)
-                                            results[diag_idx]["edge_match"]["true_spurious"] = Int(get(results[diag_idx]["edge_match"], "true_spurious", 0)) + _rp_sp
-                                            results[diag_idx]["edge_match"]["true_missing"] = Int(get(results[diag_idx]["edge_match"], "true_missing", 0)) + _rp_ms
+                                        _rr = _run_risk_probe_and_rescore!(diag_idx, actual_bid_sh, _rp_pts,
+                                                ks_in -> ShiftedCorrection.eval_corrected_kpoints(sh_res.winner_op, ks_in; alphas=sh_res.winner_alphas, beta=sh_res.winner_beta),
+                                                _rp_sel.reasons)
+                                        if !_rr.feasible
                                             passed = false; shifted_winner_res = nothing; preferred_final_winner = nothing
                                             push!(exhausted_keys, "$(actual_bid_sh)::shifted_correction")
+                                            push!(exhausted_keys, "$(_bid_l)::shifted_correction")
                                             push!(diagnostic_trace, diag)
                                             continue
                                         end
@@ -6316,6 +6355,7 @@ function build(pre_in, out, cli, report, state)
                         actual_bid_sh != _bid_l && (push!(exhausted_keys, "$(_bid_l)::shifted_correction"); push!(exhausted_keys, "$(_bid_l)::switch_pred::$(actual_bid_sh)"))
                         if !isnothing(sh_res_last) && hasproperty(sh_res_last, :p_dirty) && !isnothing(sh_res_last.p_dirty)
                             p_dirty_by_id[actual_bid_sh] = Bool(sh_res_last.p_dirty)
+                            p_dirty_by_id[_bid_l] = Bool(sh_res_last.p_dirty)
                         elseif !isnothing(pred_P_em)
                             p_dirty_by_id[actual_bid_sh] = (Int(get(pred_P_em, "true_spurious", 0)) + Int(get(pred_P_em, "true_missing", 0)) > 0)
                         end
@@ -6494,12 +6534,29 @@ function build(pre_in, out, cli, report, state)
                         if isfile(_u_p) && _de_nw <= nb_cur_loop
                             try
                                 _U0 = h5read(_u_p, "U_optimized")
-                                _nk_d = size(_U0, 3)
+                                _nk_d = size(_U0, 3); _nb_d = size(_U0, 1)
                                 _U_list = [Matrix{ComplexF64}(_U0[:, :, ik]) for ik in 1:_nk_d]
-                                _B_list = [zeros(ComplexF64, size(_U0, 1), 0) for _ in 1:_nk_d]
                                 _edges = [[(Int(nb.k_index), Matrix{ComplexF64}(nb.overlap)) for nb in kp.neighbors] for kp in cand_datas[diag_idx].K]
-                                _U_exp = SubspaceRecovery.expand_subspace_uniform_nw(_U_list, _B_list, _edges, _de_r)
-                                _U3 = zeros(ComplexF64, size(_U0, 1), _de_nw, _nk_d)
+                                _seed_list = Vector{Matrix{ComplexF64}}(undef, _nk_d)
+                                for ik in 1:_nk_d
+                                    _ek = cand_datas[diag_idx].E[ik]
+                                    _Uk = _U_list[ik]
+                                    _idx_near = findall(e -> (win[1] - 0.5) <= e <= (win[2] + 0.5), _ek)
+                                    if !isempty(_idx_near)
+                                        _Esub = zeros(ComplexF64, _nb_d, length(_idx_near))
+                                        for (j, ib) in enumerate(_idx_near); _Esub[ib, j] = 1.0; end
+                                        _R = _Esub .- _Uk * (_Uk' * _Esub)
+                                        _rn = [norm(@view(_R[:, j])) for j in 1:size(_R, 2)]
+                                        _keep = findall(>(0.05), _rn)
+                                        _seed_list[ik] = isempty(_keep) ? zeros(ComplexF64, _nb_d, 0) : _R[:, _keep[sortperm(_rn[_keep]; rev=true)[1:min(4, length(_keep))]]]
+                                    else
+                                        _seed_list[ik] = zeros(ComplexF64, _nb_d, 0)
+                                    end
+                                end
+                                _tr = ResidualWiring.transport_seeds_to_mesh(_U_list, cand_datas[diag_idx].E, _seed_list, _edges, win; expand_r=_de_r)
+                                !_tr.has_seeds && continue
+                                _U_exp = _tr.U_out
+                                _U3 = zeros(ComplexF64, _nb_d, _tr.nw_out, _nk_d)
                                 for ik in 1:_nk_d; _U3[:, :, ik] .= _U_exp[ik]; end
                                 _ws_de = joinpath(out, "warm_dir_expand_nw$(_de_nw)_$(router_iter).h5")
                                 h5open(_ws_de, "w") do f; write(f, "U_optimized", _U3); end
@@ -6527,7 +6584,16 @@ function build(pre_in, out, cli, report, state)
                                 _U_list = [Matrix{ComplexF64}(_U0[:, :, ik]) for ik in 1:_nk_d]
                                 _edges = [[(Int(nb.k_index), Matrix{ComplexF64}(nb.overlap), Float64(nb.weight)) for nb in kp.neighbors] for kp in cand_datas[diag_idx].K]
                                 _frz_l = [findall(e -> win[1] <= e <= win[2], cand_datas[diag_idx].E[ik]) for ik in 1:_nk_d]
-                                _pr_res = FixedBasisCompress.smooth_neighbor_subspace_prune(_U_list, _edges, _frz_l, _pr_nw)
+                                _Havg_pr = zeros(ComplexF64, _cur_nw_l, _cur_nw_l)
+                                for ik in 1:_nk_d
+                                    _Uk = _U_list[ik]
+                                    _w_pr = [((win[1] - 0.1) <= e <= (win[2] + 0.1)) ? 1.0 : 0.0 for e in cand_datas[diag_idx].E[ik]]
+                                    _Havg_pr .+= _Uk' * (Diagonal(_w_pr) * _Uk)
+                                end
+                                _Havg_pr .= 0.5 .* (_Havg_pr .+ _Havg_pr')
+                                _Fpr = eigen(Hermitian(_Havg_pr))
+                                _Tref_pr = Matrix{ComplexF64}(_Fpr.vectors[:, sortperm(_Fpr.values; rev=true)[1:_pr_nw]])
+                                _pr_res = FixedBasisCompress.smooth_neighbor_subspace_prune(_U_list, _edges, _frz_l, _pr_nw; T_ref=_Tref_pr)
                                 if _pr_res.ok
                                     _U3 = zeros(ComplexF64, size(_U0, 1), _pr_nw, _nk_d)
                                     for ik in 1:_nk_d; _U3[:, :, ik] .= _pr_res.U_out[ik]; end
@@ -6581,6 +6647,8 @@ function build(pre_in, out, cli, report, state)
                         if auto_esc
                             action_stall_counts["escalate_nw"] = 0
                             delete!(exhausted_actions, "escalate_nw")
+                            action_stall_counts["expand_num_band"] = 0
+                            delete!(exhausted_actions, "expand_num_band")
                         end
                         if can_auto_recover
                             action_stall_counts["disentangle"] = 0
@@ -6661,6 +6729,49 @@ function build(pre_in, out, cli, report, state)
                                        "outer_nb" => cand_nb_keep[i]) for i in refine_seeds]
         report["diagnostic_trace"] = diagnostic_trace
         report["adaptive_trajectory"] = adaptive_trajectory
+        if passed && !isnothing(win) && Bool(get(opts, "enable_post_pass_compress", true)) &&
+           (lowercase(String(get(opts, "purpose", get(opts, "compress_purpose", "path")))) in ("minimal_dimension", "full_window", "strict"))
+            try
+                _w_post = !isnothing(preferred_final_winner) ? preferred_final_winner : choose_candidate(results; tol_meV=tol_loop)
+                if !isnothing(_w_post)
+                    _wi_post = something(findfirst(r -> r === _w_post, results), 1)
+                    _mdir_post = cand_dirs[_wi_post]
+                    _deliv_m = (!isnothing(shifted_winner_res) && hasproperty(shifted_winner_res, :winner_op) && !isnothing(shifted_winner_res.winner_op)) ?
+                        (; mode=:factored, nw=size(shifted_winner_res.winner_op.H0_b, 1), op=shifted_winner_res.winner_op,
+                           alphas=collect(Float64, shifted_winner_res.winner_alphas), beta=Float64(shifted_winner_res.winner_beta)) :
+                        ShiftedDeliveryIO.load_delivered_operator(_mdir_post)
+                    if _deliv_m.mode == :factored && !isempty(points) && !isnothing(ref_full) && length(ref_full) == length(points)
+                        _jc = JointCompress.joint_compress_search(_deliv_m, points, ref_full, win, ShiftedCorrection, FewbandLib.EdgeMatch;
+                                ef=ef, tol_meV=tol_loop, n_each=10, beam_width=3, max_joint_evals=12)
+                        _best_T = nothing; _best_nw = _deliv_m.nw; _best_path = "mother"
+                        if !isempty(_jc.joint_results) && _jc.joint_results[1].pass
+                            _best_T = _jc.joint_results[1].T; _best_nw = size(_best_T, 2); _best_path = "joint2"
+                        elseif !isempty(_jc.beam_results) && _jc.beam_results[1].pass
+                            _best_T = _jc.beam_results[1].T; _best_nw = size(_best_T, 2); _best_path = "beam"
+                        elseif !isempty(_jc.pass_1)
+                            _best_T = _jc.pass_1[1].T; _best_nw = size(_best_T, 2); _best_path = "single"
+                        end
+                        if !isnothing(_best_T) && _best_nw < _deliv_m.nw
+                            _deliv_sub = FixedBasisCompress.compress_delivered_operator(_deliv_m, _best_T)
+                            _cdir = joinpath(out, "compressed_delivery")
+                            JointCompress.save_compressed_delivery(_cdir, _deliv_sub, _best_T; parent_dir=_mdir_post,
+                                meta=Dict{String,Any}("path"=>_best_path, "win"=>Float64[win[1], win[2]], "ef"=>ef))
+                            _reloaded = ShiftedDeliveryIO.load_delivered_operator(_cdir)
+                            _ev_rel = ShiftedDeliveryIO.eval_delivered_kpoints(_reloaded, points)
+                            _em_rel = FewbandLib.EdgeMatch.score_reference(Dict("window"=>Float64[win[1], win[2]], "true_ef"=>ef, "ef"=>ef, "ref_full"=>ref_full), _ev_rel)
+                            _ok_rel = AdaptiveSelector.is_feasible_model(_em_rel; tol_meV=tol_loop, purpose="full_window")
+                            report["post_pass_compression"] = Dict{String,Any}(
+                                "parent_nw"=>_deliv_m.nw, "compressed_nw"=>_reloaded.nw, "path"=>_best_path,
+                                "dir"=>_cdir, "reloaded_feasible"=>_ok_rel,
+                                "sp"=>Int(_em_rel["true_spurious"]), "ms"=>Int(_em_rel["true_missing"]),
+                                "rms_meV"=>Float64(_em_rel["rms_meV"]), "elapsed_s"=>_jc.elapsed_s)
+                        end
+                    end
+                end
+            catch _pc_err
+                push!(get!(report, "warnings", String[]), "post_pass_compression skipped: $(sprint(showerror, _pc_err))")
+            end
+        end
 
         # V5/V6 precision-constrained downward N_W compression (reuses winner's AO & overlap data; zero AO re-solve)
         function _step_nw_compress!()

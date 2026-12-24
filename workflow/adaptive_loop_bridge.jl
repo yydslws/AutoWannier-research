@@ -199,13 +199,13 @@ function build_loop_proposals_and_decide(
     end
     # Diagnostic priority: if P is known dirty -> subspace/NB first (0) before D/mesh (1);
     # if P is known clean -> D/mesh first (0) before subspace/NB (1); if unknown -> equal (1).
+    _sh_done = ("$(bid)::shifted_correction" in exhausted_keys)
     prio_sub = (p_dirty === true) ? 0 : 1
+    prio_st = _sh_done ? 0 : prio_sub; prio_tw = _sh_done ? 2 : prio_sub
     prio_int = (p_dirty === false) ? 0 : 1
 
-    # 1. Shifted-grid D correction (per-model exhaustion key so new base models can still try D!)
-    sh_key = "$(bid)::shifted_correction"
+        sh_key = "$(bid)::shifted_correction"
     if can_shifted && !("shifted_correction" in exhausted_actions) && !(sh_key in exhausted_keys)
-        # Only assume half-mesh TRS when verified compatible (real H/S is a possibility, not a guarantee)
         use_half = (trs_verified === true) || (isnothing(trs_verified) && nw_trs)
         n_tot_d = length(diag_mesh) == 3 ? exact_shifted_rep_count(diag_mesh; trs_half=use_half) : (use_half ? cld(3 * nk_cur, 2) : 3 * nk_cur)
         n_miss_d = max(0, n_tot_d - max(0, n_reusable_d_reps))
@@ -221,8 +221,7 @@ function build_loop_proposals_and_decide(
                 "d_cached"=>d_cached, "missing_compute"=>n_miss_d, "exhaust_key"=>sh_key)))
     end
 
-    # 2. Directional / anisotropic k-mesh refinement using TRUE uncached irreducible point count
-    if !isnothing(nm_cur) && !("refine_kmesh" in exhausted_actions)
+        if !isnothing(nm_cur) && !("refine_kmesh" in exhausted_actions)
         rf_key = "mesh_$(join(nm_cur, "x"))::refine_anisotropic_kmesh"
         if !(rf_key in exhausted_keys)
             c_rf = AS.estimate_mesh_refine_cost_s(;
@@ -237,8 +236,7 @@ function build_loop_proposals_and_decide(
         end
     end
 
-    # 3. Direct same-mesh NB expansion using exact demand-driven gap (Task 114.2: 0 stays 0!)
-    nb_key = "mesh_$(join(diag_mesh, "x"))_nb_$(something(nb_next, 0))::expand_num_band"
+        nb_key = "mesh_$(join(diag_mesh, "x"))_nb_$(something(nb_next, 0))::expand_num_band"
     if can_expand_nb && nb_gap_status != :covered && !isnothing(nb_next) && nb_next > spec_nb &&
        !("expand_num_band" in exhausted_actions) && !(nb_key in exhausted_keys)
         nb_gap_known = !isnothing(n_unc_nb)
@@ -249,28 +247,26 @@ function build_loop_proposals_and_decide(
             t_overlap_est_s=ov_nb_s, t_opt_est_s=t_opt, k_workers=max(1, k_workers))
         tv, is_f = _trial_of("expand_num_band", "nb$(Int(nb_next))")
         push!(props, (; action="expand_num_band", family="expand_num_band",
-            trial_v=tv, is_full_model_trial=is_f, est_cost_s=c_nb, diag_priority=prio_sub,
+            trial_v=tv, is_full_model_trial=is_f, est_cost_s=c_nb, diag_priority=prio_st,
             params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
                 "nb_new"=>Int(nb_next), "req_lo"=>req_lo_nb, "req_hi"=>req_hi_nb,
                 "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw,
                 "missing_compute"=>n_miss_nb, "gap_known"=>nb_gap_known, "exhaust_key"=>nb_key)))
     end
 
-    # 4a. Same-NW alternative Split boundary (Task 113.5 / 115: low-cost degree of freedom!)
-    if !isnothing(alt_bmin) && Int(alt_bmin) > 0 && Int(alt_bmin) != cur_bmin
+        if !isnothing(alt_bmin) && Int(alt_bmin) > 0 && Int(alt_bmin) != cur_bmin
         sb_key = "$(bid)::shift_bound::b$(Int(alt_bmin))"
         if !(sb_key in exhausted_keys)
             tv, is_f = _trial_of("shift_bound", "nw$(cur_nw)_b$(Int(alt_bmin))")
             push!(props, (; action="shift_bound", family="shift_bound",
-                trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_sub,
+                trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_tw,
                 params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
                     "mesh"=>copy(diag_mesh), "mode"=>"split_joint_manifold", "nw"=>cur_nw,
                     "bmin"=>Int(alt_bmin), "missing_compute"=>0, "exhaust_key"=>sb_key)))
         end
     end
 
-    # 4b. Independent mode switch (Split <-> Joint) on same mesh & spectrum
-    sw_key = "$(bid)::switch_mode::$(alt_mode)"
+        sw_key = "$(bid)::switch_mode::$(alt_mode)"
     if can_switch_mode && !("switch_mode" in exhausted_actions) && !(sw_key in exhausted_keys)
         tv, is_f = _trial_of("switch_mode", "nw$(cur_nw)_$(alt_mode)")
         push!(props, (; action="switch_mode", family="switch_mode",
@@ -280,9 +276,20 @@ function build_loop_proposals_and_decide(
                 "missing_compute"=>0, "exhaust_key"=>sw_key)))
     end
 
-    # 5. Same-mesh NW/opt router suggestion (Task 136: unified target_nw per action!)
+        if !isnothing(esc_target_nw) && Int(esc_target_nw) > cur_nw && !("escalate_nw" in exhausted_actions)
+        ek2 = "$(bid)::escalate_nw::nw$(Int(esc_target_nw))"
+        if !(ek2 in exhausted_keys)
+            tv, is_f = _trial_of("escalate_nw", "nw$(Int(esc_target_nw))")
+            push!(props, (; action="escalate_nw", family="escalate_nw",
+                trial_v=tv, is_full_model_trial=is_f, est_cost_s=t_opt, diag_priority=prio_st,
+                params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
+                    "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw, "target_nw"=>Int(esc_target_nw),
+                    "bmin"=>cur_bmin, "init"=>"standard", "missing_compute"=>0, "exhaust_key"=>ek2)))
+        end
+    end
+        _esc_emitted = !isnothing(esc_target_nw) && Int(esc_target_nw) > cur_nw
     if act_router in ("escalate_nw", "expand_nw_and_outer_nb", "descend_nw", "polish_optimizer_budget") &&
-       !(String(fam_router) in exhausted_actions)
+       !(act_router == "escalate_nw" && _esc_emitted) && !(String(fam_router) in exhausted_actions)
         tgt_nw_rt = act_router == "descend_nw" ? desc_target_nw : esc_target_nw
         rt_key = "$(bid)::$(act_router)" * (isnothing(tgt_nw_rt) ? "" : "::nw$(tgt_nw_rt)")
         if !(rt_key in exhausted_keys)

@@ -150,6 +150,9 @@ end
 """Task 75: ONE unified delivery loader restoring either the in-memory factored operator OR the
 standard `wannier90_hr.dat` from `model_dir` (shared across path, DOS, holdout & off-grid eval)."""
 function load_delivered_operator(model_dir::AbstractString; base_hr::AbstractString="wannier90_hr.dat")
+    if isfile(joinpath(abspath(model_dir), "compressed_delivery_manifest.json")) && isdefined(Main, :JointCompress)
+        return Main.JointCompress.load_compressed_delivery(abspath(model_dir), ShiftedDeliveryIO)
+    end
     SC = _get_sc()
     mdir = abspath(model_dir)
     man_path = joinpath(mdir, "shifted_delivery_manifest.json")
