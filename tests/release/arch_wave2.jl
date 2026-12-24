@@ -119,26 +119,20 @@ using .GatedMDR
         @test length(mg["worst_ghost_states"]) == 1
         @test mg["worst_ghost_states"][1]["wann_eV"] == 0.0
 
-        # Parity check against workflow/fewband_score.py via temp dir if python+scipy is present
-        py_exe = "/home/public/dftcourse3/liwensheng/software/autowannier-research/python/bin/python"
-        if isfile(py_exe)
-            tmpd = mktempdir()
-            try
-                GatedMDR.write_hr_dat(joinpath(tmpd, "wannier90_hr.dat"), cells, weights, H_R)
-                open(joinpath(tmpd, "reference.json"), "w") do io
-                    JSON.print(io, data)
-                end
-                run(`$py_exe $(joinpath(ROOT, "workflow", "fewband_score.py")) $tmpd`)
-                py_m = JSON.parsefile(joinpath(tmpd, "metrics.json"))
-                jl_m = score_directory(tmpd)
-                @test Set(keys(jl_m)) == Set(keys(py_m))
-                for k in ("target_rms_meV", "target_max_meV", "raw_rmse", "weighted_rmse", "eta2_meV", "ef2_rms_meV", "band_gap_error_meV")
-                    @test abs(Float64(jl_m[k]) - Float64(py_m[k])) <= 1e-12
-                end
-                @test jl_m["spurious_count"] == py_m["spurious_count"]
-            finally
-                rm(tmpd; recursive=true, force=true)
+        # Directory-level score_directory consistency check (legacy Python fewband_score.py removed in slim-core)
+        tmpd = mktempdir()
+        try
+            GatedMDR.write_hr_dat(joinpath(tmpd, "wannier90_hr.dat"), cells, weights, H_R)
+            open(joinpath(tmpd, "reference.json"), "w") do io
+                JSON.print(io, data)
             end
+            jl_m = score_directory(tmpd)
+            for k in ("target_rms_meV", "target_max_meV", "raw_rmse", "weighted_rmse", "eta2_meV", "ef2_rms_meV", "band_gap_error_meV")
+                @test abs(Float64(jl_m[k]) - Float64(m[k])) <= 1e-12
+            end
+            @test jl_m["spurious_count"] == m["spurious_count"]
+        finally
+            rm(tmpd; recursive=true, force=true)
         end
     end
 
