@@ -144,11 +144,6 @@ function _resolve_mode_routing(pre::AbstractString, cli, opts::AbstractDict, d; 
         routing["reason"] = "explicit_target_defect_routed_to_defect_extract"
         return "defect-extract", routing, nothing, nothing
     end
-    if has_inc
-        routing["selected_mode"] = "wannier"
-        routing["reason"] = "incremental_from_requires_wannier_mode"
-        return "wannier", routing, nothing, nothing
-    end
 
     loaded = try
         meta_pu = PrimitiveUnfold.load_structure_meta(pre)

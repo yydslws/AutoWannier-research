@@ -9,12 +9,91 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import scipy.sparse as sp
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 import exact_overlaps as ex
-from physics.adapters.deeph import load_exact_overlaps_h5
+
+
+def _lift_spatial_to_spinful(mat: np.ndarray, orb_counts: list[int]) -> np.ndarray:
+    n_sp = sum(orb_counts)
+    out = np.zeros((2 * n_sp, 2 * n_sp), dtype=np.complex128)
+    offs = np.cumsum([0] + list(orb_counts))
+    for i, ci in enumerate(orb_counts):
+        for j, cj in enumerate(orb_counts):
+            blk = mat[offs[i]:offs[i + 1], offs[j]:offs[j + 1]]
+            r0, c0 = 2 * offs[i], 2 * offs[j]
+            out[r0:r0 + ci, c0:c0 + cj] = blk
+            out[r0 + ci:r0 + 2 * ci, c0 + cj:c0 + 2 * cj] = blk
+    return out
+
+
+def _assemble_v1_blocks(pairs, bounds, shapes, entries, orb_counts, spinful: bool):
+    n_sp = sum(orb_counts)
+    n_tot = 2 * n_sp if spinful else n_sp
+    offs = np.cumsum([0] + list(orb_counts))
+    by_r: dict[tuple[int, int, int], tuple[list[int], list[int], list[complex]]] = {}
+    for k in range(len(pairs)):
+        rx, ry, rz, ai, aj = [int(x) for x in pairs[k]]
+        r = (rx, ry, rz)
+        sr, sc = int(shapes[k, 0]), int(shapes[k, 1])
+        blk = entries[int(bounds[k]):int(bounds[k + 1])].reshape(sr, sc)
+        rows, cols, vals = by_r.setdefault(r, ([], [], []))
+        ii, jj = np.nonzero(blk)
+        if not len(ii):
+            continue
+        vv = blk[ii, jj]
+        if spinful:
+            r0, c0 = 2 * int(offs[ai]), 2 * int(offs[aj])
+            ci, cj = int(orb_counts[ai]), int(orb_counts[aj])
+            rows.extend((r0 + ii).tolist()); cols.extend((c0 + jj).tolist()); vals.extend(vv.tolist())
+            rows.extend((r0 + ci + ii).tolist()); cols.extend((c0 + cj + jj).tolist()); vals.extend(vv.tolist())
+        else:
+            r0, c0 = int(offs[ai]), int(offs[aj])
+            rows.extend((r0 + ii).tolist()); cols.extend((c0 + jj).tolist()); vals.extend(vv.tolist())
+    return {r: sp.csc_matrix((vals, (rows, cols)), shape=(n_tot, n_tot), dtype=np.complex128) for r, (rows, cols, vals) in by_r.items()}
+
+
+def load_exact_overlaps_h5(path, *, counts=None, spinful: bool = False):
+    with h5py.File(path, "r") as f:
+        keys = set(f.keys())
+        report = {}
+        if "report_json" in keys:
+            raw = f["report_json"][()]
+            report = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else str(raw))
+        b_vecs = np.asarray(f["b"][:], dtype=np.float64).reshape(-1, 3)
+        nb = len(b_vecs)
+        if {"atom_pairs", "chunk_boundaries", "chunk_shapes"}.issubset(keys):
+            pairs = np.asarray(f["atom_pairs"][:], dtype=np.int64)
+            bounds = np.asarray(f["chunk_boundaries"][:], dtype=np.int64)
+            shapes = np.asarray(f["chunk_shapes"][:], dtype=np.int64)
+            i_re = np.asarray(f["I_entries_re"][:], dtype=np.float64)
+            i_im = np.asarray(f["I_entries_im"][:], dtype=np.float64)
+            x_ent = np.asarray(f["X_entries"][:], dtype=np.float64)
+            orb_counts = [c // 2 for c in counts] if (counts is not None and spinful) else (list(counts) if counts is not None else [int(x) for x in report["counts"]])
+            if pairs.size > 0 and np.min(pairs[:, 3:]) >= 1 and np.max(pairs[:, 3:]) == len(orb_counts):
+                pairs = pairs.copy(); pairs[:, 3:] -= 1
+            nnz = int(bounds[-1])
+            i_rows = (i_re + 1j * i_im) if i_re.shape == (nb, nnz) else (i_re + 1j * i_im).T
+            x_rows = x_ent if x_ent.shape == (3, nnz) else x_ent.T
+            return {
+                "format": "csr", "b_vectors": b_vecs, "report": report,
+                "I_R": [_assemble_v1_blocks(pairs, bounds, shapes, i_rows[ib], orb_counts, spinful) for ib in range(nb)],
+                "R_pos": tuple(_assemble_v1_blocks(pairs, bounds, shapes, x_rows[ax], orb_counts, spinful) for ax in range(3)),
+            }
+        rs = [tuple(int(x) for x in r) for r in f["R"][:]]
+        i_re = np.asarray(f["I_re"][:], dtype=np.float64)
+        i_im = np.asarray(f["I_im"][:], dtype=np.float64)
+        x_arr = np.asarray(f["X"][:], dtype=np.float64)
+        orb_counts = ([c // 2 for c in counts] if counts is not None else [int(x) for x in report["counts"]]) if spinful else None
+        to_csc = lambda m: sp.csc_matrix(_lift_spatial_to_spinful(m, orb_counts) if spinful else m, dtype=np.complex128)
+        return {
+            "format": "dense", "b_vectors": b_vecs, "report": report,
+            "I_R": [{r: to_csc(i_re[ib, ir] + 1j * i_im[ib, ir]) for ir, r in enumerate(rs)} for ib in range(nb)],
+            "R_pos": tuple({r: to_csc(x_arr[ax, ir].astype(np.complex128)) for ir, r in enumerate(rs)} for ax in range(3)),
+        }
 
 
 def _write_gaussian_pao(path: Path, alpha_s: float = 0.8, alpha_p: float = 0.7, r_max_bohr: float = 5.0) -> None:
