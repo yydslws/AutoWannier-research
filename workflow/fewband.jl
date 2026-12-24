@@ -307,7 +307,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
                             H_r, S_r, solve_ef, nb;
                             mode=:fp32_ir_gmres, eig_tol=1e-8,
-                            allow_fallback=(lu_ref_gb <= 0.70 * Float64(get(cfg, "ram_budget_gb", 64.0))),
+                            allow_fallback=(lu_ref_gb <= 0.50 * Float64(get(cfg, "ram_budget_gb", 64.0))),
                         )
                         !isnothing(lu_peak_ref) && (lu_peak_ref[] = max(lu_peak_ref[], Int(get(mp_info, "lu_peak_bytes", 0))))
                         (e_mp, c_mp)
@@ -321,7 +321,7 @@ function reference_spectra(d, points, ef, hw, cfg, directory; trs::Bool=false, d
                         e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
                             H, S, solve_ef, nb;
                             mode=:fp32_ir_gmres, eig_tol=1e-8,
-                            allow_fallback=(lu_ref_gb <= 0.70 * Float64(get(cfg, "ram_budget_gb", 64.0))),
+                            allow_fallback=(lu_ref_gb <= 0.50 * Float64(get(cfg, "ram_budget_gb", 64.0))),
                         )
                         !isnothing(lu_peak_ref) && (lu_peak_ref[] = max(lu_peak_ref[], Int(get(mp_info, "lu_peak_bytes", 0))))
                         (e_mp, c_mp)
@@ -1238,12 +1238,12 @@ function _run_mixed_precision_into_cache!(d, cfg::Dict{String,Any}, eff_ef::Floa
             S_k = use_real_trim ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
             ds_sym = direct_solver
             e, c, mp_info = if nb <= d.n - 2
-                lu_mp_gb = Float64(get(sp_info, "lu_memory_gb", 0.0))
-                ram_mp_gb = Float64(get(sp_info, "ram_budget_gb", 64.0))
+                lu_mp_gb = Float64(get(sp_info, "lu_mem_est_gb", get(sp_info, "lu_memory_gb", 0.0)))
+                ram_mp_gb = Float64(get(sp_info, "ram_quota_gb", get(sp_info, "ram_budget_gb", 64.0)))
                 job.near_fermi_mixed_precision(
                     H_k, S_k, eff_ef, nb;
                     mode=eff_prec, eig_tol=1e-8,
-                    allow_fallback=(lu_mp_gb <= 0.35 * ram_mp_gb),
+                    allow_fallback=(lu_mp_gb <= 0.50 * ram_mp_gb),
                     direct_solver=ds_sym,
                 )
             else
@@ -1679,7 +1679,7 @@ function build(pre_in, out, cli, report, state)
                 hex_p = FewbandLib.is_hexagonal_plane(d.B, p_axes_phys)
                 per_idx = [ax for ax in 1:3 if Bool(p_axes_phys[ax])]
                 nb_pr = is_dense_cell ? d.n : min(12, max(4, d.n - 2))
-                allow_fb_g = (lu_mem_gb <= 0.70 * ram_budget_gb)
+                allow_fb_g = (lu_mem_gb <= 0.50 * ram_budget_gb)
                 function _probe_k_eigs(kv)
                     use_r = trs_g && job._nf_is_trim_k(kv)
                     Hp = use_r ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
@@ -1932,8 +1932,8 @@ function build(pre_in, out, cli, report, state)
         if isnothing(directory)
             ephemeral_cache_dir = joinpath(out, "temp", "run_eigen_cache")
             mkpath(ephemeral_cache_dir)
-            directory = ephemeral_cache_dir
-            cfg["eigen_cache_dir"] = directory
+            directory = job.eigen_cache_directory(ephemeral_cache_dir, pre; channel)
+            cfg["eigen_cache_dir"] = ephemeral_cache_dir
         end
         report["cache"] = isnothing(ephemeral_cache_dir) ? directory : nothing
         report["intra_run_cache"] = !isnothing(ephemeral_cache_dir)
