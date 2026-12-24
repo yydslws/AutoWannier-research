@@ -204,7 +204,7 @@ def run_postw90_verification(
 
     km = [24, 24, 1] if m["is_2d"] else [12, 12, 12]
     extra = [f"fermi_energy = {m['ef']:.10f}", "dos = true", f"dos_kmesh = {km[0]} {km[1]} {km[2]}",
-             "dos_adpt_smr = false", "dos_smr_fixed_en_width = 0.08", "dos_num_points = 401"]
+             "dos_adpt_smr = false", "dos_smr_fixed_en_width = 0.08", "dos_energy_step = 0.02"]
     if check_berry_2d:
         extra += ["kpath = true", "kpath_task = curv", "kpath_num_points = 30", "berry_curv_unit = ang2",
                   "begin kpoint_path", "G 0 0 0 M 0.5 0 0", "M 0.5 0 0 K 0.3333333333 0.3333333333 0",
