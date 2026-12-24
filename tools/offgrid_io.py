@@ -302,7 +302,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--save-ao-ref", help="Optional path to save live Julia AO reference JSON for reuse")
     p.add_argument("--cache-dir", help="Optional eigen_cache directory for live Julia AO solve")
     p.add_argument("--julia-bin", help="Path to julia binary (default: $AW_JULIA or julia)")
-    p.add_argument("--spin-channel", choices=["up", "down"], help="Collinear spin channel (if applicable)")
+    p.add_argument("--spin-channel", choices=["up", "dn", "down"], help="Collinear spin channel (up, dn, or down)")
 
     p.add_argument("--kmesh", help="Construction k-mesh as nx,ny,nz or nx x ny x nz (auto-read from report.json)")
     p.add_argument("--kpts-file", help="Optional explicit off-grid k-points JSON/CSV")

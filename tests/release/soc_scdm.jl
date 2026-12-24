@@ -94,6 +94,27 @@ end
     @test kept_21 == [1, 2]
     @test iseven(length(kept_21))
 
+    # 2b. global_band_indices with kramers_trs (Bi2Se3_SOC --target auto regression: must pass k=k!)
+    rng_g = MersenneTwister(20261225)
+    C_g = [Matrix{ComplexF64}(qr(randn(rng_g, ComplexF64, 8, 6)).Q) for _ in 1:2]
+    E_g = [[-3.0, -2.999, -1.0, -0.999, 1.5, 1.501], [-2.8, -2.799, -0.8, -0.799, 1.7, 1.701]]
+    S_g = [sparse(Matrix{ComplexF64}(I, 8, 8)) for _ in 1:2]
+    cfg_g = Dict{String,Any}(
+        "fermi_level" => 0.0,
+        "scdm_mu" => 0.0,
+        "scdm_sigma" => 2.0,
+        "num_wann" => 4,
+        "scdm_frozen" => true,
+        "scdm_frozen_policy" => "global_band_indices",
+        "target_local_ids" => [[3, 4], [3, 4]],
+        "scdm_frozen_bounds" => [-2.0, 2.0],
+        "scdm_basis" => "pao",
+    )
+    U_g, aud_g = scdm_entanglement.construct(E_g, C_g, cfg_g; overlaps=S_g, spinful=true, site_norbits=[8])
+    @test length(U_g) == 2 && size(U_g[1]) == (6, 4)
+    @test aud_g["frozen_counts_all_even"] == true
+    @test aud_g["frozen"][1]["frozen_count"] == 2 && aud_g["frozen"][2]["frozen_count"] == 2
+
     # 3. Multi-atom heterogeneous site_norbits [8, 12] -> per-atom [up, down] pairing
     pool = collect(1:20)
     pairs = scdm_entanglement.paired_column_indices(pool, [8, 12])

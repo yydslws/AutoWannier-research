@@ -15,7 +15,7 @@ Tasks 100 & 106 companion bridge for `workflow/fewband.jl`:
 """
 module AdaptiveLoopBridge
 
-export build_loop_proposals_and_decide, estimate_real_loop_timings, exact_shifted_rep_count, proposal_trial_signature,
+export build_loop_proposals_and_decide, estimate_real_loop_timings, proposal_trial_signature,
        canonical_ref_sig, build_candidate_cfg, select_cluster_shift_bound, trial_params_tag, record_best_trial!
 
 
@@ -135,24 +135,6 @@ function estimate_real_loop_timings(;
     return (; t_ao, t_opt, t_ov)
 end
 
-"""Task 117.1: Exact shifted half-grid independent representative count for 3 axes (e.g. 5^3 -> 189 under TRS, NOT div(375,2)=187)."""
-function exact_shifted_rep_count(mesh_L::AbstractVector{<:Integer}; trs_half::Bool=true)
-    L1, L2, L3 = Int(mesh_L[1]), Int(mesh_L[2]), Int(mesh_L[3])
-    nk = L1 * L2 * L3
-    !trs_half && return 3 * nk
-    tot = 0
-    for ax in 1:3
-        # Shifted half-grid TRS self-paired count along axis ax
-        n_self = 1
-        for b in 1:3
-            Lb = (L1, L2, L3)[b]
-            n_self *= (b == ax ? (isodd(Lb) ? 1 : 0) : (isodd(Lb) ? 1 : 2))
-        end
-        tot += n_self + div(nk - n_self, 2)
-    end
-    return tot
-end
-
 function proposal_trial_signature(base_id::AbstractString, action::AbstractString, param_tag::AbstractString,
                                   purpose::AbstractString, ref_sig::AbstractString="default")
     return "$(base_id)::$(action)::$(param_tag)::$(lowercase(String(purpose)))::$(ref_sig)"
@@ -197,31 +179,11 @@ function build_loop_proposals_and_decide(
         tv = mt isa Tuple ? mt : (mt isa AbstractDict ? AS.defect_vector(mt; tol_meV=tol_meV, purpose=purpose).v : nothing)
         return (tv, !isnothing(tv))
     end
-    # Diagnostic priority: if P is known dirty -> subspace/NB first (0) before D/mesh (1);
-    # if P is known clean -> D/mesh first (0) before subspace/NB (1); if unknown -> equal (1).
-    _sh_done = ("$(bid)::shifted_correction" in exhausted_keys)
+    # Diagnostic priority: if P is known dirty -> subspace/NB first (0) before mesh (1);
+    # if P is known clean -> mesh first (0) before subspace/NB (1); if unknown -> equal (1).
     prio_sub = (p_dirty === true) ? 0 : 1
-    prio_st = _sh_done ? 0 : prio_sub; prio_tw = _sh_done ? 2 : prio_sub
+    prio_st = prio_sub; prio_tw = prio_sub
     prio_int = (p_dirty === false) ? 0 : 1
-
-    # Shifted +D correction stripped in slim-core: all models emit pure orthogonal Wannier HR.
-    can_shifted = false
-    sh_key = "$(bid)::shifted_correction"
-    if can_shifted && !("shifted_correction" in exhausted_actions) && !(sh_key in exhausted_keys)
-        use_half = (trs_verified === true) || (isnothing(trs_verified) && nw_trs)
-        n_tot_d = length(diag_mesh) == 3 ? exact_shifted_rep_count(diag_mesh; trs_half=use_half) : (use_half ? cld(3 * nk_cur, 2) : 3 * nk_cur)
-        n_miss_d = max(0, n_tot_d - max(0, n_reusable_d_reps))
-        c_sh = AS.estimate_shifted_correction_cost_s(;
-            d_cached=d_cached, n_missing_d_pts=n_miss_d,
-            t_batch_wall_s=d_batch_wall_s, n_batch_pts=d_batch_pts,
-            t_ao_per_k_s=t_ao, d_concurrency=d_concurrency, n_probe_pts=(isnothing(p_dirty) ? 3 : 0))
-        tv, is_f = _trial_of("shifted_correction", "mesh$(join(diag_mesh,"x"))_nw$(cur_nw)")
-        push!(props, (; action="shifted_correction", family="shifted_correction",
-            trial_v=tv, is_full_model_trial=is_f, est_cost_s=c_sh, diag_priority=prio_int,
-            params=Dict{String,Any}("base_idx"=>diag_idx, "base_id"=>bid, "spec_nb"=>spec_nb,
-                "mesh"=>copy(diag_mesh), "mode"=>String(cur_mode), "nw"=>cur_nw, "bmin"=>cur_bmin,
-                "d_cached"=>d_cached, "missing_compute"=>n_miss_d, "exhaust_key"=>sh_key)))
-    end
 
         if !isnothing(nm_cur) && !("refine_kmesh" in exhausted_actions)
         rf_key = "mesh_$(join(nm_cur, "x"))::refine_anisotropic_kmesh"

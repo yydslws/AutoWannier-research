@@ -1168,7 +1168,7 @@ end
 function _resolve_solver_precision(cli, opts::AbstractDict, backend::AbstractString,
                                    lu_mem_gb::Float64, ram_budget_gb::Float64;
                                    quota_source::AbstractString="opts_or_job_quota",
-                                   n_ao::Int=0, nb::Int=0,
+                                   n_ao::Int=0, nb::Int=0, nnz_H::Int=0,
                                    decision_cache::Union{Nothing,Base.RefValue{Any}}=nothing)
     if !isnothing(decision_cache) && !isnothing(decision_cache[])
         eff_c, info_c = decision_cache[]
@@ -1182,7 +1182,7 @@ function _resolve_solver_precision(cli, opts::AbstractDict, backend::AbstractStr
     override_thr = !isempty(thr_env) ? tryparse(Float64, thr_env) : nothing
     eff, info = decide_solver_precision(
         req, backend, lu_mem_gb, ram_budget_gb;
-        quota_source=quota_source, n_ao=n_ao, nb=nb, nthreads=Threads.nthreads(),
+        quota_source=quota_source, n_ao=n_ao, nb=nb, nnz_H=nnz_H, nthreads=Threads.nthreads(),
         override_thr_gb=override_thr,
     )
     info["avail_ram_gb"] = round(max(1.0, Float64(Sys.free_memory()) / (1024.0^3)); digits=2)
@@ -1521,13 +1521,14 @@ function build(pre_in, out, cli, report, state)
 
         lat_pre = Matrix{Float64}(2π * inv(d.B)')
         nnz_H_pre = PhysicalPredicates.bloch_union_nnz(d.H, d.n)
+        nnz_H_res_pre = max(nnz_H_pre, sum(nnz, values(d.H); init=0))
         p_axes_pre = PhysicalPredicates.detect_periodic_axes(lat_pre, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
         lu_mem_pre = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_pre; is_real=false, dim=count(p_axes_pre))
         ram_budget_pre, ram_qsrc_pre = detect_ram_quota_gb(opts)
         sp_decision_ref = Ref{Any}(nothing)
         eff_prec_pre, _ = _resolve_solver_precision(cli, opts, resolve_eigensolver_backend(opts, d.n; H_R=d.H), lu_mem_pre, ram_budget_pre;
                                                     quota_source=ram_qsrc_pre, n_ao=d.n, nb=Int(get(opts, "num_band", 0)),
-                                                    decision_cache=sp_decision_ref)
+                                                    nnz_H=nnz_H_res_pre, decision_cache=sp_decision_ref)
         use_fp32_pre = (eff_prec_pre in (:fp32_ir, :fp32_ir_gmres))
 
         if spin != "collinear" && AtomicValence.should_verify_placeholder_ef(pre, d.fermi_energy_eV, opts)
@@ -1662,10 +1663,11 @@ function build(pre_in, out, cli, report, state)
         end
         is_dense_cell = PhysicalPredicates.use_dense_eigensolver(d.n, nnz_H_bloch; min_dense_n=512, max_dense_n=DEFAULT_MAX_DENSE_N, density_threshold=DEFAULT_DENSE_DENSITY_THRESHOLD)
         lu_mem_gb = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H_bloch; is_real=false, dim=count(p_axes_phys))
+        nnz_H_res = max(nnz_H_bloch, sum(nnz, values(d.H); init=0))
         ram_budget_gb, ram_qsrc_g = detect_ram_quota_gb(opts)
         eff_prec_g, sp_info_g = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb;
                                                           quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)),
-                                                          decision_cache=sp_decision_ref)
+                                                          nnz_H=nnz_H_res, decision_cache=sp_decision_ref)
         k_worker_cap = max(1, Int(get(sp_info_g, "recommended_k_workers",
                                       PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads()))))
         pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
@@ -1986,11 +1988,11 @@ function build(pre_in, out, cli, report, state)
         # Rank 8 Mixed-Precision Sparse Solver (--solver-precision fp64|fp32-ir|fp32-ir-gmres|auto-ram-relief)
         eff_prec, sp_info = _resolve_solver_precision(cli, opts, backend, lu_mem_gb, ram_budget_gb;
                                                       quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)),
-                                                      decision_cache=sp_decision_ref)
+                                                      nnz_H=nnz_H_res, decision_cache=sp_decision_ref)
         # Task 58: recompute allowed k-point concurrency once actual NB is known and pass into solver cfg
         _, sp_nb_check = decide_solver_precision(
             String(get(sp_info, "requested", DEFAULT_SOLVER_PRECISION)), backend, lu_mem_gb, ram_budget_gb;
-            quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)), nthreads=Threads.nthreads(),
+            quota_source=ram_qsrc_g, n_ao=d.n, nb=Int(get(params, "num_band", 0)), nnz_H=nnz_H_res, nthreads=Threads.nthreads(),
         )
         k_worker_cap = max(1, Int(get(sp_nb_check, "recommended_k_workers", k_worker_cap)))
         sp_info["nb_for_concurrency"] = Int(get(params, "num_band", 0))
@@ -3397,7 +3399,7 @@ function build(pre_in, out, cli, report, state)
             _ov_prev_s = (!isnothing(cur_data) && hasproperty(cur_data, :overlap_seconds)) ? Float64(cur_data.overlap_seconds) : 60.0
             inc_exp = IncrementalNBExpand.expand_spectrum_incremental!(
                 cur_data, cur_cfg, d, pre, nb_new, mesh_exp;
-                job_mod=job, kmesh_mod=kmesh, inc_ov_mod=nothing, nw_feas_mod=NWFeasible,
+                job_mod=job, kmesh_mod=kmesh, nw_feas_mod=NWFeasible,
                 eff_ef=eff_ef, trs=trs, directory=directory, win=win, req_lo=req_lo, req_hi=req_hi,
                 t_full_ov_s=_ov_prev_s,
             )
@@ -4206,10 +4208,7 @@ function build(pre_in, out, cli, report, state)
                 _tm_l = AdaptiveLoopBridge.estimate_real_loop_timings(; diag_res=diag_res,
                     cand_data=(isnothing(diag_res) ? nothing : cand_datas[diag_idx]),
                     n_ref_pts=length(vec(points)), reference_seconds=(@isdefined(reference_seconds) ? reference_seconds : 0.0))
-                _sh_dir_l = get(opts, "shifted_d_dir", nothing)
-                _d_cached_l = !isnothing(_sh_dir_l) && all(ax -> isfile(joinpath(String(_sh_dir_l), "D_axis$(ax).h5")), 1:3)
                 _bid_l = isnothing(diag_res) ? "idx_$(diag_idx)" : String(get(diag_res, "candidate_id", "idx_$(diag_idx)"))
-                _can_sh_l = false
                 # Task 106.2: Compute TRUE uncached irreducible k-point gap BEFORE comparing actions!
                 _n_unc_l = if !isnothing(nm_cur) && nm_cur != diag_mesh && !isnothing(diag_res)
                     try
@@ -4321,8 +4320,8 @@ function build(pre_in, out, cli, report, state)
                     require_risk_probe=_req_risk_probe,
                     diag_idx=diag_idx, diag_mesh=diag_mesh, spec_nb=nb_cur_loop,
                     cur_nw=_cur_nw_l, cur_mode=_cur_mode_l, cur_bmin=_cur_bmin_l, base_id=_bid_l,
-                    can_shifted=_can_sh_l, d_cached=_d_cached_l, nk_cur=(isnothing(diag_res) ? 64 : length(cand_datas[diag_idx].E)),
-                    nw_trs=nw_trs, d_concurrency=min(12, max(1, Threads.nthreads())), nm_cur=nm_cur, n_unc_ref=_n_unc_l,
+                    nk_cur=(isnothing(diag_res) ? 64 : length(cand_datas[diag_idx].E)),
+                    nm_cur=nm_cur, n_unc_ref=_n_unc_l,
                     can_expand_nb=can_exp_nb_cur, nb_next=_nb_next_l,
                     n_unc_nb=_n_unc_nb_l, t_ov_nb=_t_ov_nb_l, req_lo_nb=_req_lo_nb, req_hi_nb=_req_hi_nb,
                     can_switch_mode=(!isnothing(diag_res) && !haskey(opts, "subspace_opt_mode")),

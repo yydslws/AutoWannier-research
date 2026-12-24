@@ -49,8 +49,8 @@ function detect_ram_quota_gb(opts::AbstractDict=Dict{String,Any}(); env::Abstrac
             return max(1.0, Float64(b) / (1024.0^3)), "cgroup"
         end
     end
-    # 4. Fallback: host total memory
-    return max(8.0, Float64(Sys.total_memory()) / (1024.0^3)), "host.total_memory"
+    # 4. Fallback: host total memory with 0.90 safety factor for OS/PBS headroom
+    return max(8.0, 0.90 * Float64(Sys.total_memory()) / (1024.0^3)), "host.total_memory_90pct"
 end
 
 """Split available RAM quota into resident data, per-concurrent-k LU+workspace, and headroom."""
@@ -62,13 +62,16 @@ function memory_breakdown(
     headroom_min_gb::Float64=4.0,
     n_ao::Int=0,
     nb::Int=0,
+    nnz_H::Int=0,
 )
-    # Resident data estimate: runtime + sparse H/S + eigenvectors/basis buffers
+    # Resident data estimate: runtime + sparse d.H/d.S CSC storage + eigenvectors/basis buffers
     res = if isfinite(resident_gb) && resident_gb >= 0.0
         resident_gb
     else
+        # Sparse H(R) + S(R) CSC storage (values + rowval + assembly buffers ~48 B/nnz) + colptr
+        sparse_hs_gb = nnz_H > 0 ? ((48.0 * Float64(nnz_H) + 16.0 * Float64(max(0, n_ao))) / (1024.0^3)) : 0.0
         vec_gb = (n_ao > 0 && nb > 0) ? (Float64(n_ao) * Float64(nb) * 16.0 * 4.0 / (1024.0^3)) : 0.0
-        max(2.0, 2.0 + vec_gb)
+        max(2.0, 2.0 + sparse_hs_gb + vec_gb)
     end
     headroom = max(headroom_min_gb, headroom_frac * ram_quota_gb)
     per_k = max(0.0, lu_mem_gb)
@@ -116,18 +119,20 @@ function decide_solver_precision(
     resident_gb::Float64=NaN,
     n_ao::Int=0,
     nb::Int=0,
+    nnz_H::Int=0,
     nthreads::Int=1,
     headroom_frac::Float64=0.12,
     headroom_min_gb::Float64=4.0,
     critical_frac::Float64=0.70,
-    ram_relief_frac::Float64=0.70,
+    ram_relief_frac::Float64=0.75,
+    lu_only_frac::Float64=0.50,
     probe_fp64_s::Float64=NaN,
     probe_fp32_s::Float64=NaN,
     probe_fp64_fits::Union{Nothing,Bool}=nothing,
     n_k_unique::Int=36,
     override_thr_gb::Union{Nothing,Float64}=nothing,
 )
-    mb = memory_breakdown(lu_mem_gb, ram_quota_gb; resident_gb, headroom_frac, headroom_min_gb, n_ao, nb)
+    mb = memory_breakdown(lu_mem_gb, ram_quota_gb; resident_gb, headroom_frac, headroom_min_gb, n_ao, nb, nnz_H)
     fp64_conc = mb.fp64_workers == typemax(Int) ? max(1, nthreads) : clamp(mb.fp64_workers, 0, max(1, nthreads))
     # Estimate FP32 LU footprint ~0.55x of FP64 LU
     fp32_per_k = 0.55 * mb.per_k_lu_gb
@@ -160,11 +165,13 @@ function decide_solver_precision(
             eta_info = compare_precision_eta(n_k_unique, probe_fp64_s, probe_fp32_s, max(1, fp64_conc), fp32_conc)
             reason = "probe_eta_comparison"
             eta_info.pick
-        elseif mb.single_fits && mb.per_k_lu_gb <= ram_relief_frac * max(1.0, mb.ram_quota_gb)
+        elseif mb.single_fits &&
+               (mb.per_k_lu_gb + mb.resident_gb + mb.headroom_gb) <= ram_relief_frac * max(1.0, mb.ram_quota_gb) &&
+               mb.per_k_lu_gb <= lu_only_frac * max(1.0, mb.ram_quota_gb)
             reason = critical ? "fp64_fits_critical_lowered_concurrency" : "fp64_fits_comfortably"
             :fp64
         else
-            reason = "fp64_exceeds_70pct_ram_quota"
+            reason = "fp64_exceeds_safe_ram_quota"
             :fp32_ir_gmres
         end
     else

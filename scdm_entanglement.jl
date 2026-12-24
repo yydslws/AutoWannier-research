@@ -1132,11 +1132,11 @@ function construct(E,C,config;overlaps=nothing,spinful::Bool=false,site_norbits=
   protected_total = 0
   for k in eachindex(E)
    if kramers_trs
-    ids_k, prot_k = frozen_indices_soc(E[k], config)
+    ids_k, prot_k = frozen_indices_soc(E[k], config; k=k)
     protected_total += prot_k
     frz_per_k[k] = ids_k
    else
-    frz_per_k[k] = frozen_indices(E[k], config;k=k)
+    frz_per_k[k] = frozen_indices(E[k], config; k=k)
    end
   end
   counts=[length(union(collect(1:prefix),frz_per_k[k])) for k in eachindex(E)]

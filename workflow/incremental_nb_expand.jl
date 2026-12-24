@@ -1,8 +1,8 @@
 """
     IncrementalNBExpand
 
-Task 109 companion module wiring per-k local NB coverage and incremental midpoint overlap updates
-(`IncrementalOverlap`) directly into `workflow/fewband.jl`.
+Task 109 companion module wiring per-k local NB coverage and demand-driven NB expansion
+directly into `workflow/fewband.jl`.
 """
 module IncrementalNBExpand
 
@@ -41,7 +41,7 @@ end
 
 function expand_spectrum_incremental!(
     cur_data, cfg::AbstractDict, d, pre, nb_new::Int, mesh_exp::Vector{Int};
-    job_mod, kmesh_mod, nw_feas_mod, inc_ov_mod=nothing,
+    job_mod, kmesh_mod, nw_feas_mod,
     eff_ef::Float64, trs::Bool=true, directory=nothing,
     win=nothing, deg_tol_eV::Float64=1e-4,
     req_lo::Union{Nothing,Int}=nothing, req_hi::Union{Nothing,Int}=nothing,
@@ -139,40 +139,14 @@ function expand_spectrum_incremental!(
             end
         end
     end
-    n_unch_k = count(unchanged_mask)
     cov_req = (isnothing(req_lo) || lo_g <= Int(req_lo)) && (isnothing(req_hi) || hi_g >= Int(req_hi))
-    # Task 121.4: Unify execution backend selection with choose_overlap_backend using actual changed-edge fraction
-    n_chg_k = nk - n_unch_k
-    n_tot_e_est = max(1, nk * 6)
-    frac_k_act = nk > 0 ? Float64(n_chg_k) / Float64(nk) : 1.0
-    n_chg_e_est = n_chg_k == 0 ? 0 : min(n_tot_e_est, round(Int, n_tot_e_est * min(1.0, 2.0 * frac_k_act - frac_k_act^2)))
-    be_choice = choose_overlap_backend(n_chg_e_est, n_tot_e_est, t_full_ov_s; t_inc_edge_s=t_inc_edge_s)
-    use_full_vec = isnothing(inc_ov_mod) || (overlap_backend == :full_vectorized) || (overlap_backend == :auto && be_choice.backend == :full_vectorized)
-    if use_full_vec
-        t_ov = @elapsed K_full = kmesh_mod.get_kpoints(Int64.(mesh_exp), d.B, C_sl, d.S, d.pos; config=cfg, deeph_dir=pre)
-        data_out = merge(data_raw, (; E=E_sl, C=C_sl, K=K_full, overlap_seconds=t_ov))
-        return (; data=data_out, incremental_used=false, overlap_backend_used=:full_vectorized,
-                  covered_requested=cov_req, reason="all_k_changed_vectorized_full_faster",
-                  lo_g, hi_g, width=W_common, solve_s=t_sol, overlap_s=t_ov, total_s=time() - t0,
-                  n_unchanged=0, n_rotated=0, n_recomputed=nk,
-                  n_edges_direct=0, n_edges_rot=0, n_edges_trs=0, rot_s=0.0, edge_s=t_ov)
-    end
-    partners = trs ? _trs_partner_map(data_raw.ks, mesh_exp) : Dict{Int,Int}()
-    t_ov = @elapsed inc_res = inc_ov_mod.update_midpoint_overlaps_incremental(
-        kmesh_mod, job_mod.bloch_sparse, mesh_exp, Matrix{Float64}(d.B), d.S, d.pos,
-        cur_data.E, cur_data.C, offs_old, cur_data.K,
-        C_sl, lo_g, hi_g, unchanged_mask;
-        trs_partner_of=partners, deg_tol_eV=deg_tol_eV, use_trs_edges=trs,
-    )
-    data_out = merge(data_raw, (; E=E_sl, C=C_sl, K=inc_res.K, overlap_seconds=t_ov))
-    st = inc_res.stats
-    return (; data=data_out, incremental_used=true, overlap_backend_used=:incremental,
-              covered_requested=cov_req, reason="incremental_overlap_updated",
+    t_ov = @elapsed K_full = kmesh_mod.get_kpoints(Int64.(mesh_exp), d.B, C_sl, d.S, d.pos; config=cfg, deeph_dir=pre)
+    data_out = merge(data_raw, (; E=E_sl, C=C_sl, K=K_full, overlap_seconds=t_ov))
+    return (; data=data_out, incremental_used=false, overlap_backend_used=:full_vectorized,
+              covered_requested=cov_req, reason="vectorized_full_overlap",
               lo_g, hi_g, width=W_common, solve_s=t_sol, overlap_s=t_ov, total_s=time() - t0,
-              n_unchanged=st.n_k_unchanged, n_rotated=st.n_k_rotated, n_recomputed=st.n_k_recompute,
-              n_edges_direct=st.n_direct_slice, n_edges_rot=st.n_rotated_block,
-              n_edges_trs=st.n_edges_trs_folded, rot_s=st.rot_s, edge_s=st.edge_s,
-              measured_t_inc_edge_s=(st.n_rotated_block + st.n_direct_slice > 0 ? st.edge_s / Float64(max(1, st.n_rotated_block)) : nothing))
+              n_unchanged=0, n_rotated=0, n_recomputed=nk,
+              n_edges_direct=0, n_edges_rot=0, n_edges_trs=0, rot_s=0.0, edge_s=t_ov)
 end
 
 function adaptive_initial_nb_from_probe(

@@ -58,6 +58,19 @@ from offgrid_metrics import (
     score_offgrid_spectra,
 )
 
+def normalize_spin_channel(spin_channel: Optional[str]) -> Optional[str]:
+    if spin_channel is None:
+        return None
+    s = str(spin_channel).strip().lower()
+    if not s:
+        return None
+    if s == "down":
+        return "dn"
+    if s in ("up", "dn"):
+        return s
+    raise ValueError(f"Unsupported spin_channel={spin_channel!r}; expected 'up', 'dn', or 'down'")
+
+
 def invoke_julia_ao_solver(
     ao_dir: Path,
     kpts: np.ndarray,
@@ -88,7 +101,7 @@ def invoke_julia_ao_solver(
         "target_bands": [int(b) for b in target_bands] if target_bands is not None else None,
         "num_band": int(num_band),
         "max_num_band": int(max_num_band),
-        "spin_channel": spin_channel,
+        "spin_channel": normalize_spin_channel(spin_channel),
         "cache_dir": str(cache_dir) if cache_dir is not None else None,
         "verify_residuals": True,
         "solver_precision": "auto-ram-relief",
@@ -269,6 +282,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
                 mid = 0.5 * (min(flat_ref) + max(flat_ref))
                 if abs(mid - ef_eV) > 0.1:
                     solve_ef_eV = mid
+        eff_spin_channel = normalize_spin_channel(args.spin_channel or report.get("spin_channel"))
         ao_meta = invoke_julia_ao_solver(
             ao_dir=ao_dir,
             kpts=kpts,
@@ -278,7 +292,7 @@ def run_evaluation(args: argparse.Namespace) -> Dict[str, Any]:
             target_bands=target_bands,
             num_band=nb_default,
             max_num_band=max(nb_default * 2, 160),
-            spin_channel=args.spin_channel,
+            spin_channel=eff_spin_channel,
             cache_dir=Path(args.cache_dir) if args.cache_dir else None,
             julia_bin=args.julia_bin,
             save_ao_ref=Path(args.save_ao_ref) if args.save_ao_ref else None,

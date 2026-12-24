@@ -48,8 +48,9 @@ lat = Matrix{Float64}(2π * inv(d.B)')
 p_axes = PhysicalPredicates.detect_periodic_axes(lat, collect(keys(d.H)); H_R=d.H, S_R=d.S, n=d.n)
 lu_est = PhysicalPredicates.estimate_lu_memory_gb(d.n, nnz_H; is_real=false, dim=count(p_axes))
 quota, qsrc = detect_ram_quota_gb()
+nnz_H_res = max(nnz_H, sum(nnz, values(d.H); init=0))
 eff_prec, sp_info = decide_solver_precision(req_prec, "sparse_interior", lu_est, quota;
-                                            quota_source=qsrc, n_ao=d.n, nb=nb, nthreads=Threads.nthreads())
+                                            quota_source=qsrc, n_ao=d.n, nb=nb, nnz_H=nnz_H_res, nthreads=Threads.nthreads())
 directory = eigen_cache_directory(root, inp)
 ks = [Float64[i / mesh[1], j / mesh[2], l / mesh[3]] for i in 0:mesh[1]-1 for j in 0:mesh[2]-1 for l in 0:mesh[3]-1]
 key(k) = ntuple(a -> mod(round(Int, k[a] * mesh[a]), mesh[a]), 3)

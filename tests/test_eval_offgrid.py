@@ -407,6 +407,43 @@ class TestEndToEndAndCSV(unittest.TestCase):
             self.assertEqual((res["metrics"]["missing_bands"], res["metrics"]["spurious_bands"]), (0, 0))
             self.assertTrue(res["ao_reference"]["defect_subspace_continuity"]["isolated"])
 
+    def test_spin_channel_normalization_and_report_autodetect(self):
+        from unittest import mock
+        self.assertEqual(eo.normalize_spin_channel("up"), "up")
+        self.assertEqual(eo.normalize_spin_channel("dn"), "dn")
+        self.assertEqual(eo.normalize_spin_channel("down"), "dn")
+        self.assertEqual(eo.normalize_spin_channel("DOWN"), "dn")
+        self.assertIsNone(eo.normalize_spin_channel(None))
+
+        p = eo.build_arg_parser()
+        self.assertEqual(p.parse_args(["--spin-channel", "dn"]).spin_channel, "dn")
+        self.assertEqual(p.parse_args(["--spin-channel", "down"]).spin_channel, "down")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ao_dir, mdir = root / "ao", root / "m"
+            ao_dir.mkdir(); mdir.mkdir()
+            _write_synthetic_2band_hr(mdir / "wannier90_hr.dat", eps=(-0.5, 0.5), t=0.0)
+            (mdir / "report.json").write_text(json.dumps({
+                "fermi_energy_eV": 0.0,
+                "kmesh": [2, 2, 2],
+                "target_window_eV": [-1.0, 1.0],
+                "spin_channel": "dn",
+            }))
+            cap = {}
+            def _fake(**kw):
+                cap.update(kw); nk = len(kw["kpts"])
+                return {"n_ao": 36, "ao_target_eV": [[-0.5, 0.5]] * nk, "ao_full_eV": [[-0.5, 0.5]] * nk, "ao_time_per_k_s": 0.01}
+            out_json = root / "eval.json"
+            with mock.patch.object(eo, "invoke_julia_ao_solver", side_effect=_fake):
+                rc = eo.main(["--model-dir", str(mdir), "--ao-dir", str(ao_dir), "--n-k", "3", "--no-trs-exclude", "--out-json", str(out_json)])
+            self.assertEqual(rc, 0)
+            self.assertEqual(cap["spin_channel"], "dn")
+            with mock.patch.object(eo, "invoke_julia_ao_solver", side_effect=_fake):
+                rc2 = eo.main(["--model-dir", str(mdir), "--ao-dir", str(ao_dir), "--spin-channel", "down", "--n-k", "3", "--no-trs-exclude", "--out-json", str(out_json)])
+            self.assertEqual(rc2, 0)
+            self.assertEqual(cap["spin_channel"], "dn")
+
 
 if __name__ == "__main__":
     unittest.main()

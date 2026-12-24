@@ -91,7 +91,9 @@ function main()
     t_load = @elapsed d = solver_inputs(ao_dir)
     spin_mode, _ = detect_spin_mode(d)
     if spin_mode == "collinear" && !isnothing(spin_ch) && !isempty(String(spin_ch))
-        d = channel_inputs(d, String(spin_ch))
+        ch_norm = lowercase(strip(String(spin_ch)))
+        ch_norm = (ch_norm == "down") ? "dn" : ch_norm
+        d = channel_inputs(d, ch_norm)
     end
 
     n_ao = Int(d.n)
@@ -180,7 +182,7 @@ function main()
                 if use_fp32 && !use_d && nb <= n_ao - 2
                     e_mp, c_mp, mp_info = job.near_fermi_mixed_precision(
                         H_use, S_use, solve_ef, nb;
-                        mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=true,
+                        mode=:fp32_ir_gmres, eig_tol=1e-8, allow_fallback=(lu_mem_gb <= 0.50 * ram_budget_gb),
                     )
                     if haskey(mp_info, "inertia") && !isnothing(mp_info["inertia"])
                         inertia_ref[] = Int(mp_info["inertia"])
