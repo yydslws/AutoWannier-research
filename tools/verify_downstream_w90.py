@@ -195,8 +195,9 @@ def run_postw90_verification(
     chk, eig, win = wd / "aw.chk", wd / "aw.eig", wd / "aw.win"
     if not (chk.is_file() and eig.is_file() and win.is_file()):
         return {"status": "skipped", "reason": "missing native wannier90/aw.{chk,eig,win}"}
-    for f in (chk, eig):
-        shutil.copy2(f, wdir / f.name)
+    for f in (chk, eig, wd / "aw.mmn", wd / "aw.amn"):
+        if f.is_file():
+            shutil.copy2(f, wdir / f.name)
     spn_src = (wd / "aw.spn") if (wd / "aw.spn").is_file() else (mdir / "wannier90.spn")
     has_spn = spn_src.is_file()
     if has_spn:
