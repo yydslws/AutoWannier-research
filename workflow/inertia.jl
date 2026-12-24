@@ -408,14 +408,14 @@ function occupied_below_all(
     sym_complex = InertiaSymbolicHandle(; fp32=fp32)
 
     computed_count = Ref(0)
-    function _exact_below_point(k_vec, S_override=nothing)
+    function _exact_below_point(k_vec, S_override=nothing; shift_val::Float64=ef_f)
         solve_k = () -> begin
             computed_count[] += 1
             Hk = _bloch(H_R, k_vec)
             Sk = isnothing(S_override) ? _bloch(S_R, k_vec) : S_override
-            occupied_below(Hk, Sk, ef_f; sym_real=sym_real, sym_complex=sym_complex, fp32=fp32)
+            occupied_below(Hk, Sk, shift_val; sym_real=sym_real, sym_complex=sym_complex, fp32=fp32)
         end
-        return isnothing(cached_inertia_fn) ? solve_k() : Int(cached_inertia_fn(solve_k, k_vec, ef_f))
+        return isnothing(cached_inertia_fn) ? solve_k() : Int(cached_inertia_fn(solve_k, k_vec, shift_val))
     end
     _exact_below_k(ik::Int) = _exact_below_point(ks[:, ik], isnothing(S_list) ? nothing : S_list[ik])
 
@@ -423,6 +423,10 @@ function occupied_below_all(
     try
         if !force_per_k && !env_disable && nk >= 1
             chk = check_global_gap_inertia_reusable(E, ks, ef_f; gap_margin=gap_margin, edge_margin=edge_margin)
+            if !chk.reusable && gap_margin > 0.015
+                chk_tight = check_global_gap_inertia_reusable(E, ks, ef_f; gap_margin=0.015, edge_margin=edge_margin)
+                chk_tight.reusable && (chk = chk_tight)
+            end
             if chk.reusable
                 trim_ids = [ik for ik in 1:nk if _is_trim_kpoint(@view ks[:, ik])]
                 gamma_id = findfirst(ik -> all(x -> abs(mod(Float64(x), 1.0)) <= 1e-9 || abs(mod(Float64(x), 1.0) - 1.0) <= 1e-9, @view ks[:, ik]), 1:nk)
@@ -441,8 +445,9 @@ function occupied_below_all(
                         verify_label = "mesh_trim_k#$verify_id"
                         below_verify = _exact_below_k(verify_id)
                         n_gap_verify = below_verify + (chk.m_below_gap[verify_id] - count(<(ef_f), E[verify_id]))
-                    elseif chk.contains_ef
+                    else
                         # Construct an off-mesh real TRIM point along the first active k-axis (e.g. M=[0.5,0,0])
+                        # and cross-check directly at chk.e_gap via fast real N×N REAL_SYM_INDEF (avoids 2N×2N OOM on 10k-atom moire cells).
                         k_dim = size(ks, 1)
                         k_probe = zeros(Float64, k_dim)
                         active_axis = findfirst(d -> maximum(abs, @view ks[d, :]) > 1e-9, 1:k_dim)
@@ -450,15 +455,9 @@ function occupied_below_all(
                         if _periodic_k_dist(k_probe, @view ks[:, anchor]) <= 1e-6 && k_dim >= 2
                             k_probe[min(2, k_dim)] = 0.5
                         end
+                        probe_shift = chk.contains_ef ? ef_f : Float64(chk.e_gap)
                         verify_label = "offmesh_trim_$(round.(k_probe; digits=3))"
-                        below_verify = _exact_below_point(k_probe)
-                        n_gap_verify = below_verify
-                    else
-                        _, idx_far = findmax([_periodic_k_dist(@view(ks[:, ik]), @view(ks[:, anchor])) for ik in 1:nk])
-                        verify_id = idx_far == anchor ? (anchor == 1 ? 2 : 1) : idx_far
-                        verify_label = "mesh_far_k#$verify_id"
-                        below_verify = _exact_below_k(verify_id)
-                        n_gap_verify = below_verify + (chk.m_below_gap[verify_id] - count(<(ef_f), E[verify_id]))
+                        n_gap_verify = _exact_below_point(k_probe; shift_val=probe_shift)
                     end
                     if n_gap_verify != n_gap_anchor
                         @warn "Global-gap inertia cross-check disagreed (anchor k#$anchor -> $n_gap_anchor vs $verify_label -> $n_gap_verify); falling back to exact per-k inertia"
