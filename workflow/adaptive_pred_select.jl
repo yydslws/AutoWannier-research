@@ -236,7 +236,7 @@ function select_base_before_d!(;
     trs_by_idx[idx] = trs_res
     n_pts_chk = max(1, Int(get(trs_res, :n_trs_pts, 6)))
     t_chk_only = Float64(get(trs_res, :trs_check_s, 0.0))
-    # Task 111.3: Deduct exact independent representative count (3 +-k pairs = 3 reps under TRS, not 6!)
+    # Deduct exact TRS reps
     n_pts_rem = if isdefined(Main, :ShiftedAutoHook) && isdefined(Main.ShiftedAutoHook, :count_remaining_shifted_reps)
       Main.ShiftedAutoHook.count_remaining_shifted_reps(diag_mesh, cand_datas[idx].ks, trs_res.trs_chk.deltas; trs_half=trs_res.compatible).remaining_reps
     else
@@ -247,7 +247,7 @@ function select_base_before_d!(;
     s[:cost_lo_s] = est_d_s; s[:cost_hi_s] = est_d_s; s[:trs_compatible] = trs_res.compatible
     if trs_res.aligned
       Us[idx] = trs_res.U_out; models[idx] = (trs_res.m_out, trs_res.W_out)
-      # Task 105.3: Recompute P & projections in the aligned basis (never mix old P!)
+      # Recompute P in aligned basis
       rp2 = _eval_p_on_cached_probes(SC, DGS, EM, trs_res.m_out, trs_res.W_out, probe_cache, win, ef; wout_thr=wout_thr)
       p_mats_by_idx[idx] = rp2.P_mats; p_clean_by_idx[idx] = collect(Bool, rp2.clean_flags)
       s[:proj_em] = EM.score_reference(ref_probe, rp2.eps)
@@ -280,6 +280,26 @@ function select_base_before_d!(;
     (k_i <= 2 || (ord_s[k_i] in rk_mid.pending_can_flip)) && _probe_trs!(s)
   end
 
+  # Task 143: Normalize same-nw TRS per-pt timing against CPU jitter
+  let _spk_by_nw = Dict{Int,Vector{Float64}}()
+    for s in summaries
+      if s[:cost_status] == :measured && !isnothing(s[:est_d_cost_s]) && haskey(trs_by_idx, s[:idx])
+        tr = trs_by_idx[s[:idx]]
+        t_c = Float64(get(tr, :trs_check_s, 0.0)); n_c = max(1, Int(get(tr, :n_trs_pts, 6)))
+        push!(get!(_spk_by_nw, Int(s[:nw]), Float64[]), t_c / n_c)
+      end
+    end
+    for s in summaries
+      if s[:cost_status] == :measured && haskey(trs_by_idx, s[:idx]) && length(get(_spk_by_nw, Int(s[:nw]), Float64[])) >= 2
+        tr = trs_by_idx[s[:idx]]
+        n_rem = isdefined(Main, :ShiftedAutoHook) && isdefined(Main.ShiftedAutoHook, :count_remaining_shifted_reps) ?
+          Main.ShiftedAutoHook.count_remaining_shifted_reps(diag_mesh, cand_datas[s[:idx]].ks, tr.trs_chk.deltas; trs_half=tr.compatible).remaining_reps :
+          (tr.compatible ? (3 * div(length(cand_datas[s[:idx]].E), 2) - 3) : (3 * length(cand_datas[s[:idx]].E) - 6))
+        est_norm = minimum(_spk_by_nw[Int(s[:nw])]) * Float64(max(0, n_rem))
+        s[:est_d_cost_s] = est_norm; s[:cost_lo_s] = est_norm; s[:cost_hi_s] = est_norm
+      end
+    end
+  end
   rk_fin = DGS.select_best_base_for_d([_nt(s) for s in summaries]; tol_meV=tol_meV, wout_thr=wout_thr, Q=Q_query)
   wf = rk_fin.winner
   switched = (wf.idx != diag_idx)

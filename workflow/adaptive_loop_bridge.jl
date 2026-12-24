@@ -11,8 +11,7 @@ Tasks 100 & 106 companion bridge for `workflow/fewband.jl`:
 - Uses real `trial_v` ONLY from actual full-model evaluations on the same internal AO points; uses
   projection/interpolation diagnostics (`p_dirty` vs `p_clean`) to prioritize discriminative
   low-cost trials when gains are unknown.
-- Tracks exhaustion per `(model_id, action)` so one base model's failed D never blocks D on a
-  different base model on the same mesh.
+- Tracks exhaustion per `(model_id, action)`.
 """
 module AdaptiveLoopBridge
 
@@ -35,7 +34,13 @@ function trial_params_tag(action::AbstractString; mesh=nothing, nb::Union{Nothin
     elseif a == "shifted_correction"
         mstr = isnothing(mesh) ? "any" : join(Int.(mesh), "x")
         return "mesh$(mstr)_nw$(something(nw, 0))"
-    elseif a in ("escalate_nw", "descend_nw", "expand_nw_and_outer_nb")
+    elseif a == "expand_nw_and_outer_nb"
+        return "nw$(something(nw, 0))_nb$(something(nb, 0))"
+    elseif a == "dir_expand_nw"
+        return "nw$(something(nw, 0))_dir"
+    elseif a == "neighbor_prune_nw"
+        return "nw$(something(nw, 0))_nprune"
+    elseif a in ("escalate_nw", "descend_nw")
         return isnothing(nw) ? "nw_any" : "nw$(Int(nw))"
     end
     return "default"
@@ -137,9 +142,7 @@ function exact_shifted_rep_count(mesh_L::AbstractVector{<:Integer}; trs_half::Bo
     !trs_half && return 3 * nk
     tot = 0
     for ax in 1:3
-        # Shifted grid along axis `ax` has coordinates (i + 0.5)/L_ax, so k + (-k) = 0 mod 1 holds iff
-        # 2*i + 1 == 0 mod L_ax (possible ONLY when L_ax is odd, giving 1 self-paired coordinate along ax)
-        # and on the other two axes 2*j == 0 mod L_b (1 if odd, 2 if even).
+        # Shifted half-grid TRS self-paired count along axis ax
         n_self = 1
         for b in 1:3
             Lb = (L1, L2, L3)[b]
@@ -172,7 +175,7 @@ function build_loop_proposals_and_decide(
     req_lo_nb::Union{Nothing,Int}=nothing, req_hi_nb::Union{Nothing,Int}=nothing,
     can_switch_mode::Bool=false, alt_mode::AbstractString="joint_manifold",
     alt_bmin::Union{Nothing,Int}=nothing, esc_target_nw::Union{Nothing,Int}=nothing, desc_target_nw::Union{Nothing,Int}=nothing,
-    dir_expand_r::Union{Nothing,Int}=nothing, prune_target_nw::Union{Nothing,Int}=nothing,
+    dir_expand_r::Union{Nothing,Int}=nothing, prune_target_nw::Union{Nothing,Int}=nothing, require_risk_probe::Bool=false,
     p_dirty::Union{Nothing,Bool}=nothing,
     t_ao::Float64=25.0, t_ov::Float64=60.0, t_opt::Float64=180.0,
     exhausted_actions::AbstractSet{String}=Set{String}(),
@@ -318,7 +321,7 @@ function build_loop_proposals_and_decide(
     end
 
     dec = AS.choose_next_loop_action(diag_res["edge_match"], act_router, props;
-                                     tol_meV=tol_meV, fallback_family=fam_router, purpose=purpose)
+                                     tol_meV=tol_meV, fallback_family=fam_router, purpose=purpose, require_risk_probe=require_risk_probe)
     diag_dict = Dict{String,Any}(
         "action" => dec.action, "family" => dec.family, "source" => dec.source,
         "router_action" => String(act_router), "overrode_router" => (dec.action != String(act_router)),

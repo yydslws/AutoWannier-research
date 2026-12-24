@@ -166,16 +166,16 @@ function expand_subspace_uniform_nw(U_list::AbstractVector{<:AbstractMatrix{<:Nu
         U_out[ik] = hcat(Uk, cur_orth)
     end
 
-    # Pass 4: Polar gauge alignment of the added r columns across neighbors (keeps smooth Wannier spread!)
+    # Pass 4: Multi-neighbor polar gauge alignment of added r columns across neighbors
     for ik in 2:nk
-        # Find first neighbor with lower index
+        Aref = zeros(ComplexF64, r, r)
         for (jn, M_kn) in neighbor_edges[ik]
             jn < ik || continue
-            Aref = U_out[ik][:, (nw+1):end]' * (Matrix{ComplexF64}(M_kn) * U_out[jn][:, (nw+1):end])
+            Aref .+= U_out[ik][:, (nw+1):end]' * (Matrix{ComplexF64}(M_kn) * U_out[jn][:, (nw+1):end])
+        end
+        if norm(Aref) > 1e-10
             Fa = svd(Aref)
-            Ral = Fa.U * Fa.Vt
-            U_out[ik][:, (nw+1):end] .= U_out[ik][:, (nw+1):end] * Ral
-            break
+            U_out[ik][:, (nw+1):end] .= U_out[ik][:, (nw+1):end] * (Fa.U * Fa.Vt)
         end
     end
 
@@ -230,10 +230,13 @@ function select_free_directions_by_neighbor(U_k::AbstractMatrix{<:Number},
         F_basis = Uc * Ff.U[:, 1:n_f]
         Z_basis = n_f < nw ? Uc * Ff.U[:, (n_f+1):nw] : zeros(ComplexF64, nb, 0)
     end
+    if n_keep < n_f
+        return (; ok=false, U_new=Matrix{ComplexF64}(undef, nb, 0), B_evals=Float64[], n_frozen=n_f, swapped_guard=false)
+    end
     n_free = size(Z_basis, 2)
     k_free_keep = clamp(n_keep - n_f, 0, n_free)
     if k_free_keep == 0
-        return (; U_new=F_basis[:, 1:min(n_f, n_keep)], B_evals=Float64[], n_frozen=n_f, swapped_guard=false)
+        return (; ok=true, U_new=F_basis, B_evals=Float64[], n_frozen=n_f, swapped_guard=false)
     end
 
     # 2. Form unitary-invariant neighbor/probe operator B_k in Z_basis (normalized per cluster!)
@@ -254,29 +257,39 @@ function select_free_directions_by_neighbor(U_k::AbstractMatrix{<:Number},
     keep_idx = collect(1:k_free_keep)
     swapped_guard = false
     if !isnothing(H_k) && !isnothing(win) && k_free_keep < n_free
-        Hc = Matrix{ComplexF64}(H_k)
-        wlo, whi = Float64(win[1]), Float64(win[2])
+        Hc = Matrix{ComplexF64}(H_k); wlo, whi = Float64(win[1]), Float64(win[2])
         ev_full = Float64.(eigvals(Hermitian(0.5 .* (Uc' * Hc * Uc .+ (Uc' * Hc * Uc)'))))
-        n_in_full = count(x -> wlo <= x <= whi, ev_full)
+        _d11(ev_m) = begin
+            r_in = sort(Float64[x for x in ev_full if wlo <= x <= whi])
+            m_in = sort(Float64[x for x in ev_m if wlo <= x <= whi])
+            u_m = falses(length(ev_m)); ms = 0
+            for er in r_in
+                bj = 0; bd = 0.08
+                for j in eachindex(ev_m); !u_m[j] && abs(ev_m[j] - er) < bd && (bd = abs(ev_m[j] - er); bj = j); end
+                bj > 0 ? (u_m[bj] = true) : (ms += 1)
+            end
+            u_r = falses(length(ev_full)); sp = 0
+            for em in m_in
+                bi = 0; bd = 0.08
+                for i in eachindex(ev_full); !u_r[i] && abs(ev_full[i] - em) < bd && (bd = abs(ev_full[i] - em); bi = i); end
+                bi > 0 ? (u_r[bi] = true) : (sp += 1)
+            end
+            return sp + ms
+        end
         U_try = hcat(F_basis, Z_ranked[:, keep_idx])
-        ev_try = Float64.(eigvals(Hermitian(0.5 .* (U_try' * Hc * U_try .+ (U_try' * Hc * U_try)'))))
-        n_in_try = count(x -> wlo <= x <= whi, ev_try)
-        if abs(n_in_try - n_in_full) > 0 && k_free_keep + block_size <= n_free
-            # Try swapping boundary block [k_free_keep-block_size+1 .. k_free_keep] with next block
-            alt = copy(keep_idx)
-            b = min(block_size, k_free_keep, n_free - k_free_keep)
+        d_try = _d11(Float64.(eigvals(Hermitian(0.5 .* (U_try' * Hc * U_try .+ (U_try' * Hc * U_try)')))))
+        if d_try > 0 && k_free_keep + block_size <= n_free
+            alt = copy(keep_idx); b = min(block_size, k_free_keep, n_free - k_free_keep)
             alt[(k_free_keep - b + 1):k_free_keep] .= (k_free_keep + 1):(k_free_keep + b)
             U_alt = hcat(F_basis, Z_ranked[:, alt])
-            ev_alt = Float64.(eigvals(Hermitian(0.5 .* (U_alt' * Hc * U_alt .+ (U_alt' * Hc * U_alt)'))))
-            if abs(count(x -> wlo <= x <= whi, ev_alt) - n_in_full) < abs(n_in_try - n_in_full)
-                keep_idx = alt
-                swapped_guard = true
+            d_alt = _d11(Float64.(eigvals(Hermitian(0.5 .* (U_alt' * Hc * U_alt .+ (U_alt' * Hc * U_alt)')))))
+            if d_alt < d_try
+                keep_idx = alt; swapped_guard = true
             end
         end
     end
-
     U_new = hcat(F_basis, Z_ranked[:, keep_idx])
-    return (; U_new, B_evals=evals_B, n_frozen=n_f, swapped_guard)
+    return (; ok=true, U_new, B_evals=evals_B, n_frozen=n_f, swapped_guard)
 end
 
 """Task 135 optional conditional bound: along a tracked continuous path where net signed crossings
@@ -317,6 +330,80 @@ function fermi_crossings_1d_tracked(s_coord::AbstractVector{<:Real},
                 sf = Float64(s_coord[i]) + t * ds
                 vel = (e2[b] - e1[a]) / ds
                 push!(crossings, (; seg=i, band_j=a, band_jp1=b, swapped=(a != b), s_fermi=sf, v_eVA=vel, overlap=w))
+            end
+        end
+    end
+    sort!(crossings; by=x -> x.s_fermi)
+    return crossings
+end
+
+"""Task 141: Propose integer expansion ranks in physical energy units (meV), avoiding multiplet cuts."""
+function propose_energy_residual_ranks(res_meV_by_k::AbstractVector{<:AbstractVector{<:Real}};
+                                       max_r::Int=6, e_floor_meV::Float64=5.0, deg_rel_tol::Float64=0.10,
+                                       step_mult::Int=1)
+    max_len = isempty(res_meV_by_k) ? 0 : maximum(length, res_meV_by_k)
+    max_len == 0 && return Int[]
+    agg = zeros(Float64, min(max_len, max_r + 2))
+    for rv in res_meV_by_k
+        for j in 1:min(length(rv), length(agg)); agg[j] = max(agg[j], Float64(rv[j])); end
+    end
+    sig_n = count(>=(e_floor_meV), agg)
+    sig_n == 0 && return Int[]
+    cands = Int[]
+    for j in 1:min(sig_n, max_r)
+        is_deg = (j < length(agg)) && agg[j] > 0 && (agg[j+1] / agg[j] > 1.0 - deg_rel_tol)
+        is_deg && continue
+        r = step_mult > 1 ? step_mult * cld(j, step_mult) : j
+        (1 <= r <= max_r && !(r in cands)) && push!(cands, r)
+    end
+    isempty(cands) && (rf = min(max_r, step_mult > 1 ? step_mult * cld(sig_n, step_mult) : sig_n); rf >= 1 && push!(cands, rf))
+    sort!(cands)
+    return cands[1:min(3, end)]
+end
+
+"""Task 144: Global-assignment 1D Fermi crossings with dummy unmatched cost."""
+function fermi_crossings_1d_global_assign(s_coord::AbstractVector{<:Real},
+                                          evals_line::AbstractVector{<:AbstractVector{<:Real}},
+                                          M_list::AbstractVector{<:AbstractMatrix{<:Number}},
+                                          ef::Real; ov_min::Float64=0.15,
+                                          lsa_fn::Union{Nothing,Function}=nothing)
+    ef_f = Float64(ef)
+    crossings = NamedTuple[]
+    for i in 1:(length(s_coord) - 1)
+        ds = Float64(s_coord[i + 1]) - Float64(s_coord[i])
+        abs(ds) < 1e-12 && continue
+        e1 = Float64.(evals_line[i]); e2 = Float64.(evals_line[i + 1])
+        W = abs2.(Matrix{ComplexF64}(M_list[i]))
+        n1, n2 = size(W)
+        pairs = Tuple{Int,Int,Float64}[]
+        if !isnothing(lsa_fn)
+            big = 10.0; dum = 1.0 - ov_min
+            C = fill(big, n1 + n2, n1 + n2)
+            for a in 1:n1, b in 1:n2
+                C[a, b] = W[a, b] >= ov_min ? (1.0 - W[a, b]) : big
+            end
+            for a in 1:n1; C[a, n2 + a] = dum; end
+            for b in 1:n2; C[n1 + b, b] = dum; end
+            for a in 1:n2, b in 1:n1; C[n1 + a, n2 + b] = 0.0; end
+            ri, ci = lsa_fn(C)
+            for (a, b) in zip(ri, ci)
+                (a <= n1 && b <= n2 && W[a, b] >= ov_min) && push!(pairs, (a, b, W[a, b]))
+            end
+        else
+            cands = [(W[a, b], a, b) for a in 1:n1 for b in 1:n2 if W[a, b] >= ov_min]
+            sort!(cands; by=x -> x[1], rev=true)
+            u1 = falses(n1); u2 = falses(n2)
+            for (w, a, b) in cands
+                (u1[a] || u2[b]) && continue
+                u1[a] = true; u2[b] = true; push!(pairs, (a, b, w))
+            end
+        end
+        for (a, b, w) in pairs
+            d1 = e1[a] - ef_f; d2 = e2[b] - ef_f
+            if (d1 <= 0.0 && d2 > 0.0) || (d1 >= 0.0 && d2 < 0.0)
+                t = abs(d2 - d1) > 1e-14 ? clamp(-d1 / (d2 - d1), 0.0, 1.0) : 0.5
+                push!(crossings, (; seg=i, band_j=a, band_jp1=b, swapped=(a != b),
+                                    s_fermi=Float64(s_coord[i]) + t * ds, v_eVA=(e2[b] - e1[a]) / ds, overlap=w))
             end
         end
     end

@@ -22,7 +22,7 @@ export s_orthonormalize, cluster_coverage_gram, local_recoverable_directions,
        energy_residual_decomposition, spurious_coupling_directions,
        propose_global_ranks, expand_subspace_uniform_nw,
        select_free_directions_by_neighbor, signed_crossing_lower_bound,
-       fermi_crossings_1d_tracked
+       fermi_crossings_1d_tracked, propose_energy_residual_ranks, fermi_crossings_1d_global_assign
 
 """S-orthonormalize columns of `X` under Hermitian positive-definite overlap `S`, dropping
 directions whose S-norm^2 falls below `tol`."""

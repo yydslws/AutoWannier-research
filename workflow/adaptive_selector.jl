@@ -170,10 +170,15 @@ executable proposal exists."""
 function choose_next_loop_action(
     cur_em::AbstractDict, fallback_action::AbstractString, proposals::AbstractVector;
     tol_meV::Float64=10.0, fallback_family::AbstractString=_default_family(fallback_action),
-    purpose::AbstractString="full_window",
+    purpose::AbstractString="full_window", require_risk_probe::Bool=false,
 )
     dv = defect_vector(cur_em; tol_meV=tol_meV, purpose=purpose)
     if is_feasible_model(cur_em; tol_meV=tol_meV, purpose=purpose)
+        if require_risk_probe
+            return (; action="risk_probe_verify", family="risk_probe", source="adaptive_selector",
+                      active_component=0, dv=dv.v, est_cost_s=0.0, gain_per_s=0.0,
+                      params=Dict{String,Any}(), proposal=nothing, reason="full_window_post_pass_risk_probe")
+        end
         return (; action="stop_feasible", family="stop", source="adaptive_selector",
                   active_component=0, dv=dv.v, est_cost_s=0.0, gain_per_s=0.0,
                   params=Dict{String,Any}(), proposal=nothing, reason="feasible_within_tolerance")
