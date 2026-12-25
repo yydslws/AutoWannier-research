@@ -5,7 +5,7 @@ module FewbandLib
 using TOML, JSON
 include(joinpath(@__DIR__, "edge_match.jl"))   # tasks 35/36/39: metal edge-buffered metrics and selection
 using LinearAlgebra: svdvals
-export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, select_gap_isolated_count_bands, EXECUTION_MODES, DEFAULT_EXECUTION_MODE, SOLVER_PRECISIONS, DEFAULT_SOLVER_PRECISION, DISTRIBUTED_SOLVERS, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, auto_adapt_num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
+export SUBSPACE_DISCONTINUITY_SV_MIN, compute_subspace_overlap_sv, continuous_outer_rank, snap_target_bands_to_gap, select_gap_isolated_count_bands, detect_spectral_multiplet_step, snap_nw_to_spectral_gap, EXECUTION_MODES, DEFAULT_EXECUTION_MODE, SOLVER_PRECISIONS, DEFAULT_SOLVER_PRECISION, DISTRIBUTED_SOLVERS, parse_cli, load_options, target_spec, resolve_parameters, recommend_large_supercell_defaults!, audit_manual_parameters, is_hexagonal_plane, recommend_kmesh, refine_kmesh, points_disjoint_from_mesh, holdout_points, holdout_mesh_for, HOLDOUT_SHIFT, high_symmetry_kpath, VALIDATION_MODES, DEFAULT_VALIDATION_MODE, recommend_sigma, constant_shift_band_error, num_wann_candidates, auto_adapt_num_wann_candidates, choose_candidate, ghost_count, judge_quality, check_files, resolve_deterministic_budget, budget_t_iter, compute_stage_iters_cap, apply_calibration_fixed_iters!, apply_deterministic_budget!, finalize_iteration_budget!, deterministic_budget_constants_dict, OUTPUT_POLICIES, DEFAULT_OUTPUT_POLICY, resolve_output_policy, output_policy_to_dict, detect_software_version, measure_disk_usage, build_candidates_summary, apply_output_policy!
 
 # Exit codes are part of the CLI contract; tests/cli/test_fewband_contract.py pins them.
 const EXIT_PASSED = 0
@@ -567,7 +567,7 @@ end
 For hexagonal planes (e.g. graphene, hBN, MoS2, twisted bilayer graphene), in-plane meshes are snapped
 to multiples of 6 (or 3 for ultra-large 3D cells) so both M=(1/2,0) and Dirac K=(2/3,1/3) lie on-grid."""
 function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int=0;
-                         xi_angstrom::Union{Nothing,Real}=nothing,
+                         xi_angstrom::Union{Nothing,Real,AbstractVector{<:Real},Tuple}=nothing,
                          tol_eV::Float64=0.005,
                          bandwidth_eV::Float64=4.0,
                          lattice::Union{Nothing,AbstractMatrix{<:Real}}=nothing)
@@ -581,8 +581,16 @@ function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int=0;
         2π * inv(Matrix{Float64}(B))'
     end
     L_norms = [max(1e-6, sqrt(sum(abs2, @view(A_lat[:, i])))) for i in 1:3]
-    # Continuous Nyquist decay law: N_{k,a} = ceil(c(tol, W) * xi / L_a)
-    xi = isnothing(xi_angstrom) ? 3.5 : clamp(Float64(xi_angstrom), 1.0, 20.0)
+    # Continuous Nyquist decay law: N_{k,a} = ceil(c(tol, W) * xi_a / L_a)
+    # No artificial 20 A upper cap so emergent moire scales (20-40 A on >100 A cells) are faithfully resolved.
+    xi_vec = if isnothing(xi_angstrom)
+        [3.5, 3.5, 3.5]
+    elseif xi_angstrom isa Real
+        v = max(1.0, Float64(xi_angstrom))
+        [v, v, v]
+    else
+        [max(1.0, Float64(xi_angstrom[min(i, length(xi_angstrom))])) for i in 1:3]
+    end
     c_nyq = clamp(2.0 * log(max(Float64(bandwidth_eV) / max(Float64(tol_eV), 1e-5), exp(1.0))), 4.0, 12.0)
     hex = is_hexagonal_plane(B, active)
     per_h = (hex && ndim >= 2) ? findall(active)[1:2] : Int[]
@@ -591,7 +599,7 @@ function recommend_kmesh(periodic_axes, B::AbstractMatrix{<:Real}, n::Int=0;
     mesh = Int[1, 1, 1]
     for i in 1:3
         active[i] || continue
-        raw = ceil(Int, (c_nyq * xi) / L_norms[i])
+        raw = ceil(Int, (c_nyq * xi_vec[i]) / L_norms[i])
         if raw <= 1
             mesh[i] = 1
         elseif i in per_h
@@ -941,10 +949,122 @@ end
 
 _round_even_up(x::Int, hi::Int) = iseven(x) ? x : (x + 1 <= hi ? x + 1 : max(2, x - 1))
 
+"""Detect intrinsic spectral multiplet parity/step from eigenvalue clusters across sampled k-points.
+Returns 2 for spinful Kramers-TRS systems OR spinless systems whose near-Ef bands exhibit
+predominant even-fold (valley/sublattice/bilayer) degeneracies (preventing odd NW cuts like 21 or 97
+that split degenerate multiplets in half); returns 1 otherwise."""
+function detect_spectral_multiplet_step(E_list; spinful::Bool=false,
+                                        deg_tol_eV::Float64=0.003,
+                                        ef::Union{Nothing,Real}=nothing)::Int
+    spinful && return 2
+    (isnothing(E_list) || isempty(E_list)) && return 1
+    even_bands = 0
+    total_bands = 0
+    multi_bands = 0
+    for e_raw in E_list
+        e = Float64.(e_raw)
+        length(e) < 4 && continue
+        sub = if !isnothing(ef)
+            f = filter(x -> abs(x - Float64(ef)) <= 1.5, e)
+            length(f) >= 4 ? f : e
+        else
+            e
+        end
+        i = 1
+        while i <= length(sub)
+            j = i
+            while j < length(sub) && (sub[j + 1] - sub[j]) < deg_tol_eV
+                j += 1
+            end
+            sz = j - i + 1
+            total_bands += sz
+            sz >= 2 && (multi_bands += sz)
+            (sz >= 2 && iseven(sz)) && (even_bands += sz)
+            i = j + 1
+        end
+    end
+    (total_bands >= 8 && multi_bands >= 4 && (even_bands / total_bands) >= 0.50) && return 2
+    return 1
+end
+
+"""Snap a candidate Wannier count `nw_raw` cleanly to a spectral gap boundary and multiplet parity
+`mult_step` within `[min_nw, max_nw]`, avoiding cuts that split degenerate eigenvalue clusters."""
+function snap_nw_to_spectral_gap(nw_raw::Int, E_list;
+                                 min_nw::Int, max_nw::Int,
+                                 mult_step::Int=1,
+                                 deg_tol_eV::Float64=0.003,
+                                 anchor_lo::Union{Nothing,Int}=nothing,
+                                 anchor_hi::Union{Nothing,Int}=nothing)::Int
+    lo_lim = max(1, min_nw)
+    hi_lim = max(lo_lim, max_nw)
+    step = max(1, mult_step)
+    function _align_step(w::Int)
+        w0 = clamp(w, lo_lim, hi_lim)
+        step == 1 && return w0
+        rem = mod(w0, step)
+        rem == 0 && return w0
+        up = w0 + (step - rem)
+        up <= hi_lim && return up
+        dn = w0 - rem
+        dn >= lo_lim && return dn
+        return w0
+    end
+    w_base = _align_step(nw_raw)
+    (isnothing(E_list) || isempty(E_list)) && return w_base
+    nb = minimum(length, E_list)
+    nb <= 1 && return w_base
+
+    function _boundary_gap(w::Int)
+        if !isnothing(anchor_lo) && !isnothing(anchor_hi) && 1 <= anchor_lo <= anchor_hi <= nb
+            nf_a = anchor_hi - anchor_lo + 1
+            extra = max(0, w - nf_a)
+            d_lo = min(anchor_lo - 1, div(extra, 2))
+            d_hi = min(nb - anchor_hi, extra - d_lo)
+            rem_e = extra - d_lo - d_hi
+            if rem_e > 0
+                add_lo = min(anchor_lo - 1 - d_lo, rem_e)
+                d_lo += add_lo; rem_e -= add_lo
+                d_hi += min(nb - anchor_hi - d_hi, rem_e)
+            end
+            i1 = anchor_lo - d_lo
+            i2 = anchor_hi + d_hi
+            g1 = i1 > 1 ? minimum(e -> Float64(e[i1]) - Float64(e[i1 - 1]), E_list) : Inf
+            g2 = i2 < nb ? minimum(e -> Float64(e[i2 + 1]) - Float64(e[i2]), E_list) : Inf
+            return min(g1, g2)
+        else
+            w >= nb && return Inf
+            return minimum(e -> Float64(e[w + 1]) - Float64(e[w]), E_list)
+        end
+    end
+
+    g0 = _boundary_gap(w_base)
+    g0 >= deg_tol_eV && return w_base
+
+    # Search nearby multiplet-aligned counts (preferring slight upward snap to enclose full multiplet)
+    best_w = w_base
+    best_g = g0
+    for delta in (step, -step, 2 * step, -2 * step, 3 * step, -3 * step, 4 * step, -4 * step)
+        wc = w_base + delta
+        (lo_lim <= wc <= hi_lim) || continue
+        (step > 1 && mod(wc, step) != 0) && continue
+        gc = _boundary_gap(wc)
+        if gc >= deg_tol_eV
+            return wc
+        elseif gc > best_g + 1e-6
+            best_g = gc
+            best_w = wc
+        end
+    end
+    return best_w
+end
+
 """Candidate Wannier counts for the controller: explicit num_wann wins, else a short scan."""
 function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinful::Bool=false,
                              min_nw::Int=nf, isolated_nws::Vector{Int}=Int[], n_ao::Int=0,
-                             metal_3d::Bool=false)
+                             metal_3d::Bool=false, is_extended_moire::Bool=false,
+                             mult_step::Int=1, E_list=nothing,
+                             anchor_lo::Union{Nothing,Int}=nothing,
+                             anchor_hi::Union{Nothing,Int}=nothing)
     nb = params["num_band"]
     if haskey(opts, "num_wann")
         return [opts["num_wann"]]
@@ -953,15 +1073,32 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
         c = filter(w -> nf <= w <= nb && (!spinful || iseven(w)), params["num_wann_candidates"])
         return c
     end
+    eff_step = spinful ? max(2, mult_step) : max(1, mult_step)
     floor_nw = clamp(max(nf, min_nw), nf, nb)
-    spinful && (floor_nw = _round_even_up(floor_nw, nb))
+    (eff_step == 2) && (floor_nw = _round_even_up(floor_nw, nb))
+    if !isnothing(E_list) && min_nw > nf
+        floor_nw = snap_nw_to_spectral_gap(floor_nw, E_list; min_nw=max(nf, min_nw), max_nw=nb,
+                                           mult_step=eff_step, anchor_lo=anchor_lo, anchor_hi=anchor_hi)
+    end
     if !auto_escalate && isempty(isolated_nws) && min_nw <= nf
         w = min(2nf, nb)
-        spinful && (w = _round_even_up(max(nf, w), nb))
+        (eff_step == 2) && (w = _round_even_up(max(nf, w), nb))
+        if !isnothing(E_list)
+            w = snap_nw_to_spectral_gap(w, E_list; min_nw=floor_nw, max_nw=nb, mult_step=eff_step,
+                                        anchor_lo=anchor_lo, anchor_hi=anchor_hi)
+        end
         return [w]
     end
-    if auto_escalate && n_ao > 50_000 && !spinful && min_nw <= nf && isempty(isolated_nws) && nf <= 8 && nb >= 8 * nf
-        return unique(Int[clamp(6 * nf, floor_nw, nb), clamp(8 * nf, floor_nw, nb)])
+    # Extended moire flat-band superlattices (fragile/obstructed topology: TBG1084, TBG11164, etc.):
+    # start at multiplet-aligned remote cluster counts [6*nf, 8*nf] (e.g. [24, 32] for nf=4),
+    # and let guarded downward compression safely reduce NW only if RMS & spread stay well-localized.
+    if auto_escalate && (is_extended_moire || n_ao > 50_000) && !spinful && min_nw <= nf && isempty(isolated_nws) && nf <= 8 && nb >= 6 * nf
+        raw_m2 = Int[clamp(6 * nf, floor_nw, nb), clamp(8 * nf, floor_nw, nb)]
+        if !isnothing(E_list) || eff_step > 1
+            raw_m2 = [snap_nw_to_spectral_gap(w, E_list; min_nw=floor_nw, max_nw=nb, mult_step=eff_step,
+                                              anchor_lo=anchor_lo, anchor_hi=anchor_hi) for w in raw_m2]
+        end
+        return unique(raw_m2)
     end
     if metal_3d && auto_escalate && n_ao > 512 && isempty(isolated_nws)
         # 3D gapless entangled metallic supercells: size initial NW from target count & span
@@ -974,15 +1111,15 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
             clamp(max(nw_init_m + 32, 3 * nf), floor_nw, nb_headroom),
             clamp(c_hi, floor_nw, max(floor_nw, nb - 2)),
         ]
-        if spinful
+        if eff_step == 2
             raw_m = [_round_even_up(w, nb) for w in raw_m]
             raw_m = filter(w -> w >= floor_nw && w <= nb && iseven(w), raw_m)
         end
         return unique(raw_m)
     end
-    iso = filter(w -> floor_nw <= w <= nb && (!spinful || iseven(w)), isolated_nws)
+    iso = filter(w -> floor_nw <= w <= nb && (eff_step == 1 || mod(w, eff_step) == 0), isolated_nws)
     if min_nw > nf
-        step = spinful ? 4 : 2
+        step = spinful ? 4 : max(2, eff_step)
         raw = vcat(iso, Int[
             clamp(floor_nw, floor_nw, nb),
             clamp(floor_nw + step, floor_nw, nb),
@@ -999,6 +1136,10 @@ function num_wann_candidates(opts, params, nf; auto_escalate::Bool=false, spinfu
             clamp(max(2 * nf + 4, 3 * nf), floor_nw, nb),
             clamp(max(2 * nf + 8, 4 * nf), floor_nw, nb),
         ])
+    end
+    if !isnothing(E_list) || eff_step > 1
+        raw = [snap_nw_to_spectral_gap(w, E_list; min_nw=floor_nw, max_nw=nb, mult_step=eff_step,
+                                       anchor_lo=anchor_lo, anchor_hi=anchor_hi) for w in raw]
     end
     if spinful
         raw = [_round_even_up(w, nb) for w in raw]
@@ -1176,7 +1317,8 @@ Task 57: for metal candidates carrying `edge_match`, reuse the same target windo
 edge-buffered pairing as the main workflow (`EdgeMatch.metal_passed`). The continuity
 signal (`m_min_sv`) is kept as a diagnostic warning rather than overriding buffered metal
 acceptance on Split pools."""
-function is_compression_feasible(r, tol_meV::Real; safety_margin::Float64=0.80, max_ratio::Float64=2.5)::Bool
+function is_compression_feasible(r, tol_meV::Real; safety_margin::Float64=0.80, max_ratio::Float64=2.5,
+                                 ref_winner=nothing, max_spread_ratio::Float64=1.35, max_rms_ratio::Float64=2.0)::Bool
     em = get(r, "edge_match", nothing)
     if !isnothing(em)
         return EdgeMatch.metal_passed(r, Float64(tol_meV))
@@ -1196,6 +1338,17 @@ function is_compression_feasible(r, tol_meV::Real; safety_margin::Float64=0.80, 
     mx = get(r, "target_max_meV", nothing)
     if !isnothing(mx) && isfinite(Float64(mx)) && Float64(mx) > max_ratio * tol
         return false
+    end
+    if !isnothing(ref_winner)
+        sp_ref = get(ref_winner, "spread_mean", nothing)
+        sp_new = get(r, "spread_mean", nothing)
+        if sp_ref isa Real && sp_new isa Real && isfinite(Float64(sp_ref)) && Float64(sp_ref) > 0.0 && isfinite(Float64(sp_new))
+            Float64(sp_new) <= max_spread_ratio * Float64(sp_ref) || return false
+        end
+        rms_ref = get(ref_winner, "target_rms_meV", nothing)
+        if rms_ref isa Real && isfinite(Float64(rms_ref))
+            rms_f <= max(0.5, max_rms_ratio * max(0.25, Float64(rms_ref))) || return false
+        end
     end
     return true
 end

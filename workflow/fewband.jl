@@ -1672,6 +1672,7 @@ function build(pre_in, out, cli, report, state)
                                       PhysicalPredicates.max_concurrent_k_workers(lu_mem_gb, ram_budget_gb, Threads.nthreads()))))
         pos_op_dec = PhysicalPredicates.position_operator_decision(hasproperty(d, :R_pos) && !isnothing(d.R_pos), d.n, nnz_S_bloch; ram_budget_gb=ram_budget_gb)
         gamma_disp_meV = nothing
+        emergent_probe_info = nothing
         use_fp32_g = !is_dense_cell && (eff_prec_g in (:fp32_ir, :fp32_ir_gmres))
         if !haskey(opts, "kmesh") && any(ax -> Bool(p_axes_phys[ax]) && Int(params["kmesh"][ax]) == 1, 1:3) && lu_mem_gb <= (use_fp32_g ? 0.70 : 0.35) * ram_budget_gb
             try
@@ -1680,23 +1681,31 @@ function build(pre_in, out, cli, report, state)
                 per_idx = [ax for ax in 1:3 if Bool(p_axes_phys[ax])]
                 nb_pr = is_dense_cell ? d.n : min(12, max(4, d.n - 2))
                 allow_fb_g = (lu_mem_gb <= 0.50 * ram_budget_gb)
-                function _probe_k_eigs(kv)
+                function _probe_k_eigs(kv; want_vec::Bool=false)
                     use_r = trs_g && job._nf_is_trim_k(kv)
                     Hp = use_r ? job.bloch_sparse_real(d.H, kv) : job.bloch_sparse(d.H, kv)
                     Sp = use_r ? job.bloch_sparse_real(d.S, kv) : job.bloch_sparse(d.S, kv)
-                    ep = if use_fp32_g
-                        e_mp, _, _ = job.near_fermi_mixed_precision(Hp, Sp, eff_ef, nb_pr; mode=eff_prec_g, eig_tol=1e-8, allow_fallback=allow_fb_g)
-                        e_mp
+                    ep, cp = if use_fp32_g
+                        e_mp, c_mp, _ = job.near_fermi_mixed_precision(Hp, Sp, eff_ef, nb_pr; mode=eff_prec_g, eig_tol=1e-8, allow_fallback=allow_fb_g)
+                        e_mp, (want_vec ? c_mp : nothing)
                     else
-                        e_d, _ = job.near_fermi(Hp, Sp, eff_ef, nb_pr; dense=is_dense_cell)
-                        e_d
+                        e_d, c_d = job.near_fermi(Hp, Sp, eff_ef, nb_pr; dense=is_dense_cell)
+                        e_d, (want_vec ? c_d : nothing)
                     end
-                    Hp = nothing; Sp = nothing
+                    Hp = nothing
+                    Sp_ret = want_vec ? Sp : nothing
+                    want_vec || (Sp = nothing)
                     d.n >= 50_000 && GC.gc(false)
-                    return ep
+                    return want_vec ? (ep, cp, Sp_ret) : ep
                 end
                 k_g = [0.0, 0.0, 0.0]
-                eg = _probe_k_eigs(k_g)
+                eg, Cg, Sg = _probe_k_eigs(k_g; want_vec=true)
+                em_g = !isnothing(Cg) ? PhysicalPredicates.estimate_emergent_state_scale(
+                    Cg, Sg, d.pos, d.counts, lat_phys, p_axes_phys; E_gamma=eg, ef=eff_ef, n_near=4
+                ) : nothing
+                emergent_probe_info = em_g
+                Cg = nothing; Sg = nothing
+                d.n >= 50_000 && GC.gc(false)
                 # Probe real TRIM edge point first (0.5x LU memory vs complex K!)
                 k_e_list = Vector{Vector{Float64}}()
                 if hex_p && length(per_idx) >= 2 && Int(params["kmesh"][per_idx[1]]) == 1 && Int(params["kmesh"][per_idx[2]]) == 1
@@ -1727,13 +1736,22 @@ function build(pre_in, out, cli, report, state)
                     old_km = copy(Int.(params["kmesh"]))
                     new_km = copy(old_km)
                     per_h2 = (hex_p && length(per_idx) >= 2) ? per_idx[1:2] : Int[]
+                    em_ext = !isnothing(em_g) && em_g.is_extended
+                    km_em = if !isnothing(em_g)
+                        xi_eff = [max(xi_phys, em_g.xi_by_axis[ax]) for ax in 1:3]
+                        recommend_kmesh(p_axes_phys, d.B, d.n; xi_angstrom=xi_eff, tol_eV=tol_eV_phys, lattice=lat_phys)
+                    else
+                        old_km
+                    end
                     for ax in per_idx
                         if new_km[ax] == 1
-                            new_km[ax] = (ax in per_h2) ? 3 : 2
+                            base_promo = (ax in per_h2) ? (em_ext ? 6 : 3) : 2
+                            new_km[ax] = max(base_promo, km_em[ax])
                         end
                     end
                     params["kmesh"] = new_km
-                    @info "Gamma dispersion probe found ΔE=$(gamma_disp_meV) meV > $(round(tol_eV_phys*1000; digits=1)) meV; promoting kmesh $(old_km) -> $(new_km)"
+                    em_tag = isnothing(em_g) ? "" : " (f_part=$(round(em_g.participation_ratio; digits=3)), xi_emergent=$(round(em_g.xi_max; digits=1)) A, extended=$(em_ext))"
+                    @info "Gamma dispersion probe found ΔE=$(gamma_disp_meV) meV > $(round(tol_eV_phys*1000; digits=1)) meV$(em_tag); promoting kmesh $(old_km) -> $(new_km)"
                 else
                     @info "Gamma dispersion probe certified ΔE=$(gamma_disp_meV) meV <= $(round(tol_eV_phys*1000; digits=1)) meV; keeping kmesh=$(params["kmesh"])"
                 end
@@ -1752,6 +1770,9 @@ function build(pre_in, out, cli, report, state)
             "position_operator_mode" => String(pos_op_dec.mode),
             "xi_angstrom" => round(xi_phys; digits=3),
             "gamma_dispersion_probe_meV" => gamma_disp_meV,
+            "emergent_participation_ratio" => isnothing(emergent_probe_info) ? nothing : round(emergent_probe_info.participation_ratio; digits=4),
+            "emergent_is_extended" => isnothing(emergent_probe_info) ? nothing : emergent_probe_info.is_extended,
+            "xi_emergent_angstrom" => isnothing(emergent_probe_info) ? nothing : round(emergent_probe_info.xi_max; digits=2),
         )
         nk_plan = max(1, prod(Int.(params["kmesh"])))
         ao_budget_info = Dict{String,Any}("probed" => false, "bracket_expansions" => 0)
@@ -2152,7 +2173,7 @@ function build(pre_in, out, cli, report, state)
             end
             req_bands = bands
             snap_info = nothing
-            if isnothing(spec.bands) && get(opts, "snap_degenerate_target", true) != false && isnothing(auto_sel)
+            if isnothing(spec.bands) && get(opts, "snap_degenerate_target", true) != false
                 snap_thr = Float64(get(opts, "cluster_snap_gap_eV", 0.002))
                 snap_max = Int(get(opts, "cluster_snap_max_expand", 8))
                 sn = snap_target_bands_to_gap(data.E, offsets, bands; min_gap_eV=snap_thr, max_expand=snap_max)
@@ -2443,6 +2464,76 @@ function build(pre_in, out, cli, report, state)
             @warn m3d_warn
             report["metallic_kmesh_warning"] = m3d_warn
         end
+        # Measure emergent orbital localization scale xi_emergent on the prepared Gamma target states
+        # (zero extra eigensolve): distinguishes extended moire states from localized point defects.
+        em_post = nothing
+        try
+            g_idx_em = something(findfirst(ik -> all(a -> abs(mod(Float64(data.ks[a, ik]), 1.0)) <= 1e-8 ||
+                                                          abs(mod(Float64(data.ks[a, ik]), 1.0) - 1.0) <= 1e-8, 1:3),
+                                           1:size(data.ks, 2)), 1)
+            tgt_cols_em = if haskey(cfg, "target_local_ids") && g_idx_em <= length(cfg["target_local_ids"]) && !isempty(cfg["target_local_ids"][g_idx_em])
+                Int.(cfg["target_local_ids"][g_idx_em])
+            elseif !isnothing(win)
+                findall(x -> win[1] <= x <= win[2], data.E[g_idx_em])
+            else
+                nothing
+            end
+            em_post = PhysicalPredicates.estimate_emergent_state_scale(
+                data.C[g_idx_em], data.S[g_idx_em], d.pos, d.counts, lat_phys, p_axes_phys;
+                E_gamma=data.E[g_idx_em], ef=eff_ef, target_cols=tgt_cols_em, n_near=max(4, min(nf, 8))
+            )
+            report["physical_predicates"]["emergent_participation_ratio"] = round(em_post.participation_ratio; digits=4)
+            report["physical_predicates"]["emergent_is_extended"] = em_post.is_extended
+            report["physical_predicates"]["xi_emergent_angstrom"] = round(em_post.xi_max; digits=2)
+        catch err
+            @warn "Emergent state scale diagnostic skipped: $(sprint(showerror, err))"
+        end
+
+        # If an extended emergent superlattice state (e.g. moire flat band) started on a coarse k-mesh
+        # (such as 3x3x1 before emergent scale was measured) and target dispersion exceeds tol, promote kmesh.
+        if !haskey(opts, "kmesh") && !is_dense_cell && !isnothing(em_post) && em_post.is_extended &&
+           count(Bool, p_axes_phys) == 2 && any(ax -> Bool(p_axes_phys[ax]) && mesh[ax] < 6, 1:3)
+            tgt_disp_em = if haskey(cfg, "target_local_ids") && !isempty(cfg["target_local_ids"]) && !isempty(cfg["target_local_ids"][1])
+                maximum(1:length(cfg["target_local_ids"][1])) do j
+                    vals_j = [data.E[ik][cfg["target_local_ids"][ik][j]] for ik in eachindex(data.E) if j <= length(cfg["target_local_ids"][ik])]
+                    isempty(vals_j) ? 0.0 : (maximum(vals_j) - minimum(vals_j))
+                end
+            else
+                1.0
+            end
+            if tgt_disp_em > tol_eV_phys
+                xi_eff_post = [max(xi_phys, em_post.xi_by_axis[ax]) for ax in 1:3]
+                km_em_post = recommend_kmesh(p_axes_phys, d.B, d.n; xi_angstrom=xi_eff_post, tol_eV=tol_eV_phys, lattice=lat_phys)
+                if any(ax -> Bool(p_axes_phys[ax]) && km_em_post[ax] > mesh[ax], 1:3)
+                    old_m_em = copy(mesh)
+                    for ax in 1:3
+                        Bool(p_axes_phys[ax]) && (mesh[ax] = max(mesh[ax], km_em_post[ax]))
+                    end
+                    params["kmesh"] = copy(mesh)
+                    cfg["kmesh"] = copy(mesh)
+                    @info "Emergent moire scale (f_part=$(round(em_post.participation_ratio; digits=3)), xi_emergent=$(round(em_post.xi_max; digits=1)) A) promoted kmesh $(old_m_em) -> $(mesh)"
+                    if eff_prec in (:fp32_ir, :fp32_ir_gmres) && backend == "sparse_interior"
+                        ds_sym = resolve_direct_solver(opts)
+                        directory = _run_mixed_precision_into_cache!(d, cfg, eff_ef, Int(cfg["num_band"]), Int.(mesh), directory, trs, eff_prec, out, sp_info; direct_solver=ds_sym)
+                        isnothing(ephemeral_cache_dir) && (report["cache"] = directory)
+                    end
+                    data = job.prepare(cfg, d.H, d.S, d.B, d.pos, pre)
+                    if isnothing(hw) && haskey(cfg, "selection") && haskey(cfg["selection"], "bands")
+                        b_sel_em = cfg["selection"]["bands"]
+                        below_em = occupied_below_all(
+                            d.H, d.S, data.ks, data.E, eff_ef;
+                            S_list=data.S, bloch_fn=job.bloch_sparse,
+                            cached_inertia_fn=(solve_k, k, e_val) -> job.cached_inertia(solve_k, directory, k, e_val; trs=trs),
+                            store_inertia_fn=(k, e_val, val) -> isnothing(directory) ? nothing : job.cached_inertia(() -> val, directory, k, e_val; trs=trs),
+                            fp32=use_fp32_prec,
+                        )
+                        offs_em = below_em .- [count(<(eff_ef), e) for e in data.E]
+                        cfg["target_local_ids"] = [collect(b_sel_em .- off) for off in offs_em]
+                    end
+                end
+            end
+        end
+
         auto_esc = !haskey(opts, "num_wann") && !haskey(params, "num_wann_candidates")
         if auto_esc && !isnothing(win)
             n_span_init = maximum(e -> count(<=(win[2]), e), data.E) - minimum(e -> count(<(win[1]), e), data.E)
@@ -2451,9 +2542,23 @@ function build(pre_in, out, cli, report, state)
                 min_nw_auto = max(Int(min_nw_auto), is_soc_trs && isodd(span_cap) ? span_cap + 1 : span_cap)
             end
         end
+        mult_step_auto = detect_spectral_multiplet_step(data.E; spinful=is_soc_trs, ef=eff_ef)
+        is_extended_moire = (!is_dense_cell && count(Bool, p_axes_phys) == 2 &&
+                             !isnothing(em_post) && em_post.is_extended &&
+                             !isnothing(auto_sel) && auto_sel.kind == :bands && nf <= 8)
+        anchor_lo_nw, anchor_hi_nw = if haskey(cfg, "target_local_ids") && !isempty(cfg["target_local_ids"]) && !isempty(cfg["target_local_ids"][1])
+            (minimum(first, cfg["target_local_ids"]), maximum(last, cfg["target_local_ids"]))
+        else
+            (nothing, nothing)
+        end
+        report["physical_predicates"]["spectral_multiplet_step"] = mult_step_auto
+        report["physical_predicates"]["is_extended_moire"] = is_extended_moire
         candidates = num_wann_candidates(opts, params, nf; auto_escalate=auto_esc, spinful=is_soc_trs,
                                          min_nw=min_nw_auto, isolated_nws=isolated_nws, n_ao=d.n,
-                                         metal_3d=is_3d_entangled_metal)
+                                         metal_3d=is_3d_entangled_metal,
+                                         is_extended_moire=is_extended_moire,
+                                         mult_step=mult_step_auto, E_list=data.E,
+                                         anchor_lo=anchor_lo_nw, anchor_hi=anchor_hi_nw)
         nw_range_memo = Dict{Tuple{UInt,Int},Any}()
         nw_fresh_ok = String(get(cfg, "solver_precision", "fp64")) == "fp64" &&
             PhysicalPredicates.estimate_lu_memory_gb(d.n, PhysicalPredicates.bloch_union_nnz(d.H, d.n)) <= 0.35 * ram_budget_gb
@@ -4682,9 +4787,17 @@ function build(pre_in, out, cli, report, state)
                 cfg_c["mlwf_seconds"] = min(Float64(get(cfg_c, "mlwf_seconds", 60.0)), 60.0)
             end
 
+            comp_mult_step = detect_spectral_multiplet_step(comp_data.E; spinful=is_soc_trs, ef=eff_ef)
+            comp_anchor_lo, comp_anchor_hi = if haskey(cfg_c, "target_local_ids") && !isempty(cfg_c["target_local_ids"]) && !isempty(cfg_c["target_local_ids"][1])
+                (minimum(first, cfg_c["target_local_ids"]), maximum(last, cfg_c["target_local_ids"]))
+            else
+                (nothing, nothing)
+            end
             _adj_nw(w, hi) = begin
-                x = clamp(round(Int, w), nw_floor, hi - 1)
-                (is_soc_trs && isodd(x)) ? (x + 1 < hi ? x + 1 : max(nw_floor, x - 1)) : x
+                hi <= nw_floor && return nw_floor
+                snap_nw_to_spectral_gap(round(Int, w), comp_data.E;
+                    min_nw=nw_floor, max_nw=hi - 1, mult_step=comp_mult_step,
+                    anchor_lo=comp_anchor_lo, anchor_hi=comp_anchor_hi)
             end
 
             tried_nws = Set{Int}(Int[Int(r["num_wann"]) for r in results if haskey(r, "num_wann") && get(r, "kmesh", mesh) == comp_mesh])
@@ -4701,13 +4814,15 @@ function build(pre_in, out, cli, report, state)
                             auto_erfc=comp_erfc, val_source=init_val_source, contracted=comp_contract)
                 length(results) > n_prev || break
                 tr = results[end]
-                ok_t = FewbandLib.is_compression_feasible(tr, tol_loop; safety_margin=0.80, max_ratio=2.5)
+                ok_t = FewbandLib.is_compression_feasible(tr, tol_loop; safety_margin=0.80, max_ratio=2.5,
+                                                          ref_winner=pre_compress_winner)
                 tr["compression_trial"] = true
                 tr["compression_accepted"] = ok_t
                 push!(trials_log, Dict{String,Any}(
                     "num_wann" => nw_try, "feasible" => ok_t,
                     "rms_meV" => get(tr, "target_rms_meV", nothing),
                     "max_meV" => get(tr, "target_max_meV", nothing),
+                    "spread_mean" => get(tr, "spread_mean", nothing),
                 ))
                 if ok_t
                     nw_hi = nw_try
@@ -4719,7 +4834,10 @@ function build(pre_in, out, cli, report, state)
                     end
                     nw_lo = nw_try
                     nw_mid_raw = div(nw_lo + nw_hi, 2)
-                    nw_mid = (is_soc_trs && isodd(nw_mid_raw)) ? (nw_mid_raw + 1 < nw_hi ? nw_mid_raw + 1 : nw_mid_raw - 1) : nw_mid_raw
+                    nw_mid = (nw_lo + 1 <= nw_hi - 1) ? snap_nw_to_spectral_gap(
+                        nw_mid_raw, comp_data.E; min_nw=nw_lo + 1, max_nw=nw_hi - 1,
+                        mult_step=comp_mult_step, anchor_lo=comp_anchor_lo, anchor_hi=comp_anchor_hi
+                    ) : nw_mid_raw
                     if nw_lo < nw_mid < nw_hi && !(nw_mid in tried_nws) && length(trials_log) < 4 && (time() - t_comp0 < 180.0)
                         push!(tried_nws, nw_mid)
                         n_prev_m = length(results)
@@ -4727,13 +4845,15 @@ function build(pre_in, out, cli, report, state)
                                     auto_erfc=comp_erfc, val_source=init_val_source, contracted=comp_contract)
                         if length(results) > n_prev_m
                             tr_m = results[end]
-                            ok_m = FewbandLib.is_compression_feasible(tr_m, tol_loop; safety_margin=0.80, max_ratio=2.5)
+                            ok_m = FewbandLib.is_compression_feasible(tr_m, tol_loop; safety_margin=0.80, max_ratio=2.5,
+                                                                      ref_winner=pre_compress_winner)
                             tr_m["compression_trial"] = true
                             tr_m["compression_accepted"] = ok_m
                             push!(trials_log, Dict{String,Any}(
                                 "num_wann" => nw_mid, "feasible" => ok_m, "midpoint" => true,
                                 "rms_meV" => get(tr_m, "target_rms_meV", nothing),
                                 "max_meV" => get(tr_m, "target_max_meV", nothing),
+                                "spread_mean" => get(tr_m, "spread_mean", nothing),
                             ))
                             ok_m && (nw_hi = nw_mid)
                         end

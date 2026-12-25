@@ -16,6 +16,7 @@ export DEFAULT_DENSE_DENSITY_THRESHOLD,
        periodic_axes_report,
        select_position_operator_mode,
        estimate_localization_radius,
+       estimate_emergent_state_scale,
        position_operator_decision
 
 # Aligned with Phase A2 `workflow/solver_backend.jl`
@@ -483,5 +484,124 @@ function estimate_localization_radius(H_R::AbstractDict, lattice::AbstractMatrix
   xi = !isempty(sig) ? maximum(sig) / max(log(max(h_ref / max(tol_eV, 1e-5), exp(1.0))), 1.0) :
     let im = argmax(hv); rv[im] / max(log(max(h_ref / max(hv[im], 1e-9), exp(1.0))), 1.0) end
   return clamp(xi, 1.0, 12.0)
+end
+
+"""
+    estimate_emergent_state_scale(C_gamma, S_gamma, orb_pos, site_counts, lattice, periodic_axes;
+        E_gamma=nothing, ef=nothing, target_cols=nothing, n_near=4)
+
+Measure the emergent Wannier localization length scale xi_emergent (Angstrom) directly from
+the Gamma-point near-Ef Bloch eigenstates (distinguishing spatially localized point-defect
+states from extended moire/superlattice states without hardcoded system heuristics).
+
+Uses two exact, gauge- and origin-invariant physical observables:
+  1. Normalized atomic participation ratio f_part = 1 / (N_atoms * sum_I p_I^2) in (0, 1],
+     where p_I is the S-orthonormal Mulliken weight on atom I averaged over target states.
+     Point defects have f_part << 0.15; moire flat bands span AA domains with f_part >= 0.15.
+  2. Periodic circular spatial standard deviation along each periodic axis a:
+     sigma_a = (L_a / 2pi) * sqrt(-2 * ln(max(|sum_I p_I exp(2pi i s_{I,a})|, 1e-3))).
+     For extended emergent states (f_part >= 0.15), emergent Wannier orbitals scale with the
+     superlattice period as xi_emergent,a = min(sigma_a, 0.28 * L_a) (capped at 0.28 * L_a,
+     matching sqrt(Omega/NW) ~ 0.20-0.28 L_moire). For localized defect states, sigma_a directly
+     measures the physical defect radius (~2-6 A << L_a).
+"""
+function estimate_emergent_state_scale(
+    C_gamma::AbstractMatrix{<:Number},
+    S_gamma,
+    orb_pos::AbstractMatrix{<:Real},
+    site_counts::AbstractVector{<:Integer},
+    lattice::AbstractMatrix{<:Real},
+    periodic_axes;
+    E_gamma::Union{Nothing,AbstractVector{<:Real}}=nothing,
+    ef::Union{Nothing,Real}=nothing,
+    target_cols::Union{Nothing,AbstractVector{<:Integer}}=nothing,
+    n_near::Int=4,
+)
+    n_orb, nb = size(C_gamma)
+    n_atoms = length(site_counts)
+    lat_f = Matrix{Float64}(lattice)
+    L_norms = [max(1e-6, norm(@view(lat_f[:, a]))) for a in 1:3]
+    if n_orb == 0 || nb == 0 || n_atoms == 0 || size(orb_pos, 1) != 3 || size(orb_pos, 2) != n_orb
+        return (; participation_ratio=0.0, is_extended=false,
+                  xi_by_axis=(0.0, 0.0, 0.0), sigma_by_axis=(0.0, 0.0, 0.0), xi_max=0.0)
+    end
+    cols = if !isnothing(target_cols) && !isempty(target_cols)
+        [Int(c) for c in target_cols if 1 <= Int(c) <= nb]
+    elseif !isnothing(E_gamma) && !isnothing(ef) && length(E_gamma) == nb
+        ord = sortperm(abs.(Float64.(E_gamma) .- Float64(ef)))
+        ord[1:min(max(1, n_near), nb)]
+    else
+        collect(1:min(max(1, n_near), nb))
+    end
+    isempty(cols) && (cols = collect(1:min(max(1, n_near), nb)))
+
+    C_sub = C_gamma[:, cols]
+    SC_sub = isnothing(S_gamma) ? C_sub : (S_gamma * C_sub)
+    # Orbital Mulliken weights averaged across target columns
+    orb_w = zeros(Float64, n_orb)
+    inv_nt = 1.0 / length(cols)
+    @inbounds for j in 1:length(cols), i in 1:n_orb
+        orb_w[i] += inv_nt * real(conj(C_sub[i, j]) * SC_sub[i, j])
+    end
+
+    # Aggregate to atoms and compute atomic centers
+    p_atom = zeros(Float64, n_atoms)
+    r_atom = zeros(Float64, 3, n_atoms)
+    off = 0
+    @inbounds for ia in 1:n_atoms
+        cnt = Int(site_counts[ia])
+        cnt <= 0 && continue
+        s_w = 0.0; rx = 0.0; ry = 0.0; rz = 0.0
+        for k in 1:cnt
+            idx = off + k
+            idx <= n_orb || break
+            s_w += orb_w[idx]
+            rx += Float64(orb_pos[1, idx])
+            ry += Float64(orb_pos[2, idx])
+            rz += Float64(orb_pos[3, idx])
+        end
+        p_atom[ia] = max(0.0, s_w)
+        r_atom[1, ia] = rx / cnt
+        r_atom[2, ia] = ry / cnt
+        r_atom[3, ia] = rz / cnt
+        off += cnt
+    end
+    ptot = sum(p_atom)
+    if ptot <= 1e-12
+        fill!(p_atom, 1.0 / n_atoms)
+    else
+        p_atom ./= ptot
+    end
+
+    ipr = sum(abs2, p_atom)
+    n_eff = ipr > 1e-15 ? (1.0 / ipr) : Float64(n_atoms)
+    f_part = clamp(n_eff / Float64(n_atoms), 0.0, 1.0)
+
+    # Fractional coordinates s_I = A^{-1} r_I
+    A_inv = inv(lat_f)
+    s_atom = A_inv * r_atom
+    sig_ax = zeros(Float64, 3)
+    xi_ax = zeros(Float64, 3)
+    is_ext = (f_part >= 0.15)
+    for a in 1:3
+        Bool(periodic_axes[a]) || continue
+        za = zero(ComplexF64)
+        @inbounds for ia in 1:n_atoms
+            za += p_atom[ia] * cis(2.0 * Float64(pi) * s_atom[a, ia])
+        end
+        r_circ = clamp(abs(za), 1e-3, 1.0)
+        sigma_a = (L_norms[a] / (2.0 * Float64(pi))) * sqrt(max(0.0, -2.0 * log(r_circ)))
+        sig_ax[a] = sigma_a
+        # Cap emergent Wannier radius at 0.28 * L_a (physical upper bound for supercell Wannier functions)
+        xi_cap = 0.28 * L_norms[a]
+        xi_ax[a] = is_ext ? min(max(sigma_a, 0.22 * L_norms[a]), xi_cap) : min(sigma_a, xi_cap)
+    end
+    return (;
+        participation_ratio=f_part,
+        is_extended=is_ext,
+        xi_by_axis=(xi_ax[1], xi_ax[2], xi_ax[3]),
+        sigma_by_axis=(sig_ax[1], sig_ax[2], sig_ax[3]),
+        xi_max=maximum(xi_ax; init=0.0),
+    )
 end
 end # module PhysicalPredicates
